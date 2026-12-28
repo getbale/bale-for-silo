@@ -105,25 +105,6 @@ public sealed class DebugFrameLogTests
     }
 
     [Fact]
-    public void AttemptsCaptureTheSwitchAndTheEngineWritesItsLines()
-    {
-        var player = Read("PlayerPage.cs.txt");
-        const string capture = "public bool FrameLog { get; } = DebugFrameLogSwitch.Enabled;";
-        var at = player.IndexOf(capture, StringComparison.Ordinal);
-        Assert.True(at >= 0);
-        Assert.True(player.LastIndexOf("#if DEBUG_SERVER", at, StringComparison.Ordinal)
-            > player.LastIndexOf("#endif", at, StringComparison.Ordinal));
-        Assert.DoesNotContain("DebugFrameLogSwitch", player.Replace(capture, "", StringComparison.Ordinal));
-        // The film makes the observer before the engine opens it, and only for a frame log (native/bale-native/src/film/probes.rs).
-        var media = Read("PlayerPage.Media.cs.txt");
-        Assert.DoesNotContain("DebugFrameLogSwitch", media);
-        var asked = media.IndexOf("!tuning.DolbyReopenOff, attempt.FrameLog,", StringComparison.Ordinal);
-        Assert.True(asked > 0 && media.LastIndexOf("#if DEBUG_SERVER", asked, StringComparison.Ordinal)
-            > media.LastIndexOf("#endif", asked, StringComparison.Ordinal));
-        Assert.DoesNotContain("DebugFrameLogSwitch", Read("NativeFrameDelivery.cs.txt"));
-    }
-
-    [Fact]
     public void SampleLinesAreWrittenInBatchesByTheDrainThreadOutsideTheGate()
     {
         var source = Read("NativeFrameDelivery.cs.txt");

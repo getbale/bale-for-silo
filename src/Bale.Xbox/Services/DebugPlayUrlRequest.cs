@@ -7,7 +7,7 @@ using Bale.Core.Playback;
 namespace Bale.Xbox.Services;
 
 /// <param name="SubtitleStream">sub=: the FFmpeg stream index of an embedded image subtitle (PGS, DVD, DVB) to mount
-/// through the bitmap sink as a server plan's embedded subtitle would be (PlayerPage.Subtitles.cs); null = none.</param>
+/// through the bitmap sink as a server plan's embedded subtitle would be; null = none.</param>
 internal sealed record DebugPlayUrlRequest(Uri Url, double? StartSeconds, int? SubtitleStream = null)
 {
     internal const string Usage = "play-url requires url=<absolute http(s) file URL without user info or fragment>, optional start=<finite non-negative seconds>, optional sub=<FFmpeg stream index 0..65535 of an embedded image subtitle>";

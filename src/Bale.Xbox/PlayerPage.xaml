@@ -10,7 +10,7 @@
   <Grid Background="Black">
     <!-- Recreated on mount; teardown removes the native video presenter as well as its player. -->
     <Border x:Name="VideoHost" />
-    <!-- Bale draws subtitles itself (Services/PlayerSubtitles.cs): above the video, below every player panel.
+    <!-- Bale draws subtitles itself (native/bale-native/src/player/subtitles.rs): above the video, below every player panel.
          Empty and deviceless until a track loads. -->
     <SwapChainPanel x:Name="SubtitleLayer" IsHitTestVisible="False" />
   </Grid>

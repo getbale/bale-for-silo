@@ -14,6 +14,7 @@ pub mod error;
 pub mod features;
 pub mod head_start;
 pub mod journal;
+pub mod keeper;
 pub mod plan_summary;
 pub mod plays;
 pub mod replan_body;

@@ -157,33 +157,15 @@ public class DebugStatsRowFilterTests
     }
 
     [Fact]
-    public void ReadoutUsesTheSanitizedPlanRowsWithoutRestoringRejectedMetadata()
-    {
-        var stats = PlaybackStats.FromPlan(new PlaybackPlan
-        {
-            Delivery = "original_http", DecisionReason = "unexpected diagnostic: suppressed",
-            Source = new PlaybackSource { Container = "mkv", VideoProfile = "unexpected diagnostic: suppressed" },
-        });
-        var filter = new DebugStatsRowFilter();
-        Apply(filter, "hide", "Delivery");
-        var output = filter.DescribeStats(stats.HudRows());
-        Assert.Contains("Delivery: Original HTTP [hidden]\n", output);
-        Assert.Contains("Source: mkv\n", output);
-        Assert.DoesNotContain("unexpected diagnostic", output);
-    }
-
-    [Fact]
     public void PlayerFiltersOnlyTheRenderedCopyAndKeepsTheOfficialColumnSplit()
     {
-        var source = Read("PlayerPage.Stats.cs.txt");
+        var source = Read("xbox-src/PlayerPage.Debug.cs");
         Assert.StartsWith("#if DEBUG_SERVER", source);
-        Assert.Contains("return _statsRows;", source);
-        var render = source.IndexOf("private void RenderStatsRows()", StringComparison.Ordinal);
-        Assert.DoesNotContain("StatsRowFilter.IsHidden", source[..render]);
-        Assert.Contains("_statsRows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray()", source[render..]);
+        Assert.Contains("return _figures.Rows;", source);
         // The columns are the drawing's (native/bale-app/src/player_face/tests/drawing.rs).
-        Assert.Contains("_face?.DebugFillPane(rows);", source[render..]);
-        Assert.Contains("if (DebugStatsVisible) RenderStatsRows()", source);
+        XboxSource.InOrder(XboxSource.Method(source, "private void FillPane()"),
+            "_figures.Rows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray()", "_player?.DebugFillPane(rows);");
+        Assert.Equal(1, source.Split("StatsRowFilter.IsHidden").Length - 1);
         Assert.Contains("foreach (var (label, value) in player.DebugStatsRows)", Read("DebugServer.cs.txt"));
     }
 

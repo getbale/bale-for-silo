@@ -153,8 +153,13 @@
 //! (`console_abi.rs`: `bale_console_*`). The window needn't ask for it any more, and `bale_app_window_pressed` says that a key
 //! goes down. ABI 115: what the pages get of this Xbox is asked of Windows here too: the region, the accent and high contrast,
 //! what is kept for them, the network, the pictures' folder, links and QR codes. `bale_ui_set_accent`,
-//! `bale_app_window_colours`, `bale_app_window_network_changed`, `bale_core_pictures_open` and `_trim` are gone;
-//! `bale_console_is_offline` and `_network_changes` are for the player.
+//! `bale_app_window_colours`, `bale_app_window_network_changed`, `bale_core_pictures_open` and `_trim` are gone.
+//! ABI 116: a visit to the player is Rust from its first request to its last (`bale_player_*`, `player/`). The page hands over its
+//! elements, its keys and the app's life, and does what the player asks it for. `bale_film_*` is left with the picture's size and
+//! what the debug server reads; `bale_ui_subtitles_*`, `bale_ui_surface_*` and `bale_app_title` are gone. The player asks the console
+//! itself, the network included: `bale_console_is_known`, `_wait` and `_read_sound_output` are gone, and `bale_console_begin` isn't told how to ask
+//! whether a film runs. So are bale-core's exports for the old page (`bale_core_buffering_*`, `_signals_*`, `_seek_*`,
+//! `_seek_watchdog_*`, `_start_budget_*`, `_throughput_*`, `_smoothness_*` and others).
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

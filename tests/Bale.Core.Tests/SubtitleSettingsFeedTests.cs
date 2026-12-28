@@ -72,10 +72,6 @@ public sealed partial class SubtitleSettingsFeedTests
         var known = feed.Preferences;
         await Assert.ThrowsAnyAsync<Exception>(() => feed.RefreshAsync());
         Assert.Equal(known, feed.Preferences);
-        // Detail's and Up Next's read answers null instead, so they fall back to the profile record.
-        using var down = InOrder((500, """{"type":"about:blank","title":"Internal Server Error","status":500}"""));
-        using var failing = Connect(down);
-        Assert.Null(await new SubtitleSettingsFeed(failing).ReadPreferencesAsync());
         api.ForgetSettings();
         Assert.Equal(new SubtitlePreferences(), feed.Preferences);
         Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default), feed.Appearance);
@@ -102,51 +98,5 @@ public sealed partial class SubtitleSettingsFeedTests
         var none = new SubtitleSettingsFeed(api, () => null) { Memory = memory };
         Assert.False(none.SetMatchDevice(true));
         Assert.False(none.MatchDevice);
-    }
-
-    [Fact]
-    public async Task TheEffectiveAppearanceFollowsTheConsoleOnlyWhileUseDeviceSettingsIsOn()
-    {
-        using var server = InOrder((200, """{"items":[{"key":"playback.subtitle_appearance","value":{"position":"top"},"scope":"profile"}],"revision":30}"""));
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api, () => "server\nprofile") { Memory = new FakeSettingsMemory() };
-        await feed.RefreshAsync();
-        var system = new SystemCaptionStyle(FontColor: "#ffff00", FontScale: 2);
-        Assert.Equal(feed.Appearance.Value, feed.EffectiveAppearance(system));
-        feed.SetMatchDevice(true);
-        var effective = feed.EffectiveAppearance(system);
-        Assert.Equal("#ffff00", effective.FontColor);
-        Assert.Equal(SubtitleFontSize.XXLarge, effective.FontSize);
-        Assert.Equal(SubtitlePosition.Top, effective.Position);
-        // No readable system settings: the stored appearance.
-        Assert.Equal(feed.Appearance.Value, feed.EffectiveAppearance(null));
-    }
-
-    [Fact]
-    public void DetailAndUpNextStartAutoFromTheCanonicalValuesThenTheProfileRecord()
-    {
-        // TvItemDetailViewModel.kt loadSubtitlePreferences: "" (no preference) is null for the preview.
-        Assert.Equal(new Detail.SubtitleAutoContext(null, "auto", true), new SubtitlePreferences(Known: true).AutoContext());
-        Assert.Equal(new Detail.SubtitleAutoContext("ja", "always", false),
-            SubtitlePreferences.AutoContextFor(new SubtitlePreferences("ja", SubtitleMode.Always, false, true),
-                new Profile { SubtitleLanguage = "en", SubtitleMode = "off", ShowForcedSubtitles = true }));
-        // The canonical read failed: the profile record's fields, show forced on when the record leaves it out.
-        Assert.Equal(new Detail.SubtitleAutoContext("en", "off", true),
-            SubtitlePreferences.AutoContextFor(null, new Profile { SubtitleLanguage = "en", SubtitleMode = "off" }));
-        Assert.Equal(new Detail.SubtitleAutoContext("en", "off", false),
-            SubtitlePreferences.AutoContextFor(new SubtitlePreferences(), new Profile { SubtitleLanguage = "en", SubtitleMode = "off", ShowForcedSubtitles = false }));
-        Assert.Null(SubtitlePreferences.AutoContextFor(null, null));
-    }
-
-    [Fact]
-    public async Task WhatTheServerResolvesIsWhatAutoStartsFrom()
-    {
-        using var server = InOrder(
-            (200, """{"items":[{"key":"playback.subtitle_language","value":"es","scope":"profile"},{"key":"playback.subtitle_mode","value":"always","scope":"profile"}],"revision":30}"""));
-        using var api = Connect(server);
-        var detail = new SubtitleSettingsFeed(api);
-        var context = SubtitlePreferences.AutoContextFor(await detail.ReadPreferencesAsync(),
-            new Profile { SubtitleLanguage = "en", SubtitleMode = "auto" });
-        Assert.Equal(new Detail.SubtitleAutoContext("es", "always", true), context);
     }
 }

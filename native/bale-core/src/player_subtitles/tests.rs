@@ -9,5 +9,6 @@ mod plans;
 mod recorded;
 mod reports;
 mod served;
+mod styles;
 mod texts;
 mod windows;

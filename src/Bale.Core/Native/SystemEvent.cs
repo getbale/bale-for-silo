@@ -29,8 +29,6 @@ public static class SystemEvent
 
     public static byte[] Visible(bool isVisible) => Json("visible", json => json.WriteBoolean("is_visible", isVisible));
 
-    public static byte[] PlayerClosed(ulong leave) => OfLeave("player_closed", leave);
-
     /// <summary>What the last film left in .NET's memory is freed, or it took too long.</summary>
     public static byte[] Collected(ulong leave) => OfLeave("collected", leave);
 

@@ -90,14 +90,6 @@ internal sealed class PlaybackClientReference
             PlaybackJson.Default.PlaybackStartRequestV3, scope, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The attempt's start negotiated <paramref name="feature"/> with the server (buffering_quality_v1, subrip_sidecar_v1).</summary>
-    public bool Negotiated(string playbackAttemptId, string feature) =>
-        _negotiated is { } negotiated && negotiated.PlaybackAttemptId == playbackAttemptId && negotiated.Added.Contains(feature);
-
-    /// <summary>The speed-test estimate the attempt's start sent, or null.</summary>
-    public int? StartEstimateKbps(string playbackAttemptId) =>
-        _negotiated is { } negotiated && negotiated.PlaybackAttemptId == playbackAttemptId ? negotiated.BandwidthEstimateKbps : null;
-
     public Task<Api.Models.PlaybackDecision> ReplanAsync(string sessionId, PlaybackReplanRequestV3 request, IPlaybackInstallationId installation,
         CancellationToken cancellationToken = default)
     {
@@ -279,30 +271,5 @@ internal sealed class PlaybackClientReference
         var parts = query.Split('&', StringSplitOptions.RemoveEmptyEntries).Where(part => !part.StartsWith("size=", StringComparison.Ordinal));
         builder.Query = string.Join('&', parts.Append("size=" + size.ToString(CultureInfo.InvariantCulture)));
         return builder.Uri;
-    }
-
-    /// <summary>
-    /// Posts one route event. Best effort: a failure is reported, never thrown for network or HTTP errors, and nothing
-    /// retries (a later send would have to omit throughput_kbps, which the server files under the sender's connection).
-    /// </summary>
-    public async Task<bool> ReportRouteEventAsync(PlaybackRouteEventV2 routeEvent, CancellationToken cancellationToken = default)
-    {
-        var scope = _captureScope();
-        try
-        {
-            using var request = Request(HttpMethod.Post, new Uri(Server, "/api/v2/playback/route-events"), scope);
-            // A 429 means drop (PlaybackRouteEventBody): never let the retry handler resend it.
-            request.Options.Set(new HttpRequestOptionsKey<RetryHandlerOption>(typeof(RetryHandlerOption).FullName!),
-                new RetryHandlerOption { MaxRetry = 0 });
-            request.Content = new ByteArrayContent(PlaybackRouteEvents.Serialize(routeEvent));
-            request.Content.Headers.ContentType = new("application/json");
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            scope.Request.CheckCurrent();
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
     }
 }

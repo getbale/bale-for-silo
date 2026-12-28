@@ -10,6 +10,8 @@ use crate::software_decode::{
 };
 
 mod console;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod debug;
 pub use console::{
     Asked, ClaimsOfConsole, Decoders, Stage, VersionMatch, claims_of, version_match,
 };
@@ -33,7 +35,7 @@ pub struct VideoDecodeClaim {
     hardware: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct NativeEmbeddedSubtitles {
     container: &'static str,
     codecs: &'static [&'static str],
@@ -42,7 +44,7 @@ pub struct NativeEmbeddedSubtitles {
     font_attachments: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Subtitles {
     native_embedded: Vec<NativeEmbeddedSubtitles>,
     embedded_text: bool,
@@ -55,9 +57,9 @@ pub struct Subtitles {
 
 /// `DeviceCapabilities`, every field written: System.Text.Json's generated code sets an init-only property missing from the
 /// JSON to null rather than to its C# initializer.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct DeviceClaims {
-    containers: &'static [&'static str],
+    containers: Vec<&'static str>,
     video_codecs: Vec<&'static str>,
     audio_decode_codecs: Vec<&'static str>,
     audio_passthrough_codecs: [&'static str; 0],
@@ -85,6 +87,13 @@ pub struct DeviceClaims {
     hls_ffmpeg_supported: bool,
 }
 
+impl DeviceClaims {
+    pub fn audio_decode_codecs(&self) -> Vec<String> {
+        let codecs = self.audio_decode_codecs.iter();
+        codecs.map(|&codec| codec.to_owned()).collect()
+    }
+}
+
 /// MP4 and MKV (Windows reads both) plus every container only FFmpeg's demuxer opens.
 const CONTAINERS: &[&str] = &[
     "mp4", "mkv", "matroska", "avi", "mov", "m4v", "mpegts", "ts", "m2ts", "mts", "3gp", "3g2",
@@ -94,7 +103,7 @@ const CONTAINERS: &[&str] = &[
 pub fn baseline() -> DeviceClaims {
     DeviceClaims {
         // AVI needs FFmpeg; see docs/player-plan.md.
-        containers: CONTAINERS,
+        containers: CONTAINERS.to_vec(),
         // VP9 joins only when the console's decoder probe reports it (for_hardware). A .webm file
         // needs no container claim: silo-server's detectContainer (internal/scanner/probe.go)
         // names Matroska and WebM both "mkv".

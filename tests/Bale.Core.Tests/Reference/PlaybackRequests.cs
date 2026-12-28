@@ -13,7 +13,6 @@ public static class PlaybackProtocol
     public const string SequencedProgressFeature = "sequenced_progress_v1";
 
     public const string SoftwareVideoDecodeFeature = "software_video_decode_v1";
-    public const string ClientVideoTransformationsFeature = "client_video_transformations_v1";
     public const string ClientDolbyVision7ToHdr10 = "client_dv7_to_hdr10";
     /// <summary>silo-server ClaimClientManagedDynamicRangeV3: only original_http maps source range onto the active output.</summary>
     public const string ClientManagedDynamicRangeClaim = "client_managed_dynamic_range_v1";
@@ -39,14 +38,6 @@ public static class PlaybackProtocol
     /// may answer with signed absolute proxy URLs, which PlaybackMediaUrl refuses. ApplePlaybackV3Capabilities.features.
     /// </summary>
     public const string HeaderAuthenticatedMediaFeature = "header_authenticated_media_v1";
-    /// <summary>
-    /// silo-server protocol_v3.go FeaturePausedTimeoutV3 (attempt-sticky): a session the server ended because it stayed
-    /// paused past the administrator's limit answers progress and replans 410 <c>playback_session_paused_timeout</c>
-    /// instead of <c>playback_session_ended</c>, and the player leaves with its own notice (<see cref="PlaybackServerEnds"/>).
-    /// Every start sends it, as Android's video player does (PlaybackProtocolV3.kt PAUSED_TIMEOUT_V1_FEATURE, 56e23561a),
-    /// and every replan repeats the start's list. Older servers ignore client features they do not know.
-    /// </summary>
-    public const string PausedTimeoutFeature = "paused_timeout_v1";
     /// <summary><c>learned_limit</c>: plan without the device's learned limit and leave it stored.</summary>
     public const string LearnedLimitIgnore = "ignore";
     /// <summary><c>learned_limit</c>: delete the learned limit, then plan without it (Restore quality).</summary>
@@ -66,6 +57,9 @@ public static class PlaybackProtocol
         return explicitChoice ?? (mode == Settings.BufferingQualityMode.Never ? LearnedLimitIgnore : null);
     }
 
+    private const int MinKbps = 100;
+    private const int MaxKbps = 1_000_000;
+
     /// <summary>
     /// The buffering-quality fields a replan may carry (silo-server validateBufferingQualityV3): the source and
     /// observed throughput only with buffering_quality_v1, a source only with an estimate, an observed throughput only
@@ -75,20 +69,17 @@ public static class PlaybackProtocol
     {
         var offered = clientFeatures.Contains(ConnectionSpeed.BufferingQualityFeature);
         // validateOptionalBoundedIntV3: an estimate outside 100–1,000,000 fails the whole replan.
-        var estimate = request.BandwidthEstimateKbps is >= PlanThroughput.MinKbps and <= PlanThroughput.MaxKbps
+        var estimate = request.BandwidthEstimateKbps is >= MinKbps and <= MaxKbps
             ? request.BandwidthEstimateKbps : null;
         var source = offered && estimate is not null && request.BandwidthEstimateSource is ObservedRebufferSource
             ? request.BandwidthEstimateSource : null;
-        var observed = source is not null && request.ObservedThroughputKbps is >= PlanThroughput.MinKbps and <= PlanThroughput.MaxKbps
+        var observed = source is not null && request.ObservedThroughputKbps is >= MinKbps and <= MaxKbps
             ? request.ObservedThroughputKbps : null;
         return request with { BandwidthEstimateKbps = estimate, BandwidthEstimateSource = source, ObservedThroughputKbps = observed };
     }
 
     /// <summary><c>bandwidth_estimate_source</c> of a lowering after repeated rebuffering.</summary>
     public const string ObservedRebufferSource = "observed_rebuffer";
-
-    /// <summary>silo-server FeaturePlaybackPlanSummaryV1: the server accepts <c>plan_summary</c> route events.</summary>
-    public const string PlanSummaryFeature = "playback_plan_summary_v1";
 
     /// <summary>
     /// Start-time features that depend on what the server offers. silo-server protocol_v3.go makes
@@ -118,27 +109,6 @@ public static class PlaybackProtocol
         if (negotiated is null || negotiated.PlaybackAttemptId != request.PlaybackAttemptId) return request.ClientFeatures;
         var missing = negotiated.Added.Where(feature => !request.ClientFeatures.Contains(feature)).ToArray();
         return missing.Length == 0 ? request.ClientFeatures : request.ClientFeatures.Concat(missing).ToArray();
-    }
-
-    public static IReadOnlyList<string> SoloClientFeatures(ClientPlaybackContext context,
-        IReadOnlyList<VideoDecodeCapability>? videoDecode = null)
-    {
-        // playbackClientFeaturesV3: these describe the protocol, not Android-only engine abilities.
-        var features = new List<string>
-        {
-            "playback_plan_v3", ClientVideoTransformationsFeature, "device_quirks_v1",
-            "seek_reanchor_v1", "direct_stream_resume_v1", HeaderAuthenticatedMediaFeature,
-            // Bale's only player is this device's own video player (playbackClientFeaturesV3 pausedTimeout = true).
-            PausedTimeoutFeature,
-        };
-        if (context.Deliveries.TryGetValue("original_http", out var original) && original.Subtitles.NativeEmbedded.Count > 0)
-            features.Add("embedded_subtitles_v1");
-        if (context.Output.AudioPassthrough.Entries.Count > 0) features.Add("layout_aware_passthrough");
-        // silo-server capabilities_v3.go videoEligibleV3 ignores non-hardware decode entries unless the
-        // client opts in. The measured dav1d AV1 entry supplies this in production.
-        if (videoDecode?.Any(decoder => !decoder.Hardware) == true) features.Add(SoftwareVideoDecodeFeature);
-        // Native Media3 HLS recipes/renditions are not evidence for the Windows player.
-        return features.AsReadOnly();
     }
 }
 

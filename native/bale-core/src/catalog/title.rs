@@ -10,6 +10,8 @@ mod listing;
 mod questions;
 pub mod trailers;
 
+pub use questions::{StartFile, StartRefusal};
+
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};

@@ -51,25 +51,6 @@ public sealed class PlaybackPlanTests
 
     private static readonly HashSet<string> OfATitle = ["tone_map.requires_tone_map", "film.opening"];
 
-    /// <summary>Each native function that takes a plan as "plan", with the rest of its arguments.</summary>
-    private static readonly Dictionary<string, Action<Utf8JsonWriter>> Functions = new()
-    {
-        ["display.requires_hdr10"] = _ => { },
-        ["dolby_vision7.requires_base_layer"] = _ => { },
-        ["subtitles.in_brief"] = writer => writer.WriteString("server", "https://silo.example.com"),
-        ["tone_map.requires_tone_map"] = writer =>
-        {
-            writer.WriteBoolean("sdr_output", true);
-            writer.WriteBoolean("hls_through_ffmpeg", false);
-        },
-        ["film.opening"] = writer =>
-        {
-            var question = JsonDocument.Parse(Json(new FilmOpeningQuestion(new(), "a", false, false, 0, false, false,
-                FilmOpeningTestSupport.Usual, (1920, 1080), 30, FilmOpeningTestSupport.Package).Write)).RootElement;
-            foreach (var part in question.EnumerateObject().Where(part => part.Name != "plan")) part.WriteTo(writer);
-        },
-    };
-
     /// <summary>The same answers of a server, as the class before and as today's gives them to the player.</summary>
     private static async IAsyncEnumerable<(string Answer, GeneratedDecision Before, PlaybackDecision Now)> DecisionsAsync(int count, bool whole)
     {
@@ -122,40 +103,6 @@ public sealed class PlaybackPlanTests
             if (field is IParsable child) AssertHasEveryField(child);
             else if (field is IEnumerable entries and not string) Assert.All(entries.OfType<IParsable>(), AssertHasEveryField);
         }
-    }
-
-    [Fact]
-    public async Task EachNativeFunctionAnswersTheSame()
-    {
-        var answers = Functions.Keys.ToDictionary(name => name, _ => new HashSet<string>());
-        answers["playback_stats.plan_facts"] = [];
-        void Same(string name, bool whole, string before, string now)
-        {
-            Assert.True(before == now, $"{name}: {before} is not {now}");
-            Assert.False(whole && now == Failed, name);
-            if (now != Failed) answers[name].Add(now);
-        }
-        foreach (var whole in new[] { true, false })
-        {
-            await foreach (var (_, before, now) in DecisionsAsync(200, whole))
-            {
-                if (now.PlaybackPlan is not { } plan) continue;
-                foreach (var (name, others) in Functions)
-                {
-                    Same(name, whole, Ask(name, others + (writer => writer.Server("plan", before.PlaybackPlan))),
-                        Ask(name, others + (writer => writer.Server("plan", plan))));
-                }
-
-                // This one gets only the members it reads.
-                Same("playback_stats.plan_facts", whole, JsonSerializer.Serialize(TitleFiles.None.Ask("playback_stats.plan_facts", writer =>
-                {
-                    writer.Server("plan", before.PlaybackPlan);
-                    writer.WriteNull("is_hls");
-                }, BaleCoreJson.Default.PlaybackPlanFactsDto)), JsonSerializer.Serialize(BaleCorePlaybackStats.PlanFacts(plan, null, null)));
-            }
-        }
-        // None of them answered the same whatever the plan said.
-        Assert.All(answers, function => Assert.True(function.Value.Count > 1, function.Key));
     }
 
     private static readonly JsonTypeInfo<JsonElement> Any = (JsonTypeInfo<JsonElement>)JsonSerializerOptions.Default.GetTypeInfo(typeof(JsonElement));

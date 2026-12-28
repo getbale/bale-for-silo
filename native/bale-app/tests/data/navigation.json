@@ -1,12 +1,7 @@
 {
   "events": [
     { "event": "start" },
-    { "event": "play_ready", "page": 4 },
-    { "event": "played", "series": null },
-    { "event": "played", "series": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 } },
-    { "event": "tracks_saved", "tracks": { "owner_id": "series", "audio": true, "subtitle": false } },
     { "event": "player_left" },
-    { "event": "next_episode" },
     { "event": "debug_title", "id": "film" },
     { "event": "debug_player" },
     { "event": "debug_home" },
@@ -26,8 +21,6 @@
     {}
   ],
   "calls": [
-    { "call": "load_play", "page": 4, "content_id": "film", "library": null },
-    { "call": "make_player", "page": 4, "play": { "content_id": "film", "library": null, "tracks": { "file_id": null, "edition_id": null, "audio_index": null, "subtitle_index": 1, "starts_over": false }, "start": 12.5, "is_exact": true, "episode_number_end": null } },
     { "call": "shell_comes" }
   ]
 }

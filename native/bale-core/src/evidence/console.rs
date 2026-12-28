@@ -99,14 +99,14 @@ fn probed(hardware: Option<&Limits>, rav1g: bool) -> DeviceClaims {
 }
 
 impl DeviceClaims {
-    fn prefer_software_to_1080p(&mut self, is_wanted: bool) {
+    pub(super) fn prefer_software_to_1080p(&mut self, is_wanted: bool) {
         if is_wanted {
             self.video_decode.extend(hardware_preference_decode());
         }
     }
 
-    /// Drops the video that the filter drops. What else it can say is for a play without FFmpeg.
-    fn keep(&mut self, filter: DeviceFilter) {
+    /// Drops what the filter drops.
+    pub(super) fn keep(&mut self, filter: DeviceFilter) {
         let texts = |list: &[&str]| list.iter().map(|&text| text.to_owned()).collect();
         let entry = |claim: &VideoDecodeClaim| VideoDecode {
             codec: claim.codec.to_owned(),
@@ -117,11 +117,16 @@ impl DeviceClaims {
         let device = DeviceLists {
             video_codecs: texts(&self.video_codecs),
             video_decode: self.video_decode.iter().map(entry).collect(),
-            audio_decode_codecs: Vec::new(),
-            containers: Vec::new(),
+            audio_decode_codecs: texts(&self.audio_decode_codecs),
+            containers: texts(&self.containers),
         };
         let kept = filter_device(FilterDeviceArgs { device, filter });
-        (self.video_codecs).retain(|codec| kept.video_codecs.iter().any(|kept| kept == codec));
+        let keep = |list: &mut Vec<&str>, kept: &[String]| {
+            list.retain(|name| kept.iter().any(|kept| kept == name));
+        };
+        keep(&mut self.video_codecs, &kept.video_codecs);
+        keep(&mut self.audio_decode_codecs, &kept.audio_decode_codecs);
+        keep(&mut self.containers, &kept.containers);
         let mut place = 0..;
         (self.video_decode).retain(|_| {
             place

@@ -10,7 +10,7 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 
 use super::asks::{Answer, Asks, json};
-use super::attempt::{Asked, Attempt, NO_DECISION, NewPlan};
+use super::attempt::{Asked, Attempt, NO_DECISION, NewPlan, NewPlanAnswer};
 use super::connection::Connection;
 use super::contract::StartBody;
 use super::delivery_choice::DeliveryChoice;
@@ -18,10 +18,11 @@ use super::error::SessionError;
 #[cfg(feature = "debug-probes")]
 use super::features::Negotiated;
 use super::features::{self, Limits, negotiate_start};
-use super::head_start::{self, HeadStart};
+use super::head_start::{self, HeadStart, Offer};
 use super::plan_summary::{self, Figures, PlanIdentity};
 use super::replan_body::QualityStep;
 use super::start_body::{InvalidStart, StartArguments, start_body};
+use super::track_picks::Picked;
 use crate::api::Stop;
 use crate::playback_calls::session;
 use crate::playback_plan::{PlaybackDecision, PlaybackPlan};
@@ -92,31 +93,31 @@ pub enum Note {
 
 #[derive(Deserialize)]
 pub struct Starting {
-    profile_id: String,
-    installation: String,
+    pub profile_id: String,
+    pub installation: String,
 }
 
 #[derive(Deserialize)]
 pub struct StartQuestion {
-    arguments: Option<StartArguments>,
+    pub arguments: Option<StartArguments>,
     #[cfg(feature = "debug-probes")]
-    body: Option<StartBody>,
+    pub body: Option<StartBody>,
     #[serde(default)]
-    delivery: DeliveryChoice,
-    installation: String,
+    pub delivery: DeliveryChoice,
+    pub installation: String,
     /// What the offer named.
     #[serde(default)]
-    server_features: Vec<Option<String>>,
-    connection: features::Connection,
+    pub server_features: Vec<Option<String>>,
+    pub connection: features::Connection,
 }
 
 #[derive(Deserialize)]
 pub struct NewPlanQuestion {
-    attempt: u64,
+    pub attempt: u64,
     #[serde(flatten)]
-    wanted: NewPlan,
-    lowered: Option<QualityStep>,
-    limits: Limits,
+    pub wanted: NewPlan,
+    pub lowered: Option<QualityStep>,
+    pub limits: Limits,
 }
 
 #[cfg(feature = "debug-probes")]
@@ -129,21 +130,21 @@ pub struct Assumed {
 }
 
 #[derive(Serialize)]
-struct Started<'a> {
-    decision: &'a PlaybackDecision,
+pub struct Started {
+    pub decision: PlaybackDecision,
     /// The play's number, if there is one.
-    attempt: Option<u64>,
-    asked: Option<Asked>,
+    pub attempt: Option<u64>,
+    pub asked: Option<Asked>,
     /// The speed test's reading that was sent.
-    estimate_kbps: Option<i32>,
-    took_ms: f64,
+    pub estimate_kbps: Option<i32>,
+    pub took_ms: f64,
 }
 
 #[derive(Serialize)]
-struct Remembered {
-    plan: u64,
+pub struct Remembered {
+    pub plan: u64,
     /// The server takes its summary.
-    is_wanted: bool,
+    pub is_wanted: bool,
 }
 
 #[derive(Default)]
@@ -177,10 +178,7 @@ impl Plays {
     pub fn ask(self: &Arc<Self>, asks: &Arc<Asks>, number: u64, request: Request, stop: Arc<Stop>) {
         // Whoever asks next may name the head start already.
         if matches!(request, Request::HeadStart {}) {
-            let mut kept = locked(&self.kept);
-            kept.head_starts.retain(|_, old| !old.is_expired());
-            let head_start = Arc::new(HeadStart::new(stop.clone()));
-            kept.head_starts.insert(number, head_start);
+            self.keep_head_start(number, stop.clone());
         }
         let (plays, hears) = (self.clone(), asks.clone());
         let thread = std::thread::Builder::new().name("bale-play".into());
@@ -194,6 +192,37 @@ impl Plays {
         }
     }
 
+    /// Asks what the server offers, for a start that will come and that names it by this number.
+    pub fn begin_head_start(self: &Arc<Self>, number: u64) {
+        self.keep_head_start(number, Arc::default());
+        let plays = self.clone();
+        let thread = std::thread::Builder::new().name("bale-play".into());
+        let started = thread.spawn(move || plays.run_head_start(number));
+        if started.is_err() {
+            // The start then asks itself.
+            locked(&self.kept).head_starts.remove(&number);
+        }
+    }
+
+    fn keep_head_start(&self, number: u64, stop: Arc<Stop>) {
+        let mut kept = locked(&self.kept);
+        kept.head_starts.retain(|_, old| !old.is_expired());
+        kept.head_starts
+            .insert(number, Arc::new(HeadStart::new(stop)));
+    }
+
+    /// No start would take it any more.
+    pub fn is_head_start_over(&self, number: u64) -> bool {
+        self.head_start(number)
+            .is_none_or(|head_start| head_start.is_expired())
+    }
+
+    fn run_head_start(&self, number: u64) {
+        if let Some(head_start) = self.head_start(number) {
+            head_start.run(&self.server);
+        }
+    }
+
     /// A head start's answer no longer counts.
     pub fn call_off(&self, number: u64) {
         if let Some(head_start) = self.head_start(number) {
@@ -204,20 +233,21 @@ impl Plays {
     fn answer(&self, number: u64, request: Request, stop: &Stop) -> Answer {
         match request {
             Request::HeadStart {} => {
-                if let Some(head_start) = self.head_start(number) {
-                    head_start.run(&self.server);
-                }
+                self.run_head_start(number);
                 json(&())
             }
-            Request::Offer { head_start, starts } => self.offer(head_start, starts, stop),
-            Request::Start(question) => self.start(number, *question, stop),
-            Request::NewPlan(question) => self.new_plan(number, *question, stop),
-            Request::Summary { plan, figures } => {
-                let plan = locked(&self.kept).plans.remove(&plan);
-                let plan = plan.ok_or(SessionError::Impossible("there is no such plan"))?;
-                json(&plan_summary::send(&self.server, stop, &plan, &figures)?)
-            }
+            Request::Offer { head_start, starts } => json(&self.offer(head_start, starts, stop)?),
+            Request::Start(question) => json(&self.start(number, *question, stop)?),
+            Request::NewPlan(question) => json(&self.new_plan(number, *question, stop)?),
+            Request::Summary { plan, figures } => json(&self.summary(plan, &figures, stop)?),
         }
+    }
+
+    /// Whether the server took it.
+    pub fn summary(&self, plan: u64, figures: &Figures, stop: &Stop) -> Result<bool, SessionError> {
+        let plan = locked(&self.kept).plans.remove(&plan);
+        let plan = plan.ok_or(SessionError::Impossible("there is no such plan"))?;
+        plan_summary::send(&self.server, stop, &plan, figures)
     }
 
     /// An old one is gone, and its start asks itself.
@@ -225,7 +255,13 @@ impl Plays {
         locked(&self.kept).head_starts.get(&number).cloned()
     }
 
-    fn offer(&self, head_start: Option<u64>, starts: Option<Starting>, stop: &Stop) -> Answer {
+    /// Waits for the server, as the other questions do.
+    pub fn offer(
+        &self,
+        head_start: Option<u64>,
+        starts: Option<Starting>,
+        stop: &Stop,
+    ) -> Result<Offer, SessionError> {
         if let Some(starting) = &starts
             && starting.profile_id != self.profile_id
         {
@@ -236,10 +272,16 @@ impl Plays {
         if let Some(starting) = &starts {
             head_start::admit(&offer.capabilities, &starting.installation)?;
         }
-        json(&offer)
+        Ok(offer)
     }
 
-    fn start(&self, number: u64, question: StartQuestion, stop: &Stop) -> Answer {
+    /// The play gets the question's number.
+    pub fn start(
+        &self,
+        number: u64,
+        question: StartQuestion,
+        stop: &Stop,
+    ) -> Result<Started, SessionError> {
         let connection = question.connection;
         let (installation, offered) = (
             question.installation.clone(),
@@ -259,8 +301,8 @@ impl Plays {
         let is_play = decision.is_playable();
         let play = is_play.then(|| Attempt::new(start, installation, negotiated, decision.clone()));
         let asked = play.flatten().map(|attempt| self.keep(number, attempt));
-        json(&Started {
-            decision: &decision,
+        Ok(Started {
+            decision,
             attempt: asked.is_some().then_some(number),
             asked,
             estimate_kbps,
@@ -269,13 +311,17 @@ impl Plays {
     }
 
     /// Nothing else of the play waits while the server is asked.
-    fn new_plan(&self, number: u64, asked: NewPlanQuestion, stop: &Stop) -> Answer {
+    pub fn new_plan(
+        &self,
+        number: u64,
+        asked: NewPlanQuestion,
+        stop: &Stop,
+    ) -> Result<NewPlanAnswer, SessionError> {
         let attempt = self.attempt(asked.attempt)?;
         let lowered = asked.lowered.as_ref();
         let question = locked(&attempt).question(number, asked.wanted, lowered, asked.limits)?;
         let decision = question.send(&self.server, stop)?;
-        let answer = locked(&attempt).answered(&question, decision, self.server.address())?;
-        json(&answer)
+        locked(&attempt).answered(&question, decision, self.server.address())
     }
 
     /// What `read` finds in the plan that the play has now. None once the play is over.
@@ -316,40 +362,17 @@ impl Plays {
     #[cfg_attr(not(feature = "debug-probes"), allow(unused_variables))]
     pub fn note(&self, number: u64, note: Note) -> Answer {
         match note {
-            Note::TakePlan { attempt, answer } => {
-                let attempt = self.attempt(attempt)?;
-                json(&locked(&attempt).take(answer)?)
-            }
-            Note::SwitchesAudio { attempt, audio } => {
-                let attempt = self.attempt(attempt)?;
-                json(&locked(&attempt).switches_audio_itself(audio))
-            }
-            Note::SwitchedAudio { attempt, audio } => {
-                let attempt = self.attempt(attempt)?;
-                json(&locked(&attempt).take_switched_audio(audio)?)
-            }
+            Note::TakePlan { attempt, answer } => json(&self.take_plan(attempt, answer)?),
+            Note::SwitchesAudio { attempt, audio } => json(&self.switches_audio(attempt, audio)?),
+            Note::SwitchedAudio { attempt, audio } => json(&self.switched_audio(attempt, audio)?),
             Note::PicksTrack {
                 attempt,
                 kind,
                 index,
-            } => {
-                let attempt = self.attempt(attempt)?;
-                json(&locked(&attempt).pick_track(kind, index))
-            }
-            Note::RefusesTrack { attempt, pick } => {
-                let attempt = self.attempt(attempt)?;
-                locked(&attempt).refuse_track(pick);
-                json(&())
-            }
-            Note::RememberPlan { attempt } => {
-                let attempt = self.attempt(attempt)?;
-                let plan = locked(&attempt).plan_identity();
-                json(&self.remember(plan))
-            }
-            Note::Forget { attempt } => {
-                locked(&self.kept).attempts.remove(&attempt);
-                json(&())
-            }
+            } => json(&self.pick_track(attempt, kind, index)?),
+            Note::RefusesTrack { attempt, pick } => json(&self.refuse_track(attempt, pick)?),
+            Note::RememberPlan { attempt } => json(&self.remember_plan(attempt)?),
+            Note::Forget { attempt } => json(&self.forget(attempt)),
             #[cfg(feature = "debug-probes")]
             Note::Assume(assumed) => {
                 let negotiated = Negotiated {
@@ -363,6 +386,44 @@ impl Plays {
                 json(&number)
             }
         }
+    }
+
+    pub fn take_plan(&self, attempt: u64, answer: u64) -> Result<Asked, SessionError> {
+        locked(&*self.attempt(attempt)?).take(answer)
+    }
+
+    /// The player finds this audio track in the stream that it plays.
+    pub fn switches_audio(&self, attempt: u64, audio: i32) -> Result<bool, SessionError> {
+        Ok(locked(&*self.attempt(attempt)?).switches_audio_itself(audio))
+    }
+
+    pub fn switched_audio(&self, attempt: u64, audio: i32) -> Result<Asked, SessionError> {
+        locked(&*self.attempt(attempt)?).take_switched_audio(audio)
+    }
+
+    pub fn pick_track(
+        &self,
+        attempt: u64,
+        kind: PlayerTrackKind,
+        index: i32,
+    ) -> Result<Picked, SessionError> {
+        Ok(locked(&*self.attempt(attempt)?).pick_track(kind, index))
+    }
+
+    pub fn refuse_track(&self, attempt: u64, pick: u64) -> Result<(), SessionError> {
+        locked(&*self.attempt(attempt)?).refuse_track(pick);
+        Ok(())
+    }
+
+    /// The plan that plays now gets a number, by which its summary names it.
+    pub fn remember_plan(&self, attempt: u64) -> Result<Remembered, SessionError> {
+        let plan = locked(&*self.attempt(attempt)?).plan_identity();
+        Ok(self.remember(plan))
+    }
+
+    /// The play is over.
+    pub fn forget(&self, attempt: u64) {
+        locked(&self.kept).attempts.remove(&attempt);
     }
 
     fn remember(&self, plan: PlanIdentity) -> Remembered {

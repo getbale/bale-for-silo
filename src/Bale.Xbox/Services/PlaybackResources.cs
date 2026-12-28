@@ -3,7 +3,7 @@ using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Idle-only production resource cleanup, after the last film has closed (PlayerPage.DisposeMount).</summary>
+/// <summary>Idle-only production resource cleanup, after the last film has closed.</summary>
 internal static unsafe class PlaybackResources
 {
     internal static PlaybackResourceLifetime Lifetime { get; } = new();

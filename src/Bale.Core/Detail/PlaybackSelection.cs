@@ -5,7 +5,4 @@ namespace Bale.Core.Detail;
 /// combined external-first indexes. EditionId is the viewer's Edition pick (an edition key); Version Auto picks inside it.
 /// </summary>
 public sealed record PlaybackSelection(string? FileId = null, int? AudioIndex = null, int? SubtitleIndex = null,
-    string? EditionId = null)
-{
-    public static PlaybackSelection Auto { get; } = new();
-}
+    string? EditionId = null);

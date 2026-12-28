@@ -1,18 +1,20 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Memory-only start-budget test switches (<c>bale-debug.sh start-budget</c>, PlayerPage.StartBudget.cs): a shorter
+/// Memory-only start-budget test switches (<c>bale-debug.sh start-budget</c>): a shorter
 /// budget for every new mount, and a one-shot hang for the next mount only, so its failure replan mounts normally.
 /// "open" never finishes opening (the mount's open holds the lifecycle until the budget stops it); "ready" opens but
 /// never reports MediaOpened (the backend waits outside the lifecycle). Release builds use the 45 s default.
 /// </summary>
 internal static class DebugStartBudget
 {
-    private static long _budgetMs = PlaybackStartBudget.BudgetMs;
+    /// <summary>As in a release build (native/bale-core).</summary>
+    private const long DefaultMs = 45_000;
+
+    private static long _budgetMs = DefaultMs;
     private static string? _hang;
 
     internal static long BudgetMs => Volatile.Read(ref _budgetMs);
@@ -24,7 +26,7 @@ internal static class DebugStartBudget
     {
         if (value == "default")
         {
-            Volatile.Write(ref _budgetMs, PlaybackStartBudget.BudgetMs);
+            Volatile.Write(ref _budgetMs, DefaultMs);
             return true;
         }
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds is < 1 or > 120) return false;
@@ -42,14 +44,7 @@ internal static class DebugStartBudget
     /// <summary>The hang for the mount being created, cleared so the next mount opens normally.</summary>
     internal static string? TakeHang() => Interlocked.Exchange(ref _hang, null);
 
-    /// <summary>Waits until <paramref name="token"/> is cancelled: the start budget, Back or suspension.</summary>
-    internal static async Task HangAsync(CancellationToken token)
-    {
-        Log.Info("player: debug start-budget hang: open waits");
-        await Task.Delay(Timeout.Infinite, token);
-    }
-
     internal static string Describe() => string.Create(CultureInfo.InvariantCulture,
-        $"start-budget={BudgetMs / 1000}s{(BudgetMs == PlaybackStartBudget.BudgetMs ? " (default)" : "")} hang={Hang}\n");
+        $"start-budget={BudgetMs / 1000}s{(BudgetMs == DefaultMs ? " (default)" : "")} hang={Hang}\n");
 }
 #endif

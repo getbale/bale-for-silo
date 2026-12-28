@@ -49,38 +49,6 @@ public class RustPortDifferentialTests
         Mpeg2: new(1920, 1080));
 
     [Fact]
-    public void RouteAndToneMapDecisionsMatch()
-    {
-        var random = new Random(1);
-        for (var run = 0; run < Runs; run++)
-        {
-            var plan = Plan(random);
-            var versions = random.Next(4) == 0 ? null : Enumerable.Range(0, random.Next(4)).Select(_ => Version(random)).ToList();
-            var (isHls, ffmpeg, force, sdr) = (random.Next(5) == 0, random.Next(6) != 0, random.Next(8) == 0, random.Next(2) == 0);
-            var hlsFfmpeg = random.Next(2) == 0;
-            // Decide changed rules on 2026-11-17 (software fallback for every FFmpeg codec); PlaybackRoutePolicyTests cover it.
-            _ = (isHls, ffmpeg, force);
-            Assert.Equal(Reference.ConsoleToneMapPolicy.RequiresToneMap(plan, sdr, versions, hlsFfmpeg),
-                ConsoleToneMapPolicy.RequiresToneMap(plan, sdr, versions is null ? null : Files(versions), hlsFfmpeg));
-            Assert.Equal(Reference.DisplayHdrPolicy.RequiresHdr10(plan), DisplayHdrPolicy.RequiresHdr10(plan));
-            Assert.Equal(Reference.DolbyVision7Policy.RequiresBaseLayer(plan), DolbyVision7Policy.RequiresBaseLayer(plan));
-        }
-    }
-
-    [Fact]
-    public void ToneMapEligibilityMatches()
-    {
-        var random = new Random(2);
-        for (var run = 0; run < Runs; run++)
-        {
-            var version = Version(random);
-            var device = Device(random);
-            Assert.Equal(Reference.ConsoleToneMapPolicy.CanManage(version, device), ManagesDynamicRange(version, device));
-            Assert.Equal(Reference.ConsoleToneMapPolicy.HasHdrOutput(device.Hdr), ConsoleToneMapPolicy.HasHdrOutput(device.Hdr));
-        }
-    }
-
-    [Fact]
     public void DisplayModeChoicesMatch()
     {
         var random = new Random(4);
@@ -96,16 +64,6 @@ public class RustPortDifferentialTests
             _ = (width, height, rate, hdr);
             Assert.Equal(Reference.DisplayHdrPolicy.PickHdr10Mode(current, modes), DisplayHdrPolicy.PickHdr10Mode(current, modes));
         }
-    }
-
-    [Fact]
-    public void SoftwareDecodeFiltersMatch()
-    {
-        // The software video lists, filters and claims changed rules on 2026-11-17 (owner: declare everything FFmpeg
-        // decodes); HardwareDecodeClaimsTests and SoftwareVideoSupportTests cover them. The unchanged parts stay here.
-        Assert.Equal(Reference.SoftwareDecodePolicy.SystemVideoCodecs, SoftwareDecodePolicy.SystemVideoCodecs);
-        Assert.Equal(Reference.SoftwareDecodePolicy.DemuxedVideoCodecs, SoftwareDecodePolicy.DemuxedVideoCodecs);
-        Assert.Equal(Reference.SoftwareDecodePolicy.SystemAudioCodecs, SoftwareDecodePolicy.SystemAudioCodecs);
     }
 
     [Fact]
@@ -150,25 +108,6 @@ public class RustPortDifferentialTests
             var rank = Reference.PlaybackFormatting.ResolutionRank(label);
             Assert.True(AutosFile(files, new(rank > 0 ? rank : 10_000, [])) == (rank > 0 ? "label" : "low"), $"label {label}");
             if (rank > 0) Assert.True(AutosFile(files, new(rank - 1, [])) == "low", $"label {label}");
-        }
-    }
-
-    [Fact]
-    public void FloatParsingMatchesDotNet()
-    {
-        foreach (var text in new[]
-        {
-            "23.976", " 24 ", "+25", "-1", "1.", ".5", ".", "", "1e3", "1E+3", "1e", "1e+", "1e-3", "Infinity", "-infinity", "+INFINITY",
-            "NaN", "-nan", "nan ", "inf", "-inf", "∞", "1,000", "1_000", "0x10", "1.2.3", "\t30\n", "\u00A030", "30\u3000", "١٢",
-            "24000", "1001", "29.97fps", "1e400", "-1e400", "4.9e-324", "1e-400", "00012", "+-1", "--1", " - 1",
-        })
-        {
-            double? expected = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
-            var bits = BaleCoreNative.Call("dotnet.parse_float", text, BaleCoreJson.Default.String, BaleCoreJson.Default.NullableUInt64);
-            double? actual = bits is { } b ? BitConverter.UInt64BitsToDouble(b) : null;
-            // .NET's and Rust's NaN bit patterns differ; NaN-ness is what matters.
-            Assert.True(Equals(expected, actual) || expected is { } e && actual is { } a && double.IsNaN(e) && double.IsNaN(a),
-                $"'{text}': .NET {expected}, Rust {actual}");
         }
     }
 
@@ -308,26 +247,6 @@ public class RustPortDifferentialTests
             Profile = Pick(random, new string?[] { null, "Main 10", "main" }),
         }).ToList(),
     };
-
-    private static DeviceCapabilities Device(Random random)
-    {
-        var claims = ConsoleEvidence.ForHardware(Series);
-        var decode = claims.VideoDecode.Where(_ => random.Next(4) != 0).ToArray();
-        return claims with
-        {
-            VideoCodecs = claims.VideoCodecs.Concat(["vc1", "mpeg2video", "vp9"]).Where(_ => random.Next(4) != 0).Distinct().ToArray(),
-            VideoDecode = decode,
-            AudioDecodeCodecs = claims.AudioDecodeCodecs.Where(_ => random.Next(3) != 0).ToArray(),
-            Containers = claims.Containers.Where(_ => random.Next(3) != 0).ToArray(),
-            OriginalHttpSupported = random.Next(6) != 0,
-            OriginalDynamicRangeMappingSupported = random.Next(4) != 0,
-            OriginalDolbyVision7BaseLayerSupported = random.Next(2) == 0,
-            OriginalDolbyVision8BaseLayerSupported = random.Next(2) == 0,
-            ProgressiveSupported = random.Next(2) == 0,
-            DisplayHdrEvidence = random.Next(4) == 0 ? "unknown" : "exact",
-            Hdr = random.Next(3) == 0 ? new HdrCapabilities { Hdr10 = random.Next(2) == 0, Hlg = random.Next(3) == 0 } : new(),
-        };
-    }
 
     private static DisplayModeFacts Mode(Random random) =>
         new(random.Next(2) == 0, random.Next(2) == 0, random.Next(8) == 0)

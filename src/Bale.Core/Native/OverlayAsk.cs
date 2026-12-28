@@ -23,10 +23,6 @@ public static class OverlayAsk
         json.WriteString("kind", isDone ? "done" : "info");
     });
 
-    public static byte[] IsShowing(long toast) => Json("is_showing", json => json.WriteNumber("toast", toast));
-
-    public static byte[] HideToast(long toast) => Json("hide_toast", json => json.WriteNumber("toast", toast));
-
     /// <summary>Only for the debug server: a release build doesn't know it.</summary>
     public static byte[] FailDialogs(bool isOn) => Json("fail_dialogs", json => json.WriteBoolean("is_on", isOn));
 

@@ -159,7 +159,7 @@ impl Running {
                 Change::SeekLanded => film.tell(News::SeekLanded),
                 Change::Failed => film.tell(News::Broke),
                 Change::Ended => film.tell(News::Ended),
-                Change::Runs(runs) => film.tell(News::Runs(runs)),
+                Change::Runs(_) => film.tell(News::Runs),
                 Change::ClockStopped(true) => {
                     film.log("engine: clock stopped without a waiting event");
                 }

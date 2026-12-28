@@ -1,3 +1,4 @@
+mod debug_route;
 mod recorded;
 mod rule_cases;
 mod rules;

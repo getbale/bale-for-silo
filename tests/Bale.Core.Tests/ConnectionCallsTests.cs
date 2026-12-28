@@ -35,9 +35,6 @@ public sealed class ConnectionCallsTests
         ["playback.connection"] = (Connection, true, async player => await player.ConnectionAsync()),
         ["playback.speed_test"] = (Probe, false, player => MeasureAsync(player, ConnectionSpeedTestMode.Quick, 25_000)),
         ["playback.speed_test for Settings"] = (Probe, false, player => MeasureAsync(player, ConnectionSpeedTestMode.Accurate, 25_000)),
-        ["playback.route_event"] = ("/api/v2/playback/route-events", false, async player => await player.ReportRouteAsync(
-            new("adoption", 125_000, 2, 9_000, 6_000, 63_000, BufferingQualityMode.Always, BufferingAction.Lowered, 44_100) { ThroughputKbps = 30_000 },
-            PlaybackTestSupport.Start(), "s/1 é", new() { PlanId = "plan \"1\"", PlanAttemptKey = "key", AppliedQuirks = [new() { Id = "q" }] })),
     };
 
     public static TheoryData<string> CallNames => new(Calls.Keys);

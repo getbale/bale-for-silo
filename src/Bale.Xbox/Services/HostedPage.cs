@@ -6,9 +6,8 @@ using Bale.Xbox.Controls;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The host's side of a page while it is on screen, the shell's too: what it gets of the settings that the player reads, what a
-/// screen reader reads of it, and the player that it starts (host.rs's <c>Request</c>). What it shows, reads, keeps and opens is
-/// native/bale-app's.
+/// The host's side of a page while it is on screen, the shell's too: what it gets of the settings that this side still reads,
+/// and what a screen reader reads of it (host.rs's <c>Request</c>). What it shows, reads, keeps and opens is native/bale-app's.
 /// </summary>
 internal sealed partial class HostedPage
 {
@@ -16,7 +15,6 @@ internal sealed partial class HostedPage
     private readonly HashSet<string> _parts;
     /// <summary>Null for a page that is nobody's: whoever is signed in can change under it.</summary>
     private readonly SiloClient? _client;
-    private readonly string? _profile;
 
     /// <param name="wanted">window/host.rs's <c>Wanted</c>.</param>
     internal HostedPage(JsonElement wanted, PagesElement element)
@@ -26,7 +24,6 @@ internal sealed partial class HostedPage
         _parts = wanted.GetProperty("parts").EnumerateArray().Select(part => part.GetString()!).ToHashSet(StringComparer.Ordinal);
         Kind = Text(wanted, "kind")!;
         if (_parts.Contains("viewer")) _client = Session.Client;
-        _profile = _client?.ProfileId;
     }
 
     internal AppPage Page { get; }
@@ -40,12 +37,6 @@ internal sealed partial class HostedPage
 
     private bool IsSettings => _parts.Contains("on_this_xbox");
 
-    /// <summary>It left the screen. Something that it asked for before may still come.</summary>
-    private bool _wasLeft;
-
-    /// <summary>The viewer it was opened for is still the one who is here.</summary>
-    private bool IsForViewer => _client is null || (ReferenceEquals(_client, Session.Client) && _client.ProfileId == _profile);
-
     // ---- On and off the screen
 
     /// <summary>What the player's side knows of what the page starts with. The rest is Rust's.</summary>
@@ -53,11 +44,9 @@ internal sealed partial class HostedPage
         playback: IsTitle && _client is { } player ? Playback(player) : null,
         settings: IsSettings && _client is { } setter ? PlayerSettingsOf(setter) : null);
 
-    internal void Close()
-    {
-        _wasLeft = true;
-        _headStart = null;
-    }
+    /// <summary>What Auto goes by as far as this side knows it: the display is Rust's.</summary>
+    private static AppPlayback Playback(SiloClient client) =>
+        new(XboxAudioCapabilities.Current, client.Settings.AudioLanguage is { Known: true } setting ? setting.Language : null);
 
     // ---- What the page asks for
 
@@ -72,7 +61,6 @@ internal sealed partial class HostedPage
             return;
         }
         if (OnReadingRequest(what, request)) return;
-        if (isOnScreen && isCurrent && OnTitleRequest(what, request)) return;
         if (IsSettings) OnSettingsRequest(what, request, isCurrent);
     }
 

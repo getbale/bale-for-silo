@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-pub use self::reading::{ConnectionState, Schedule};
+pub use self::reading::{ConnectionState, Schedule, at_start};
 use crate::api::{ApiError, Stop};
 use crate::api_session::ApiSession;
 use crate::connection_settings::{ConnectionSpeedNoticeKind, format_rate};
@@ -665,7 +665,7 @@ impl Asked {
 }
 
 /// In 100 ns since 1970, as the server's times.
-fn now() -> i64 {
+pub fn now() -> i64 {
     i64::try_from(since_1970().as_nanos() / 100).unwrap_or(i64::MAX)
 }
 

@@ -92,7 +92,7 @@ internal sealed partial class DebugServer
             {
                 using var source = await creation;
                 Log.Info("Debug FFmpeg: created; before player");
-                // Disposed on the UI thread during cleanup, before the source, as PlayerPage.DisposeMount does:
+                // Disposed on the UI thread during cleanup, before the source, as a film does:
                 // disposing from the worker after the scope ended left ~25-100 MiB of native memory per probe.
                 var player = await OnFfmpegUiAsync(() => new MediaPlayer { IsMuted = true, AutoPlay = false });
                 var renderTarget = new FfmpegRenderTarget();

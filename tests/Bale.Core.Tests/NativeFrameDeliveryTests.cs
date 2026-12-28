@@ -79,14 +79,11 @@ public class NativeFrameDeliveryTests
         Assert.DoesNotContain("args.Request.Sample =", observer);
         Assert.DoesNotContain("sample.Buffer", observer);
         Assert.DoesNotContain("ex.Message", observer);
-        var mount = Read("xbox-src/PlayerPage.Mount.cs");
-        Assert.True(mount.IndexOf("media.FrameDelivery?.Dispose()", StringComparison.Ordinal) is var detached and > 0
-            && detached < mount.IndexOf("media.Film.Close();", StringComparison.Ordinal));
-        var stats = Read("PlayerPage.Stats.cs.txt");
-        Assert.Contains("(\"Dropped (engine)\", media?.Player is not null", stats);
-        Assert.DoesNotContain("(\"Dropped frames\", \"unavailable\")", stats);
-        Assert.Contains("frames.RecentLateFramesPerSecond", stats);
-        Assert.Contains("frames?.DeliveredAheadSeconds", stats);
+        // The page is told before the film closes (native/bale-app/src/player_flow/closing.rs).
+        XboxSource.InOrder(XboxSource.Method(Read("xbox-src/PlayerPage.Host.cs"), "private void HidePicture("), "_figures.PictureGoes(film);", "picture.Dispose();");
+        var figures = Read("xbox-src/Services/DebugPlayerFigures.cs");
+        Assert.Contains("frames.RecentLateFramesPerSecond", figures);
+        Assert.Contains("frames?.DeliveredAheadSeconds", figures);
         Assert.Contains("player.DebugStatsRows", Read("DebugServer.cs.txt"));
     }
 
@@ -102,12 +99,11 @@ public class NativeFrameDeliveryTests
             Assert.Contains(required, observer);
         // The trace's own reset at a seek and at a source's start: PlaybackFrameRecordProcessorTests.
         Assert.Contains("bale_frame_observer_mark(_observer, seeking ? 3u : 4u)", observer);
-        Assert.Contains("() => film.Reads().File is { } file ? (file.DemandWaits, file.DemandWaitTime) : null);", Read("PlayerPage.Stats.cs.txt"));
-        var stats = Read("PlayerPage.Stats.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER", stats);
-        Assert.Contains("_attempt?.Media?.FrameDelivery?.DescribeLateFrameTrace()", stats);
-        Assert.Contains("_attempt?.Media?.FrameDelivery?.ResetLateFrameTrace()", stats);
-        Assert.Contains("frame trace unavailable (no software video observer)\\n", stats);
+        var figures = Read("xbox-src/Services/DebugPlayerFigures.cs");
+        Assert.StartsWith("#if DEBUG_SERVER", figures);
+        Assert.Contains("() => DebugFilm.Now(film)?.Network);", figures);
+        Assert.Contains("_frames?.DescribeLateFrameTrace() ?? \"frame trace unavailable (no software video observer)\\n\"", figures);
+        Assert.Contains("_frames?.ResetLateFrameTrace();", figures);
         var endpoint = Read("DebugServer.Stats.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", endpoint);
         Assert.Contains("FrameTraceAsync(bool reset = false) => OnStatsUiAsync", endpoint);

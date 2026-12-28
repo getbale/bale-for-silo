@@ -11,13 +11,7 @@ internal enum ToastKind { Info, Done }
 /// </summary>
 internal static class Toasts
 {
-    /// <summary>Shows a toast (replacing the one showing) and returns its id for <see cref="IsShowing"/>.</summary>
-    internal static long Show(string title, string? detail = null, ToastKind kind = ToastKind.Info) =>
+    /// <summary>Shows a toast (replacing the one showing).</summary>
+    internal static void Show(string title, string? detail = null, ToastKind kind = ToastKind.Info) =>
         OverlayLayer.Ask(OverlayAsk.Toast(title, detail, isDone: kind == ToastKind.Done));
-
-    /// <summary>Whether the toast <paramref name="id"/> from <see cref="Show"/> is still the one showing.</summary>
-    internal static bool IsShowing(long id) => OverlayLayer.Ask(OverlayAsk.IsShowing(id)) == 1;
-
-    /// <summary>Takes the toast <paramref name="id"/> away now if it is still the one showing.</summary>
-    internal static void Hide(long id) => OverlayLayer.Ask(OverlayAsk.HideToast(id));
 }

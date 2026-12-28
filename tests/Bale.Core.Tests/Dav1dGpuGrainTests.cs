@@ -1,9 +1,4 @@
-using System.Globalization;
-using System.Xml.Linq;
-using Bale.Core.Playback;
 using Bale.Core.Settings;
-using Bale.Xbox.Services;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -15,17 +10,9 @@ namespace Bale.Core.Tests;
 public sealed class Dav1dGpuGrainTests
 {
     [Fact]
-    public void NoGrainSettingIsLeftInTheAppOrItsPlumbing()
+    public void NoGrainSettingIsLeftInTheApp()
     {
-        // The stored value is never read (Retired in native/bale-core/src/app_storage/names.rs), so no property or per-attempt
-        // capture remains.
+        // The stored value is never read (Retired in native/bale-core/src/app_storage/names.rs), so no property remains.
         Assert.Null(typeof(StoredSettings).GetProperty("Dav1dGpuFilmGrain"));
-        Assert.DoesNotContain("GpuFilmGrain", Read("PlayerPage.cs.txt"));
-        var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Equal("3", Option(Open(film: "av1 1080p", change: film => film with { Attempt = film.Attempt with { Av1Decoder = "dav1d" } }),
-            "bale_film_grain_mode"));
-        Assert.DoesNotContain("GpuFilmGrain", media);
     }
-
-    private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

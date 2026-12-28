@@ -12,11 +12,6 @@ public static class StoredSettings
     /// <summary>Settings › SDR Brightness (app_storage/device.rs's <c>SDR_WHITES</c>); the default when the stored value can't be read or isn't one.</summary>
     public static int SdrWhiteNits => Read(new("sdr_white_nits")).GetInt32();
 
-    /// <summary><see cref="HardwareDecoding"/>; On when the stored value can't be read or isn't one.</summary>
-    public static string HardwareDecodingMode => Text(new("hardware_decoding"))!;
-
-    /// <summary>Which login the player's journal belongs to (repository/SequencedPlayback.kt); made when there is none.</summary>
-    public static string PlaybackLogin(string accountScope) => Text(OfAccount(accountScope))!;
 
     /// <summary>For <see cref="ISettingsMemory"/>.</summary>
     public static string? Remembered(string what, string viewer) => Text(OfViewer(what, viewer));
@@ -30,7 +25,6 @@ public static class StoredSettings
     /// <summary>A setting's name in calls.rs, and what says whose it is.</summary>
     private readonly record struct Setting(string Name, Action<Utf8JsonWriter>? Whose = null);
 
-    private static Setting OfAccount(string scope) => new("playback_login", json => json.WriteString("account_scope", scope));
 
     private static Setting OfViewer(string what, string viewer) => new("remembered", json =>
     {

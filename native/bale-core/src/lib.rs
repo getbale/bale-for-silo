@@ -11,7 +11,6 @@ mod counting_allocator;
 
 pub mod abi;
 pub mod abi_api;
-pub mod abi_buffering;
 pub mod abi_calendar_locale;
 pub mod abi_card_overlay;
 pub mod abi_layout;
@@ -20,14 +19,9 @@ pub mod abi_meters;
 pub mod abi_packet_source;
 pub mod abi_page;
 pub mod abi_pictures;
-pub mod abi_playback_closed_captions;
-pub mod abi_playback_seek;
 pub mod abi_player;
 pub mod abi_progressive;
-pub mod abi_seek_watchdog;
-pub mod abi_start_budget;
 pub mod abi_stream;
-pub mod abi_throughput;
 pub mod account_calls;
 pub mod api;
 pub mod api_session;
@@ -118,6 +112,8 @@ pub mod rail;
 pub mod range_stream;
 mod rating_sources;
 pub mod reanchor;
+#[cfg(test)]
+mod recorded_rules;
 #[cfg(test)]
 mod recorded_scripts;
 pub mod region_formats;

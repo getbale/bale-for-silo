@@ -17,7 +17,6 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed partial class FilmPicture : IDisposable
 {
-    private readonly Film _film;
     private readonly Border _host;
     private readonly Canvas _view = new();
     private readonly ContainerVisual _place = Window.Current.Compositor.CreateContainerVisual();
@@ -30,9 +29,9 @@ internal sealed partial class FilmPicture : IDisposable
     private uint? _format;
 #endif
 
-    internal FilmPicture(Film film, Border host)
+    internal FilmPicture(ulong film, Border host)
     {
-        (_film, _host) = (film, host);
+        (Film, _host) = (film, host);
         ElementCompositionPreview.SetElementChildVisual(_view, _place);
         host.Child = _view;
         Layout();
@@ -46,6 +45,9 @@ internal sealed partial class FilmPicture : IDisposable
         }
         catch (Exception) { _hdmi = null; }
     }
+
+    /// <summary>The number of the film that it shows.</summary>
+    internal ulong Film { get; }
 
     /// <summary>Lends the visual that the film fills, and says the size of the picture.</summary>
     internal void Show(Action<nint, (uint Width, uint Height)> open)
@@ -76,7 +78,7 @@ internal sealed partial class FilmPicture : IDisposable
         }
         _place.Size = new((float)bounds.Width, (float)bounds.Height);
         _size = (width, height);
-        _film.Resize(width, height);
+        PlayerHost.ResizeFilm(Film, width, height);
 #if DEBUG_SERVER
         if (_format is { } format) _memory.Set(width, height, format);
 #endif

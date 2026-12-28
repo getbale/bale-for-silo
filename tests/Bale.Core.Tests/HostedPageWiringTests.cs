@@ -6,7 +6,6 @@ namespace Bale.Core.Tests;
 public sealed class HostedPageWiringTests
 {
     private static readonly string Page = Read("Services/HostedPage.cs");
-    private static readonly string Titles = Read("Services/HostedPage.Titles.cs");
     private static readonly string Settings = Read("Services/HostedPage.Settings.cs");
     private static readonly string Calls = Read("Services/PagesWindow.Calls.cs");
     private static readonly string Session = Read("Services/Session.cs");
@@ -18,26 +17,19 @@ public sealed class HostedPageWiringTests
     [InlineData("focused")]
     [InlineData("focused_field")]
     [InlineData("bar_items")]
-    [InlineData("prepare_player")]
     public void EveryRequestIsAnswered(string request) =>
-        Assert.Contains($"case \"{request}\"", Page + Titles);
+        Assert.Contains($"case \"{request}\"", Page);
 
     // ---- On screen, and for whom
 
-    /// <summary>bale_ui still asks and answers while the page fades out, and a title to play may only be here by then.</summary>
+    /// <summary>bale_ui still asks and answers while the page fades out.</summary>
     [Fact]
     public void APageThatWasLeftOpensNothing()
     {
         InOrder(Method(Page, "internal void OnRequest("), "if (isOnScreen && isCurrent) OnShellRequest(", "if (OnReadingRequest(",
-            "if (isOnScreen && isCurrent && OnTitleRequest(", "OnSettingsRequest(what, request, isCurrent);");
-        InOrder(Method(Titles, "internal async Task LoadPlayAsync("), "await CardPlayback.RequestAsync(client, contentId, library);",
-            "if (_wasLeft || !IsForViewer) return;", "PagesWindow.Prepare(request);", "WindowEvent.PlayReady(Page.Id)");
+            "OnSettingsRequest(what, request, isCurrent);");
         InOrder(Method(Settings, "private void OnSettingsRequest("), "if (!isCurrent", "return;", "RememberBufferingQuality(");
     }
-
-    /// <summary>What the page follows ends with it. The rest of its visit is Rust's (native/bale-native/src/app_abi/run.rs).</summary>
-    [Fact]
-    public void NothingOfThePageOutlastsIt() => InOrder(Method(Page, "internal void Close()"), "_wasLeft = true;", "_headStart = null;");
 
     // ---- A title
 
@@ -48,19 +40,9 @@ public sealed class HostedPageWiringTests
     [Fact]
     public void AVisitBringsTheConsolesFacts()
     {
-        InOrder(Method(Titles, "private static AppPlayback Playback("), "XboxAudioCapabilities.Current", "client.Settings.AudioLanguage");
+        InOrder(Method(Page, "private static AppPlayback Playback("), "XboxAudioCapabilities.Current", "client.Settings.AudioLanguage");
         Assert.Contains("playback: IsTitle && _client is { } player ? Playback(player) : null", Page);
     }
-
-    [Fact]
-    public void ThePlayersEndCountsAfterItsLastReport() =>
-        InOrder(Read("PlayerPage.xaml.cs"), "private async Task StopAttemptAsync()", "await StopSessionAsync(attempt, position);", "finally",
-            "attempt.Client.Detail.NoteChange();", "public bool OnBack()");
-
-    /// <summary>The next episode is asked for in its series' library (native/bale-app/src/player_face/tests/up_next.rs), and keeps it.</summary>
-    [Fact]
-    public void TheNextEpisodeStaysInItsLibrary() =>
-        Assert.Contains("TakeNext(start, _request?.Detail.LibraryId);", Read("PlayerPage.Face.cs"));
 
     // ---- Settings
 
@@ -91,7 +73,7 @@ public sealed class HostedPageWiringTests
         // The same login with another profile: what was read for the one before isn't the next one's.
         InOrder(Method(client, "public static SiloClient? OfApp("), "return null;", "IsSameAs(native)", "native.Dispose();", "before.ForgetReadChoices();", "return before;");
         foreach (var change in new[] { ".SignIn(", ".UseProfile(", ".ForgetSession(", ".SignOutAsync(", ".RestoreSession(", "new SiloClient(" })
-            Assert.DoesNotContain(change, Page + Titles + Settings + Calls + Session);
+            Assert.DoesNotContain(change, Page + Settings + Calls + Session);
     }
 
     // ---- The debug server's made-up servers, accounts and profiles

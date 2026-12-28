@@ -341,7 +341,7 @@ fn a_call_gives_what_bale_reads() {
     }
 }
 
-/// `PlaybackServerEnds` and `PlaybackSessionLoss` go by the type of a problem document, whatever its status.
+/// What ends a session goes by the type of a problem document, whatever its status.
 #[test]
 fn a_refusal_says_what_the_server_says() {
     let problem = json!({

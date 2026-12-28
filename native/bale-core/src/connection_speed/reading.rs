@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 use serde::{Deserialize as Read, Serialize, Serializer};
 
+use super::Known;
 use crate::api::{ApiError, Stop};
 use crate::api_session::ApiSession;
 use crate::catalog::wire::{Stamp, Wire};
@@ -13,8 +14,9 @@ use crate::connection_settings::{
     ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput, ProbeInput,
 };
 use crate::http_redirect::{is_same_server, resolve};
-use crate::meters::MAX_KBPS;
+use crate::meters::{MAX_KBPS, MIN_KBPS};
 use crate::playback_calls::{connection, session};
+use crate::player_session::features::{Connection, Limits};
 
 const TICKS_PER_SECOND: i64 = 10_000_000;
 /// The .NET ticks of 1970, which is where [`Stamp`] counts from.
@@ -22,6 +24,13 @@ const TICKS_OF_1970: i64 = 621_355_968_000_000_000;
 /// The server's clock may be this far ahead of the Xbox's.
 const CLOCK_MARGIN: i64 = 5 * 60 * TICKS_PER_SECOND;
 const USUAL_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// The server has a speed test, and takes the estimate that a play sends, for which it needs the other feature.
+fn is_offered(offer: &session::Capabilities) -> bool {
+    let named = || offer.features.iter().flatten().flatten();
+    let has = |name| named().any(|feature| feature == name);
+    has("connection_speed_v1") && has("buffering_quality_v1")
+}
 
 /// The speed test that the server offers.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -43,10 +52,7 @@ fn seconds<S: Serializer>(time: &Duration, serializer: S) -> Result<S::Ok, S::Er
 impl Schedule {
     /// None: the server has no test, or it isn't on this server. The request carries the login, which goes nowhere else.
     pub fn of(offer: &session::Capabilities, server: &str) -> Option<Self> {
-        let features = offer.features.as_ref()?;
-        let has = |name| features.iter().flatten().any(|feature| feature == name);
-        // The estimate that a play sends needs the other one.
-        if !(has("connection_speed_v1") && has("buffering_quality_v1")) {
+        if !is_offered(offer) {
             return None;
         }
         let url = offer.bandwidth_probe_url.as_deref()?;
@@ -85,13 +91,23 @@ impl Schedule {
             && measured_at <= now + CLOCK_MARGIN
     }
 
+    /// What a test and a play measured, as far as it still counts.
+    fn current<'a>(
+        &self,
+        state: &'a ConnectionState,
+        now: i64,
+    ) -> (Option<&'a Probe>, Option<&'a Sample>) {
+        let (probe, sample) = (state.probe.as_ref(), state.playback_sample.as_ref());
+        (
+            probe.filter(|probe| self.is_current(&probe.measured_at, now)),
+            sample.filter(|sample| self.is_current(&sample.measured_at, now)),
+        )
+    }
+
     /// Whether what is known says enough of the connection. A figure that is only a lower bound, as a play's always is, says
     /// enough while it reaches the target. Without a target any figure does.
     pub fn is_proven_by(&self, state: &ConnectionState, now: i64) -> bool {
-        let probe = state.probe.as_ref();
-        let probe = probe.filter(|probe| self.is_current(&probe.measured_at, now));
-        let sample = state.playback_sample.as_ref();
-        let sample = sample.filter(|sample| self.is_current(&sample.measured_at, now));
+        let (probe, sample) = self.current(state, now);
         if probe.is_none() && sample.is_none() {
             return false;
         }
@@ -103,11 +119,41 @@ impl Schedule {
             || kbps.into_iter().flatten().any(|kbps| kbps >= target)
     }
 
+    /// What a start tells the server of the connection's speed: the highest reading that is still current.
+    fn estimate(&self, state: &ConnectionState, now: i64) -> Option<i32> {
+        let (probe, sample) = self.current(state, now);
+        let kbps = [probe.map(|probe| probe.kbps), sample.map(|it| it.kbps)];
+        let best = kbps.into_iter().flatten().max()?;
+        (MIN_KBPS..=MAX_KBPS)
+            .contains(&i64::from(best))
+            .then_some(best)
+    }
+
     /// Whether Bale tests by itself now. `held_until`: the server wanted to be left alone until then.
     pub fn is_test_due(&self, state: &ConnectionState, now: i64, held_until: Option<i64>) -> bool {
         self.is_automatic
             && !self.is_proven_by(state, now)
             && held_until.is_none_or(|until| now >= until)
+    }
+}
+
+/// What a start says of the connection. A metered one says nothing, and without a reading the server fills in its own.
+/// `offer`: what `server` offers now, whose conditions count rather than the ones that `known` came with.
+pub fn at_start(
+    known: &Known,
+    offer: &session::Capabilities,
+    server: &str,
+    limits: Limits,
+    now: i64,
+) -> Connection {
+    let sends_estimates = is_offered(offer) && !known.is_metered;
+    let estimate = || Schedule::of(offer, server)?.estimate(known.state.as_ref()?, now);
+    Connection {
+        sends_estimates,
+        estimate_kbps: (sends_estimates && !limits.ignored)
+            .then(estimate)
+            .flatten(),
+        limits,
     }
 }
 

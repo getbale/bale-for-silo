@@ -96,7 +96,7 @@ internal sealed class DebugTitleNavigation(SiloClient client, string? library, F
         if (!Current()) return (Conflict, Changed);
         if (refreshed.ContentId != target || refreshed.PlaysEpisodes)
             return (Conflict, "server detail does not describe the Detail Play target\n");
-        if (refreshed.Files.Played(file) is null)
+        if (!refreshed.Files.Has(file))
             return ("404 Not Found", "unknown file id for the Detail Play target (checked fresh server detail)\n");
         tell("pick_file", json => json.WriteString("file", file));
         while (State.File != file)

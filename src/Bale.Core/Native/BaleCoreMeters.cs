@@ -17,57 +17,6 @@ internal struct NativeSpeedResult
     public byte LowerBound;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeSmoothnessSnapshot
-{
-    public ulong DroppedFrames;
-    public double MissedFrames;
-    public double MissedPercent;
-    public long Stalls;
-    public double StalledSeconds;
-    public double LongestStallSeconds;
-    public long RecentStalls;
-    public double RecentStalledSeconds;
-    public long NetworkStalls;
-    public double NetworkStalledSeconds;
-    public double WallSeconds;
-    public double MediaSeconds;
-    public double ActiveSeconds;
-    public byte HasMissedFrames;
-    public byte HasMissedPercent;
-    private byte _pad0;
-    private byte _pad1;
-    private byte _pad2;
-    private byte _pad3;
-    private byte _pad4;
-    private byte _pad5;
-
-    public readonly Playback.PlaybackSmoothnessSnapshot ToManaged() => new(
-        DroppedFrames,
-        HasMissedFrames != 0 ? MissedFrames : null,
-        HasMissedPercent != 0 ? MissedPercent : null,
-        Stalls,
-        StalledSeconds,
-        LongestStallSeconds,
-        RecentStalls,
-        RecentStalledSeconds,
-        NetworkStalls,
-        NetworkStalledSeconds,
-        WallSeconds,
-        MediaSeconds,
-        ActiveSeconds);
-}
-
-internal sealed class SmoothnessHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreMeters.bale_core_smoothness_destroy(handle); return true; }
-}
-
-internal sealed class ThroughputHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreMeters.bale_core_throughput_destroy(handle); return true; }
-}
-
 internal sealed class SpeedHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
 {
     protected override bool ReleaseHandle() { BaleCoreMeters.bale_core_speed_destroy(handle); return true; }
@@ -89,18 +38,10 @@ internal static unsafe partial class BaleCoreMeters
         finally { BaleCoreNative.Free(buffer, length); }
     }
 
-    [DllImport(Library, ExactSpelling = true)] public static extern ThroughputHandle bale_core_throughput_create();
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_throughput_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern long bale_core_throughput_sample(ThroughputHandle handle, long bytes, long ticks);
-
     [DllImport(Library, ExactSpelling = true)] public static extern SpeedHandle bale_core_speed_create(byte quick, int targetKbps, byte hasTarget);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_speed_destroy(nint handle);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_speed_add(SpeedHandle handle, long elapsedMs, long bytes);
     [DllImport(Library, ExactSpelling = true)] public static extern long bale_core_speed_stop_at(SpeedHandle handle, long nowMs);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_speed_result(SpeedHandle handle, long stopMs, long endedMs, byte hasEnded, NativeSpeedResult* output);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_speed_window_kbps(SpeedHandle handle, byte** output, nuint* outputLength);
-
-    [DllImport(Library, ExactSpelling = true)] public static extern SmoothnessHandle bale_core_smoothness_create();
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_smoothness_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_smoothness_read(SmoothnessHandle handle, double seconds, double framesPerSecond, byte hasFps, NativeSmoothnessSnapshot* output);
 }

@@ -65,10 +65,6 @@ internal static class PlaybackStartBuilder
     public static PlaybackDeviceContext DeviceContext(ClientIdentity identity) =>
         Build("file", "profile", "attempt-id", 0, PlaybackSelection.Auto, ConsoleEvidence.Default, identity).ClientPlaybackContext.Device;
 
-    public static IReadOnlyList<string> OriginalClaims(DeviceCapabilities device) =>
-        Build("file", "profile", "attempt-id", 0, PlaybackSelection.Auto, device, PlaybackTestSupport.Identity)
-            .ClientPlaybackContext.Deliveries["original_http"].ValidatedClaims;
-
     /// <summary>What goes to the server for <paramref name="request"/> (features.rs, <c>negotiate_start</c>).</summary>
     public static PlaybackStartRequestV3 Sent(PlaybackStartRequestV3 request, IReadOnlyList<string>? serverFeatures) =>
         PlaybackProbe.Ask<PlaybackStartRequestV3>("sent_start",
@@ -87,10 +83,6 @@ internal static class PlaybackReplan
         PlaybackRouteDecision? failedRoute = null) => PlaybackProbe.Ask<PlaybackReplanRequestV3>("replan.failure",
             new { start, plan, planAttemptId, priorAttemptedKeys, attemptCount, sourcePositionSeconds, failure, route = failedRoute });
 
-    public static PlaybackReplanRequestV3 ForToneMapFailure(PlaybackStartRequestV3 start, PlaybackPlan plan, string planAttemptId,
-        IReadOnlyList<string> priorAttemptedKeys, int attemptCount, double sourcePositionSeconds) => PlaybackProbe.Ask<PlaybackReplanRequestV3>(
-            "replan.tone_map", new { start, plan, planAttemptId, priorAttemptedKeys, attemptCount, sourcePositionSeconds });
-
     public static PlaybackReplanRequestV3 ForHdrOutputFailure(PlaybackStartRequestV3 start, PlaybackPlan plan, string planAttemptId,
         IReadOnlyList<string> priorAttemptedKeys, int attemptCount, double sourcePositionSeconds) => PlaybackProbe.Ask<PlaybackReplanRequestV3>(
             "replan.hdr_output", new { start, plan, planAttemptId, priorAttemptedKeys, attemptCount, sourcePositionSeconds });
@@ -103,14 +95,6 @@ internal static class PlaybackReplan
         IReadOnlyList<string> priorAttemptedKeys, int attemptCount, double sourcePositionSeconds, int? audioIndex, int? subtitleIndex) =>
         PlaybackProbe.Ask<PlaybackReplanRequestV3>("replan.tracks",
             new { start, plan, planAttemptId, priorAttemptedKeys, attemptCount, sourcePositionSeconds, audioIndex, subtitleIndex });
-
-    public static PlaybackReplanRequestV3 ForQualityChange(PlaybackStartRequestV3 start, PlaybackPlan plan, string planAttemptId,
-        IReadOnlyList<string> priorAttemptedKeys, int attemptCount, double sourcePositionSeconds, BufferingQualityReplan change) =>
-        PlaybackProbe.Ask<PlaybackReplanRequestV3>("replan.quality",
-            new { start, plan, planAttemptId, priorAttemptedKeys, attemptCount, sourcePositionSeconds, change });
-
-    public static PlaybackReplanRequestV3 WithClientReplan(PlaybackReplanRequestV3 request, BufferingQualityReplan? client) =>
-        PlaybackProbe.Ask<PlaybackReplanRequestV3>("replan.with_client", new { request, client });
 
     public static PlaybackReplanRequestV3 ForAudioReport(PlaybackReplanRequestV3 request) =>
         PlaybackProbe.Ask<PlaybackReplanRequestV3>("replan.audio_report", new { request });
@@ -156,15 +140,11 @@ internal static class PlaybackBodies
     private static readonly ConditionalWeakTable<PlaybackClient, Dictionary<string, PlaybackAttempt>> Plays = [];
 
     public static async Task<PlaybackDecision> StartAsync(this PlaybackClient client, PlaybackStartRequestV3 request,
-        IPlaybackInstallationId installation, CancellationToken cancellationToken = default) =>
-        (await client.StartAsync(request, installation, null, cancellationToken)).Decision;
-
-    public static async Task<PlaybackStarted> StartAsync(this PlaybackClient client, PlaybackStartRequestV3 request,
-        IPlaybackInstallationId installation, PlaybackHeadStart? headStart, CancellationToken cancellationToken = default)
+        IPlaybackInstallationId installation, CancellationToken cancellationToken = default)
     {
-        var started = await client.StartAsync(request.ProfileId, json => Write(json, "body", request), installation, headStart, cancellationToken);
+        var started = await client.StartAsync(request.ProfileId, json => Write(json, "body", request), installation, cancellationToken);
         if (started.Attempt is { } play) Plays.GetOrCreateValue(client)[request.PlaybackAttemptId] = play;
-        return started;
+        return started.Decision;
     }
 
     /// <summary>Asks for the play that started with this attempt's name, or for one that nobody asked the server for.</summary>
@@ -184,22 +164,6 @@ internal static class PlaybackBodies
             client.WriteLimits(json);
         }, BaleCoreApiJson.Default.PlaybackNewPlan, cancellationToken);
         return answer.Decision;
-    }
-
-    /// <summary>A play of this session that no server was asked for, with this start and plan.</summary>
-    public static PlaybackAttempt Assume(this PlaybackClient client, string sessionId, PlaybackStartRequestV3 start, PlaybackPlan plan,
-        IPlaybackInstallationId installation, IReadOnlyList<string>? serverFeatures = null)
-    {
-        var player = client.OpenPlayer();
-        var decision = new PlaybackDecision
-        {
-            Outcome = "playable", SessionId = sessionId, PlaybackPlan = plan, ServerFeatures = serverFeatures?.ToList(),
-        };
-        var number = Assumed(player, start, decision, installation);
-        var decoders = start.ClientCapabilities.VideoDecode.ToArray();
-        var asked = new PlaybackAsked(start.FileId, start.AudioTrackId, start.AudioTrackIndex, start.SubtitleTrackIndex, start.QualityPreference,
-            ConsoleToneMapPolicy.HasHdrOutput(start.ClientPlaybackContext.Output.HdrDetails), decoders);
-        return new(client, player, number, decision, asked);
     }
 
     private static ulong PlayOf(BaleCoreApi.Player player, string sessionId, PlaybackReplanRequestV3 request, IPlaybackInstallationId installation) =>

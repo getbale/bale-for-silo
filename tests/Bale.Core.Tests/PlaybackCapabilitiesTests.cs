@@ -137,38 +137,4 @@ public class PlaybackCapabilitiesTests
         Assert.Contains("av1", start.ClientPlaybackContext.Deliveries["original_http"].VideoCodecs);
         Assert.DoesNotContain("av1", start.ClientPlaybackContext.Deliveries["hls"].VideoCodecs);
     }
-
-    [Fact]
-    public void ReplansRetainTheRaisedSnapshotExceptWhenTheAv1DecoderFails()
-    {
-        var device = ConsoleEvidence.Default with { VideoDecode = ConsoleEvidence.BuildVideoDecode(rav1g: true) };
-        var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null,
-            PlaybackSelection.Auto, device, PlaybackTestSupport.Identity);
-        var plan = PlaybackRoutePolicyTests.Plan("original_http", "av1", "aac");
-        plan.Source!.Width = 3840;
-        plan.Source.Height = 2160;
-        var route = FilmRoutes.Decide(plan, false);
-        Assert.True(route.UseFfmpeg);
-        Assert.True(route.SoftwareVideo);
-        Assert.Equal(3840, route.VideoWidth);
-        Assert.Equal(2160, route.VideoHeight);
-        foreach (var request in new[]
-        {
-            PlaybackReplan.ForSeek(start, plan, "plan-attempt", [], 1, 42),
-            PlaybackReplan.ForFailure(start, plan, "plan-attempt", [], 1, 42, new("http_failure")),
-            PlaybackReplan.ForHdrOutputFailure(start, plan, "plan-attempt", [], 1, 42),
-        })
-        {
-            PlaybackProbe.AssertSame(start.ClientCapabilities.VideoDecode, request.ClientCapabilities.VideoDecode);
-            Assert.Contains(request.ClientCapabilities.VideoDecode,
-                decode => decode is { Codec: "av1", MaxWidth: 3840, MaxHeight: 2160, MaxFrameRate: 60, MaxBitrateKbps: 40_000 });
-        }
-        var failed = PlaybackReplan.ForFailure(start, plan, "plan-attempt", [], 1, 42, new("decoder_failure"), route);
-        Assert.DoesNotContain(failed.ClientCapabilities.VideoDecode, decode => decode.Codec == "av1");
-        Assert.DoesNotContain("av1", failed.ClientCapabilities.CodecsVideo);
-        Assert.DoesNotContain(PlaybackProtocol.SoftwareVideoDecodeFeature, failed.ClientFeatures);
-        Assert.All(failed.ClientPlaybackContext.Deliveries.Values, delivery => Assert.DoesNotContain("av1", delivery.VideoCodecs));
-        Assert.Contains("server transcode required", failed.Failure!.Message);
-        Assert.Contains(start.ClientCapabilities.VideoDecode, decode => decode.Codec == "av1" && decode.MaxHeight == 2160);
-    }
 }

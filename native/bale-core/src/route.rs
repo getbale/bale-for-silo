@@ -44,9 +44,9 @@ pub struct DecideArgs {
     pub hardware_only_above_1080p: bool,
 }
 
-/// The way a mount plays, for the film and for the page (`PlaybackRouteDecision` in C#).
-#[derive(Serialize, Debug, PartialEq)]
-#[cfg_attr(test, derive(Default, serde::Deserialize), serde(default))]
+/// The way a mount plays, for the film and for the page.
+#[derive(Clone, Default, Serialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(serde::Deserialize), serde(default))]
 pub struct RouteDecision {
     pub use_ffmpeg: bool,
     pub software_video: bool,

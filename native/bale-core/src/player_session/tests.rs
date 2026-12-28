@@ -1,9 +1,10 @@
 mod ended;
 mod head_start;
 mod journal;
+mod keeper;
 pub mod new_plans;
 pub mod player;
-mod recorded_bodies;
+pub(crate) mod recorded_bodies;
 mod replans;
 mod reports;
 pub mod samples;

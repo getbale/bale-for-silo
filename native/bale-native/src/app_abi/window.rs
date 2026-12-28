@@ -10,8 +10,8 @@
 
 mod abi;
 mod colours;
-mod coming_back;
-mod connection;
+pub mod coming_back;
+pub mod connection;
 mod fades;
 mod focus;
 mod ground;
@@ -20,7 +20,7 @@ mod keys;
 mod questions;
 mod requests;
 mod screens;
-mod session;
+pub mod session;
 mod stage;
 mod this_xbox;
 
@@ -114,6 +114,10 @@ fn later(is_idle: bool, what: &'static str, work: impl FnOnce() + Send + 'static
     }
 }
 
+pub fn ui() -> Option<UiThread> {
+    with(|window| window.ui.clone())
+}
+
 fn now() -> u64 {
     ms_since_process_start() as u64
 }
@@ -158,7 +162,7 @@ fn answer<T: DeserializeOwned>(question: &Ask) -> Option<T> {
 // ---- The way between the pages
 
 /// Something happened. It has its effect now, or right after the step that is being carried out.
-fn happen(event: Event) {
+pub fn happen(event: Event) {
     HAPPENED.with_borrow_mut(|happened| happened.push_back(event));
     carry_on();
 }
@@ -225,7 +229,7 @@ fn carry_out(step: Step) {
 }
 
 /// Reads the way. None while a step is being worked out.
-fn way<T>(read: impl FnOnce(&Navigation) -> T) -> Option<T> {
+pub fn way<T>(read: impl FnOnce(&Navigation) -> T) -> Option<T> {
     WAY.with(|way| Some(read(&*way.try_borrow().ok()?)))
 }
 

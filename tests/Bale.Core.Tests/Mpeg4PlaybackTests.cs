@@ -70,84 +70,8 @@ public class Mpeg4PlaybackTests
         Assert.Equal(expected, TitleTestSupport.Decodes(version, ConsoleEvidence.Default.VideoDecode));
     }
 
-    [Theory]
-    [InlineData("avi", "mpeg4", true)]
-    [InlineData(" AVI ", "MPEG4", true)]
-    [InlineData("mkv", "mpeg4", true)]
-    [InlineData("mp4", "mpeg4", true)]
-    [InlineData("avi", "h264", false)]
-    public void OriginalMpeg4UsesOrdinarySoftwareAndAviAlwaysUsesFfmpeg(string container, string video, bool software)
-    {
-        var plan = Plan(container, video);
-        var route = FilmRoutes.Decide(plan, false);
-        Assert.True(route.UseFfmpeg);
-        Assert.Equal(software, route.SoftwareVideo);
-        Assert.False(route.ConsoleStage || route.DolbyVision7BaseLayer);
-        Assert.False(route.SoftwareAudio); // MP3 is handed to the system audio decoder.
-        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
-        Assert.False(FilmRoutes.Decide(plan, true).UseFfmpeg);
-        plan.Stream!.Protocol = "hls";
-        Assert.False(FilmRoutes.Decide(plan, false).UseFfmpeg);
-    }
-
-    [Fact]
-    public void FfmpegOffAndFailureWithdrawMpeg4AndAviWhileSeekKeepsThem()
-    {
-        var start = Start(ConsoleEvidence.Default);
-        var off = Start(DebugFfmpegPlayback.Capabilities("off"));
-        AssertWithdrawn(off.ClientCapabilities, off.ClientPlaybackContext);
-        var plan = Plan();
-        var route = FilmRoutes.Decide(plan, false);
-        var seek = PlaybackReplan.ForSeek(start, plan, "mount", [], 1, 60);
-        PlaybackProbe.AssertSame(start.ClientCapabilities, seek.ClientCapabilities);
-        PlaybackProbe.AssertSame(start.ClientPlaybackContext, seek.ClientPlaybackContext);
-        var failed = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 60, new("player_failure"), route);
-        AssertWithdrawn(failed.ClientCapabilities, failed.ClientPlaybackContext);
-        Assert.Contains("server transcode required", failed.Failure!.Message);
-        Assert.DoesNotContain(PlaybackProtocol.SoftwareVideoDecodeFeature, failed.ClientFeatures);
-        Assert.Contains("mp3", failed.ClientCapabilities.CodecsAudio);
-        Assert.Equal(1, failed.SelectedTracks.Audio!.Index);
-        Assert.Contains("mpeg4", start.ClientCapabilities.CodecsVideo);
-        Assert.Contains("avi", start.ClientPlaybackContext.Deliveries["original_http"].Containers);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void SoftwareClaimsDependOnlyOnMeasuredDeviceSupport(bool supported)
-    {
-        var device = SoftwareDecodePolicy.ForSoftwareVideo(ConsoleEvidence.Default, supported);
-        var start = Start(device);
-        Assert.Equal(supported, start.ClientCapabilities.CodecsVideo.Contains("av1"));
-        Assert.Equal(supported, start.ClientCapabilities.CodecsVideo.Contains("mpeg4"));
-        Assert.Equal(supported, start.ClientCapabilities.VideoDecode.Any(entry => entry.Codec == "mpeg4"));
-        Assert.Equal(supported, start.ClientFeatures.Contains(PlaybackProtocol.SoftwareVideoDecodeFeature));
-        Assert.All(start.ClientCapabilities.VideoDecode.Where(entry => entry.Codec == "av1"),
-            entry => Assert.True(entry.MaxHeight <= 1080));
-    }
-
-    private static void AssertWithdrawn(ClientCodecCapabilities caps, ClientPlaybackContext context)
-    {
-        Assert.DoesNotContain("mpeg4", caps.CodecsVideo);
-        Assert.DoesNotContain(caps.VideoDecode, entry => entry.Codec == "mpeg4");
-        Assert.DoesNotContain("avi", caps.Containers);
-        Assert.All(context.Deliveries.Values, delivery =>
-        {
-            Assert.DoesNotContain("mpeg4", delivery.VideoCodecs);
-            Assert.DoesNotContain("avi", delivery.Containers);
-        });
-    }
-
     private static IEnumerable<string?> Strings(JsonElement array) => array.EnumerateArray().Select(entry => entry.GetString());
 
     private static PlaybackStartRequestV3 Start(DeviceCapabilities device) => PlaybackStartBuilder.Build("file", "profile",
         "attempt", null, new(AudioIndex: 1), device, PlaybackTestSupport.Identity);
-
-    private static PlaybackPlan Plan(string container = "avi", string video = "mpeg4") => new()
-    {
-        PlanId = "plan", PlanAttemptKey = "plan-key", Delivery = "original_http",
-        Source = new PlaybackSource { Container = container, VideoCodec = video, AudioCodec = "mp3", Width = 1920, Height = 1080 },
-        Stream = new StreamV3 { Container = container, Protocol = "http_progressive" },
-        SelectedTracks = new SelectedTracks { Audio = new TrackIdentity { Id = "file:file:audio:1", Index = 1 } },
-    };
 }

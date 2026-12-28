@@ -15,9 +15,9 @@ const MAX_VERSION_LABEL: usize = 40;
 
 #[derive(Deserialize)]
 pub struct PlanFactsArgs {
-    plan: PlaybackPlan,
+    pub plan: PlaybackPlan,
     /// The mounted transport, when known; else the plan's protocol decides.
-    is_hls: Option<bool>,
+    pub is_hls: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -232,5 +232,115 @@ mod tests {
         assert!(!serde_json::to_string(&facts).unwrap().contains("secret"));
         assert_eq!(facts.decision.as_deref(), Some("other version played"));
         assert_eq!((facts.source, facts.media_bitrate_bps), (None, None));
+    }
+
+    #[test]
+    fn the_route_and_the_decision_are_two_things() {
+        for (delivery, decision, route) in [
+            (
+                Some("original_http"),
+                Some("Direct play"),
+                Some("Native Direct"),
+            ),
+            (Some("server_remux_hls"), Some("Remux"), Some("HLS")),
+            (
+                Some("server_remux_progressive"),
+                Some("Remux"),
+                Some("Native Direct"),
+            ),
+            (Some("server_transcode_hls"), Some("Transcode"), Some("HLS")),
+            (
+                Some("progressive"),
+                Some("Direct play"),
+                Some("Native Direct"),
+            ),
+            (None, None, None),
+        ] {
+            let burned = facts(
+                json!({ "delivery": delivery, "decision_reason": "subtitle_burn_in_required" }),
+                json!([]),
+            );
+            assert_eq!(burned.backend_route, route);
+            let with_reason = decision.map(|d| format!("{d} (subtitles burned in)"));
+            assert_eq!(burned.decision, with_reason);
+            let plain = facts(json!({ "delivery": delivery }), json!([]));
+            assert_eq!(plain.decision.as_deref(), decision);
+        }
+    }
+
+    #[test]
+    fn the_open_stream_outranks_the_plans_word() {
+        let plan = json!({ "delivery": "original_http", "stream": { "protocol": "HLS" } });
+        for (is_hls, route) in [
+            (Value::Null, "HLS"),
+            (json!(false), "Native Direct"),
+            (json!(true), "HLS"),
+        ] {
+            let args = json!({ "plan": plan, "is_hls": is_hls });
+            let facts = plan_facts(&serde_json::from_value(args).unwrap(), &[]);
+            assert_eq!(facts.backend_route, Some(route));
+        }
+    }
+
+    #[test]
+    fn the_source_and_what_is_made_of_it_are_kept_apart() {
+        let source = json!({ "container": "mkv", "video_codec": "hevc", "video_profile": "Main 10", "bit_depth": 10,
+            "width": 3840, "height": 2160, "audio_codec": "eac3", "audio_channels": 6, "dynamic_range": "hdr10",
+            "bitrate_kbps": 50_000 });
+        let recipe = json!({ "dynamic_range": "sdr", "bitrate_kbps": 19_000 });
+        let made = facts(
+            json!({ "source": source, "effective_recipe": recipe }),
+            json!([]),
+        );
+        let described = "mkv · hevc · Main 10 · 10-bit · 3840x2160 · eac3 6 ch";
+        assert_eq!(made.source.as_deref(), Some(described));
+        assert_eq!(
+            (made.hdr_mode.as_str(), made.media_bitrate_bps),
+            ("SDR", Some(19_000_000))
+        );
+        // The source's rate never stands in for the delivered one.
+        let original = facts(json!({ "source": source }), json!([]));
+        assert_eq!(
+            (original.hdr_mode.as_str(), original.media_bitrate_bps),
+            ("HDR10", None)
+        );
+
+        let nothing = facts(json!({}), json!([]));
+        assert_eq!((nothing.source, nothing.decision), (None, None));
+        assert_eq!(
+            (nothing.backend_route, nothing.hdr_mode.as_str()),
+            (None, "SDR")
+        );
+    }
+
+    #[test]
+    fn a_swap_is_named_as_far_as_both_versions_are_known() {
+        let versions = json!([
+            { "file_id": "1", "resolution": "4K", "codec_video": "dvhe.05.06" },
+            { "file_id": "2", "resolution": "1080p", "codec_video": "h264" },
+            { "file_id": "3", "resolution": "1080p", "codec_video": "hevc" },
+            { "file_id": "unlabelled" }]);
+        let swap = |requested: Value, effective: Value| {
+            let plan = json!({ "requested_media_file_id": requested, "effective_media_file_id": effective });
+            facts(plan, versions.clone()).decision
+        };
+        let named = swap(json!("1"), json!("2"));
+        assert_eq!(named.as_deref(), Some("1080P version instead of 4K · DV"));
+        let alike = swap(json!("3"), json!("2"));
+        assert_eq!(alike.as_deref(), Some("other 1080P version played"));
+        for (requested, effective) in [("1", "missing"), ("missing", "2"), ("1", "unlabelled")] {
+            let unknown = swap(json!(requested), json!(effective));
+            assert_eq!(unknown.as_deref(), Some("other version played"));
+        }
+        for (requested, effective) in [
+            (json!("2"), json!("2")),
+            (json!(" 2"), json!("2 ")),
+            (Value::Null, json!("2")),
+            (json!(""), json!("2")),
+            (json!("1"), Value::Null),
+            (json!("1"), json!(" ")),
+        ] {
+            assert_eq!(swap(requested, effective), None);
+        }
     }
 }

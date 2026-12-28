@@ -11,7 +11,7 @@ use crate::software_decode::{
     normalize_codec,
 };
 
-/// How the player played what failed (`PlaybackRouteDecision`).
+/// How the player played what failed.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct FailedRoute {
     pub console_tone_map: bool,

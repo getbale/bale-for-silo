@@ -132,6 +132,15 @@ const EXTRA_DECODERS: [(&str, &str); 8] = [
 ];
 
 impl Overrides {
+    /// Whether a film may open beside its place. None: as in a viewer's build.
+    pub fn opens_near(&self) -> Option<bool> {
+        match self.open_at {
+            Some(OpenAt::Window) => Some(true),
+            Some(OpenAt::Exact) => Some(false),
+            _ => None,
+        }
+    }
+
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {
         self.dolby_route.map(|route| match route {
             0 => DolbyRoute::Ffmpeg,
@@ -150,8 +159,19 @@ impl Overrides {
     }
 
     /// A forced decoder has no stage, and `tonemap=off` takes it away.
-    pub(super) fn removes_stage(&self) -> bool {
+    pub fn removes_stage(&self) -> bool {
         self.tone_map == Some(ToneMap::Off) || self.forces_a_decoder()
+    }
+
+    /// The console maps HDR as the server is promised.
+    pub fn maps_range(&self) -> bool {
+        !self.removes_stage()
+    }
+
+    /// The same for a Dolby Vision 7 film's base layer, which the comparison curves don't take.
+    pub fn maps_base_layer(&self) -> bool {
+        let compares = matches!(self.tone_map, Some(ToneMap::Bt2390 | ToneMap::Hable));
+        !self.forces_a_decoder() && self.hdr != Some(false) && !compares
     }
 
     fn forces_a_decoder(&self) -> bool {
@@ -169,6 +189,12 @@ impl Overrides {
             Decoder::System => &[DecodedBy::System],
             Decoder::Software => &[DecodedBy::Software],
         })
+    }
+
+    /// Whether FFmpeg's software decoder is sure to have the film. `auto` may still end with it.
+    pub fn software_video(&self, of_route: bool) -> bool {
+        self.decoder
+            .map_or(of_route, |decoder| decoder == Decoder::Software)
     }
 
     /// H.264, HEVC and VP9 past the console's decoder play in software here even beyond what a release takes, to measure it

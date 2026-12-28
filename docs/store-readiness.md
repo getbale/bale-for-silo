@@ -108,7 +108,7 @@ The debug server's `rescap:inputInjectionBrokered` is not in production packages
 - **10.3, testable product.** 10.3.1 asks for a working demo account and 10.3.2 a functional server. Use the public
   Silo demo server (address and login in the owner's submission notes, "Notes for certification"). Never write the
   address or the login in this repository. Say what to try: sign in, pick a profile, play a title.
-- **10.4.2, starts promptly and stays responsive.** Every playback mount has a 45 s start budget (`PlaybackStartBudget`)
+- **10.4.2, starts promptly and stays responsive.** Every playback mount has a 45 s start budget (`start_budget.rs`)
   and the seek watchdog; launch navigates straight to the first page and loads from the network asynchronously. Check
   it in the reviewer run below.
 - **10.5.1, privacy policy.** [PRIVACY.md](../PRIVACY.md); its GitHub URL is the Partner Center privacy policy URL.

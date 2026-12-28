@@ -23,6 +23,7 @@ pub mod play;
 pub mod probes;
 mod results;
 pub mod served_play;
+mod style;
 mod text;
 mod windows;
 

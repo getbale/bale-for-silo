@@ -25,6 +25,7 @@ pub enum Event {
     /// The window can be seen, or can't: also behind the Xbox's Guide, and at the start.
     Visible { is_visible: bool },
     /// [`Step::ClosePlayer`] is done.
+    #[serde(skip)]
     PlayerClosed { leave: u64 },
     /// [`Step::SaveFilmServers`] is done.
     #[serde(skip)]

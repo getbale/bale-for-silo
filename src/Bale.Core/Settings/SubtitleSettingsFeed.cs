@@ -13,25 +13,7 @@ namespace Bale.Core.Settings;
 /// <param name="ShowForced">Show Forced Subtitles; on by default.</param>
 /// <param name="Known">False until a read succeeded.</param>
 public sealed record SubtitlePreferences(string Language = "", SubtitleMode Mode = SubtitleModes.Default, bool ShowForced = true,
-    bool Known = false)
-{
-    /// <summary>
-    /// The Auto preview's inputs (TvItemDetailViewModel.kt loadSubtitlePreferences): no preference is null there, since
-    /// the preview reads "" as "no subtitles".
-    /// </summary>
-    public SubtitleAutoContext AutoContext() => new(Language.Length == 0 ? null : Language, SubtitleModes.Wire(Mode), ShowForced);
-
-    /// <summary>
-    /// What Detail and Up Next start Auto from: the canonical values the Settings pane writes (TvItemDetailViewModel.kt
-    /// resolves them through the same ProfileSettingsController the settings screen writes with), and the profile
-    /// record's fields only when that read failed, as Android falls back for a server that cannot resolve canonically.
-    /// The profile record is resolved without this device's value and, on a server from before the profile fields were
-    /// served from the canonical store, still shows the value before the last canonical write. Null when neither is known.
-    /// </summary>
-    public static SubtitleAutoContext? AutoContextFor(SubtitlePreferences? resolved, Profile? profile) =>
-        resolved is { Known: true } preferences ? preferences.AutoContext()
-        : profile is null ? null : new(profile.SubtitleLanguage, profile.SubtitleMode, profile.ShowForcedSubtitles ?? true);
-}
+    bool Known = false);
 
 /// <summary><c>playback.subtitle_appearance</c> as the server resolves it for this profile and device.</summary>
 /// <param name="Value">The stored appearance merged over the contract default; the default before a read.</param>
@@ -91,25 +73,11 @@ public sealed class SubtitleSettingsFeed
         catch (Exception) { return false; }
     }
 
-    /// <summary>
-    /// What subtitles are drawn with: the console's caption settings over the stored appearance while Use Device Settings
-    /// is on (AndroidPlayerSettingsStore.kt effectiveSubtitleAppearanceFlow), else the stored appearance.
-    /// </summary>
-    public SubtitleAppearance EffectiveAppearance(SystemCaptionStyle? system) =>
-        MatchDevice && system is not null ? system.Apply(Appearance.Value) : Appearance.Value;
-
     /// <summary>Reads every value; a failed read throws and keeps the last known ones.</summary>
     public async Task<SubtitlePreferences> RefreshAsync(CancellationToken cancellationToken = default)
     {
         await _native.ReadSubtitleSettingsAsync(cancellationToken).ConfigureAwait(false);
         return Preferences;
-    }
-
-    /// <summary>Detail's and Up Next's read: the resolved preferences, or null when the read failed.</summary>
-    public async Task<SubtitlePreferences?> ReadPreferencesAsync(CancellationToken cancellationToken = default)
-    {
-        try { return await RefreshAsync(cancellationToken).ConfigureAwait(false); }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested) { return null; }
     }
 
     private string? Viewer => _scope?.Invoke() is { Length: > 0 } viewer ? viewer : null;

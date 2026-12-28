@@ -94,11 +94,8 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::client_identity::ClientIdentity;
-    use crate::models::{DisplayMode, HdrCapabilities, PlaybackPlan};
-    use crate::{
-        buffering, card_overlay, display, dolby_vision7, evidence, film_reader, hardware,
-        saved_servers, software_decode, tone_map, track_preferences,
-    };
+    use crate::models::{DisplayMode, PlaybackPlan};
+    use crate::{card_overlay, display, evidence, film_reader, hardware, saved_servers};
     use serde::Deserialize;
 
     #[derive(Deserialize)]
@@ -106,10 +103,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         base: String,
         reference: String,
         server: String,
-    }
-    #[derive(Deserialize)]
-    struct Plan {
-        plan: PlaybackPlan,
     }
     #[derive(Deserialize)]
     struct VideoDecodeArgs {
@@ -138,22 +131,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         modes: Vec<DisplayMode>,
     }
 
-    #[derive(Deserialize)]
-    struct BufferingPlan {
-        plan: buffering::Plan,
-    }
-
     match name {
-        "buffering.lower_rung" => with_json(name, input, |a: BufferingPlan| {
-            buffering::lower_rung_index(&a.plan)
-        }),
-        "buffering.step_down_estimate" => with_json(name, input, buffering::step_down_estimate),
         "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
-        "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
-        "software_decode.filter_device" => with_json(name, input, software_decode::filter_device),
-        "evidence.hardware_preference_decode" => {
-            with_json(name, input, |(): ()| evidence::hardware_preference_decode())
-        }
         "evidence.baseline" => with_json(name, input, |(): ()| evidence::baseline()),
         "evidence.embedded_bitmap_subtitle_codecs" => with_json(name, input, |(): ()| {
             evidence::EMBEDDED_BITMAP_SUBTITLE_CODECS
@@ -177,11 +156,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "dotnet.parse_float" => with_json(name, input, |v: String| {
             crate::dotnet::parse_float(&v).map(f64::to_bits)
         }),
-        "av1_decoder.remount_on_dav1d" => {
-            with_json(name, input, |a: crate::av1_decoder::RemountArgs| {
-                crate::av1_decoder::remount_on_dav1d(&a)
-            })
-        }
         "av1_decoder.parse_log" => with_json(name, input, |line: String| {
             crate::av1_decoder::parse_log(&line)
         }),
@@ -192,21 +166,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "hls.resolve_child" => with_json(name, input, |c: Child| {
             crate::hls::resolve_child(&c.base, &c.reference, &c.server)
         }),
-        "tone_map.has_hdr_output" => with_json(name, input, |h: HdrCapabilities| {
-            tone_map::has_hdr_output(&h)
-        }),
-        "tone_map.software_stage_wrapper_supported" => with_json(name, input, |v: String| {
-            tone_map::software_stage_wrapper_supported(&v)
-        }),
-        "dolby_vision7.requires_base_layer" => with_json(name, input, |a: Plan| {
-            dolby_vision7::requires_base_layer(&a.plan)
-        }),
         "display.pick_hdr10_mode" => with_json(name, input, |a: Hdr10Mode| {
             display::pick_hdr10_mode(&a.current, &a.modes)
         }),
-        "display.requires_hdr10" => {
-            with_json(name, input, |a: Plan| display::requires_hdr10(&a.plan))
-        }
         "display.pick_mode" => with_json(name, input, |a: display::PickModeArgs| {
             display::pick_mode(&a)
         }),
@@ -235,9 +197,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
         #[cfg(feature = "debug-probes")]
         "media_fault.set" => with_json(name, input, crate::media_fault::set),
-        "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
-            track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
-        }),
         "server_address.try_parse" => with_json(name, input, |a: OptStringArg| {
             saved_servers::try_parse_server_address(a.input.as_deref())
         }),
@@ -298,24 +257,8 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "problem_log.describe" => with_json(name, input, |a: crate::problem_log::ProblemFacts| {
             crate::problem_log::describe(&a)
         }),
-        // Slice 25: the playback stats.
-        "playback_stats.hud_rows" => {
-            with_json(name, input, |a: crate::playback_stats::rows::StatsArgs| {
-                crate::playback_stats::rows::hud_rows(&a)
-            })
-        }
-        "playback_stats.metadata_ids" => with_json(name, input, |a: Vec<Option<String>>| {
-            crate::playback_stats::metadata_ids(&a)
-        }),
         _ => Err(format!("unknown function {name}")),
     }
-}
-
-#[derive(serde::Deserialize)]
-struct ChoiceReturnWithArgs {
-    pending: Option<crate::track_preferences::PlayerTrackChoiceReturn>,
-    owner_id: String,
-    kind: crate::track_preferences::PlayerTrackKind,
 }
 
 #[derive(serde::Deserialize)]

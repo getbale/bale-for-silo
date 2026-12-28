@@ -20,7 +20,7 @@ public sealed class DebugSourceGuardTests
         // The project's glob found the files (85 when this test was written); a broken glob must not pass silently.
         Assert.True(files.Length >= 80, $"only {files.Length} Debug source files found");
         Assert.Contains("Bale.Xbox/Services/DebugServer.cs", files);
-        Assert.Contains("Bale.Core/Playback/PlaybackMedia.Debug.cs", files);
+        Assert.Contains("Bale.Xbox/PlayerPage.Debug.cs", files);
         foreach (var file in files.Where(file => !Exceptions.ContainsKey(file)))
         {
             var lines = File.ReadAllLines(Path.Combine(Root, file)).Select(line => line.TrimEnd()).ToArray();

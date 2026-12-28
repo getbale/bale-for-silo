@@ -1,11 +1,10 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Memory-only seek-watchdog test switches (<c>bale-debug.sh seek-watchdog</c>, PlayerPage.SeekWatchdog.cs): another
+/// Memory-only seek-watchdog test switches (<c>bale-debug.sh seek-watchdog</c>): another
 /// budget for seeks issued after the change, and a one-shot hang: the next local seek is
 /// watched but never reaches the source, as a wrapper that stopped answering. The skip's own 10 s wait times out, the
 /// watchdog remounts at the target; arm it again after that remount to see a second stuck seek fail to the replan.
@@ -13,7 +12,10 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal static class DebugSeekWatchdog
 {
-    private static long _budgetMs = PlaybackSeekWatchdog.BudgetMs;
+    /// <summary>As in a release build (native/bale-core).</summary>
+    private const long DefaultMs = 15_000;
+
+    private static long _budgetMs = DefaultMs;
     private static int _hang;
 
     internal static long BudgetMs => Volatile.Read(ref _budgetMs);
@@ -25,7 +27,7 @@ internal static class DebugSeekWatchdog
     {
         if (value == "default")
         {
-            Volatile.Write(ref _budgetMs, PlaybackSeekWatchdog.BudgetMs);
+            Volatile.Write(ref _budgetMs, DefaultMs);
             return true;
         }
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds is < 1 or > 120) return false;
@@ -44,6 +46,6 @@ internal static class DebugSeekWatchdog
     internal static bool TakeHang() => Interlocked.Exchange(ref _hang, 0) != 0;
 
     internal static string Describe() => string.Create(CultureInfo.InvariantCulture,
-        $"seek-watchdog={BudgetMs / 1000}s{(BudgetMs == PlaybackSeekWatchdog.BudgetMs ? " (default)" : "")} hang={Hang}\n");
+        $"seek-watchdog={BudgetMs / 1000}s{(BudgetMs == DefaultMs ? " (default)" : "")} hang={Hang}\n");
 }
 #endif

@@ -15,12 +15,7 @@ public sealed class AppWindowTests
     [Fact]
     public void WhatHappensIsToldAsTheWindowReadsIt() => Same(Samples("navigation.json")["events"]!,
         WindowEvent.Start(),
-        WindowEvent.PlayReady(4),
-        WindowEvent.Played(null),
-        WindowEvent.Played(new("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 }),
-        WindowEvent.TracksSaved(new("series", Audio: true, Subtitle: false)),
         WindowEvent.PlayerLeft(),
-        WindowEvent.NextEpisode(),
         WindowEvent.DebugTitle("film"),
         WindowEvent.DebugPlayer(),
         WindowEvent.DebugHome(),
@@ -54,7 +49,6 @@ public sealed class AppWindowTests
         SystemEvent.Resuming(isVisible: false),
         SystemEvent.LeftBackground(),
         SystemEvent.Visible(true),
-        SystemEvent.PlayerClosed(1),
         SystemEvent.Collected(1));
 
     [Fact]
@@ -94,18 +88,6 @@ public sealed class AppWindowTests
         speed.Metered = true;
         speed.Follow(JsonSerializer.Deserialize<JsonElement>(known[0]!.ToJsonString()));
         Assert.Equal((null, null, false, (null, "none")), (speed.Schedule, speed.Connection, speed.Metered, speed.Tests));
-    }
-
-    /// <summary>Rust hears of films from here, and has the network for the player, whatever thread asks.</summary>
-    [Fact]
-    public void RustHearsOfFilmsAndSaysWhatTheNetworkIs()
-    {
-        var service = Read("ConnectionSpeedService.cs");
-        Assert.Contains("void MediaStarting() => bale_app_window_film(1);", service);
-        Assert.Contains("void MediaEnded() => bale_app_window_film(0);", service);
-        Assert.Contains("bool DeviceOffline => bale_console_is_offline() != 0;", service);
-        Assert.Contains("int NetworkChanges => bale_console_network_changes();", service);
-        Assert.DoesNotContain("NetworkInformation", service);
     }
 
     [Fact]

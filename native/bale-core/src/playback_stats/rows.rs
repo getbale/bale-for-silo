@@ -9,54 +9,54 @@ use crate::dotnet::{char_to_upper_invariant, double, is_blank, non_empty, option
 const PAGE_SIZE: usize = 9;
 
 /// Bale's `PlaybackStats` record. The smoothness texts arrive finished.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct StatsArgs {
-    backend_display_name: Option<String>,
-    backend_route: Option<String>,
-    play_method: Option<String>,
-    container: Option<String>,
-    notes: Vec<Option<String>>,
-    subtitles: Option<String>,
+    pub backend_display_name: Option<String>,
+    pub backend_route: Option<String>,
+    pub play_method: Option<String>,
+    pub container: Option<String>,
+    pub notes: Vec<Option<String>>,
+    pub subtitles: Option<String>,
     #[serde(deserialize_with = "optional_double")]
-    playback_rate: Option<f64>,
-    phase: Option<String>,
-    estimated_bandwidth_bps: Option<i64>,
-    dropped_frames: Option<i64>,
+    pub playback_rate: Option<f64>,
+    pub phase: Option<String>,
+    pub estimated_bandwidth_bps: Option<i64>,
+    pub dropped_frames: Option<i64>,
     /// `PlaybackSmoothnessSnapshot.MissedText`, only when missed frames are measured.
-    missed_text: Option<String>,
-    stalls: Option<i64>,
-    playback_time_text: Option<String>,
-    delivery: Option<String>,
-    video_decoder_name: Option<String>,
-    audio_decoder_name: Option<String>,
-    video_codec: Option<String>,
-    resolution: Option<String>,
+    pub missed_text: Option<String>,
+    pub stalls: Option<i64>,
+    pub playback_time_text: Option<String>,
+    pub delivery: Option<String>,
+    pub video_decoder_name: Option<String>,
+    pub audio_decoder_name: Option<String>,
+    pub video_codec: Option<String>,
+    pub resolution: Option<String>,
     #[serde(deserialize_with = "optional_double")]
-    frame_rate: Option<f64>,
-    hdr_mode: Option<String>,
-    audio_codec: Option<String>,
-    audio_channel_count: Option<i64>,
-    source: Option<String>,
-    media_bitrate_bps: Option<i64>,
-    buffering_count: i64,
+    pub frame_rate: Option<f64>,
+    pub hdr_mode: Option<String>,
+    pub audio_codec: Option<String>,
+    pub audio_channel_count: Option<i64>,
+    pub source: Option<String>,
+    pub media_bitrate_bps: Option<i64>,
+    pub buffering_count: i64,
     #[serde(deserialize_with = "double")]
-    buffering_seconds: f64,
+    pub buffering_seconds: f64,
 }
 
 /// Bale's `PlaybackStatsDisplay` record.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct DisplayArgs {
-    mode: Option<String>,
-    hdr_output: Option<String>,
-    tone_map: Option<String>,
-    engine: Option<String>,
-    late_frames: Option<i64>,
+    pub mode: Option<String>,
+    pub hdr_output: Option<String>,
+    pub tone_map: Option<String>,
+    pub engine: Option<String>,
+    pub late_frames: Option<i64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct ShelfArgs {
     pub stats: StatsArgs,
-    display: Option<DisplayArgs>,
+    pub display: Option<DisplayArgs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -390,5 +390,88 @@ mod tests {
         );
         let nothing = json!({ "mode": null, "hdr_output": null, "tone_map": null, "engine": null, "late_frames": null });
         assert!(shelf(json!({}), nothing).is_empty());
+    }
+
+    fn flat(stats: Value) -> Vec<(&'static str, String)> {
+        let mut args = json!({ "notes": [], "buffering_count": 0, "buffering_seconds": 0.0,
+            "playback_rate": null, "frame_rate": null });
+        let stats = stats.as_object().unwrap().clone();
+        args.as_object_mut().unwrap().extend(stats);
+        let rows = hud_rows(&serde_json::from_value(args).unwrap()).into_iter();
+        rows.map(|row| (row.label, row.value)).collect()
+    }
+
+    #[test]
+    fn the_debug_rows_have_apples_first_and_then_bales() {
+        let rows = flat(json!({
+            "backend_display_name": "Bale Engine", "backend_route": "Bale Direct", "play_method": "Direct play",
+            "container": "MKV", "notes": ["container not supported", "audio converted"], "subtitles": "English",
+            "phase": "Playing", "estimated_bandwidth_bps": 12_300_000, "dropped_frames": 2, "missed_text": "20 (2.5%)",
+            "delivery": "Server Remux HLS", "video_decoder_name": "Media Foundation (FullySupported)",
+            "audio_decoder_name": "FFmpeg (AAC)", "video_codec": "hevc", "resolution": "3840×2160",
+            "frame_rate": 23.976_023, "hdr_mode": "HDR10", "audio_codec": "eac3", "audio_channel_count": 6,
+            "source": "mkv · hevc · 3840x2160", "media_bitrate_bps": 19_000_000, "buffering_count": 3,
+            "buffering_seconds": 2.5,
+        }));
+        let expected = [
+            ("Playback", "Direct play · MKV"),
+            ("Video", "HEVC · 3840×2160 · 23.976 fps"),
+            ("Dynamic range", "HDR10"),
+            ("Audio", "EAC3 5.1"),
+            ("Subtitles", "English"),
+            ("Diagnostics", "Container not supported"),
+            ("Diagnostics", "Audio converted"),
+            ("Playback status", "Playing"),
+            ("Network throughput", "12.3 Mbps"),
+            ("Dropped frames", "2"),
+            ("Missed frames", "20 (2.5%)"),
+            ("Route", "Bale Direct"),
+            ("Delivery", "Server Remux HLS"),
+            ("Backend", "Bale Engine"),
+            ("Video", "Media Foundation (FullySupported)"),
+            ("Audio", "FFmpeg (AAC)"),
+            ("Source", "mkv · hevc · 3840x2160"),
+            ("Media bitrate", "19.0 Mbps"),
+            ("Buffering", "3 times, 2.5 s"),
+        ];
+        assert_eq!(
+            rows,
+            expected.map(|(label, value)| (label, value.to_owned()))
+        );
+        assert!(flat(json!({})).is_empty());
+    }
+
+    #[test]
+    fn a_speed_is_a_figure_only_while_it_isnt_the_normal_one() {
+        for (rate, text) in [
+            (Value::Null, None),
+            (json!(1.0), None),
+            (json!(1.0004), None),
+            (json!(0.0), None),
+            (json!(1.25), Some("1.25×")),
+            (json!(0.5), Some("0.5×")),
+        ] {
+            let rows = flat(json!({ "playback_rate": rate }));
+            let row = rows.iter().find(|row| row.0 == "Playback rate");
+            assert_eq!(row.map(|row| row.1.as_str()), text);
+        }
+    }
+
+    #[test]
+    fn every_state_has_apples_name() {
+        for state in [
+            "Loading",
+            "Playing",
+            "Paused",
+            "Seeking",
+            "Rebuffering",
+            "Ended",
+            "Error",
+        ] {
+            assert_eq!(
+                flat(json!({ "phase": state })),
+                [("Playback status", state.to_owned())]
+            );
+        }
     }
 }

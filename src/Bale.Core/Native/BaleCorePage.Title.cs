@@ -16,8 +16,8 @@ internal sealed unsafe partial class BaleCorePage
     /// <summary>What C# keeps of the title.</summary>
     public ItemDetail Detail() => Ask("detail", "null"u8, BaleCoreApiJson.Default.ItemDetail)! with { Files = new TitleFiles(this) };
 
-    /// <summary>What the player reads of one of its files; null for one it doesn't list.</summary>
-    public PlayedFile? PlayedFile(string? fileId) => Ask("file", FileName(fileId), BaleCoreJson.Default.PlayedFile);
+    /// <summary>It lists this file.</summary>
+    public bool HasFile(string fileId) => Ask("file", FileName(fileId), BaleCoreJson.Default.Boolean);
 
     /// <summary>Its files as bale-cli prints them.</summary>
     public string[] Files() => Ask("files", "null"u8, BaleCoreJson.Default.StringArray)!;
@@ -31,15 +31,10 @@ internal sealed unsafe partial class BaleCorePage
 
 internal sealed record PageTitleOptions(string Server);
 
-/// <summary>What a start sends (title_choice/chosen.rs <c>Launch</c>).</summary>
-/// <param name="AudioIndex">Null: the server plays the saved choice, else its own.</param>
-/// <param name="SubtitleIndex">-1: off. Null while nothing is known that Auto goes by.</param>
+/// <summary>Of what a start sends (title_choice/chosen.rs <c>Launch</c>), what C# reads.</summary>
 /// <param name="StartsOver">The saved position belongs to another edition or part.</param>
-internal sealed record PlaybackLaunch(string? FileId, string? EditionId, int? AudioIndex, int? SubtitleIndex, bool StartsOver)
-{
-    [JsonIgnore]
-    public PlaybackSelection Selection => new(FileId, AudioIndex, SubtitleIndex, EditionId);
-}
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+internal sealed record PlaybackLaunch(bool StartsOver);
 
 /// <summary>The file a start names, or why there is none.</summary>
 /// <param name="ManagesDynamicRange">The console tone-maps this file for the display (tone_map.rs <c>can_manage</c>).</param>

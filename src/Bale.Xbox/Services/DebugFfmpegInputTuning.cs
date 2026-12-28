@@ -53,46 +53,9 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
         _ => "default",
     };
 
-    // Explicit unsafe comparison modes must not promise local mapping to the server.
-    internal DeviceCapabilities ToneMapCapabilities(DeviceCapabilities device) => device with
-    {
-        OriginalDynamicRangeMappingSupported = device.OriginalDynamicRangeMappingSupported
-            && Decoder is not (DebugFfmpegDecoder.System or DebugFfmpegDecoder.Software) && ToneMap != DebugToneMap.Off,
-        OriginalDolbyVision7BaseLayerSupported = device.OriginalDolbyVision7BaseLayerSupported
-            && Decoder is not (DebugFfmpegDecoder.System or DebugFfmpegDecoder.Software) && HdrSupport != false
-            && ToneMap is not (DebugToneMap.Bt2390 or DebugToneMap.Hable),
-    };
-
-    // Both stage routes (HDR tone map, SDR downscale) must deliver the fork's marked output.
-    internal bool RequiresToneMapGuard(PlaybackRouteDecision route) => route.ConsoleStage
-        && ToneMap != DebugToneMap.Off && Decoder is not (DebugFfmpegDecoder.System or DebugFfmpegDecoder.Software);
-
     internal string ToneMapOverride => DebugFfmpegToneMap.Name(ToneMap);
 
     internal string ColorInfoOverride => DebugFfmpegColorInfo.Name(ColorInfo);
-
-    // Auto can fall back after starting; it must retain upstream defaults rather than pre-enable
-    // AV1's software output, decode-ahead or delivery observer on a potential D3D11 provider.
-    internal bool SoftwareVideo(bool productionSoftwareVideo) => Decoder switch
-    {
-        DebugFfmpegDecoder.Software => true,
-        null => productionSoftwareVideo,
-        _ => false,
-    };
-
-    /// <summary>
-    /// The debug software fallback past the release bounds (docs/software-decode.md): the route sends H.264/HEVC/VP9 the
-    /// console's hardware decoder can't take (size, depth, 4:2:2/4:4:4, H.264 High 10, HEVC RExt/12-bit, VP9 profile 1/3) to
-    /// FFmpeg software, and release builds decode only what the route's bounded fallback admits
-    /// (<see cref="PlaybackRouteDecision.SoftwareFallback"/>: the claimed envelopes, 4:2:2/4:4:4 up to 30 fps). swfallback=on
-    /// decodes any such route, for measurements (4K60, 4:2:2 at 60 fps), through the route's console stage (tone map,
-    /// downscale; phase B, wrapper bale.80+); decoder=software, which forces FFmpeg software anyway, takes it too but drops
-    /// the stage.
-    /// </summary>
-    internal bool SoftwareFallbackAdmits(PlaybackRouteDecision route) =>
-        (SoftwareFallback || Decoder == DebugFfmpegDecoder.Software)
-        && route is { UseFfmpeg: true, SoftwareVideo: true, VideoCodec: { } codec }
-        && SoftwareDecodePolicy.SoftwareFallbackVideoCodecs.Contains(codec);
 
     internal string Description => $"readahead={(ReadAhead is { } enabled ? enabled ? "on" : "off" : "default")} "
         + $"readsize={ReadSize?.ToString(CultureInfo.InvariantCulture) ?? "default"} "

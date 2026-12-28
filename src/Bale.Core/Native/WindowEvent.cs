@@ -1,7 +1,5 @@
 using System.Buffers;
 using System.Text.Json;
-using Bale.Core.Browse;
-using Bale.Core.Playback;
 
 namespace Bale.Core.Native;
 
@@ -17,34 +15,8 @@ public static class WindowEvent
     /// <summary>The app was launched.</summary>
     public static byte[] Start() => Json("start");
 
-    /// <summary>What a card of this page plays is read, and the player is ready to open with it.</summary>
-    public static byte[] PlayReady(ulong page) => Json("play_ready", json => json.WriteNumber("page", page));
-
-    /// <summary>What the player leaves for a series' page. Null: what it left before counts no more.</summary>
-    public static byte[] Played(SeriesPlaybackReturn? series) => Json("played", json =>
-    {
-        if (series is null)
-        {
-            json.WriteNull("series");
-            return;
-        }
-        json.WriteStartObject("series");
-        json.WriteString("series_id", series.SeriesId);
-        json.WriteString("episode_id", series.EpisodeId);
-        json.Number("season", series.SeasonNumber);
-        json.Number("finished", series.UnresolvedFinishedEpisodeNumber);
-        json.WriteEndObject();
-    });
-
-    /// <summary>All the choices of tracks that the players since the last title's page saved.</summary>
-    public static byte[] TracksSaved(PlayerTrackChoiceReturn tracks) => Json("tracks_saved", json =>
-        json.Record("tracks", new(tracks.OwnerId, tracks.Audio, tracks.Subtitle), BaleCoreJson.Default.PlayerTrackChoiceReturnDto));
-
     /// <summary>The player has stopped, and goes back to where it was opened from.</summary>
     public static byte[] PlayerLeft() => Json("player_left");
-
-    /// <summary>The player that was made ready takes the place of the one on screen.</summary>
-    public static byte[] NextEpisode() => Json("next_episode");
 
     // Only for the debug server: a release build doesn't know these.
 

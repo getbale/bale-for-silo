@@ -14,6 +14,7 @@ use super::{
     this_xbox, way,
 };
 use crate::abi::app_abi::{run, tell};
+use crate::abi::player;
 use crate::console;
 
 /// A page has asked for this, as it was drawn as `handle`. Its visit may be over by now.
@@ -61,6 +62,9 @@ fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
             open_link(app, url);
         }
         return;
+    }
+    if matches!(*request, Request::PreparePlayer) {
+        return player::prepared::begin_head_start();
     }
     ask(&Ask::Request {
         page: app,

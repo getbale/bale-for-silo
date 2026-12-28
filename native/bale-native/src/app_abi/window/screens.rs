@@ -17,7 +17,7 @@ use super::{
 };
 use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
-use crate::abi::{Ground, bale_ui_close, bale_ui_resize, set_accent, to_host_units};
+use crate::abi::{Ground, bale_ui_close, bale_ui_resize, player, set_accent, to_host_units};
 
 // ---- From one screen to the next
 
@@ -130,6 +130,7 @@ fn leave_screen() {
     }
     focus::screen_leaves();
     if is_player {
+        player::leaves_screen();
         ask(&Ask::PlayerLeaves);
     }
 }
@@ -262,6 +263,9 @@ fn try_open_in(app: u64, container: &ContainerVisual) -> Option<(u64, bool)> {
 /// What the page gets as it comes on screen: of this Xbox and the host, and of the way here.
 fn attach(app: u64) -> Option<Box<Attach>> {
     let target = way(|way| way.target(app).cloned()).flatten()?;
+    if matches!(target, Target::Title(_)) {
+        player::outside::forget_saved_tracks();
+    }
     let mut attach = kept_settings::attach(app, &target)?;
     let viewer = session::viewer();
     let visit = way(|way| way.visit(app, viewer.as_ref()))?;

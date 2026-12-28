@@ -67,16 +67,3 @@ pub unsafe extern "C" fn bale_core_titles_forget(
         session.memory.titles.forget(id);
     }
 }
-
-/// Something has just played: every page that shows a title may show something old now.
-///
-/// # Safety
-///
-/// A non-null `session` must be open.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_titles_note_change(session: *const ApiSession) {
-    // SAFETY: a non-null session is open by the ABI contract.
-    if let Some(session) = unsafe { session.as_ref() } {
-        session.memory.titles.note_change();
-    }
-}

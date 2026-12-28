@@ -245,8 +245,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
      nothing beyond its first second until that is there: what follows shared the line with what the viewer waits for.
    - The demuxer no longer reads on, up to 5 MB, until every PGS track has a packet: FFmpeg wants its picture size, which each
      packet states again (`BALE_DEMUX_CFG_WHOLE_PROBE` brings it back for comparisons).
-   - A play opens three connections at the key press, beside its first question to the server (`PlayerRequest.BeginStart`,
-     `RustTransport.WarmConnection`), so that these requests don't each begin with a handshake.
+   - A play opens three connections at the key press, beside its first question to the server (`player/session.rs`), so that these requests don't each begin with a handshake.
    - What plays has connections of its own, three per server (`http.rs`, `Pool::Film`). ureq hands out the connection that has
      rested longest. In one pool with the menus a film's requests took turns on all of theirs and came back to each only after
      seconds, and a server starts slowly again on a connection that has rested (RFC 5681, section 4.1). With eight of the menus'
@@ -454,7 +453,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    `BufferingSignals.Apply`, the clock (`PolledBufferingQualityClock`), and the two meters keyed on
    the identity of C# stream objects, `PlanThroughput` and `MediaSilence`.
 
-   - **ABI** (`abi_buffering.rs`, a handle per controller, freed by its `SafeHandle`):
+   - **ABI, until 2026-12-28** (gone since: the player's flows hold the controller and the signals themselves). It was
+     `abi_buffering.rs`, a handle per controller, freed by its `SafeHandle`:
      `bale_core_buffering_create` / `_destroy` / `_call`. A call takes one JSON event (`type` plus its
      fields) with `now` (the clock's `ElapsedMs`), `mode`, `sends_fields` and `measured_kbps`, and
      returns `steps`, the `state` the page reads between calls (`pill`, `pill_pending`,
@@ -783,13 +783,8 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 | 12 | Layout formulas (done) | ~490 | Layout/LayoutTokens.cs, AccentMark.cs, EdgeFadeMask.cs, OverlayMenuLayout.cs, AzColumnLayout.cs, TopBarTab.cs | Ported `LayoutTokens` to `layout_tokens.rs` / `abi_layout.rs` (computed once per platform into a fixed-layout `#[repr(C)]` `LayoutTokensTable` struct cached on the C# `LayoutTokens` instance, zero per-read FFI calls or allocations; `Snap` and `DialogButtonWidth` also call Rust) and pure layout helpers (accent colour parsing and contrast derivation, `EdgeFadeMask` / `EdgeRamp`, `OverlayMenuLayout` / `OverlayMenuViewport`, `AzColumnLayout`, `TopBarTabState` / `TopBarLayout`) to `layout_helpers.rs` / `abi_layout.rs` (allocation-free `#[repr(C)]` FFI). Stays in C#: `LayoutCheck.cs`, `LayoutCheckRailSlots.cs`, `ScrollRowProbe.cs` (debug layout-check / scroll-row probe tooling), `LayoutColors.cs` (compile-time ARGB/opacity constants) and `CaptionScroll.cs` (small `TimeSpan` helper). `UiTokensSpecTests`, `LayoutTokensTests`, `EdgeFadeMaskTests`, `OverlayLayoutTests`, `AzColumnLayoutTests`, `TopBarLayoutTests` and `BaleGpuDebugExportTests` pass unchanged, plus `RustPortLayoutTokensDifferentialTests`. The accent has been Rust's alone since part 9b (`viewer_accent.rs`), with its cases |
 | later | Gradient staging | | | Only if profiling says so |
 
-In slice 5, `PlayerPage.Seek.cs` still owns mount and player state reads, the forward-only HLS check
-that gates the `CanSeek` read, route composition (native, remount or reanchor), queue and replan
-coordination, remount/reanchor execution, lifecycle and watchdog handling, logging, feedback and
-progress reporting. The HLS and watchdog wiring tests check the page's route expressions and the
-position tolerance that gates the native seek and starts its watchdog. Rust supplies mount eligibility
-and source request validity.
-The page uses the ported timeline and skip policy for origin mapping and target clamping.
+What slice 5 left in `PlayerPage.Seek.cs` (which way a seek takes, the seeks that wait, the remount, the watchdog, the report) is
+`native/bale-app/src/player_flow/` since 2026-12-28 ("The player's flows" below).
 
 1 and 6 touch different files and can run in parallel. Rejected: DebugServer and debug probes, Kiota feeds/auth,
 artwork cache (values are XAML objects), LAN discovery, wholesale XAML view ports. Existing Rust: nothing should move
@@ -923,8 +918,8 @@ files may come from (`address.rs`), the text with its fonts (`text.rs`), the win
 pictures in the film itself (`in_file.rs`), the closed captions (`captions.rs`), the clock and the layout. Fetching, reading a text and
 decoding pictures are workers' jobs; everything else happens on the UI thread. The layer that draws is bale_gpu.dll, whose functions
 `native/bale-native/src/gpu_layer.rs` finds when the first film opens: without the library a film plays without subtitles.
-C# (`PlayerPage.Subtitles.cs`, `PlayerPage.Captions.cs`, over `Services/PlayerSubtitles.cs`) says when a film opens, plays and closes,
-makes the text's style and asks the server for another track. What C# made of a set of files and places before it went is kept as
+The player's owner (`native/bale-native/src/player/subtitles.rs`) says when a film opens, plays and closes and makes the text's style;
+the flows ask the server for another track. What C# made of a set of files and places before it went is kept as
 samples (`native/bale-core/tests/fixtures/subtitle-files.json`, `picture-windows.json`): C# and Rust agreed on every one when they
 were written.
 
@@ -934,17 +929,16 @@ were written.
 scrubber (`controls.rs`), the Options shelf (`shelf.rs`), the skip pill (`skip_pill.rs`), Up Next (`up_next.rs`), the notices, the
 buffering pill and the start screen. There is one object per visit to the player. It has no clock of its own: the page's tick, a key and
 an answer of the server each go in with the facts of that moment (`facts.rs`), and what the face wants done to the film comes back as
-requests (`request.rs`) that C# carries out in its flows. The whole face is drawn once at the end of each call.
+requests (`request.rs`) that the player's flows carry out. The whole face is drawn once at the end of each call.
 
-`native/bale-native/src/player_abi/` holds the object and its layer behind the C functions; `PlayerFace.cs` in Bale.Core is their only
-user, and `PlayerPage.Face.cs` and `PlayerPage.FaceLayer.cs` connect it to the page. A key needs its answer at once, so it is a direct
-call and not a message. A panic in the face puts it to sleep without a picture until the next key, and the film goes on.
+`native/bale-native/src/player/` (`controls.rs`, `layer.rs`) holds the object and its layer; the page in C# passes on its keys, its size
+and the text size. A key needs its answer at once, so it is a direct call and not a message. A panic in the face puts it to sleep without a picture until the next key, and the film goes on.
 
 The tracks picked in the player belong to the play (`native/bale-core/src/player_session/track_picks.rs`).
 
 ### The film itself (docs/rust-app-plan.md, part 7d)
 
-Since 2026-12-27 a film is opened, played and closed by Rust. C# asks two things of it: with what it opens, and to open it.
+Since 2026-12-27 a film is opened, played and closed by Rust. The player asks two things of it: with what it opens, and to open it.
 
 - `native/bale-core/src/film_opening/` answers with what a film opens: the route, the engine's output, FFmpegInteropX's settings and
   options, the guard on the decoded frames, the start, the refusals and the lines for the log. It is one function without side effects,
@@ -961,9 +955,8 @@ Since 2026-12-27 a film is opened, played and closed by Rust. C# asks two things
 The picture is a composition surface made from the engine's swap chain, in a visual under the subtitles and the controls. There is no
 `SwapChainPanel` any more.
 
-C# (`Film.cs`, and `FilmBackend` over it in `Services/PlaybackBackend.cs`) makes every call on the UI thread and never waits; what
-becomes of the film comes back as news on that thread, in order. The lock, the attempt, recovery, the start budget and the watchdogs
-stay in `PlayerPage` until part 7e. HDMI's HDR switch stays as well.
+The player makes every call on the UI thread and never waits; what becomes of the film comes back as news on that thread, in order. Who
+may open, replace or stop a film, and when, is "The player's flows" below. HDMI's HDR switch is still C#'s.
 
 `frame-log` still observes the samples from C# (`NativeFrameDelivery`), and the debug server's probes that build a player of their own
 (`playtest*`, the subtitle, DTS and audio-tap probes) still use the C# projection of FFmpegInteropX. That projection goes with them.
@@ -986,8 +979,8 @@ pass on as sound, and who it is to a server. One `Console` in the process has th
 
 The rules are bale-core's: the claims are one function (`evidence/console.rs`), tested against what the C# code answered
 (`evidence/console/tests.rs`), and the headers a server gets are `client_identity.rs`. What touches Windows is `console/system/`; the
-rest runs in the Linux tests against a made-up console. Pages and the start ask the `Console` itself. The player's page and the debug
-server still ask from C#: `ConsoleFacts` and the thin classes over it, held to the same JSON samples
+rest runs in the Linux tests against a made-up console. Pages, the start and the player ask the `Console` itself. The debug server
+still asks from C#: `ConsoleFacts` and the thin classes over it, held to the same JSON samples
 (`native/bale-native/tests/data/console.json`). Switching the HDMI mode stays C# (`DisplayHdrOutput`).
 
 ### What the pages need of Windows (docs/rust-app-plan.md, part 9b)
@@ -1013,11 +1006,37 @@ language's usual calendar.
 Three settings are still C#'s, because the player reads them there: the audio language, the buffering quality and whether subtitles
 look as the console's captions. A page gets them as it goes on screen (`KeptByHost`).
 
+### The player's flows (docs/rust-app-plan.md, part 7e)
+
+Who may do what when in the player is Rust since 2026-12-28: starting, mounting, recovering, seeking, changing tracks and quality, the
+watchdogs, reconnecting, renewing a lost session, the end of a film, leaving, suspending. docs/player-flows.md describes each flow.
+
+- `native/bale-app/src/player_flow/` is the state (`PlayerFlow`), one per visit to the player. An event goes in (a key's request, news of the
+  film, an answer of the server, a tick, a time that has come), and it calls what it wants done on a `World` (`world.rs`), at once and in order. It has no lock, no
+  thread and no clock of its own. The *pipeline* (`pipeline.rs`) is the right to open, replace or stop a film: one flow has it, the others wait
+  their turn, are refused or are dropped, each as docs/player-flows.md says.
+- Every order that has an answer has a number. An answer whose number nobody waits for any more is dropped, in one place. That rule replaced
+  the checks after each `await`.
+- A step that panics ends the visit, not the app (`guarded.rs`): the film closes, the server gets its stop, and the viewer is back on the page
+  before with "This couldn't open".
+- The tests (`player_flow/tests/`) play with a pretended film, server and clock. `random.rs` throws thousands of random events at the state
+  and checks what must always hold: one film at a time, everything opened is closed, nothing waits for ever.
+- `native/bale-native/src/player/` is the owner. A `Visit` holds the film, the subtitles, the controls and the play, carries out what the state
+  asks (`world.rs`, `orders.rs`, `films.rs`, `questions.rs`) and has the timer that ticks ten times a second. A thread or a timer knows a
+  visit by its number only, so an answer for one that is over reaches nobody.
+
+The page in C# (`PlayerPage*.cs`) has what only XAML and .NET have: the elements with their sizes, the keys, the switch of HDMI, the leases
+on .NET's memory and the release of what rests in it. `player_host.rs` has what is asked of it. Both sides are held to the same samples
+(`native/bale-app/tests/data/player.json`, `PlayerHostTests`). The debug commands go straight to the owner (`debug.rs`, `debug_abi.rs`).
+
+What the C# player's tests proved is proven in Rust: the flows in `player_flow/tests/`, the rules in bale-core. A thousand questions that the old
+.NET tests asked of the rules, with their answers, are kept in `native/bale-core/tests/fixtures/film-rule-questions.txt`.
+
 ### Stays in C#
 
 Only until docs/rust-app-plan.md is done (owner 2026-12-26: all of it moves, .NET leaves Bale):
 
-- The app shell (`src/Bale.Xbox`): page frames, navigation, playback, and the C# that feeds the Rust UI.
+- The app shell (`src/Bale.Xbox`): page frames, navigation, the player's page around the Rust player, and the C# that feeds the Rust UI.
 - `DebugServer` (debug-only, mostly drives C# objects).
 - Logic that is only glue between C# objects.
 

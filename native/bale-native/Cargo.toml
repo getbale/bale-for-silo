@@ -48,6 +48,7 @@ features = [
     "Storage",
     "Storage_Streams",
     "System",
+    "System_Display",
     "System_Profile",
     "UI",
     "UI_Composition",

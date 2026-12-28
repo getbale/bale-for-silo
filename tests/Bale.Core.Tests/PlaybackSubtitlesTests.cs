@@ -25,26 +25,4 @@ public class PlaybackSubtitlesTests
         plan.Subtitle = new() { Mode = "render", Embedded = new() { StreamIndex = 3 } };
         Assert.Equal("bitmap stream=3", client.Playback.DescribeSubtitles(plan));
     }
-
-    [Fact]
-    public void AutoKeepsRenderableEmbeddedPgsAndSelectsForcedPgsInTheAudioLanguage()
-    {
-        var files = TitleTestSupport.Files(new FileVersion
-        {
-            AudioTracks = [new() { Language = "en" }],
-            SubtitleTracks =
-            [
-                new() { Codec = "srt", Language = "en", External = true },
-                new() { Codec = "hdmv_pgs_subtitle", Language = "eng", External = false },
-                new() { Codec = "hdmv_pgs_subtitle", Language = "eng", Forced = true },
-            ],
-        });
-        Assert.Equal(1, Auto("always", showForced: false));
-        Assert.Equal(2, Auto("auto", showForced: true));
-        // Off.
-        Assert.Equal(-1, Auto("auto", showForced: false));
-        Assert.Equal(2, Auto("off", showForced: true));
-
-        int? Auto(string mode, bool showForced) => files.Launch(new("en", new("en", mode, showForced), new([]))).SubtitleIndex;
-    }
 }

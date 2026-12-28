@@ -31,8 +31,6 @@ public sealed partial class App : Application
         LeavingBackground += (_, _) => PagesWindow.OnLeftBackground();
     }
 
-    internal bool IsInBackground => PagesWindow.IsAway;
-
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
         Log.Info($"Launched {Windows.ApplicationModel.Package.Current.Id.Version.Build} on {Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily}");

@@ -79,18 +79,17 @@ public class DebugPlaybackDeliveryTests
     }
 
     [Theory]
-    [InlineData("original_http", "auto", false)]
-    [InlineData("server_remux_progressive", "auto", true)]
-    [InlineData("server_remux_hls", "hls", false)]
-    [InlineData("server_transcode_hls", "hls", true)]
-    public async Task ExplicitStartOverIsZeroOnTheWireBeforeEveryDelivery(string delivery, string mode, bool suppressRewind)
+    [InlineData("original_http", "auto")]
+    [InlineData("server_remux_progressive", "auto")]
+    [InlineData("server_remux_hls", "hls")]
+    [InlineData("server_transcode_hls", "hls")]
+    public async Task ExplicitStartOverIsZeroOnTheWireBeforeEveryDelivery(string delivery, string mode)
     {
         var response = Decision.TrimEnd()[..^1] + ",\"playback_plan\":{\"delivery\":\"" + delivery + "\"}}";
         var stub = new StubHandler().Enqueue(Capabilities).Enqueue(HttpStatusCode.Created, response);
         using var server = new HandlerServer(stub);
         using var client = Create(server);
-        var position = PlaybackStartPosition.ForStartRequest(0, 1560, suppressRewind ? 0 : PlaybackStartPosition.DefaultResumeRewindSeconds);
-        var start = PlaybackStartBuilder.Forced(mode, Start(new(AudioIndex: 1), position));
+        var start = PlaybackStartBuilder.Forced(mode, Start(new(AudioIndex: 1), 0));
         var decision = await client.Playback.StartAsync(start, new Installation());
         Assert.Equal(delivery, decision.PlaybackPlan!.Delivery);
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
@@ -102,27 +101,13 @@ public class DebugPlaybackDeliveryTests
     }
 
     [Fact]
-    public void SwitchAndEveryPlayerReferenceAreCompiledOutWithoutDebugServer()
+    public void TheSwitchIsCompiledOutWithoutDebugServer()
     {
         var source = Read("DebugPlaybackDelivery.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER\n", source);
         Assert.EndsWith("#endif\n", source);
         Assert.DoesNotContain("Settings", source);
         Assert.DoesNotContain("Storage", source);
-        var player = Read("PlayerPage.cs.txt");
-        foreach (var marker in new[]
-        {
-            "public string DeliveryMode { get; } = DebugPlaybackDelivery.Mode;",
-            "start = start with { Delivery = attempt.DeliveryMode };",
-            "Log.Info(\"player: delivery forced=\" + attempt.DeliveryMode)",
-        })
-        {
-            var index = player.IndexOf(marker, StringComparison.Ordinal);
-            Assert.True(index >= 0);
-            Assert.True(player.LastIndexOf("#if DEBUG_SERVER", index, StringComparison.Ordinal)
-                > player.LastIndexOf("#endif", index, StringComparison.Ordinal));
-        }
-        Assert.Contains("await client.Playback.StartAsync(start, services.Installation, headStart, ct);", player);
         var server = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", server);
         Assert.Contains("case (\"GET\", \"/delivery\"):", server);

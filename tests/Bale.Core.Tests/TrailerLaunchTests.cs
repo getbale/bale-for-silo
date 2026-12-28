@@ -11,15 +11,6 @@ namespace Bale.Core.Tests;
 /// </summary>
 public class TrailerLaunchTests
 {
-    [Fact]
-    public void AnExtraStartsOnItsOwnFileWhileItsDetailListsIt()
-    {
-        Assert.Equal(new PlaybackSelection("2"), Extra("1", "2").Files.Launch(auto: null, "2"));
-        // resolveTvPlaybackStartSelection: a file the detail no longer lists falls back to the usual choice.
-        Assert.Equal(PlaybackSelection.Auto, Extra("1").Files.Launch(auto: null, "2"));
-        Assert.Equal(PlaybackSelection.Auto, Extra("1", "2").Files.Launch(auto: null, fileId: null));
-    }
-
     /// <summary>Bale's player never takes a series or a season: the page asks this first
     /// (native/bale-app/src/title_page/tests/plays.rs).</summary>
     [Theory]
@@ -29,14 +20,6 @@ public class TrailerLaunchTests
     [InlineData("episode", false)]
     public void ASeriesOrSeasonIsNoExtraToStart(string type, bool playsEpisodes) =>
         Assert.Equal(playsEpisodes, (Extra("1") with { Type = type }).PlaysEpisodes);
-
-    [Fact]
-    public void AnExtraPlaysFromItsStart()
-    {
-        // isExplicitStartOver: neither the extra's saved position nor the resume rewind applies.
-        Assert.True(PlaybackStartPosition.IsExplicitStartOver(0.0));
-        Assert.Equal(0.0, PlaybackStartPosition.ForStartRequest(0.0, detailPosition: 600));
-    }
 
     [Fact]
     public async Task TheExtrasOwnDetailCarriesItsTypeSeriesAndFiles()
@@ -49,7 +32,7 @@ public class TrailerLaunchTests
         Assert.Equal("extra", detail.Type);
         Assert.Equal("Making Of", detail.Title);
         Assert.Equal("Example Show", detail.SeriesTitle);
-        Assert.Equal(new PlaybackSelection("5"), detail.Files.Launch(auto: null, "5"));
+        Assert.True(detail.Files.Has("5"));
         // A movie carries no series title.
         Assert.Null((await TitleTestSupport.LoadedAsync(new CatalogItemDetail { ContentId = "m", Type = "movie", SeriesTitle = " " })).SeriesTitle);
     }

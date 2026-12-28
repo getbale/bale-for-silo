@@ -15,31 +15,22 @@ use super::controls;
 use super::engine::Session;
 use super::figures::Found;
 use super::helper::Helper;
-use super::notice::{News, Notice};
+use super::notice::News;
 
-/// The host's functions. They take a film's number and stay callable until the process ends.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct HostCalls {
+/// Who hears of a film.
+pub trait Listener: Send + Sync {
     /// A line for the log, or some that belong together. From any thread.
-    pub log: Option<extern "C" fn(*const u8, usize)>,
+    fn log(&self, lines: &str);
     /// On the UI thread, in the order in which it happened. Nothing comes after the close.
-    pub notice: Option<extern "C" fn(*const Notice)>,
-    /// How far the close is ([`Closed`]), and whether the renderer's device was held. From the film's own thread: a
-    /// suspended app has to hear it too.
-    pub closed: Option<extern "C" fn(u64, i32, i32)>,
-}
-
-#[derive(Clone, Copy)]
-struct Host {
-    log: extern "C" fn(*const u8, usize),
-    notice: extern "C" fn(*const Notice),
-    closed: extern "C" fn(u64, i32, i32),
+    fn hear(&self, film: u64, news: News);
+    /// How far the close is, and whether the renderer's device was held. From the film's own thread: a suspended app has to
+    /// hear it too.
+    fn closed(&self, film: u64, closed: Closed, held_device: bool);
 }
 
 /// How far a close is.
 #[repr(i32)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Closed {
     /// The film's picture and sound have ended.
     Engine = 1,
@@ -81,7 +72,7 @@ pub struct Shared {
     pub number: u64,
     pub cancel: Cancel,
     pub helper: Helper,
-    host: Host,
+    listener: Arc<dyn Listener>,
     ui: UiThread,
     /// The host has asked for the close. Written on the UI thread.
     is_closed: AtomicBool,
@@ -126,18 +117,13 @@ pub fn now() -> Now {
 }
 
 impl Shared {
-    /// UI thread. None: a callback is missing.
-    pub fn new(number: u64, calls: HostCalls, ui: UiThread) -> Option<Self> {
-        let host = Host {
-            log: calls.log?,
-            notice: calls.notice?,
-            closed: calls.closed?,
-        };
-        Some(Self {
+    /// UI thread.
+    pub fn new(number: u64, listener: Arc<dyn Listener>, ui: UiThread) -> Self {
+        Self {
             number,
             cancel: Cancel::default(),
             helper: Helper::default(),
-            host,
+            listener,
             ui,
             is_closed: AtomicBool::new(false),
             refuses_packets: AtomicBool::new(false),
@@ -149,12 +135,12 @@ impl Shared {
             reader: Mutex::default(),
             found: Mutex::default(),
             guard: Mutex::default(),
-        })
+        }
     }
 
     /// Never with an address, a header or a text of the server's.
     pub fn log(&self, line: &str) {
-        (self.host.log)(line.as_ptr(), line.len());
+        self.listener.log(line);
     }
 
     /// The host hears it on the UI thread, unless the film is closed by then.
@@ -167,8 +153,8 @@ impl Shared {
         if self.is_closed() {
             return;
         }
-        let changes_controls = matches!(news, News::Opened { .. } | News::Runs(_));
-        news.give(self.number, self.host.notice);
+        let changes_controls = matches!(news, News::Opened { .. } | News::Runs);
+        self.listener.hear(self.number, news);
         // The host may have closed the film in there.
         if changes_controls && !self.is_closed() {
             controls::show(self, self.runs());
@@ -210,7 +196,7 @@ impl Shared {
     }
 
     pub fn has_closed(&self, closed: Closed, held_device: bool) {
-        (self.host.closed)(self.number, closed as i32, held_device.into());
+        self.listener.closed(self.number, closed, held_device);
     }
 
     pub fn set_size(&self, width: u32, height: u32) {

@@ -25,14 +25,12 @@ public class DebugNavigationFileTests
            "video_tracks":[{"codec":"hevc","width":3840,"height":2160,"bit_depth":10,"dv_profile":8}]}]}
         """;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnExactPickReadsTheFilesOfNowAndSurvivesThePlayersPlan(bool pretendHdr)
+    [Fact]
+    public async Task AnExactPickReadsTheFilesOfNowAndSurvivesThePlayersPlan()
     {
         using var server = Titles((200, Cached), (200, Fresh));
         using var client = GridFeedTests.SignedIn(server);
-        Assert.Null((await client.Detail.GetAsync(Movie)).Files.Played("file-uhd"));
+        Assert.False((await client.Detail.GetAsync(Movie)).Files.Has("file-uhd"));
         var page = new FakePage();
         var navigation = page.Navigate(client);
 
@@ -44,11 +42,11 @@ public class DebugNavigationFileTests
         Assert.Equal(1, page.PlayFocused);
         // The page finds the title with that file where it reads its titles.
         var title = await client.Detail.GetAsync(Movie);
-        Assert.NotNull(title.Files.Played("file-uhd"));
+        Assert.True(title.Files.Has("file-uhd"));
         Assert.Equal(2, TitlesAsked(server).Length);
         // Missing DV claims must not erase an explicit pick: the server may transcode. A small display doesn't either
         // (native/bale-core/src/formatting/tests/display_match.rs).
-        var device = DebugHdrPlayback.Capabilities(pretendHdr, ConsoleEvidence.Default);
+        var device = ConsoleEvidence.Default;
         Assert.Empty(device.Hdr.DolbyVisionProfiles);
         Assert.Equal("file-uhd", PlaybackStartBuilder.Build(title, new("file-uhd"), "profile", "attempt", 0, device, Identity).FileId);
     }
@@ -318,23 +316,4 @@ public class DebugNavigationFileTests
 
     private static string[] TitlesAsked(LoopbackApiServer server) =>
         server.Requests.Where(IsTitle).Select(request => request.Path[Items.Length..]).ToArray();
-
-    [Fact]
-    public async Task PlannerRefusalIsAPlayabilityConflictWithoutLeakingServerProse()
-    {
-        var handler = new StubHandler().Enqueue(Capabilities).Enqueue("""
-            {"outcome":"adaptation_unavailable","terminal":{"reason":"no_compatible_plan","message":"private diagnostic"}}
-            """);
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var decision = await client.Playback.StartAsync(Start(new("file-uhd")), new Installation());
-        var failure = DebugNavigationRequest.PlaybackFailure(decision)!.Value;
-        Assert.Equal("409 Conflict", failure.Status);
-        Assert.Contains("not playable with the current client claims", failure.Body);
-        Assert.DoesNotContain("private diagnostic", failure.Body);
-        Assert.DoesNotContain("unknown", failure.Body);
-        Assert.False(PlaybackMessages.ValidatePlayable(decision).IsPlayable);
-        Assert.Null(DebugNavigationRequest.PlaybackFailure(new() { Outcome = "playable", SessionId = "session", PlaybackPlan = new() }));
-        Assert.Null(DebugNavigationRequest.PlaybackFailure(new())); // Invalid server replies keep the generic 500.
-    }
 }

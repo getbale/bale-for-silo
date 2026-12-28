@@ -40,7 +40,7 @@ impl Console {
     }
 
     /// What the hardware's decoders take. None: it isn't known, or the claims are the fixed 1080p baseline.
-    pub(super) fn hardware(&self) -> Option<&Limits> {
+    pub fn hardware(&self) -> Option<&Limits> {
         self.decoders.known()?.as_ref()
     }
 

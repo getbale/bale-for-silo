@@ -25,6 +25,8 @@ use windows::Win32::System::Threading::{
 use windows_core::HSTRING;
 use windows_future::{AsyncOperationCompletedHandler, IAsyncOperation};
 
+use crate::film::holders;
+
 use super::region::WindowsRegion;
 use super::{
     Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System, captions, contrast, display,
@@ -37,8 +39,6 @@ use super::{
 pub struct HostCalls {
     /// A line for the log. From any thread.
     pub log: Option<extern "C" fn(*const u8, usize)>,
-    /// 1 while a film is there, or on its way in or out. From any thread.
-    pub film_runs: Option<extern "C" fn() -> i32>,
     /// The debug server's switches: bit 0 when rav1g is the AV1 decoder, bit 1 when the claims have its entry. From any thread;
     /// null in a build without the server, where both are on.
     pub av1: Option<extern "C" fn() -> i32>,
@@ -46,12 +46,11 @@ pub struct HostCalls {
     pub display_match: Option<extern "C" fn(*const u8, usize)>,
 }
 
-const _: () = assert!(size_of::<HostCalls>() == 32);
+const _: () = assert!(size_of::<HostCalls>() == 24);
 
 pub struct Windows {
     ui: UiThread,
     log: extern "C" fn(*const u8, usize),
-    film_runs: extern "C" fn() -> i32,
     av1: Option<extern "C" fn() -> i32>,
     display_match: extern "C" fn(*const u8, usize),
     region: WindowsRegion,
@@ -63,7 +62,6 @@ impl Windows {
         Some(Self {
             ui,
             log: calls.log?,
-            film_runs: calls.film_runs?,
             av1: calls.av1,
             display_match: calls.display_match?,
             region: WindowsRegion::default(),
@@ -90,7 +88,7 @@ impl System for Windows {
     }
 
     fn film_runs(&self) -> bool {
-        (self.film_runs)() != 0
+        holders::film_runs()
     }
 
     fn av1(&self) -> Av1Switches {

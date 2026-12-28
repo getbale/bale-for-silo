@@ -41,7 +41,7 @@ use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, LandingView};
 use ui::win::ms_since_process_start;
 use ui::win::over_page;
-use ui::win::player::{self, PlayerView};
+use ui::win::player::{self as player_layer, PlayerView};
 use ui::win::profiles::{self, ProfilesView};
 use ui::win::settings::{self, SettingsView};
 use ui::win::shell::{self, ShellView};
@@ -56,17 +56,11 @@ use crate::Reply;
 #[cfg(feature = "debug-probes")]
 use crate::reply;
 
-#[path = "surface_abi.rs"]
-mod surface_abi;
-
-#[path = "subtitles_abi.rs"]
-mod subtitles_abi;
-
 #[path = "app_abi/mod.rs"]
 mod app_abi;
 
-#[path = "player_abi/mod.rs"]
-mod player_abi;
+#[path = "player/mod.rs"]
+mod player;
 
 #[path = "console_abi.rs"]
 mod console_abi;
@@ -74,7 +68,7 @@ mod console_abi;
 mod film_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 115;
+const ABI_VERSION: u32 = 116;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -124,7 +118,7 @@ impl Kind {
             Self::Profiles => profiles::installed(),
             Self::SignIn => signin::installed(),
             Self::Pictures => avatars::installed(),
-            Self::Player => player::installed(),
+            Self::Player => player_layer::installed(),
             Self::Calendar => calendar::installed(),
             Self::HomeSections => home_sections::installed(),
             Self::Shell => shell::installed(),
@@ -294,7 +288,7 @@ fn uninstall_page(leaves_visual: bool) {
     profiles::uninstall();
     signin::uninstall();
     avatars::uninstall();
-    player::uninstall();
+    player_layer::uninstall();
     calendar::uninstall();
     home_sections::uninstall();
     backbar::uninstall();
@@ -683,7 +677,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                 ),
                 None => return E_UNEXPECTED,
             },
-            Kind::Player => match player::with("key", |view| view.input(action)) {
+            Kind::Player => match player_layer::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PlayerMove::Nothing,
                     match moved {
@@ -827,7 +821,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Profiles => profiles::with(what, |view| work(view)),
         Kind::SignIn => signin::with(what, |view| work(view)),
         Kind::Pictures => avatars::with(what, |view| work(view)),
-        Kind::Player => player::with(what, |view| work(view)),
+        Kind::Player => player_layer::with(what, |view| work(view)),
         Kind::Calendar => calendar::with(what, |view| work(view)),
         Kind::HomeSections => home_sections::with(what, |view| work(view)),
         Kind::Shell => shell::with(what, |view| work(view)),
@@ -1025,7 +1019,7 @@ pub unsafe extern "C" fn bale_ui_trueline(
                 found = view.trueline();
                 Ok(())
             }),
-            Kind::Player => player::with("trueline", |view| {
+            Kind::Player => player_layer::with("trueline", |view| {
                 found = view.trueline();
                 Ok(())
             }),
@@ -1190,7 +1184,7 @@ fn page_stats(open: &Open) -> Option<Value> {
     }
     if open.kind == Kind::Player {
         let (options, at, name, visible, still_loaded, memory, gpu) =
-            player::with("stats", |view| {
+            player_layer::with("stats", |view| {
                 Ok((
                 view.shelf_stats().map(|shelf| {
                     json!({

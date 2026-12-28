@@ -11,7 +11,6 @@
 //! - `bale_app_window_focus(has_focus)` and `_size(width, height, scale)`: what changed for everything that is drawn.
 //! - `bale_app_window_system(json, length)`: the app leaves the screen, is suspended or comes back; `coming_back.rs`.
 //!   `bale_app_window_is_away()`: whether it has left.
-//! - `bale_app_window_film(is_there)`: a film loads, or that one is over. On any thread; `connection.rs`.
 //! - `bale_app_window_player(visual)`: the player can be seen, in this visual of the host's, which is clear until then.
 //! - `bale_app_window_open_again()`: Retry, where the host has to say that nothing could be drawn.
 
@@ -239,12 +238,6 @@ pub unsafe extern "C" fn bale_app_window_system(json: *const u8, length: usize) 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_is_away() -> i32 {
     i32::from(coming_back::is_away())
-}
-
-/// 1: a film loads. 0: it is over. On any thread.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_window_film(is_there: i32) {
-    guarded("a film", || connection::film(is_there != 0));
 }
 
 /// Reads the connection, or tests its speed as Settings does, for the debug server. The answer to a test comes when it is over: not

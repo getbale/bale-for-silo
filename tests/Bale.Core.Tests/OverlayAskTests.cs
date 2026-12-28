@@ -16,8 +16,6 @@ public class OverlayAskTests
             OverlayAsk.Window(960, 540, 2),
             OverlayAsk.Toast("Request sent", "Soon", isDone: true),
             OverlayAsk.Toast("Playback ended", null, isDone: false),
-            OverlayAsk.IsShowing(3),
-            OverlayAsk.HideToast(3),
             OverlayAsk.FailDialogs(isOn: true),
             OverlayAsk.CardStatus("Couldn't update that."),
         ];

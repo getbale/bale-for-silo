@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Bale.Core.Connection;
 using Bale.Core.Native;
 
@@ -86,57 +87,27 @@ public sealed partial class PlaybackClient
     internal BaleCoreApi.Player OpenPlayer() => Player(_captureScope());
 
     /// <summary>
-    /// Sends the first request of a start now, before the player knows the rest of it. <see cref="StartAsync"/> takes what comes
-    /// of it. Never fails.
-    /// </summary>
-    public PlaybackHeadStart BeginStart()
-    {
-        PlaybackRequestScope? scope = null;
-        try { scope = _captureScope(); }
-        catch (InvalidOperationException) { /* Nobody is signed in: the start itself says so. */ }
-        return new(scope is null ? null : Player(scope));
-    }
-
-    /// <summary>What the server offers: <paramref name="headStart"/>'s answer, or asked for now when that doesn't count.</summary>
-    public async Task<ServerPlaybackCapabilities> GetCapabilitiesAsync(PlaybackHeadStart? headStart, CancellationToken cancellationToken = default) =>
-        (await OfferAsync(OpenPlayer(), headStart, null, cancellationToken).ConfigureAwait(false)).Capabilities;
-
-    /// <param name="starts">Writes who starts: they are told whether they may.</param>
-    private static Task<PlaybackOffer> OfferAsync(BaleCoreApi.Player player, PlaybackHeadStart? headStart, Action<Utf8JsonWriter>? starts,
-        CancellationToken cancellationToken)
-    {
-        var early = headStart?.For(player);
-        return player.AskAsync(json =>
-        {
-            json.WriteString("ask", "offer");
-            if (early is { } number) json.WriteNumber("head_start", number);
-            if (starts is null) return;
-            json.WriteStartObject("starts");
-            starts(json);
-            json.WriteEndObject();
-        }, BaleCoreApiJson.Default.PlaybackOffer, cancellationToken);
-    }
-
-    /// <summary>
     /// Asks for a play, once: whatever becomes of the request, a rejected login included, only the player may send another. Bale
     /// plays only with the server's numbered progress, and never falls back to an older protocol.
     /// </summary>
-    /// <param name="headStart">What was asked for this start already (<see cref="BeginStart"/>).</param>
-    public async Task<PlaybackStarted> StartAsync(PlaybackStart start, IPlaybackInstallationId installation,
-        PlaybackHeadStart? headStart = null, CancellationToken cancellationToken = default) =>
-        await StartAsync(start.ProfileId, start.Write, installation, headStart, cancellationToken).ConfigureAwait(false);
+    public Task<PlaybackStarted> StartAsync(PlaybackStart start, IPlaybackInstallationId installation,
+        CancellationToken cancellationToken = default) => StartAsync(start.ProfileId, start.Write, installation, cancellationToken);
 
     /// <param name="request">Writes what the play asks for (plays.rs's <c>StartQuestion</c>).</param>
     internal async Task<PlaybackStarted> StartAsync(string profileId, Action<Utf8JsonWriter> request, IPlaybackInstallationId installation,
-        PlaybackHeadStart? headStart, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var player = OpenPlayer();
         var installationId = InstallationId(installation);
-        var offer = await OfferAsync(player, headStart, json =>
+        // Who starts is told whether they may.
+        var offer = await player.AskAsync(json =>
         {
+            json.WriteString("ask", "offer");
+            json.WriteStartObject("starts");
             json.WriteString("profile_id", profileId);
             json.WriteString("installation", installationId);
-        }, cancellationToken).ConfigureAwait(false);
+            json.WriteEndObject();
+        }, BaleCoreApiJson.Default.PlaybackOffer, cancellationToken).ConfigureAwait(false);
         var (sendsEstimates, estimate) = ReadConnection(offer.Capabilities);
         var started = await player.AskAsync(json =>
         {
@@ -150,9 +121,7 @@ public sealed partial class PlaybackClient
             WriteLimits(json);
             json.WriteEndObject();
         }, BaleCoreApiJson.Default.PlaybackStartAnswer, cancellationToken).ConfigureAwait(false);
-        var times = new PlaybackStartTimes(TimeSpan.FromMilliseconds(offer.TookMs), offer.IsEarly, TimeSpan.FromMilliseconds(started.TookMs));
-        var attempt = started is { Attempt: { } number, Asked: { } asked } ? new PlaybackAttempt(this, player, number, started.Decision, asked) : null;
-        return new(started.Decision, attempt, started.EstimateKbps, times);
+        return new(started.Decision, started.Attempt is { } number ? new PlaybackAttempt(this, player, number, started.Decision.PlaybackPlan!) : null);
     }
 
     /// <summary>
@@ -198,12 +167,12 @@ public sealed partial class PlaybackClient
 
 /// <summary>What came of a start.</summary>
 /// <param name="Attempt">Null when the server doesn't let it play; <paramref name="Decision"/> says why.</param>
-/// <param name="EstimateKbps">The speed test's reading that the start sent, for its plan's summary.</param>
-/// <param name="Times">For the log.</param>
-public sealed record PlaybackStarted(PlaybackDecision Decision, PlaybackAttempt? Attempt, int? EstimateKbps, PlaybackStartTimes Times);
+public sealed record PlaybackStarted(PlaybackDecision Decision, PlaybackAttempt? Attempt);
 
-/// <summary>The answer to <c>offer</c> (head_start.rs).</summary>
-internal sealed record PlaybackOffer(ServerPlaybackCapabilities Capabilities, bool IsEarly, double TookMs);
+/// <summary>The answer to <c>offer</c> (head_start.rs), as far as bale-cli reads it.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+internal sealed record PlaybackOffer(ServerPlaybackCapabilities Capabilities);
 
-/// <summary>The answer to <c>start</c> (plays.rs's <c>Started</c>).</summary>
-internal sealed record PlaybackStartAnswer(PlaybackDecision Decision, ulong? Attempt, PlaybackAsked? Asked, int? EstimateKbps, double TookMs);
+/// <summary>The answer to <c>start</c> (plays.rs's <c>Started</c>), as far as bale-cli reads it.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+internal sealed record PlaybackStartAnswer(PlaybackDecision Decision, ulong? Attempt);

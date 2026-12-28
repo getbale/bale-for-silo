@@ -218,8 +218,8 @@ cues it kept, so a late attach loses nothing. All of this is still to check on t
 ## In the player
 
 `native/bale-core/src/player_subtitles/captions.rs`, with the rules in `playback_closed_captions.rs` (one state per playback
-attempt: a new attempt, Retry or the next episode, starts with CC off, on CC1). `PlayerPage.Captions.cs` tells it of mounts and
-picks, and asks the server; the menus' rows are the player face's (`player_face/tracks.rs`).
+attempt: a new attempt, Retry or the next episode, starts with CC off, on CC1). The player's flows tell it of mounts and
+picks, and ask the server; the menus' rows are the player face's (`player_face/tracks.rs`).
 
 **Which mounts.** Every FFmpeg mount of an H.264, HEVC or MPEG-2 stream (`taps`, the route's
 codec) gets its own decoder and a fresh `bale_cc_sink` token (a process-wide counter over 1..999999999), made

@@ -5,7 +5,7 @@ using System.Text;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Drives the player's own subtitle renderer (Services/PlayerSubtitles.cs) by hand: load a subtitle file
+/// Drives the player's own subtitle renderer (native/bale-native/src/player/subtitles.rs) by hand: load a subtitle file
 /// (.srt = SubRip, .vtt = WebVTT, anything else ASS/SSA), with optional fonts, over whatever is playing,
 /// clear it, and read the overlay's counters. The real player loads its plan's subtitles itself;
 /// a hand-loaded track lasts until the next mount. URLs, response headers and

@@ -14,7 +14,7 @@ use crate::dotnet::dotnet_double_equals;
 pub(crate) const POSITION_RECORD_INTERVAL_SECONDS: f64 = 10.0;
 
 // PlaybackSessionLifecycle.kt: PROGRESS_REPORT_INTERVAL_MS sends every 10 wall-clock seconds, even while paused.
-pub(crate) const PROGRESS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
+pub const PROGRESS_REPORT_INTERVAL: Duration = Duration::from_secs(10);
 
 // SequencedPlayback.kt bounds settled tombstones, never discarding a pending mutation.
 pub(crate) const MAX_SETTLED_TOMBSTONES: usize = 8;

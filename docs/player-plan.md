@@ -1422,9 +1422,8 @@ Apple's `PlaybackTimelineMapper.swift` likewise replans when `can_seek_anywhere=
 The replacement mounts once at its returned player start; it must not issue another native
 seek after opening, when playback may already have advanced.
 Debug seek logs show target, player clock, offset, range count, native/reanchor choice and landed
-source/player clocks. The Linux regression harness runs the actual `PlayerPage.Seek.cs`, source
-mapping, authenticated start/replan, media transport and progress reporter, with a native-session
-stand-in; it does not emulate AdaptiveMediaSource's parsing or Xbox's native HLS landing.
+source/player clocks. The Linux tests run the player's flows (`player_flow/tests/seeking.rs`) with a pretended film and
+server; they do not emulate AdaptiveMediaSource's parsing or Xbox's native HLS landing.
 
 Reanchor requests count mounted plans starting at **1**, as Android's `newActiveAttempt` does;
 they retain that count across seeks (2 after Bale's one failure recovery). Zero counts failed
@@ -1690,7 +1689,7 @@ decode and never shrink to the display; the display's size lives only in this ve
 choice reads the same production decode claims the player sends (`evidence::claims_of`), so the Detail
 readout names the file the player will ask for. The hardware claims follow the decoder probe, so
 on a Series console a 4K TV gets a title's 4K HEVC version and a 1080p TV its 1080p one. The
-debug-only claim overrides stay in `PlayerPage` and are not seen by the matching.
+debug-only claim overrides belong to the player and are not seen by the matching.
 
 `native/bale-native/src/console/claims.rs` sets the match on the UI thread at launch, once the window
 is active, and again each time a Detail page opens, since the TV can change, and when Hardware Decoding is kept. The launch call also
@@ -2050,7 +2049,7 @@ non-seekable input, so a progressive mount opens at **player 0** (the origin) in
 `player_start` (`PlaybackProgressive.MountPlayerStart`); it starts at most one GOP before the
 request, and its source clock is exact through the offset. `PlaybackSeek.CanSeekInMount` is false
 for every progressive seek, so skips, `bale-debug.sh seek` and reconnects all use the existing
-HLS `seek_reanchor` machinery in `PlayerPage.Seek.cs` (same plan id, route, session and tracks;
+HLS `seek_reanchor` machinery in `player_flow/reanchoring.rs` (same plan id, route, session and tracks;
 no failure budget). Progress, journal, transport chip, PGS windows and the subtitle overlay all read
 `SourcePosition`, i.e. `origin + player clock`. Resume opens at the keyframe before the rewound
 resume point; Start over sends explicit zero, so origin and offset are zero.
@@ -2225,15 +2224,15 @@ resumed H.264 film. Everything waited for the thing before it: the page's fade, 
 in a chain of requests, a first picture at 0:00, the jump to the place, and the film between the last keyframe and that place.
 Now what doesn't need the other runs side by side:
 
-1. The key press asks the server what it offers this viewer and opens three connections for the film (`PlayerRequest.BeginStart`).
+1. The key press asks the server what it offers this viewer and opens three connections for the film (`native/bale-native/src/player/session.rs`).
    Beside that the title is read anew and the player's page is made: neither changes the question. The request carries the
-   answer to come (`PlaybackHeadStart`); a retry asks anew.
-2. The page fades in for half a second. `MakeRoomAsync` (PlayerPage.HeadStart.cs) waits for that, takes the menus down and waits
+   answer to come; a retry asks anew.
+2. The page fades in for half a second. `player_flow/room.rs` waits for that, takes the menus down and waits
    until the memory they and the last play held is free. Only a mount and the error screen need that.
-3. Meanwhile the start goes to the server. As soon as its plan is accepted, the film's stream opens (PlayerPage.EarlyStream.cs):
+3. Meanwhile the start goes to the server. As soon as its plan is accepted, the film's stream opens (`player_flow/mounting.rs`):
    its first block, its index and the film at its place come in while the page still fades (docs/rust-port.md, "How a film
    opens").
-4. `MountPlanAsync` waits for step 2 and takes that stream. What the demuxer asks for is there already.
+4. The mount waits for step 2 and takes that stream. What the demuxer asks for is there already.
 5. The film opens where it plays.
 
 Back works from the first moment, also while the page still fades in (App.xaml.cs, `DropsInput`). A film left before its first
@@ -2315,7 +2314,7 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
 (`PlaybackOpeningBudget`) and the adopted plan until it plays (`PlaybackStartDeadline`); a start that misses it fails as
 `noPlayableTrackWithinBudget` and the existing recovery asks for the next route.
 
-- **Decision** (`PlaybackStartBudget`, Rust `start_budget.rs`, handle ABI `bale_core_start_budget_*`): one 45 s budget
+- **Decision** (bale-core `start_budget.rs`, asked by `player_flow/start_limit.rs`): one 45 s budget
   per mount, the first plan's and every replacement's (failure replan, quality change, track change, seek reanchor, HLS
   seek remount, progressive reconnect and the SDR-downscale remount each get their own,
   as Apple's saved-address retry does), from the mount's creation to its first frame (`Mount.Started`: the clock moved
@@ -2335,8 +2334,8 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
   progressive, as for any progressive failure; the server excludes the failed route by its attempted key. It skips the
   SDR-downscale same-plan remount and the DV7/tone-map "server ignored the withdrawal" guards, since nothing was
   withdrawn.
-- **Stopping an open in progress:** a mount still inside `MountPlanAsync` holds the lifecycle, so the budget cancels the
-  mount token and closes its transports: stream opens are abandoned (`OpenStepAsync`, a late stream is closed),
+- **Stopping an open in progress:** a mount that is still opening holds the pipeline, so the budget cancels the
+  mount token and closes its transports: stream opens are abandoned (a late stream is closed),
   FFmpeg's create sees the end of data, and the engine's open ends with the token (since 2026-12-27, bale_gpu's
   `engine_open.rs`). Whoever was opening (start, recovery, quality change, seek, track change) fails, and exactly one recovery
   runs: the caller's own, or the queued failure when the caller swallows it.
@@ -2363,15 +2362,15 @@ because a seek never lands, on any route.
   the item as `softwarePipelineFailed` ("Playback source could not reposition."), which silo-apple's
   `serverCanAdapt` list sends as an ordinary `failure_recovery` with its capabilities unchanged. silo-apple itself does not
   use the server's `seek_failure_recovery` operation (Android TV does, for failed reanchors).
-- **Decision** (`PlaybackSeekWatchdog`, Rust `seek_watchdog.rs`, handle ABI `bale_core_seek_watchdog_*`): every local seek
+- **Decision** (bale-core `seek_watchdog.rs`, asked by `player_flow/seek_watch.rs`): every local seek
   (the player's clock moved inside the mounted source, MediaPlayer or engine, Windows' reader or FFmpeg) is watched from the
-  moment `SeekAsync` issues it until it lands: `SeekCompleted` after it was issued, or the clock within 5 s of the target
+  moment the flow issues it until it lands: `SeekCompleted` after it was issued, or the clock within 5 s of the target
   (Aether's landing window; only for a seek that started farther away, so a frozen clock never passes). One 15 s window per
   seek: above Apple's 8 s first native window (Bale cannot read the target's buffer without the source lock, so it cannot
   extend a shorter one), below its 30 s software budget, and above the skip's own 10 s wait, so the skip has let go of the
   player by then. A seek_reanchor or forward-HLS seek remount is a new mount under its start budget and is never watched.
 - **Recovery:** the attempt's first stuck seek remounts the same plan, session and tracks at the seek's source target
-  (`RemountStuckSeekAsync`, the forward-HLS remount's shape: `MountPlanAsync` keeps the HDMI mode and reloads the subtitle
+  (`player_flow/recovering.rs`, the forward-HLS remount's shape: it keeps the HDMI mode and reloads the subtitle
   track; the old source closes on the pool), with the seek's pause intent. The remount is bounded by its own 45 s start
   budget; an open that fails or runs out takes the ordinary single replan with its own classification. Any later stuck seek
   of the attempt (one remount per attempt, so it never loops) fails the mount through the single recovery replan as
@@ -2464,22 +2463,21 @@ seek watchdog still following it) was lost with its mount: the change resumed at
 
 Now, as the web (`VideoPlayer.tsx` `replanSeekRef`, `noteViewerSeek`):
 
-- **While a change is in flight** (`BeginReplanSeeks` … `EndReplanSeeks`, PlayerPage.Seek.cs; a Restore that waits for
+- **While a change is in flight** (`player_flow/skips.rs`; a Restore that waits for
   the player counts from when it starts waiting), every seek waits in the skip queue instead of being refused: skips,
   bumpers, scrub commits and `bale-debug.sh seek` (which answers `202 Accepted`). Presses build on the newest target, and
   are taken while the replacement opens too.
 - **Where the change resumes:** its request asks at the newest waiting seek, or at a local seek that has not landed yet,
-  else at the clock (`ReplanSeekPosition`). The replacement mounts at the newest seek made meanwhile when the new plan
+  else at the clock. The replacement mounts at the newest seek made meanwhile when the new plan
   starts there (`PlaybackReplanSeek.StartsAt`: anchored within the web's 1 s settle tolerance, or the plan can seek
-  there itself) and takes it out of the queue (`TakeReplanSeek`).
+  there itself) and takes it out of the queue.
 - **Otherwise the seek follows:** a seek the replacement did not take (a later press, a remux that can't seek, a change
   the server refused) runs once the change lets go of the player, on whatever plays then: a local seek, or a
   `seek_reanchor` where the stream can't seek anywhere, as the web asks for one.
 - **Unchanged:** a lowering still refuses to start while the player is busy (the spec: it fails and rearms); seeks during
   a failure replan, reanchor, reconnect or seek-watchdog remount are still refused as before.
-- **Tests:** `PlaybackReplanSeekTests` runs PlayerPage.Seek.cs against the seek stub (skips during a change, a refused
-  change, a press after the replacement mounted, a remux that can't seek, a seek still in flight, the debug seek) and pins
-  the quality and track change call sites by source.
+- **Tests:** `player_flow/tests/{seeking,tracks,quality}.rs` (skips during a change, a refused
+  change, a press after the replacement mounted, a remux that can't seek, a seek still in flight, the debug seek).
 - **Console result (0.1.774, 2026-11-25):** a seek sent while a buffering lowering's replan was in flight was queued
   ("its stream starts at this seek or the seek follows it"); the lowered HLS transcode opened at the seek's target with no
   seek remount of its own.
@@ -2856,7 +2854,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 
   | Call | Where | Thread / when |
   |---|---|---|
-  | `CurrentVideoStream`, `CurrentAudioStream` (HUD Stats tab, debug stats, `where`/`stats`, `DebugVideoMediaType.Refresh`) | `PlayerPage.HudStats.cs`, `PlayerPage.Stats.cs`, `DebugVideoMediaType.cs` | Was the UI tick during playback; now read on the film's own helper thread (`film/helper.rs`, `film/figures.rs`): once at open, then on opening, an audio switch and each HUD/stats refresh, one read at a time; the UI shows the last completed read and never waits |
+  | `CurrentVideoStream`, `CurrentAudioStream` (HUD Stats tab, debug stats, `where`/`stats`, `DebugVideoMediaType.Refresh`) | `native/bale-native/src/player/stats.rs`, `debug.rs` | Was the UI tick during playback; now read on the film's own helper thread (`film/helper.rs`, `film/figures.rs`): once at open, then on opening, an audio switch and each HUD/stats refresh, one read at a time; the UI shows the last completed read and never waits |
   | `CurrentVideoStream` for whether rav1g runs | `film/source.rs` | Open time, after creation and before `CreateMediaPlaybackItem` |
   | `CurrentVideoStream` in the check of the decoders (DV7; `film_streams/decoders.rs`) | `film/source.rs` | Open time, before the item exists |
   | `CurrentVideoStream` | the output guard (`winrt_video_output_guard.rs`) | Sample thread (MSS `SampleRequested`, after the wrapper's own handler returned): fine |
@@ -3097,6 +3095,7 @@ is gone on the engine), engine rows in the stats pane, display mode switching on
 other (docs/playback/decoder-policy.md, "Player"), and its open waits for a slow source until the start budget ends it.
 
 The same day all of it moved to Rust, and the `SwapChainPanel` became a composition surface: docs/rust-port.md, "The film itself".
+The page that drove the backend followed on 2026-12-28 ("The player's flows" there); `PlaybackBackend` is gone.
 
 **Phase 5 (2026-11-17): the engine is the default player.** Release and debug builds play through
 `EngineBackend`; the media remote and Guide tile go through `EngineSystemControls` (SystemMediaTransportControls).

@@ -1,14 +1,16 @@
-//! The controller on its own: the server's conformance vectors replayed case for case (the same file
-//! `BufferingQualityVectorTests.cs` reads), plus the signal mapper's cases.
+//! The controller on its own: the server's conformance vectors replayed case for case (silo-server's own),
+//! plus the signal mapper's cases.
 
 use serde_json::Value;
 
 use super::*;
 
+mod pill_and_summary;
+
 const VECTORS: &str =
     include_str!("../../../../tests/Bale.Core.Tests/Fixtures/buffering-quality-v1-vectors.json");
 
-/// The host's side, as `BufferingQualityController.cs` and `PolledBufferingQualityClock` do it: each
+/// The host's side, as `bale_app::player_flow` does it: each
 /// scheduled timer waits on a manual clock; due ones fire in deadline order, first scheduled first.
 struct Harness {
     controller: Controller,
@@ -641,7 +643,7 @@ fn step_down_and_lower_rung() {
     assert!(lower_rung(&ladder_plan("p3", None, "auto")).is_none());
 }
 
-// ---- Signals (BufferingSignalsTests.cs) ----
+// ---- Signals ----
 
 const PLAYING: Snapshot = Snapshot {
     has_mount: true,
@@ -779,7 +781,7 @@ fn a_local_track_switch_ends_at_its_safety_limit_and_with_a_new_plan() {
     assert!(!s.local_track_switch_in_flight());
 }
 
-/// Feeds `signals`' calls for `snapshot` to the harness's controller, as the page's BufferingSignals.Apply does.
+/// Feeds `signals`' calls for `snapshot` to the harness's controller, as `bale_app::player_flow` does.
 fn feed(h: &mut Harness, signals: &mut Signals, snapshot: Snapshot) {
     for call in calls(signals, snapshot) {
         match call {

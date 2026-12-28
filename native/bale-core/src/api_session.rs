@@ -67,6 +67,11 @@ impl ApiSession {
         Self::new(server, Login::SignedIn(sign_in), memory)
     }
 
+    /// As requests go to it.
+    pub fn address(&self) -> &str {
+        &self.server
+    }
+
     pub fn shown_address(&self) -> &str {
         &self.shown_address
     }

@@ -2,6 +2,7 @@
 //! film has a thread of its own ([`worker`]) that opens, plays and closes it.
 
 pub mod gpu;
+pub mod holders;
 pub mod notice;
 
 #[cfg(windows)]
@@ -40,8 +41,12 @@ mod worker;
 #[cfg(windows)]
 mod films;
 #[cfg(windows)]
+pub use figures::{Figures, Streams};
+#[cfg(windows)]
 pub use films::{Film, OpenRequest, Screen, close, create, film};
 #[cfg(windows)]
 pub use parts::Reads;
+#[cfg(all(windows, feature = "debug-probes"))]
+pub use probes::Tuning;
 #[cfg(windows)]
-pub use shared::{HostCalls, Moment, Pointer};
+pub use shared::{Closed, Listener, Moment, Pointer, seconds};

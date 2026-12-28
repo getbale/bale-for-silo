@@ -16,11 +16,6 @@ internal static partial class PagesWindow
             case "shell_comes":
                 ShellComes();
                 return WindowAnswer.Done();
-            case "make_player":
-                return WindowAnswer.Done(Hosted(Page(call))?.MakePlayer(call.GetProperty("play")) == true);
-            case "load_play":
-                _ = Hosted(Page(call))?.LoadPlayAsync(Text(call, "content_id")!, Text(call, "library"));
-                return WindowAnswer.Done();
             default:
                 return WindowAnswer.NotDone;
         }
@@ -29,7 +24,5 @@ internal static partial class PagesWindow
     private static void ShellComes()
     {
         Log.Info("Shell: navigated to ");
-        // Recovery runs after the saved login and acting profile have both been restored.
-        _ = PlaybackSessions.ReplayAsync();
     }
 }

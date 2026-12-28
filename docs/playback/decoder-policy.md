@@ -211,7 +211,7 @@
   (`player_subtitles/captions.rs`). Every FFmpeg mount of those codecs gets its own decoder and
   token; the subtitle menus list a row for each channel seen, CC1 to CC4 (a lone CC1 stays one "CC" row), and picking
   one is client-only (the mount's decoder switches to that channel; no replan, nothing remembered, a server subtitle
-  turned Off first) and survives remounts on its channel (`playback_closed_captions.rs`, `PlayerPage.Captions.cs`,
+  turned Off first) and survives remounts on its channel (`playback_closed_captions.rs`, `player_flow/tracks.rs`,
   docs/closed-captions.md "In the player"); console check pending.
 - FFmpeg audio selection must honor the server's ordinal, not FFmpeg's reordered default:
   map `AudioStreams[].StreamIndex` back to demux order, then set the item's AudioTracks.SelectedIndex
@@ -248,7 +248,7 @@
   `FfmpegUiThreadTests` pins this; docs/player-plan.md, "rav1g".
 - **Start budget (silo-apple `b9446d5d`, owner 2026-11-18):** every mount, first plan and each replacement, on every
   route (FFmpeg and Windows' reader, HLS through the Rust reader, progressive), shows its first
-  frame within 45 s (`PlaybackStartBudget`, Rust `start_budget.rs`), held while the device is offline and deferred while
+  frame within 45 s (`start_budget.rs`), held while the device is offline and deferred while
   a seek, track change or replan owns the mount. When it runs out, ask `BufferingQualityController.StartDeadlinePassed`
   first (its lowering owns the recovery; a refused or failed lowering hands the held failure back); otherwise stop the
   open (cancel the mount, close its transports, end the engine's wait) and send the single failure replan as

@@ -2,7 +2,6 @@ using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -61,21 +60,6 @@ public sealed class DebugFfmpegDecoderTests
         Assert.StartsWith($"route=ffmpeg source=mss subtype={expected} width=0 height=0 ", description);
     }
 
-    [Fact]
-    public void EffectiveSoftwareFlagAndLiveDecoderReachPlayerStatsAndWhere()
-    {
-        var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("public bool SoftwareVideo => Opens?.Source?.SoftwareVideo == true;", Read("xbox-src/PlayerPage.Mount.cs"));
-        Assert.True(Open(new(Decoder: DebugFfmpegDecoder.Software)).Source!.SoftwareVideo);
-        Assert.False(Open(new(Decoder: DebugFfmpegDecoder.System), "av1 1080p").Source!.SoftwareVideo);
-        Assert.True(Open(new(), "av1 1080p").Source!.SoftwareVideo);
-        Assert.Contains("tuning.DecoderOverride, tuning.ToneMapOverride,", media);
-        var stats = Read("PlayerPage.Stats.cs.txt");
-        Assert.Contains("if (media.HasSource) media.VideoMediaType?.Refresh(media.Figures!, media.Started);", stats);
-        Assert.Contains("if (_attempt is { } attempt) RefreshStats(attempt);", stats);
-        Assert.Contains("(\"FFmpeg decoder override\", tuning?.DecoderOverride ?? \"unavailable\")", stats);
-    }
-
     private static FilmFigures Figures(DecoderEngine engine, VideoDecoderMode mode, string? sample) =>
         new(new("hevc", "", (int)engine, (int)HardwareDecoderStatus.Available, 3840, 2160, 24), null, null, null, null)
         {
@@ -83,6 +67,4 @@ public sealed class DebugFfmpegDecoderTests
         };
 
     private static FilmFormat Format(string subtype) => new(subtype, 3840, 2160, []);
-
-    private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

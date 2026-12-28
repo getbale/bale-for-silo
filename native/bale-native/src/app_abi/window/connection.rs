@@ -110,7 +110,7 @@ fn network() -> Network {
 // ---- Who hears of it
 
 /// What is known, if it is about whoever is here.
-fn known_here() -> Option<Known> {
+pub fn known_here() -> Option<Known> {
     let session = session::open()?;
     let known = speed()?.known();
     (known.whose == Whose::of(&session)).then_some(known)

@@ -1,6 +1,5 @@
 //! Parts of a XAML overlay drawn by Rust from the host's measured snapshot: boxes, text and a countdown fill, placed in
-//! epx from the host's top left. The player's skip pill, buffering pill and Up Next card use it (PlayerPage.RustV2.cs
-//! reads each XAML element's place, colours and text, which stay laid out and keep focus and actions).
+//! epx from the host's top left. The player's skip pill, buffering pill and Up Next card use it.
 //!
 //! Cost: a part is drawn only when its pieces change (a focus move, a new text). A countdown fill is one composition
 //! animation started with its duration: nothing is sent or drawn per tick, and a redraw of the part's other pieces

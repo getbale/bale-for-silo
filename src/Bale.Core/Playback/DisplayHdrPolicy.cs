@@ -23,8 +23,4 @@ public static class DisplayHdrPolicy
             writer.Record("current", current, BaleCoreJson.Default.DisplayModeFacts);
             writer.Records("modes", modes, BaleCoreJson.Default.DisplayModeFacts);
         }, BaleCoreJson.Default.NullableInt32);
-
-    /// <summary>A direct or remux delivery whose effective range is HDR10, or a DV7 base layer.</summary>
-    public static bool RequiresHdr10(PlaybackPlan plan) =>
-        BaleCoreNative.Call("display.requires_hdr10", writer => writer.Server("plan", plan), BaleCoreJson.Default.Boolean);
 }

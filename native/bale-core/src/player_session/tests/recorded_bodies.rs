@@ -10,7 +10,8 @@ use crate::player_session::body_probe::outcome;
 
 const CASES: &str = include_str!("../../../tests/fixtures/player-session-bodies.txt");
 
-fn whole(text: &str, shared: &[String]) -> String {
+/// A line of a fixture with the values it shares with others.
+pub(crate) fn whole(text: &str, shared: &[String]) -> String {
     let mut parts = text.split('«');
     let mut whole = parts.next().unwrap().to_owned();
     for part in parts {

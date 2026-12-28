@@ -20,7 +20,6 @@ public class DebugNavigationTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
             Assert.True(DebugNavigationRequest.TryParse(query, play, out var request));
             Assert.Equal(new(id, "file-1", play ? 123.5 : null), request);
-            if (play) Assert.Equal(123.5, PlaybackStartPosition.ForStartRequest(request.StartSeconds, 999, rewindSeconds: 0));
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }
@@ -137,7 +136,7 @@ public class DebugNavigationTests
         var server = Read("DebugServer.Navigation.cs.txt");
         var page = Read("xbox-src/Services/PagesWindow.Debug.cs");
         var title = Read("xbox-src/Services/DebugTitleNavigation.cs");
-        var player = Read("PlayerPage.DebugNavigation.cs.txt");
+        var player = Read("xbox-src/PlayerPage.Debug.cs");
         foreach (var source in new[] { server, page, title, player }) Assert.StartsWith("#if DEBUG_SERVER", source);
         Assert.Contains("no profile selected", server);
         Assert.Contains("SameProfile()", server);
@@ -146,19 +145,17 @@ public class DebugNavigationTests
         Assert.Contains("if (PagesWindow.DebugHomeReady && !PagesWindow.IsFading", server);
         Assert.Contains("DebugShellValue(\"root=\", null) == \"home\" && DebugDrawnPage is { Kind: \"home\" }", page);
         Assert.Contains("DebugStopForNavigationAsync().WaitAsync(cancellation)", server);
-        Assert.Contains("DebugStopForNavigationAsync() => ShutdownAsync()", player);
+        Assert.Contains("DebugStopForNavigationAsync() => DebugCommandAsync(PlayerDebugCommand.Stop);", player);
         Assert.Contains("await title.OpenPlayerAsync(request, cancellation)", server);
         Assert.Contains("await title.SelectPlaybackAsync(request, cancellation)", server);
         Assert.Contains("var failure = player.DebugNavigationFailure", server);
         Assert.Contains("return (failure.Status, failure.Body + NavigationSummary())", server);
-        var lifecycle = Read("PlayerPage.cs.txt");
-        Assert.Equal(2, lifecycle.Split("DebugRecordPlaybackDecision(decision);").Length - 1); // Start and recovery.
-        Assert.Contains("_debugNavigationFailure = null", lifecycle); // Retry cannot retain a prior refusal.
-        Assert.Contains("DebugNavigationRequest.PlaybackFailure(decision)", player);
-        // The page starts what its Play starts (native/bale-app/src/title_page/tests/told.rs).
-        Assert.Contains("SuppressResumeRewind: Is(play, \"is_exact\"))", Read("xbox-src/Services/HostedPage.Titles.cs"));
+        // What is refused, and when it counts: native/bale-app/src/player_flow/tests/debug.rs.
         Assert.Contains("DebugNavigationHistory.PlayerEvent(message)", Read("Log.cs.txt"));
-        Assert.DoesNotContain("ex.Message", server + page + title + player);
+        Assert.DoesNotContain("ex.Message", server + page + title);
+        // Only the probe's own fixed words.
+        Assert.Equal(1, player.Split("ex.Message").Length - 1);
+        Assert.Contains("catch (DebugPlayUrlException ex) { _player?.DebugRefused(number, ex.Message); }", player);
         foreach (var forbidden in new[] { "UseProfile(", "ContinueToHome(", "InjectKeyboard", "Playback.StartAsync(" })
             Assert.DoesNotContain(forbidden, server + page + title);
         var routes = Read("DebugServer.cs.txt");

@@ -51,15 +51,15 @@ internal sealed partial class DebugServer
                 player.DebugShowBufferingNotice();
                 break;
             case ("card", not null):
-                // A card's Play whose playback details didn't load (CardPlayback).
-                Toasts.Show(CardPlayback.LoadFailed);
+                // A card's Play whose playback details didn't load (native/bale-app's card_play).
+                Toasts.Show("Couldn't load playback details. Try again.");
                 break;
             case ("card-status", PagesWindow.DebugPage):
                 // Not a toast: the card menu's failed-action line (ui-pages B.2 item 4).
                 OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.CardStatus("Couldn't update that. Try again."));
                 break;
             case ("exit", not null):
-                Toasts.Show(Bale.Core.Playback.PlaybackServerEnds.Notice(Bale.Core.Playback.PlaybackServerEnd.PausedTimeout));
+                Toasts.Show("Playback stopped because it was paused for too long.");
                 break;
             case ("sample", not null):
                 Toasts.Show("Request sent", "You'll be told when it's ready to watch", ToastKind.Done);
@@ -182,6 +182,23 @@ internal sealed partial class DebugServer
         return json is null ? ("409 Conflict", reason + "\n") : ("200 OK", json + "\n");
     }
 
+    /// <summary>One text that is drawn over a page or the player, as a line of JSON; empty when it isn't.</summary>
+    internal static string DrawnLine(string field, bool isDrawn, string text)
+    {
+        if (!isDrawn) return string.Empty;
+        using var stream = new MemoryStream();
+        using (var json = new System.Text.Json.Utf8JsonWriter(stream))
+        {
+            json.WriteStartObject();
+            json.WriteStartObject(field);
+            json.WriteString("renderer", "rust");
+            json.WriteString("text", text);
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+        return "\n" + System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
     /// <summary>What stands over the page (native/bale-app's over_page), in the words the player's error has.</summary>
     private static string OverPageLines(string stats)
     {
@@ -190,7 +207,7 @@ internal sealed partial class DebugServer
             using var read = System.Text.Json.JsonDocument.Parse(stats);
             if (!read.RootElement.TryGetProperty("over_page", out var over) || over.ValueKind != System.Text.Json.JsonValueKind.Object) return string.Empty;
             return Line("error") + Line("notice");
-            string Line(string name) => over.GetProperty(name).GetString() is { } text ? RustSurface.DebugLine("error", drawing: true, text) : string.Empty;
+            string Line(string name) => over.GetProperty(name).GetString() is { } text ? DrawnLine("error", isDrawn: true, text) : string.Empty;
         }
         catch (System.Text.Json.JsonException)
         {

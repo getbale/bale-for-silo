@@ -42,8 +42,6 @@ fn asked() -> Vec<Ask> {
             detail: None,
             kind: ToastKind::Info,
         },
-        Ask::IsShowing { toast: 3 },
-        Ask::HideToast { toast: 3 },
         Ask::FailDialogs { is_on: true },
         Ask::CardStatus {
             text: "Couldn't update that.".into(),

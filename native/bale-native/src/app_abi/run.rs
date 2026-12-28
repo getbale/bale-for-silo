@@ -79,7 +79,7 @@ impl Drop for App {
 }
 
 /// A page on screen, for one visit.
-pub(super) struct Shown {
+pub(in crate::abi) struct Shown {
     app: u64,
     pub(super) place: Place,
     /// The drawn page's, which no other visit has.
@@ -109,7 +109,7 @@ pub(super) struct Shown {
     fields: Fields,
     pub(super) has_host_focus: bool,
     /// The viewer has left it, though it may still be fading out.
-    pub(super) is_left: bool,
+    pub(in crate::abi) is_left: bool,
     /// The page's focus is beside what is drawn ([`Page::is_beside`]).
     is_beside: bool,
 }

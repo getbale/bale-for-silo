@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use bale_core::connection_speed::{Link, Network, Transport};
 use bale_core::system_captions::CaptionProperties;
-use serde_json::json;
 
 use super::super::lock;
 use super::fake::{Facts, REFUSED, console, series_x};
@@ -88,20 +87,13 @@ fn captions_are_read_each_time() {
         ..series_x()
     });
     assert_eq!(console.caption_style(), None);
-    assert!(
-        console
-            .answer(&json!({ "ask": "caption_style" }))
-            .unwrap()
-            .is_null()
-    );
-    let line = "System captions: read FAILS (0x80004005)";
-    assert_eq!(fake.lines(), [line, line]);
+    assert_eq!(fake.lines(), ["System captions: read FAILS (0x80004005)"]);
     lock(&fake.facts).captions = Ok(CaptionProperties {
         font_opacity: 1,
         ..CaptionProperties::default()
     });
-    let style = console.answer(&json!({ "ask": "caption_style" })).unwrap();
-    assert_eq!(style["font_opacity"], 100);
+    let style = console.caption_style().unwrap();
+    assert_eq!(style.font_opacity, Some(100));
 }
 
 #[test]

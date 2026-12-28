@@ -40,49 +40,6 @@ public class DebugAv1ClaimSwitchTests
     }
 
     [Fact]
-    public void FfmpegOffStillWithdrawsTheRaisedSoftwareClaim()
-    {
-        var raised = ConsoleEvidence.Default with { VideoDecode = ConsoleEvidence.BuildVideoDecode(rav1g: true) };
-        Assert.Same(raised, DebugFfmpegPlayback.Capabilities("policy", raised));
-        var disabled = DebugFfmpegPlayback.Capabilities("off", raised);
-        Assert.DoesNotContain("av1", disabled.VideoCodecs);
-        Assert.DoesNotContain(disabled.VideoDecode, decode => decode.Codec == "av1");
-        Assert.Contains(raised.VideoDecode, decode => decode.Codec == "av1" && decode.MaxHeight == 2160);
-    }
-
-    [Fact]
-    public void PlayerCapturesTheClaimPerAttemptAndItsDefaultIsTheReleaseClaim()
-    {
-        var player = Read("PlayerPage.cs.txt");
-        const string captureText = "public int Av1ClaimMaxHeight { get; } = DebugAv1ClaimSwitch.MaxHeight;";
-        var capture = player.IndexOf(captureText, StringComparison.Ordinal);
-        AssertDebugGuard(player, capture);
-        Assert.DoesNotContain("DebugAv1ClaimSwitch", player[(capture + captureText.Length)..]);
-        var at = player.IndexOf("private static async Task<DeviceCapabilities> DetectClaimsAsync(Attempt attempt)", StringComparison.Ordinal);
-        Assert.True(at > 0);
-        var claims = player[at..player.IndexOf("private async Task RemountSamePlanAsync(", at, StringComparison.Ordinal)];
-        var debug = claims[..claims.IndexOf("#else", StringComparison.Ordinal)];
-        var release = claims[claims.IndexOf("#else", StringComparison.Ordinal)..];
-        AssertDebugGuard(player, at + claims.IndexOf("PlaybackClaims.DetectAsync(", StringComparison.Ordinal));
-        // 2160 (default) with rav1g is the release claim; 1080 or av1-decoder dav1d keep dav1d's 1080p60.
-        Assert.Contains("PlaybackClaims.DetectAsync(\n            rav1g: attempt.Av1ClaimMaxHeight == 2160 && attempt.Av1Decoder == \"rav1g\",\n            hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);", debug);
-        // 2160-dav1d adds rav1g's entry with dav1d too, keeping the probed hardware claims, before ffmpeg off withdraws it.
-        Assert.Contains("var forced = attempt.Av1ClaimDav1d && softwareVideo && !rav1g;", debug);
-        var forced = debug.IndexOf("ConsoleEvidence.BuildVideoDecode(await HardwareDecodeProbe.Limits, rav1g: true)", StringComparison.Ordinal);
-        var off = debug.IndexOf("capabilities = DebugFfmpegPlayback.Capabilities(attempt.FfmpegMode, capabilities);", StringComparison.Ordinal);
-        Assert.True(forced > 0 && forced < off);
-        Assert.Contains("player: av1 claim=1080p60 (dav1d; debug av1-claim 1080)", debug);
-        Assert.Contains("player: av1 claim=1080p60 (dav1d; debug av1-decoder dav1d)", debug);
-        Assert.Equal(1, player.Split("debug av1-claim 2160-dav1d").Length - 1);
-        // Release: the production claims as they are, logged once per attempt.
-        Assert.Contains("var (capabilities, softwareVideo, rav1g) = await PlaybackClaims.DetectAsync(hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);", release);
-        Assert.Contains("player: av1 claim=2160p60 40 Mbps (rav1g)", release);
-        Assert.DoesNotContain("DebugAv1ClaimSwitch", Read("DebugServer.Ffmpeg.cs.txt"));
-        // The debug URL player takes the same claims.
-        Assert.Contains("var capabilities = await DetectClaimsAsync(attempt);", Read("PlayerPage.DebugUrl.cs.txt"));
-    }
-
-    [Fact]
     public void RoutesRejectUnexpectedAndDuplicateQueryKeysAndDocumentBothMethods()
     {
         var routes = Read("DebugServer.cs.txt");

@@ -70,14 +70,6 @@ internal static partial class PagesWindow
         if (Leaves.Remove(leave, out var complete)) complete();
     }
 
-    /// <summary>Its closing waits for the UI thread, on which the system says "suspending": nothing may wait for it here.</summary>
-    private static async void ClosePlayer(ulong leave)
-    {
-        try { if (Player is { } player) await player.SuspendPlaybackAsync(); }
-        catch (Exception ex) { LogLeaving("the player", ex); }
-        if (!TellSystem(SystemEvent.PlayerClosed(leave))) EndLeave(leave);
-    }
-
     private static async void Collect(ulong leave, TimeSpan wait)
     {
         try
@@ -87,12 +79,6 @@ internal static partial class PagesWindow
         }
         catch (Exception ex) { LogLeaving("collection", ex); }
         if (!TellSystem(SystemEvent.Collected(leave))) EndLeave(leave);
-    }
-
-    private static async void PlayerGoesBack()
-    {
-        try { if (Player is { } player) await player.RestoreAfterBackgroundAsync(); }
-        catch (Exception ex) { LogLeaving("the player's return", ex); }
     }
 
     private static void LogLeaving(string what, Exception ex) =>

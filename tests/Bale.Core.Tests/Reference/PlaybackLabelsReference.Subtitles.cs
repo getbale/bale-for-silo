@@ -10,7 +10,7 @@ internal sealed record SubtitleAutoContext(string? PreferredLanguage, string? Mo
     string? AudioLanguage = null, WatchSubtitleSignature? TrackSignature = null)
 {
     /// <summary>The viewer's own settings, all that is left of it in the app.</summary>
-    public static implicit operator SubtitleAutoContext?(Core.Detail.SubtitleAutoContext? viewer) =>
+    public static implicit operator SubtitleAutoContext?(Tests.SubtitleAutoContext? viewer) =>
         viewer is null ? null : new(viewer.PreferredLanguage, viewer.Mode, viewer.ShowForced);
 }
 

@@ -1,5 +1,5 @@
-//! Lowering quality when playback keeps buffering: `BufferingQualityController` and `BufferingSignals`
-//! from `src/Bale.Core/Playback` (docs/rust-port.md, "Buffering quality").
+//! Lowering quality when playback keeps buffering: [`Controller`] and [`Signals`]
+//! (docs/rust-port.md, "Buffering quality").
 //!
 //! The controller is silo-server docs/design/2026-10-17-buffering-quality.md, its stall tracker and
 //! trigger (Terms) and every table under "Behaviour", ported from silo-apple's
@@ -50,7 +50,7 @@ pub struct Rung {
     pub bitrate_kbps: i32,
 }
 
-/// What the controller reads from an adopted playback plan (C# `BufferingQualityPlan`).
+/// What the controller reads from an adopted playback plan.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Plan {
     /// The adoption's identity: every adoption is a new plan, so the host gives each one a new id. The
@@ -99,7 +99,7 @@ pub enum WaitCause {
     Renderer,
 }
 
-/// The fields of a replan for the host to send (C# `BufferingQualityReplan`).
+/// The fields of a replan for the host to send.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Replan {
     pub operation: String,
@@ -319,7 +319,7 @@ struct PresentedPill {
     is_on_screen: bool,
 }
 
-/// The controller's state between calls (C# `BufferingQualityController`).
+/// The controller's state between calls.
 #[derive(Debug)]
 pub struct Controller {
     inputs: Inputs,
@@ -1357,7 +1357,7 @@ fn active_bitrate(plan: &Plan) -> Option<i32> {
 
 // ---- Signals ----
 
-/// One controller call a snapshot asks for (C# `BufferingSignal`, same order).
+/// One controller call a snapshot asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Signal {
@@ -1370,7 +1370,7 @@ pub enum Signal {
     Paused,
 }
 
-/// What the player page knows about playback at one moment (C# `BufferingSnapshot`).
+/// What the player page knows about playback at one moment.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Snapshot {
     /// A mount is open (its source loaded in the backend).
@@ -1383,7 +1383,7 @@ pub struct Snapshot {
     pub seek_in_flight: bool,
     /// The media ended.
     pub reached_end: bool,
-    /// No media bytes arrived for the plan's silence limit (C# `MediaSilence`).
+    /// No media bytes arrived for the plan's silence limit.
     pub upstream_silent: bool,
 }
 
@@ -1478,7 +1478,7 @@ impl Signals {
         self.track_switch = Some(TrackSwitch { waited: false });
     }
 
-    /// The switch's safety limit passed (C# `BufferingSignals.LocalTrackSwitchTimeoutMs`): normal rules resume.
+    /// The switch's safety limit passed: normal rules resume.
     pub fn end_local_track_switch(&mut self) {
         self.track_switch = None;
     }

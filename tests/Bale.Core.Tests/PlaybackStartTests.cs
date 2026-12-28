@@ -201,8 +201,8 @@ public class PlaybackStartTests
         using var json = JsonDocument.Parse(stub.RequestBodies[1]!);
         var caps = json.RootElement.GetProperty("client_capabilities");
         Assert.Equal(ConsoleEvidence.Default.Containers, Strings(caps.GetProperty("containers")));
-        Assert.Equal(SoftwareDecodePolicy.FfmpegVideoCodecs, Strings(caps.GetProperty("codecs_video")));
-        Assert.Equal(SoftwareDecodePolicy.SystemAudioCodecs.Concat(SoftwareDecodePolicy.AudioCodecs), Strings(caps.GetProperty("codecs_audio")));
+        Assert.Equal(ConsoleEvidence.Default.VideoCodecs, Strings(caps.GetProperty("codecs_video")));
+        Assert.Equal(ConsoleEvidence.Default.AudioDecodeCodecs, Strings(caps.GetProperty("codecs_audio")));
         Assert.Contains("pcm_s24le", Strings(caps.GetProperty("codecs_audio")));
         Assert.Contains("mp2", Strings(caps.GetProperty("codecs_audio")));
         Assert.False(caps.GetProperty("hdr").GetBoolean());
@@ -241,6 +241,7 @@ public class PlaybackStartTests
         Assert.False(context.TryGetProperty("features", out _));
         Assert.Equal("unknown", context.GetProperty("output").GetProperty("display").GetProperty("hdr_evidence").GetString());
         var deliveries = context.GetProperty("deliveries");
+        string[] packaged = ["h264", "hevc", "vp9", "vc1", "mpeg2video", "av1", "mpeg4"];
         Assert.Equal(new[] { "original_http", "progressive", "hls" }, deliveries.EnumerateObject().Select(property => property.Name));
         foreach (var property in deliveries.EnumerateObject())
         {
@@ -249,15 +250,14 @@ public class PlaybackStartTests
             // carry only the codecs verified there, AV1 kept off HLS (owner, 2026-11-16).
             Assert.Equal(property.Name switch
                 {
-                    "original_http" => SoftwareDecodePolicy.FfmpegVideoCodecs.ToArray(),
-                    "hls" => SoftwareDecodePolicy.FfmpegVideoCodecs.Where(codec => codec != "av1"
-                        && SoftwareDecodePolicy.PackagedVideoCodecs.Contains(codec)).ToArray(),
-                    _ => SoftwareDecodePolicy.FfmpegVideoCodecs.Where(SoftwareDecodePolicy.PackagedVideoCodecs.Contains).ToArray(),
+                    "original_http" => ConsoleEvidence.Default.VideoCodecs,
+                    "hls" => ConsoleEvidence.Default.VideoCodecs.Where(codec => codec != "av1" && packaged.Contains(codec)).ToArray(),
+                    _ => ConsoleEvidence.Default.VideoCodecs.Where(packaged.Contains).ToArray(),
                 },
                 Strings(delivery.GetProperty("video_codecs")));
             Assert.Equal(property.Name switch
                 {
-                    "hls" => SoftwareDecodePolicy.SystemAudioCodecs,
+                    "hls" => ["aac", "ac3", "eac3", "mp3"],
                     // Only MP4-muxable audio is copied into the progressive remux; the rest converts.
                     "progressive" => ConsoleEvidence.Default.AudioDecodeCodecs.Where(new[] { "aac", "ac3", "eac3", "mp3", "flac", "opus", "alac" }.Contains).ToArray(),
                     _ => ConsoleEvidence.Default.AudioDecodeCodecs,

@@ -8,8 +8,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The reporter as C# asks it: each question's way to Rust and back. What it tells the server and when has its tests in Rust
-/// (native/bale-core/src/player_session/tests/reports.rs), and is compared with the C# one in
-/// <see cref="RustPortProgressDifferentialTests"/>.
+/// (native/bale-core/src/player_session/tests/reports.rs).
 /// </summary>
 public sealed class PlaybackProgressReporterTests
 {
@@ -23,91 +22,11 @@ public sealed class PlaybackProgressReporterTests
         using var client = Create(server);
         var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
         await reporter.AttachSessionAsync("session", 3, true);
-        await reporter.RecordPositionAsync("session", 4, false);
-        await reporter.ReportProgressAsync("session", 10, false);
         await reporter.StopAsync("session", 17.25, true);
-        Assert.Equal(0, await reporter.ReplayAsync());
 
-        Assert.Equal(["POST /api/v2/playback/session/progress", "DELETE /api/v2/playback/session"], handler.Requests);
+        Assert.Equal(["DELETE /api/v2/playback/session"], handler.Requests);
         Assert.All(handler.Profiles, profile => Assert.Equal("profile", profile));
-        Assert.Equal("""{"installation_id":"installation","is_paused":false,"position":10,"sequence":1}""", handler.Bodies[0]);
-        Assert.StartsWith("""{"installation_id":"installation","is_paused":true,"position":17.25,"sequence":2,"stop_id":""", handler.Bodies[1]);
-        var over = await Assert.ThrowsAsync<InvalidOperationException>(() => reporter.ReportProgressAsync("session", 20, false));
-        Assert.Equal("Playback is stopping or no longer active.", over.Message);
-    }
-
-    /// <summary>Lost sessions get no stop, and nothing else afterwards.</summary>
-    [Fact]
-    public async Task ALostSessionIsForgottenInSilence()
-    {
-        var handler = new Handler();
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
-        await reporter.AttachSessionAsync("session");
-        await reporter.AbandonLostSessionAsync("session");
-        await Assert.ThrowsAsync<InvalidOperationException>(() => reporter.RecordPositionAsync("session", 20, false));
-        Assert.Equal(0, await reporter.ReplayAsync());
-        Assert.Empty(handler.Requests);
-    }
-
-    /// <summary>
-    /// The heartbeat's first report comes after ten seconds, so all of it is in one test: each way it ends, and that it goes on
-    /// for a lost session unless the player renews it.
-    /// </summary>
-    [Fact]
-    public async Task TheHeartbeatEndsWithTheServersReasonOrTheLoss()
-    {
-        var watched = System.Diagnostics.Stopwatch.StartNew();
-        var ends = await Task.WhenAll(
-            WatchAsync(410, "playback_session_ended", "admin"), WatchAsync(410, "playback_session_ended", "no_progress"),
-            WatchAsync(410, "playback_session_ended", "something_new"), WatchAsync(410, "playback_session_paused_timeout", null),
-            WatchAsync(404, "playback_session_not_found", null));
-        Assert.Equal([PlaybackServerEnd.Administrator, PlaybackServerEnd.NoProgress, PlaybackServerEnd.Unspecified, PlaybackServerEnd.PausedTimeout, null],
-            ends.Select(exit => exit.End));
-        Assert.True(ends[^1].SessionLost);
-        Assert.True(watched.Elapsed >= TimeSpan.FromSeconds(10), $"{watched.Elapsed}");
-
-        static async Task<PlaybackHeartbeatExit> WatchAsync(int status, string code, string? reason)
-        {
-            var handler = new Handler
-            {
-                Answer = (_, _) => Json(status, JsonSerializer.Serialize(new { type = Problems + code, title = "Gone", status, reason })),
-            };
-            using var server = new HandlerServer(handler);
-            using var client = Create(server);
-            var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
-            await reporter.AttachSessionAsync("session", 42, true);
-            using var ended = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            if (status == 410) return new(await reporter.RunAsync("session", ended.Token));
-
-            using var left = new CancellationTokenSource();
-            await reporter.AttachSessionAsync("not renewed");
-            var goesOn = reporter.RunAsync("not renewed", left.Token);
-            var exit = await reporter.RunUntilEndedOrLostAsync("session", ended.Token);
-            // The other session's report was refused in the same way, right after.
-            while (handler.Requests.Count < 2) await Task.Delay(20, ended.Token);
-            await Task.Delay(200);
-            Assert.False(goesOn.IsCompleted);
-            left.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => goesOn);
-            return exit;
-        }
-    }
-
-    [Fact]
-    public async Task SwitchingAwayAndBackStillFencesAnOldReporter()
-    {
-        var handler = new Handler();
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
-        await reporter.AttachSessionAsync("session");
-        client.UseProfile("other");
-        client.UseProfile("profile");
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reporter.ReportProgressAsync("session", 10, false));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reporter.StopAsync("session", 10, false));
-        Assert.Empty(handler.Requests);
+        Assert.StartsWith("""{"installation_id":"installation","is_paused":true,"position":17.25,"sequence":1,"stop_id":""", handler.Bodies[0]);
     }
 
     /// <summary>Leaving a film waits for its stop only so long. The next start of the app sends it.</summary>
@@ -142,23 +61,6 @@ public sealed class PlaybackProgressReporterTests
         silence.SetResult(Json(200, "{}"));
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(double.NaN)]
-    [InlineData(double.PositiveInfinity)]
-    public async Task InvalidPositionsNeverReachTheServer(double position)
-    {
-        var handler = new Handler();
-        using var server = new HandlerServer(handler);
-        using var client = Create(server);
-        var reporter = client.Playback.CreateProgressReporter(new Installation(), null, "login");
-        await reporter.AttachSessionAsync("session");
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reporter.RecordPositionAsync("session", position, false));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reporter.ReportProgressAsync("session", position, false));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => reporter.StopAsync("session", position, false));
-        Assert.Empty(handler.Requests);
-    }
-
     [Fact]
     public async Task AClosedReporterEndsWhatStillWaitsAndTakesNothingMore()
     {
@@ -169,7 +71,7 @@ public sealed class PlaybackProgressReporterTests
         var heartbeat = closed.RunAsync("session", default);
         closed.Dispose();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => heartbeat.WaitAsync(TimeSpan.FromSeconds(5)));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => closed.RecordPositionAsync("session", 1, false));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => closed.StopAsync("session", 1, false));
 
         // The client takes its reporters with it.
         var open = client.Playback.CreateProgressReporter(new Installation(), null, "login");

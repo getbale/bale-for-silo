@@ -41,13 +41,4 @@ public sealed class AppPageTests
             AppPage.Told("reachability", json => json.WriteBoolean("is_offline", true)),
             AppPage.Told("page_shown"));
     }
-
-    [Theory]
-    [InlineData("""{"file_id":"7","edition_id":null,"audio_index":1,"subtitle_index":-1,"starts_over":false}""", "7", 1, -1)]
-    [InlineData("""{"file_id":null,"edition_id":null,"audio_index":null,"subtitle_index":null,"starts_over":true}""", null, null, null)]
-    public void ThePlayerStartsWithThePagesFileAndTracks(string tracks, string? file, int? audio, int? subtitle)
-    {
-        using var json = JsonDocument.Parse(tracks);
-        Assert.Equal(new PlaybackSelection(file, audio, subtitle), AppPage.ReadTracks(json.RootElement));
-    }
 }

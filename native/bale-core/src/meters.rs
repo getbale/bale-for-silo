@@ -1,4 +1,4 @@
-//! Ported from `PlaybackThroughputMeter` and `ConnectionSpeedMeter`. Both are fed per network
+//! How fast bytes come: while a film plays, and in the speed test. Both meters are fed per network
 //! sample or read, so they live behind handles (abi_meters) and take plain numbers.
 
 use std::collections::VecDeque;
@@ -210,4 +210,54 @@ fn bound(kbps: i32, lower_bound: bool, bytes: i64, duration_ms: i64) -> Option<S
         bytes,
         lower_bound: u8::from(lower_bound),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: i64 = 10_000_000;
+
+    #[test]
+    fn a_rate_counts_the_time_that_bytes_came_in() {
+        assert_eq!(
+            ThroughputMeter::default().sample(1_000_000, SECOND / 10),
+            Some(80_000_000)
+        );
+        for (bytes, ticks) in [(0, 0), (1_000, 0), (0, SECOND)] {
+            assert_eq!(ThroughputMeter::default().sample(bytes, ticks), None);
+        }
+        assert_eq!(
+            ThroughputMeter::default().sample(i64::MAX, 1),
+            Some(i64::MAX)
+        );
+    }
+
+    #[test]
+    fn a_half_bit_rounds_to_the_even_one() {
+        for (bytes, ticks, rate) in [(1, 32_000_000, 2), (3, 32_000_000, 8), (5, 16_000_000, 25)] {
+            assert_eq!(ThroughputMeter::default().sample(bytes, ticks), Some(rate));
+        }
+    }
+
+    #[test]
+    fn the_last_five_samples_count_by_their_bytes_and_time() {
+        let mut meter = ThroughputMeter::default();
+        assert_eq!(meter.sample(1_000_000, SECOND), Some(8_000_000));
+        for _ in 0..4 {
+            assert_eq!(meter.sample(3_000_000, SECOND * 3 / 2), Some(16_000_000));
+        }
+        // The first one has left the window, then the second.
+        assert_eq!(meter.sample(3_000_000, SECOND * 3 / 2), Some(32_000_000));
+        assert_eq!(meter.sample(3_000_000, SECOND * 3 / 2), None);
+        assert_eq!(meter.sample(4_000_000, SECOND * 2), Some(16_000_000));
+    }
+
+    #[test]
+    fn another_films_counters_begin_anew() {
+        let mut meter = ThroughputMeter::default();
+        meter.sample(1_000_000, SECOND);
+        assert_eq!(meter.sample(1_000, SECOND), Some(8_000));
+        assert_eq!(meter.sample(1_000, SECOND / 2), Some(16_000));
+    }
 }

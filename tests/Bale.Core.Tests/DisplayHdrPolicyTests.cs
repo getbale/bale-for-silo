@@ -94,44 +94,6 @@ public class DisplayHdrPolicyTests
         Assert.Null(DisplayHdrPolicy.PickHdr10Mode(Mode(0, 1080, 60), [Mode(1920, 1080, 60)]));
     }
 
-    [Theory]
-    [InlineData("original_http", "hdr10", null, true)]
-    [InlineData("progressive", "HDR10", null, true)]
-    [InlineData("server_remux_progressive", "hdr10", null, true)]
-    [InlineData("original_http", "hdr10", "sdr", false)]
-    [InlineData("progressive", "sdr", "hdr10", true)]
-    [InlineData("server_transcode_hls", "hdr10", "sdr", false)]
-    [InlineData("server_transcode_hls", "hdr10", null, false)]
-    [InlineData("server_remux_hls", "hdr10", null, false)]
-    [InlineData("original_http", "sdr", null, false)]
-    [InlineData("original_http", "dolby_vision", null, false)]
-    [InlineData("original_http", "hlg", null, false)]
-    [InlineData("original_http", null, null, false)]
-    [InlineData(null, "hdr10", null, false)]
-    public void OnlyHdr10DirectPicturesRequestHdrOutput(string? delivery, string? sourceRange, string? outputRange, bool expected)
-    {
-        var plan = new PlaybackPlan
-        {
-            Delivery = delivery,
-            Source = new PlaybackSource { DynamicRange = sourceRange },
-            EffectiveRecipe = new EffectiveRecipe { DynamicRange = outputRange },
-        };
-        Assert.Equal(expected, DisplayHdrPolicy.RequiresHdr10(plan));
-        plan.Stream = new StreamV3 { Protocol = "hls" };
-        Assert.False(DisplayHdrPolicy.RequiresHdr10(plan));
-    }
-
-    [Theory]
-    [InlineData("hdr10_plus")]
-    [InlineData("hdr_unknown")]
-    public void ServerValidatedHdr10FallbackAlsoSwitchesOutput(string sourceRange)
-    {
-        var plan = new PlaybackPlan { Delivery = "original_http", Source = new PlaybackSource { DynamicRange = sourceRange } };
-        Assert.False(DisplayHdrPolicy.RequiresHdr10(plan));
-        plan.Claims = new ValidationClaims { Video = new VideoClaims { Hdr10 = true } };
-        Assert.True(DisplayHdrPolicy.RequiresHdr10(plan));
-    }
-
     private static DisplayModeFacts Mode(uint width, uint height, double refresh, bool pq = true, bool stereo = false, bool metadata = false) =>
         new(pq, metadata, stereo) { Width = width, Height = height, RefreshRate = refresh };
 

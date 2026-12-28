@@ -51,16 +51,12 @@ pub enum Ask<'a> {
     CannotDraw { page: Option<u64> },
     /// The fade that was going on is over.
     Settled,
-    /// Leaving Bale and coming back ([`Step`](crate::coming_back::Step)): the player closes. The host says when it has, as [`Event`](crate::coming_back::Event).
-    ClosePlayer { leave: u64 },
     /// The host frees what the last film left in its own memory, and says when it has, after `wait_ms` at the latest.
     Collect { leave: u64, wait_ms: u64 },
     /// The graphics devices that nobody uses go.
     ReleaseIdle { why: Why },
     /// The system needn't wait for this leave any longer.
     Left { leave: u64 },
-    /// A player that was closed goes back to its page.
-    PlayerGoesBack,
     /// What is known of the connection to the server is something else: the player's starts go by it.
     Connection(&'a Known),
     /// The player's settings are read again: a start says whether the server's learned limit counts.
@@ -258,11 +254,6 @@ mod tests {
         };
         let asks = [
             Ask::Call(Call::ShellComes),
-            Ask::Call(Call::LoadPlay {
-                page: 4,
-                content_id: "film".into(),
-                library: None,
-            }),
             Ask::Attach(Wanted::of(4, &Target::Title(Title::default()))),
             Ask::Attach(Wanted::of(
                 5,
@@ -287,14 +278,12 @@ mod tests {
             Ask::PlayerBack,
             Ask::CannotDraw { page: Some(4) },
             Ask::Settled,
-            Ask::ClosePlayer { leave: 1 },
             Ask::Collect {
                 leave: 1,
                 wait_ms: 3000,
             },
             Ask::ReleaseIdle { why: Why::Suspend },
             Ask::Left { leave: 1 },
-            Ask::PlayerGoesBack,
             Ask::Connection(&Known::default()),
             Ask::Connection(&known()),
             Ask::ReadPlaybackSettings,

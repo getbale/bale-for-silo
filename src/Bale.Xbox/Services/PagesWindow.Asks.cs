@@ -78,12 +78,11 @@ internal static unsafe partial class PagesWindow
             case "cannot_draw":
                 CannotDraw(ask.GetProperty("page") is { ValueKind: JsonValueKind.Number } page ? page.GetUInt64() : null);
                 break;
+#if DEBUG_SERVER
             case "settled":
-                Settled();
+                DebugNoteSettled();
                 break;
-            case "close_player":
-                ClosePlayer(ask.GetProperty("leave").GetUInt64());
-                break;
+#endif
             case "collect":
                 Collect(ask.GetProperty("leave").GetUInt64(), TimeSpan.FromMilliseconds(ask.GetProperty("wait_ms").GetUInt64()));
                 break;
@@ -92,9 +91,6 @@ internal static unsafe partial class PagesWindow
                 break;
             case "left":
                 EndLeave(ask.GetProperty("leave").GetUInt64());
-                break;
-            case "player_goes_back":
-                PlayerGoesBack();
                 break;
             case "connection":
                 ConnectionSpeedService.Follow(ask);
@@ -136,7 +132,6 @@ internal static unsafe partial class PagesWindow
         {
             _page = page;
             _element!.Page.Reset();
-            if (page.IsTitle) _savedTracks = null;
         }
 #if DEBUG_SERVER
         DebugNotePage(page);
@@ -161,7 +156,6 @@ internal static unsafe partial class PagesWindow
             _element!.Page.Reset();
         }
         else return;
-        page.Close();
         LeftPages[id] = page;
         // What it asked for is before this in the thread's queue.
         _ = _root!.Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>

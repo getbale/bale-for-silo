@@ -74,7 +74,7 @@ fn what_the_host_says_is_understood() {
     }
     let samples = include_str!("../../../tests/data/navigation.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 20);
+    assert_eq!(samples.events.len(), 15);
     assert!(samples.answers[0].is_done && !samples.answers[1].is_done);
     let calls: Vec<_> = every_call().iter().map(json).collect();
     assert_eq!(samples.calls, calls);
@@ -86,25 +86,7 @@ fn json(call: &Call) -> serde_json::Value {
 
 /// One of each kind that the host does.
 fn every_call() -> Vec<Call> {
-    vec![
-        Call::LoadPlay {
-            page: 4,
-            content_id: "film".to_owned(),
-            library: None,
-        },
-        Call::MakePlayer {
-            page: 4,
-            play: crate::host::Play {
-                content_id: "film".to_owned(),
-                library: None,
-                tracks: super::player::auto(),
-                start: Some(12.5),
-                is_exact: true,
-                episode_number_end: None,
-            },
-        },
-        Call::ShellComes,
-    ]
+    vec![Call::ShellComes]
 }
 
 #[test]

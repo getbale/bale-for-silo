@@ -92,9 +92,8 @@ internal sealed partial class DebugServer
         }
         cancellation.ThrowIfCancellationRequested();
         if (OpenPopups().Count > 0) return ("409 Conflict", "dismiss the open overlay before playback\n");
-        var handoff = new PlayerRequest(request.Detail(), new(DebugPlayUrlRequest.FileId), request.StartSeconds, true) { DebugUrl = request };
         // Back returns to the page below, never to a stopped player that starts itself again.
-        PagesWindow.DebugOpenPlayer(handoff);
+        PagesWindow.DebugOpenFile(request);
         if (PagesWindow.Player is not { } player) return ("500 Internal Server Error", "Player navigation failed\n");
         while (SameProfile() && ReferenceEquals(PagesWindow.Player, player))
         {
