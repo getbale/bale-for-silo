@@ -44,7 +44,7 @@ fn question() -> Value {
         },
         "display": {"width": 1920, "height": 1080, "bits_per_pixel": 24},
         "console": {
-            "wrapper": "2.1.0-bale.148",
+            "wrapper": "2.1.0-bale.149",
             "stage": true,
             "stage_p010": true,
             "stage_downscale": true,

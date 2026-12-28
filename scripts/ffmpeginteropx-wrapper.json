@@ -1,8 +1,8 @@
 {
-  "version": "2.1.0-bale.148",
+  "version": "2.1.0-bale.149",
   "release_repository": "getbale/bale-ffmpeginteropx",
-  "release_tag": "wrapper-ffmpeginteropx-2.1.0-bale.148",
-  "source_commit": "bb394bb494a018c8adcfdc59075013864cec22e4",
-  "sha256": "9cab309e38f9cfb17b5d3ba95d0d7522235cc2abf00575e2f4e31d8c9f0057e1",
-  "nuget_content_hash": "/E2fNU9GStzna52GX8m8bTsA87FZDzvzY2VKI78zx2yWu5AxLhyj3tjF8R65qaFQDIW3Gqfwfg1z4OmBQWZvTg=="
+  "release_tag": "wrapper-ffmpeginteropx-2.1.0-bale.149",
+  "source_commit": "1470d30abf87e254eacfa5b00bc342857d69dbe2",
+  "sha256": "3037ca212ae7a780b331e3f7015e03a8f47c2ed6a057501744122ffe847909d2",
+  "nuget_content_hash": "M9yiAOSAQtlMW1CMcVU/hJ0pbURS8UEclJycuO/GmIe07lF8RCxfYEq5+06Jf7soXXS/liHcPk3HZIDJCv72ig=="
 }
