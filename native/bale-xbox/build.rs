@@ -1,10 +1,10 @@
 //! Links the program as an app's, and tells it which FFmpegInteropX the package has.
 
-const PROJECT: &str = "../../src/Bale.Xbox/Bale.Xbox.csproj";
+const PIN: &str = "../../scripts/ffmpeginteropx-wrapper.json";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed={PROJECT}");
+    println!("cargo:rerun-if-changed={PIN}");
     println!("cargo:rustc-env=BALE_WRAPPER_VERSION={}", wrapper_version());
     let var = |name| std::env::var(name).unwrap_or_default();
     if var("CARGO_CFG_TARGET_OS") == "windows" && var("CARGO_CFG_TARGET_ENV") == "msvc" {
@@ -15,13 +15,16 @@ fn main() {
     }
 }
 
-/// The version that the app in C# is pinned to, whose libraries the package has too.
+/// The pinned version, which package/build.sh puts into the package.
 fn wrapper_version() -> String {
-    let project = std::fs::read_to_string(PROJECT).expect("Bale.Xbox.csproj is there");
-    let pinned = project
-        .lines()
-        .find(|line| line.contains("<PackageReference Include=\"FFmpegInteropX.UWP.Lib\""))
-        .and_then(|line| line.split("Version=\"").nth(1)?.split('"').next())
-        .expect("Bale.Xbox.csproj names a version of FFmpegInteropX");
-    pinned.trim_matches(['[', ']']).to_owned()
+    let pin = std::fs::read_to_string(PIN).expect("ffmpeginteropx-wrapper.json is there");
+    pin.lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("\"version\": \"")?
+                .split('"')
+                .next()
+        })
+        .expect("ffmpeginteropx-wrapper.json names a version")
+        .to_owned()
 }

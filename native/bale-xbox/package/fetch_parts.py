@@ -22,8 +22,6 @@ from pathlib import Path
 import pins
 
 TIMEOUT_SECONDS = 60
-# native/bale-xbox/build.rs tells the program this version, which the library's answers are read by.
-PROJECT = "src/Bale.Xbox/Bale.Xbox.csproj"
 
 
 def sha256(path: Path) -> str:
@@ -83,22 +81,11 @@ def check_rav1g(header: Path, licenses: Path) -> None:
         raise SystemExit(f"rav1g-licenses.zip must hold exactly: {', '.join(pins.RAV1G_LICENSES)}")
 
 
-def check_program_version(project: str, pinned: str) -> None:
-    """The program is told the version of FFmpegInteropX from the C# project, and the package gets the pinned one."""
-    named = re.search(r'Include="FFmpegInteropX\.UWP\.Lib" Version="\[?([^"\]]+)', project)
-    if not named or named[1] != pinned:
-        raise SystemExit(
-            f"{PROJECT} names FFmpegInteropX {named[1] if named else '(none)'} and scripts/ffmpeginteropx-wrapper.json "
-            f"{pinned}: give both the same version"
-        )
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path, help="the folder that keeps the downloads")
     options = parser.parse_args()
     parts = pins.read_parts()
-    check_program_version((pins.ROOT / PROJECT).read_text(encoding="utf-8"), parts.wrapper_version)
     with only_one(options.cache):
         for asset in parts.assets:
             fetch(asset, options.cache)

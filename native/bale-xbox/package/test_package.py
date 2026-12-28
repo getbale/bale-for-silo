@@ -267,10 +267,6 @@ class Pins(unittest.TestCase):
     def test_the_repository_has_valid_pins(self) -> None:
         parts = pins.read_parts()
         self.assertEqual(len({asset.path(Path("cache")) for asset in parts.assets}), 5)
-        project = (pins.ROOT / fetch_parts.PROJECT).read_text(encoding="utf-8")
-        fetch_parts.check_program_version(project, parts.wrapper_version)
-        with self.assertRaisesRegex(SystemExit, "give both the same version"):
-            fetch_parts.check_program_version(project, "2.1.0-bale.1")
 
     def test_a_pin_that_does_not_fit_itself(self) -> None:
         for file, read, change, message in (

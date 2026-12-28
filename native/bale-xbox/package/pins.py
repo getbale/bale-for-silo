@@ -71,7 +71,6 @@ class Parts:
     ffmpeg: Asset
     dav1d_version: str
     wrapper: Asset
-    wrapper_version: str
     rav1g_dll: Asset
     rav1g_header: Asset
     rav1g_licenses: Asset
@@ -103,7 +102,7 @@ def read_ffmpeg(pin: dict) -> tuple[Asset, str]:
     return Asset(FFMPEG_REPOSITORY, tag, f"FFmpegInteropX.UWP.FFmpeg.{version}.nupkg", pin["sha256"]), dav1d
 
 
-def read_wrapper(pin: dict) -> tuple[Asset, str]:
+def read_wrapper(pin: dict) -> Asset:
     message = "Invalid or inconsistent FFmpegInteropX pin (scripts/ffmpeginteropx-wrapper.json)"
     rules = {
         "release_repository": REPOSITORY,
@@ -116,7 +115,7 @@ def read_wrapper(pin: dict) -> tuple[Asset, str]:
     version = pin["version"]
     require(pin, {"release_tag": re.escape(f"wrapper-ffmpeginteropx-{version}")}, message)
     name = f"FFmpegInteropX.UWP.Lib.{version}.nupkg"
-    return Asset(pin["release_repository"], pin["release_tag"], name, pin["sha256"]), version
+    return Asset(pin["release_repository"], pin["release_tag"], name, pin["sha256"])
 
 
 def read_rav1g(pin: dict) -> tuple[Asset, Asset, Asset]:
@@ -151,6 +150,6 @@ def read_parts(root: Path = ROOT) -> Parts:
 
     return Parts(
         *read_ffmpeg(pin("ffmpeg-native.json")),
-        *read_wrapper(pin("ffmpeginteropx-wrapper.json")),
+        read_wrapper(pin("ffmpeginteropx-wrapper.json")),
         *read_rav1g(pin("rav1g.json")),
     )
