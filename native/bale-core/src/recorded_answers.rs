@@ -21,6 +21,7 @@ use crate::test_http::{Reply, Request, TestServer};
 
 mod account;
 mod calendar;
+mod films;
 mod looks;
 mod pages;
 mod playback;

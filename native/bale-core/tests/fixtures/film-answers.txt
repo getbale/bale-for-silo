@@ -1,0 +1,450 @@
+["hdmv_pgs_subtitle","dvd_subtitle","dvb_subtitle"]
+{"codec":"h264","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8,10],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"av1","decoder_name":"dav1d","profiles":["main"],"levels":[],"bit_depths":[8,10],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"vp8","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"mpeg4","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"mpeg1video","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"msmpeg4v1","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"msmpeg4v2","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"msmpeg4v3","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"wmv1","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"wmv2","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"wmv3","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"h263","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"theora","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"qtrle","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"mjpeg","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"prores","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"dnxhd","decoder_name":"FFmpeg","profiles":[],"levels":[],"bit_depths":[],"max_width":null,"max_height":null,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"h264","decoder_name":"FFmpeg","profiles":["high 10"],"levels":[],"bit_depths":[8,10],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"hevc","decoder_name":"FFmpeg","profiles":["rext"],"levels":[],"bit_depths":[12],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"h264","decoder_name":"FFmpeg","profiles":["high 4:2:2","high 4:4:4 predictive"],"levels":[],"bit_depths":[8,10],"max_width":1920,"max_height":1080,"max_frame_rate":30.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"hevc","decoder_name":"FFmpeg","profiles":["rext"],"levels":[],"bit_depths":[8,10,12],"max_width":1920,"max_height":1080,"max_frame_rate":30.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"vp9","decoder_name":"FFmpeg","profiles":["profile 1","profile 3"],"levels":[],"bit_depths":[8,10,12],"max_width":1920,"max_height":1080,"max_frame_rate":30.0,"max_bitrate_kbps":null,"hardware":false}
+{"codec":"h264","decoder_name":"FFmpeg","profiles":["constrained baseline","baseline","main","high"],"levels":[],"bit_depths":[8],"max_width":3840,"max_height":2160,"max_frame_rate":30.0,"max_bitrate_kbps":50000,"hardware":false}
+[«1»,«2»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]
+{"h264":{"width":1920,"height":1080},"hevc_main":{"width":7680,"height":4320},"hevc_main10":{"width":7680,"height":4320},"vp9_profile0":{"width":3840,"height":2160},"vp9_profile2":{"width":3840,"height":2160},"vc1":null,"mpeg2":null,"partial":false}
+{"hardware":«26»,"rav1g":true}
+["h264","hevc","vp9","av1","vp8","mpeg4","mpeg1video","msmpeg4v1","msmpeg4v2","msmpeg4v3","wmv1","wmv2","wmv3","h263","theora","qtrle","mjpeg","prores","dnxhd"]
+{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8,10],"max_width":7680,"max_height":4320,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"vp9","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8,10],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"av1","decoder_name":"rav1g","profiles":["main"],"levels":[],"bit_depths":[8,10],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":40000,"hardware":false}
+[«1»,«29»,«30»,«3»,«31»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]
+{"hardware":«26»,"rav1g":false}
+[«1»,«29»,«30»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]
+["h264","hevc","av1","vp8","mpeg4","mpeg1video","msmpeg4v1","msmpeg4v2","msmpeg4v3","wmv1","wmv2","wmv3","h263","theora","qtrle","mjpeg","prores","dnxhd","vp9"]
+{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"h264","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"hardware":null,"rav1g":false}
+{"hardware":null,"rav1g":true}
+["h264","hevc","vp9","vc1","mpeg2video","av1","vp8","mpeg4","mpeg1video","msmpeg4v1","msmpeg4v2","msmpeg4v3","wmv1","wmv2","wmv3","h263","theora","qtrle","mjpeg","prores","dnxhd"]
+{"codec":"vc1","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"mpeg2video","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[10],"max_width":7680,"max_height":4320,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"codec":"vp9","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[10],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true}
+{"url":"/api/v2/stream/session/file.mp4","protocol":"http","container":"mp4","mime_type":"video/mp4"}
+{"source_start_seconds":120,"player_start_seconds":0,"timeline_offset_seconds":120}
+"stream failed (decode, hr=0x80042B23)"
+"fallback to dav1d (library missing, status=0x8007007E)"
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":60}
+{"smpte2084":true,"metadata2086":true,"stereo":false,"width":1920,"height":1080,"refresh_rate":60}
+[«49»,«50»]
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":24}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":24}
+[«52»,«53»]
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":50}
+[«52»,«55»]
+[«52»]
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":23.976}
+[«49»]
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":120}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":60.001}
+{"smpte2084":true,"metadata2086":false,"stereo":true,"width":1920,"height":1080,"refresh_rate":24}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":50}
+[«60»,«61»,«62»,«63»]
+[«60»,«61»,«62»]
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":48}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":60}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":24}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":24.004}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4096,"height":2160,"refresh_rate":24}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":59.94}
+[«55»,«71»]
+[«49»,«55»]
+[«55»,«49»]
+[«49»,«52»]
+[«52»,«63»,{"smpte2084":true,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":24}]
+[«52»,«58»]
+{"smpte2084":true,"metadata2086":false,"stereo":true,"width":1920,"height":1080,"refresh_rate":60}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":0}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":60}
+[«80»]
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":-1}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":"NaN"}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":"Infinity"}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":59.94}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":60}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":59.94}
+{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":50}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":120}
+{"smpte2084":true,"metadata2086":true,"stereo":false,"width":720,"height":480,"refresh_rate":47.952}
+{"smpte2084":true,"metadata2086":true,"stereo":false,"width":2560,"height":1440,"refresh_rate":24}
+{"smpte2084":false,"metadata2086":true,"stereo":true,"width":720,"height":480,"refresh_rate":25}
+{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4096,"height":0,"refresh_rate":24.5}
+{"smpte2084":false,"metadata2086":true,"stereo":true,"width":0,"height":0,"refresh_rate":48}
+{"smpte2084":true,"metadata2086":true,"stereo":false,"width":720,"height":1080,"refresh_rate":50}
+"https://silo.example:8443/api/v2/stream/s/master.m3u8?st=t"
+"//evil.example/api/v2/stream/s/a.ts"
+"https://silo.example:8443/base/api/v2/stream/s/master.m3u8?st=t"
+"http://10.0.0.5/api/v2/stream/s/a.ts"
+"https://silo.example:8443/base"
+"https://silo.example:8443/api/v2/stream/s/a.ts"
+"https://silo.example:8443/base/api/v2/playback/transcode/x/index.m3u8"
+"/base/api/v2/stream/s/seg.ts"
+"https://silo.example:8443/base/api/v2/stream/s/seg.ts"
+"http://10.0.0.5:8096/api/v2/stream/s/master.m3u8?st=t"
+"https://silo.example:8443/api/v2/playback/transcode/x/index.m3u8"
+"http://10.0.0.5:8096/api/v2/playback/transcode/x/index.m3u8"
+"https://silo.example/api/v2/stream/s/a.ts"
+"https://evil.example/api/v2/stream/s/a.ts"
+"http://10.0.0.5:8096/api/v2/stream/s/a.ts"
+"https://user@silo.example:8443/api/v2/stream/s/a.ts"
+"http://silo.example:8443/api/v2/stream/s/a.ts"
+"https://SILO.example:8443/api/v2/stream/s/a.ts"
+"https://silo.example:8443/base/api/v2/stream/s/a.ts"
+"/base/api/v2/playback/transcode/x/seg.ts"
+"https://silo.example:8443/base/api/v2/playback/transcode/x/seg.ts"
+"/api/v2/playback/transcode/x/seg.ts"
+"https://silo.example:8443/api/v2/playback/transcode/x/seg.ts"
+"https://silo.example:8443/api/v2/stream/s/seg.ts"
+"https://silo.example:8443/api/v2/stream/s/init.mp4"
+"http://10.0.0.5:8096/api/v2/stream/s/seg.ts"
+"http://10.0.0.5:8096/api/v2/playback/transcode/x/seg.ts"
+
+{"call":"evidence.baseline","with":null,"gives":{"containers":["mp4","mkv","matroska","avi","mov","m4v","mpegts","ts","m2ts","mts","3gp","3g2","mpeg","vob","ogg","webm","flv","asf"],"video_codecs":["h264","hevc","av1","vp9","vp8","mpeg4","mpeg2video","mpeg1video","vc1","msmpeg4v1","msmpeg4v2","msmpeg4v3","wmv1","wmv2","wmv3","h263","theora","qtrle","mjpeg","prores","dnxhd"],"audio_decode_codecs":["aac","ac3","eac3","mp3","dts","dts_hd","truehd","flac","opus","vorbis","alac","mp2","pcm","pcm_s16le","pcm_s16be","pcm_s24le","pcm_s24be","pcm_s32le","pcm_s32be","pcm_f32le","pcm_f32be","pcm_f64le","pcm_f64be","pcm_u8","pcm_bluray","pcm_dvd","mlp","dca","dts-hd","dtshd","wmav1","wmav2","wmapro"],"audio_passthrough_codecs":[],"max_channels":8,"hdr":{"hdr10":false,"hdr10_plus":false,"hlg":false,"dolby_vision_profiles":[]},"subtitles":{"native_embedded":[{"container":"mkv","codecs":«0»,"track_identity":"ffmpeg_stream_index","ass_styling":false,"font_attachments":false}],"embedded_text":false,"sidecar_text":true,"ass_styling":true,"embedded_bitmap":true,"sidecar_bitmap":false,"font_attachments":true},"video_evidence":"platform_attested","audio_evidence":"platform_attested","hardware_video_codecs":[],"video_decode":«25»,"passthrough_entries":[],"display_hdr_evidence":"unknown","original_http_supported":true,"original_audio_track_selection_supported":true,"original_dolby_vision8_base_layer_supported":true,"original_dolby_vision7_base_layer_supported":true,"original_dynamic_range_mapping_supported":false,"av1_dynamic_range_mapping_supported":false,"software_dynamic_range_mapping_supported":false,"progressive_supported":true,"hls_supported":true,"hls_ffmpeg_supported":true}}
+{"call":"evidence.embedded_bitmap_subtitle_codecs","with":null,"gives":«0»}
+{"call":"evidence.for_hardware","with":«27»,"gives":{"video_codecs":«28»,"video_decode":«32»}}
+{"call":"evidence.for_hardware","with":«33»,"gives":{"video_codecs":«28»,"video_decode":«34»}}
+{"call":"evidence.for_hardware","with":{"hardware":{"h264":{"width":1920,"height":1080},"hevc_main":{"width":3840,"height":2160},"hevc_main10":null,"vp9_profile0":null,"vp9_profile2":null,"vc1":null,"mpeg2":null,"partial":false},"rav1g":false},"gives":{"video_codecs":«35»,"video_decode":[«1»,«36»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}}
+{"call":"evidence.for_hardware","with":{"hardware":{"h264":null,"hevc_main":null,"hevc_main10":{"width":3840,"height":2160},"vp9_profile0":null,"vp9_profile2":null,"vc1":null,"mpeg2":null,"partial":false},"rav1g":false},"gives":{"video_codecs":["hevc","av1","vp8","mpeg4","mpeg1video","msmpeg4v1","msmpeg4v2","msmpeg4v3","wmv1","wmv2","wmv3","h263","theora","qtrle","mjpeg","prores","dnxhd","h264","vp9"],"video_decode":[{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[10],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true},«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}}
+{"call":"evidence.for_hardware","with":{"hardware":{"h264":{"width":3840,"height":2160},"hevc_main":{"width":7680,"height":4320},"hevc_main10":null,"vp9_profile0":null,"vp9_profile2":null,"vc1":null,"mpeg2":null,"partial":false},"rav1g":false},"gives":{"video_codecs":«35»,"video_decode":[«37»,{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":7680,"max_height":4320,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true},«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}}
+{"call":"evidence.for_hardware","with":«38»,"gives":null}
+{"call":"evidence.for_hardware","with":«39»,"gives":null}
+{"call":"evidence.for_hardware","with":{"hardware":{"h264":{"width":3840,"height":2160},"hevc_main":{"width":3840,"height":2160},"hevc_main10":{"width":3840,"height":2160},"vp9_profile0":{"width":3840,"height":2160},"vp9_profile2":{"width":3840,"height":2160},"vc1":{"width":1920,"height":1080},"mpeg2":{"width":1920,"height":1080},"partial":false},"rav1g":false},"gives":{"video_codecs":«40»,"video_decode":[«37»,{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8,10],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true},«30»,«41»,«42»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}}
+{"call":"evidence.for_hardware","with":{"hardware":{"h264":{"width":1920,"height":1080},"hevc_main":{"width":7680,"height":4320},"hevc_main10":{"width":7680,"height":4320},"vp9_profile0":{"width":3840,"height":2160},"vp9_profile2":{"width":3840,"height":2160},"vc1":{"width":1920,"height":1080},"mpeg2":{"width":1920,"height":1080},"partial":false},"rav1g":false},"gives":{"video_codecs":«40»,"video_decode":[«1»,«29»,«30»,«41»,«42»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}}
+{"call":"evidence.for_hardware","with":{"hardware":{"h264":null,"hevc_main":null,"hevc_main10":null,"vp9_profile0":null,"vp9_profile2":null,"vc1":null,"mpeg2":null,"partial":false},"rav1g":false},"gives":null}
+{"call":"evidence.video_decode","with":«39»,"gives":[«1»,«2»,«3»,«31»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}
+{"call":"evidence.video_decode","with":«38»,"gives":«25»}
+{"call":"evidence.video_decode","with":«27»,"gives":«32»}
+{"call":"evidence.video_decode","with":«33»,"gives":«34»}
+{"call":"evidence.video_decode","with":{"hardware":{"h264":null,"hevc_main":null,"hevc_main10":{"width":7680,"height":4320},"vp9_profile0":null,"vp9_profile2":{"width":3840,"height":2160},"vc1":null,"mpeg2":null,"partial":true},"rav1g":false},"gives":[«43»,«1»,{"codec":"hevc","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true},«44»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}
+{"call":"evidence.video_decode","with":{"hardware":{"h264":null,"hevc_main":null,"hevc_main10":{"width":7680,"height":4320},"vp9_profile0":null,"vp9_profile2":{"width":3840,"height":2160},"vc1":null,"mpeg2":null,"partial":false},"rav1g":false},"gives":[«43»,«44»,«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}
+{"call":"evidence.video_decode","with":{"hardware":{"h264":null,"hevc_main":{"width":3840,"height":2160},"hevc_main10":{"width":7680,"height":4320},"vp9_profile0":{"width":3840,"height":2160},"vp9_profile2":{"width":1920,"height":1080},"vc1":null,"mpeg2":null,"partial":false},"rav1g":false},"gives":[«36»,«43»,{"codec":"vp9","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[8],"max_width":3840,"max_height":2160,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true},{"codec":"vp9","decoder_name":"Media Foundation","profiles":[],"levels":[],"bit_depths":[10],"max_width":1920,"max_height":1080,"max_frame_rate":60.0,"max_bitrate_kbps":null,"hardware":true},«3»,«4»,«5»,«6»,«7»,«8»,«9»,«10»,«11»,«12»,«13»,«14»,«15»,«16»,«17»,«18»,«19»,«20»,«21»,«22»,«23»,«24»]}
+{"call":"subtitles.in_brief","with":{"plan":{"delivery":"original_http","stream":«45»,"timeline":«46»,"source":{"duration_seconds":1800}},"server":"https://silo.example.com/"},"gives":"none"}
+{"call":"subtitles.in_brief","with":{"plan":{"delivery":"original_http","stream":«45»,"timeline":«46»,"source":{"duration_seconds":1800},"subtitle":{"mode":"render","artifact":{"url":"/api/v2/stream/session/subtitles/3.ass?file_id=42","format":"ass"}}},"server":"https://silo.example.com/"},"gives":"ass"}
+{"call":"subtitles.in_brief","with":{"plan":{"delivery":"original_http","stream":«45»,"timeline":«46»,"source":{"duration_seconds":1800},"subtitle":{"mode":"render","embedded":{"stream_index":3}}},"server":"https://silo.example.com/"},"gives":"bitmap stream=3"}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: loaded rav1g 0.4.0-alpha.1 (interface 1)\n","gives":{"kind":"loaded","detail":"loaded rav1g 0.4.0-alpha.1 (interface 1)"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: active 1920x1080 bits=10 slots=3 parse=1 threads=2 device=120.0 MiB","gives":{"kind":"active","detail":"active 1920x1080 bits=10 slots=3 parse=1 threads=2 device=120.0 MiB"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: output 1920x1080 P010 direct hdr=0","gives":{"kind":"output","detail":"output 1920x1080 P010 direct hdr=0"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: stream failed (decode, hr=0x80042B23)","gives":{"kind":"failed","detail":«47»}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: stream failed (drain, hr=0x80042B24)","gives":{"kind":"failed","detail":"stream failed (drain, hr=0x80042B24)"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: the renderer device is on another adapter","gives":{"kind":"other","detail":"the renderer device is on another adapter"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: destroyed (frames=10 discarded=0 images created=8 peak in use=8 blocked=3 output created=5)","gives":{"kind":"destroyed","detail":"destroyed (frames=10 discarded=0 images created=8 peak in use=8 blocked=3 output created=5)"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: output 1920x1080 P010 processed hdr=0","gives":{"kind":"output","detail":"output 1920x1080 P010 processed hdr=0"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: loaded rav1g 0.4.0 (interface 1)\n","gives":{"kind":"loaded","detail":"loaded rav1g 0.4.0 (interface 1)"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: active 3840x2160 bits=10 slots=3 parse=1 threads=2 device=501.5 MiB","gives":{"kind":"active","detail":"active 3840x2160 bits=10 slots=3 parse=1 threads=2 device=501.5 MiB"}}
+{"call":"av1_decoder.parse_log","with":"Bale rav1g: fallback to dav1d (library missing, status=0x8007007E)","gives":{"kind":"fallback","detail":«48»}}
+{"call":"av1_decoder.describe","with":{"selected":"dav1d","rav1g_route":false,"library":null,"gpu_engine":false,"verdict":null,"fallback":null,"failed":null,"output":null,"remounted":false},"gives":"dav1d · switch dav1d"}
+{"call":"av1_decoder.describe","with":{"selected":"rav1g","rav1g_route":true,"library":null,"gpu_engine":true,"verdict":"direct","fallback":null,"failed":null,"output":"output 1920x1080 NV12 direct hdr=0","remounted":false},"gives":"rav1g direct · output 1920x1080 NV12 direct hdr=0"}
+{"call":"av1_decoder.describe","with":{"selected":"rav1g","rav1g_route":true,"library":"rav1g.dll not packaged","gpu_engine":false,"verdict":"dav1d","fallback":«48»,"failed":null,"output":null,"remounted":false},"gives":"dav1d (rav1g fallback to dav1d (library missing, status=0x8007007E)) · rav1g.dll not packaged"}
+{"call":"av1_decoder.describe","with":{"selected":"rav1g","rav1g_route":true,"library":null,"gpu_engine":true,"verdict":null,"fallback":null,"failed":«47»,"output":null,"remounted":false},"gives":"rav1g failed: stream failed (decode, hr=0x80042B23)"}
+{"call":"av1_decoder.describe","with":{"selected":"rav1g","rav1g_route":false,"library":null,"gpu_engine":false,"verdict":null,"fallback":null,"failed":null,"output":null,"remounted":true},"gives":"dav1d (remounted after a rav1g failure) · switch rav1g"}
+{"call":"av1_decoder.describe","with":{"selected":"rav1g","rav1g_route":false,"library":"rav1g.dll not packaged","gpu_engine":false,"verdict":null,"fallback":null,"failed":null,"output":null,"remounted":false},"gives":"dav1d (rav1g unavailable) · switch rav1g · rav1g.dll not packaged"}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«51»,"video_width":1920,"video_height":1080,"frame_rate":60,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«50»,"modes":«51»,"video_width":1920,"video_height":1080,"frame_rate":60,"requires_hdr10":true},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«54»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«54»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":true},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«56»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«56»,"video_width":1920,"video_height":1080,"frame_rate":25,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«57»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«49»,«58»],"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«58»,«50»,«53»],"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":true},"gives":2}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«57»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":true},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«59»,"video_width":0,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«59»,"video_width":1920,"video_height":-1,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":0,"height":1080,"refresh_rate":60},{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":0,"refresh_rate":60}],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«59»,"video_width":1920,"video_height":1080,"frame_rate":-1,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":-1}],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«59»,"video_width":1920,"video_height":1080,"frame_rate":"NaN","requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":"NaN"}],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«59»,"video_width":1920,"video_height":1080,"frame_rate":0,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":0}],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«59»,"video_width":1920,"video_height":1080,"frame_rate":"Infinity","requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":"Infinity"}],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«60»,"modes":«64»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":3}
+{"call":"display.pick_mode","with":{"current":«60»,"modes":«65»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":null}
+{"call":"display.pick_mode","with":{"current":«60»,"modes":«64»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":true},"gives":3}
+{"call":"display.pick_mode","with":{"current":«60»,"modes":«65»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":true},"gives":null}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4096,"height":2160,"refresh_rate":48.751},{"smpte2084":false,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":48.749}],"video_width":3840,"video_height":1600,"frame_rate":25,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«55»,«66»],"video_width":1920,"video_height":1080,"frame_rate":25.5,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1280,"height":720,"refresh_rate":24},«49»,«55»],"video_width":3840,"video_height":2160,"frame_rate":25,"requires_hdr10":false},"gives":2}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«52»,«67»,«68»],"video_width":3840,"video_height":1600,"frame_rate":24,"requires_hdr10":false},"gives":2}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«52»,«69»],"video_width":1280,"video_height":700,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":2000,"height":1100,"refresh_rate":24},{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4000,"height":2200,"refresh_rate":24}],"video_width":1280,"video_height":700,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«68»,«49»],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«70»,{"smpte2084":false,"metadata2086":false,"stereo":false,"width":3840,"height":2160,"refresh_rate":24.006}],"video_width":3840,"video_height":1600,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«53»,"modes":«54»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«49»,«66»,«58»],"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":2}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«55»,{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":25},«49»],"video_width":1920,"video_height":1080,"frame_rate":25,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«49»,«71»],"video_width":1920,"video_height":1080,"frame_rate":59.94,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«72»,"video_width":1920,"video_height":1080,"frame_rate":59.94,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«73»,"video_width":1920,"video_height":1080,"frame_rate":25,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«74»,"video_width":1920,"video_height":1080,"frame_rate":59.94,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«75»,"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«74»,"video_width":1920,"video_height":1080,"frame_rate":60,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«75»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":26},«66»],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":23},«55»],"video_width":1920,"video_height":1080,"frame_rate":25,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":10},«55»],"video_width":1920,"video_height":1080,"frame_rate":25,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«70»,«69»],"video_width":3840,"video_height":1600,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«70»,«68»],"video_width":3840,"video_height":1600,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4096,"height":2160,"refresh_rate":60},«67»],"video_width":3840,"video_height":1600,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«66»,«52»],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«73»,"video_width":1920,"video_height":1080,"frame_rate":30,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«71»,"modes":«72»,"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«55»,"modes":«72»,"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«76»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«76»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":true},"gives":2}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«53»],"video_width":3840,"video_height":2160,"frame_rate":24,"requires_hdr10":true},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«77»,"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":«77»,"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«71»,«58»],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«55»,«52»],"video_width":1920,"video_height":1080,"frame_rate":23.976,"requires_hdr10":false},"gives":1}
+{"call":"display.pick_mode","with":{"current":«49»,"modes":[«49»,{"smpte2084":false,"metadata2086":false,"stereo":false,"width":1920,"height":1080,"refresh_rate":24.072}],"video_width":1920,"video_height":1080,"frame_rate":24,"requires_hdr10":false},"gives":0}
+{"call":"display.pick_hdr10_mode","with":{"current":«49»,"modes":«51»},"gives":1}
+{"call":"display.pick_hdr10_mode","with":{"current":«49»,"modes":[«49»,«78»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«79»,"modes":«81»},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«80»,"modes":[«79»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":true,"metadata2086":false,"stereo":false,"width":0,"height":1080,"refresh_rate":60},"modes":«81»},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«82»,"modes":«81»},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«80»,"modes":[«82»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«83»,"modes":«81»},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«80»,"modes":[«83»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«84»,"modes":«81»},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«80»,"modes":[«84»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«85»,"modes":[{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1280,"height":720,"refresh_rate":59.94},{"smpte2084":true,"metadata2086":false,"stereo":true,"width":1920,"height":1080,"refresh_rate":59.94},«71»,{"smpte2084":true,"metadata2086":false,"stereo":false,"width":4096,"height":2160,"refresh_rate":59.94},«86»,«87»]},"gives":5}
+{"call":"display.pick_hdr10_mode","with":{"current":«85»,"modes":[«88»,«87»]},"gives":0}
+{"call":"display.pick_hdr10_mode","with":{"current":«80»,"modes":[]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«80»,"modes":[{"smpte2084":true,"metadata2086":false,"stereo":false,"width":1280,"height":720,"refresh_rate":60},{"smpte2084":true,"metadata2086":false,"stereo":false,"width":2560,"height":720,"refresh_rate":60},«49»,«78»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«89»,"modes":[«60»,«63»,«86»]},"gives":2}
+{"call":"display.pick_hdr10_mode","with":{"current":«89»,"modes":[«60»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«71»,"modes":[«87»,«80»,«85»,{"smpte2084":true,"metadata2086":true,"stereo":false,"width":1920,"height":1080,"refresh_rate":59.94},«88»]},"gives":3}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":true,"metadata2086":true,"stereo":false,"width":0,"height":480,"refresh_rate":29.97},"modes":[]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«90»,"modes":[{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4096,"height":0,"refresh_rate":25},{"smpte2084":true,"metadata2086":false,"stereo":false,"width":3840,"height":0,"refresh_rate":48},{"smpte2084":true,"metadata2086":false,"stereo":false,"width":720,"height":0,"refresh_rate":30},{"smpte2084":true,"metadata2086":false,"stereo":false,"width":2560,"height":2160,"refresh_rate":24},{"smpte2084":false,"metadata2086":false,"stereo":false,"width":4096,"height":480,"refresh_rate":72},{"smpte2084":false,"metadata2086":true,"stereo":false,"width":0,"height":480,"refresh_rate":120},«90»]},"gives":6}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":true,"metadata2086":true,"stereo":false,"width":0,"height":1440,"refresh_rate":23.976},"modes":[«91»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«92»,"modes":[«92»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":false,"metadata2086":true,"stereo":false,"width":720,"height":1080,"refresh_rate":72},"modes":[{"smpte2084":true,"metadata2086":true,"stereo":false,"width":720,"height":0,"refresh_rate":23.976}]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":true,"metadata2086":true,"stereo":false,"width":0,"height":1080,"refresh_rate":50},"modes":[]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«93»,"modes":[{"smpte2084":true,"metadata2086":true,"stereo":false,"width":4096,"height":720,"refresh_rate":47.952},«93»,{"smpte2084":false,"metadata2086":true,"stereo":false,"width":0,"height":1440,"refresh_rate":72},{"smpte2084":false,"metadata2086":false,"stereo":false,"width":2560,"height":0,"refresh_rate":30}]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«94»,"modes":[«94»]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":true,"metadata2086":true,"stereo":false,"width":4096,"height":720,"refresh_rate":30},"modes":[]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":{"smpte2084":true,"metadata2086":true,"stereo":false,"width":1280,"height":0,"refresh_rate":47.952},"modes":[{"smpte2084":true,"metadata2086":false,"stereo":false,"width":0,"height":1440,"refresh_rate":29.97}]},"gives":null}
+{"call":"display.pick_hdr10_mode","with":{"current":«95»,"modes":[{"smpte2084":true,"metadata2086":true,"stereo":false,"width":0,"height":0,"refresh_rate":"NaN"},{"smpte2084":false,"metadata2086":true,"stereo":false,"width":720,"height":720,"refresh_rate":120},{"smpte2084":true,"metadata2086":false,"stereo":false,"width":720,"height":0,"refresh_rate":48},{"smpte2084":false,"metadata2086":false,"stereo":true,"width":4096,"height":2160,"refresh_rate":24},«95»]},"gives":4}
+{"call":"display.pick_hdr10_mode","with":{"current":«91»,"modes":[]},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«97»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«99»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«101»,"server":"https://silo.example:8443"},"gives":«101»}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«103»,"server":«100»},"gives":«104»}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"seg%20one.ts","server":«100»},"gives":"https://silo.example:8443/base/api/v2/playback/transcode/x/seg%20one.ts"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«103»,"server":«100»},"gives":«104»}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«103»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"../seg.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"seg%20one.ts","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/playback/transcode/x/seg%20one.ts"}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"a%5cb.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"init.mp4","server":«100»},"gives":"https://silo.example:8443/base/api/v2/playback/transcode/x/init.mp4"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"seg.ts#frag","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"a\\b.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"./seg.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"../../../users/me","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«108»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"?r=video","server":«100»},"gives":"https://silo.example:8443/base/api/v2/playback/transcode/x/index.m3u8?r=video"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"seg_00001.ts","server":«100»},"gives":"https://silo.example:8443/base/api/v2/playback/transcode/x/seg_00001.ts"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"seg.ts#frag","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"a%2fb.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"a%2Fb.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«99»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«101»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"init.mp4","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/playback/transcode/x/init.mp4"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«97»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«109»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«110»,"server":"http://10.0.0.5:8096"},"gives":«110»}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«108»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"../../../users/me","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«111»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"../seg.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«112»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«101»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"a%5cb.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"./seg.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"./seg.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"seg_00001.ts","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/seg_00001.ts"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"a%5cb.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«108»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"/api/v2/stream/s/seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"seg_00001.ts?st=abc&seek=1","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/seg_00001.ts?st=abc&seek=1"}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"video/index.m3u8?st=t","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/stream/s/video/index.m3u8?st=t"}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«113»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"/base/api/v2/users/me","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«112»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«114»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"seg.ts#frag","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"a%2fb.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«109»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«115»,"server":«100»},"gives":«116»}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"?r=video","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/master.m3u8?r=video"}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"/api/v2/users/me","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"?r=video","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/playback/transcode/x/index.m3u8?r=video"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«113»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«101»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«112»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«113»,"server":"https://silo.example:8443"},"gives":«113»}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"seg_00001.ts?st=abc&seek=1","server":«100»},"gives":"https://silo.example:8443/base/api/v2/playback/transcode/x/seg_00001.ts?st=abc&seek=1"}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«109»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«113»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«115»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"?r=video","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/playback/transcode/x/index.m3u8?r=video"}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"a%2Fb.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«97»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"/api/v2/stream/s/seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«97»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"../../../users/me","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«103»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"./seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"./seg.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«117»,"server":"https://silo.example:8443"},"gives":«118»}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"%2e%2e/seg.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"a%2fb.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«111»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"?r=video","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/stream/s/master.m3u8?r=video"}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"seg.ts#frag","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«115»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"/api/v2/stream/s/seg.ts","server":"https://silo.example:8443"},"gives":«119»}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"%2e%2e/seg.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"video/index.m3u8?st=t","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/playback/transcode/x/video/index.m3u8?st=t"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"seg one.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"a\\b.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"../../../users/me","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«114»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«103»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"seg one.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"a%5cb.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"%2e%2e/seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«109»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"a%5cb.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"a\\b.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"/api/v2/users/me","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"a%2Fb.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«97»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«103»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"../../../users/me","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"a%2Fb.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"seg one.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"../seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"seg.ts#frag","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«109»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"/api/v2/users/me","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«114»,"server":«100»},"gives":«114»}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"seg%20one.ts","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/stream/s/seg%20one.ts"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«108»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"../../../users/me","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"/base/api/v2/users/me","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"video/index.m3u8?st=t","server":«100»},"gives":"https://silo.example:8443/base/api/v2/playback/transcode/x/video/index.m3u8?st=t"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"./seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"init.mp4","server":"https://silo.example:8443"},"gives":«120»}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«111»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"/api/v2/stream/s/seg.ts","server":"http://10.0.0.5:8096"},"gives":«121»}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"seg%20one.ts","server":«100»},"gives":"https://silo.example:8443/base/api/v2/stream/s/seg%20one.ts"}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«110»,"server":"http://10.0.0.5:8096"},"gives":«110»}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«111»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«115»,"server":«100»},"gives":«116»}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«99»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"/base/api/v2/users/me","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«110»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"a\\b.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"seg one.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"a\\b.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«110»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"/api/v2/users/me","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"seg%20one.ts","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/seg%20one.ts"}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«111»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«101»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"init.mp4","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/playback/transcode/x/init.mp4"}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«110»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"/api/v2/stream/s/seg.ts","server":"http://10.0.0.5:8096"},"gives":«121»}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"init.mp4","server":«100»},"gives":"https://silo.example:8443/base/api/v2/stream/s/init.mp4"}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"/base/api/v2/users/me","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"a\\b.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«114»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"seg%20one.ts","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/playback/transcode/x/seg%20one.ts"}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«117»,"server":"http://10.0.0.5:8096"},"gives":«122»}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"a%2fb.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"seg_00001.ts?st=abc&seek=1","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/playback/transcode/x/seg_00001.ts?st=abc&seek=1"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«111»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«113»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«114»,"server":«100»},"gives":«114»}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":«112»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"video/index.m3u8?st=t","server":«100»},"gives":"https://silo.example:8443/base/api/v2/stream/s/video/index.m3u8?st=t"}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"seg one.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«112»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"seg_00001.ts","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/playback/transcode/x/seg_00001.ts"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"seg_00001.ts","server":«100»},"gives":"https://silo.example:8443/base/api/v2/stream/s/seg_00001.ts"}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"%2e%2e/seg.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«108»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«113»,"server":"https://silo.example:8443"},"gives":«113»}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"/api/v2/users/me","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"../seg.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«101»,"server":"https://silo.example:8443"},"gives":«101»}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«117»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«115»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"/base/api/v2/users/me","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"/api/v2/stream/s/seg.ts","server":"https://silo.example:8443"},"gives":«119»}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"%2e%2e/seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"/base/api/v2/users/me","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"seg_00001.ts","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/stream/s/seg_00001.ts"}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"seg_00001.ts","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/playback/transcode/x/seg_00001.ts"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"seg one.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"a%2fb.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«114»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"%2e%2e/seg.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«99»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«110»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"seg.ts#frag","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"a%5cb.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«117»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":«99»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«112»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":«99»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«97»,"server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"video/index.m3u8?st=t","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/video/index.m3u8?st=t"}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"video/index.m3u8?st=t","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/playback/transcode/x/video/index.m3u8?st=t"}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"seg_00001.ts?st=abc&seek=1","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/playback/transcode/x/seg_00001.ts?st=abc&seek=1"}
+{"call":"hls.resolve_child","with":{"base":«106»,"reference":"a%2Fb.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«108»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"a%2fb.ts","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«107»,"reference":"/api/v2/users/me","server":"http://10.0.0.5:8096"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"a%2Fb.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"init.mp4","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/stream/s/init.mp4"}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"?r=video","server":«100»},"gives":"https://silo.example:8443/base/api/v2/stream/s/master.m3u8?r=video"}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«115»,"server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":«109»,"server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"../seg.ts","server":"https://silo.example:8443"},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":"seg_00001.ts?st=abc&seek=1","server":"http://10.0.0.5:8096"},"gives":"http://10.0.0.5:8096/api/v2/stream/s/seg_00001.ts?st=abc&seek=1"}
+{"call":"hls.resolve_child","with":{"base":«105»,"reference":«117»,"server":"http://10.0.0.5:8096"},"gives":«122»}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":«117»,"server":"https://silo.example:8443"},"gives":«118»}
+{"call":"hls.resolve_child","with":{"base":«98»,"reference":"seg_00001.ts?st=abc&seek=1","server":«100»},"gives":"https://silo.example:8443/base/api/v2/stream/s/seg_00001.ts?st=abc&seek=1"}
+{"call":"hls.resolve_child","with":{"base":«102»,"reference":"../seg.ts","server":«100»},"gives":null}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"seg_00001.ts?st=abc","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/seg_00001.ts?st=abc"}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"/api/v2/stream/s/init.mp4","server":"https://silo.example:8443"},"gives":«120»}
+{"call":"hls.resolve_child","with":{"base":«96»,"reference":"?r=v","server":"https://silo.example:8443"},"gives":"https://silo.example:8443/api/v2/stream/s/master.m3u8?r=v"}
