@@ -559,34 +559,47 @@ fn start_fill(gfx: &Graphics, spec: &Fill, scale: f32) -> Result<LiveFill> {
     let r = px(spec.radius).min(w / 2.0).min(h / 2.0);
     let (from, to) = (spec.from.clamp(0.0, 1.0), spec.to.clamp(0.0, 1.0));
     let brush = compositor.CreateColorBrushWithColor(argb(spec.color))?;
-    let sprite = compositor.CreateSpriteVisual()?;
-    sprite.SetBrush(&brush)?;
-    sprite.SetSize(Vector2 { X: w, Y: h })?;
     let linear = compositor.CreateLinearEasingFunction()?;
     let duration: windows::Foundation::TimeSpan =
         Duration::from_secs_f32(spec.ms.max(1.0) / 1000.0).into();
     if spec.grow {
+        // It begins outside the box, whose own corners cut it off: a fill that is narrower than its corners would stand
+        // out of them. A shape, since a clip within a rounded clip loses its corners.
+        let size = |share: f32| Vector2 {
+            X: w * share + r,
+            Y: h,
+        };
         let geometry = compositor.CreateRoundedRectangleGeometry()?;
-        geometry.SetSize(Vector2 { X: w * from, Y: h })?;
+        geometry.SetOffset(Vector2 { X: -r, Y: 0.0 })?;
+        geometry.SetSize(size(from))?;
         geometry.SetCornerRadius(Vector2 { X: r, Y: r })?;
-        let clip = compositor.CreateGeometricClipWithGeometry(&geometry)?;
-        sprite.SetClip(&clip)?;
-        sprite.SetOffset(point(x, y))?;
+        let shape = compositor.CreateSpriteShapeWithGeometry(&geometry)?;
+        shape.SetFillBrush(&brush)?;
+        let place = compositor.CreateShapeVisual()?;
+        place.SetSize(Vector2 { X: w, Y: h })?;
+        place.SetOffset(point(x, y))?;
+        place.Shapes()?.Append(&shape)?;
+        if r > 0.0 {
+            place.SetClip(&gfx.rounded_clip(w, h, r)?)?;
+        }
         if spec.ms > 0.0 {
             let run = compositor.CreateVector2KeyFrameAnimation()?;
-            run.InsertKeyFrameWithEasingFunction(0.0, Vector2 { X: w * from, Y: h }, &linear)?;
-            run.InsertKeyFrameWithEasingFunction(1.0, Vector2 { X: w * to, Y: h }, &linear)?;
+            run.InsertKeyFrameWithEasingFunction(0.0, size(from), &linear)?;
+            run.InsertKeyFrameWithEasingFunction(1.0, size(to), &linear)?;
             run.SetDuration(duration)?;
             geometry.StartAnimation(&HSTRING::from("Size"), &run)?;
         }
         return Ok(LiveFill {
             spec: spec.clone(),
-            visual: sprite.cast()?,
+            visual: place.cast()?,
             brush,
             _geometry: Some(geometry),
             _inset: None,
         });
     }
+    let sprite = compositor.CreateSpriteVisual()?;
+    sprite.SetBrush(&brush)?;
+    sprite.SetSize(Vector2 { X: w, Y: h })?;
     if r > 0.0 {
         sprite.SetClip(&gfx.rounded_clip(w, h, r)?)?;
     }
