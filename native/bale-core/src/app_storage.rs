@@ -5,7 +5,6 @@
 //!
 //! Values, and the parts of names that say whose they are, are private: never in a log or an error text.
 
-mod calls;
 pub mod device;
 pub mod files;
 pub mod legacy;
@@ -21,8 +20,6 @@ pub mod sign_ins;
 mod windows_stores;
 
 use std::path::PathBuf;
-
-pub use calls::call;
 
 /// A stored setting, with the type it has in the store.
 #[derive(Clone, PartialEq)]

@@ -45,6 +45,22 @@ pub enum AskMode {
     Always,
 }
 
+impl AskMode {
+    /// As the server spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Never => "never",
+            Self::Ask => "ask",
+            Self::Always => "always",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        let modes = [Self::Never, Self::Ask, Self::Always];
+        modes.into_iter().find(|mode| mode.name() == name)
+    }
+}
+
 /// The default is what counts before a read.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlaybackSettings {
@@ -78,6 +94,14 @@ impl Default for PlaybackSettings {
             next_up_enabled: Setting::unknown(true),
             was_read: false,
         }
+    }
+}
+
+impl PlaybackSettings {
+    /// Empty for no preference; None: it was never read.
+    pub fn known_audio_language(&self) -> Option<String> {
+        let language = &self.audio_language;
+        language.known.then(|| language.value.clone())
     }
 }
 

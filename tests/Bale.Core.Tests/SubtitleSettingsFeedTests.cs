@@ -76,27 +76,4 @@ public sealed partial class SubtitleSettingsFeedTests
         Assert.Equal(new SubtitlePreferences(), feed.Preferences);
         Assert.Equal(new SubtitleAppearanceSetting(SubtitleAppearance.Default), feed.Appearance);
     }
-
-    [Fact]
-    public void UseDeviceSettingsIsStoredOnThisDevicePerServerAndProfile()
-    {
-        var memory = new FakeSettingsMemory();
-        var profile = "a";
-        using var server = InOrder(Array.Empty<string>());
-        using var api = Connect(server);
-        var feed = new SubtitleSettingsFeed(api, () => "https://example.com/silo/\n" + profile) { Memory = memory };
-        Assert.False(feed.MatchDevice);
-        Assert.True(feed.SetMatchDevice(true));
-        Assert.True(feed.MatchDevice);
-        Assert.Equal(("subtitles_match_device", "https://example.com/silo/\na"), Assert.Single(memory.Values.Keys));
-        profile = "b";
-        Assert.False(feed.MatchDevice);
-        profile = "a";
-        Assert.True(feed.SetMatchDevice(false));
-        Assert.False(feed.MatchDevice);
-        // Without a profile nothing is stored.
-        var none = new SubtitleSettingsFeed(api, () => null) { Memory = memory };
-        Assert.False(none.SetMatchDevice(true));
-        Assert.False(none.MatchDevice);
-    }
 }

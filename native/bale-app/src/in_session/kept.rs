@@ -186,11 +186,17 @@ pub fn facts(
     Ok(facts)
 }
 
-/// What Settings shows of it.
-pub fn on_this_xbox(accents: Accents, stores: &Stores) -> Result<OnThisXbox, StoreError> {
+/// What Settings shows of it. `accents`: the keeper's.
+pub fn on_this_xbox(
+    keeper: &Keeper,
+    accents: Accents,
+    stores: &Stores,
+) -> Result<OnThisXbox, StoreError> {
     Ok(OnThisXbox {
         opens_last_profile: device::opens_last_profile(stores)?,
         sdr_white_nits: device::sdr_white_nits(stores),
+        uses_xbox_captions: keeper.uses_xbox_captions(stores),
+        buffering_quality_mode: keeper.remembered_buffering_mode(stores),
         server_accent: accents.of_server(),
         accent: accents.own,
         ..OnThisXbox::default()
@@ -201,6 +207,7 @@ pub fn on_this_xbox(accents: Accents, stores: &Stores) -> Result<OnThisXbox, Sto
 mod tests {
     use bale_core::app_storage::memory;
     use bale_core::app_storage::profile::Remembered;
+    use bale_core::viewer_settings::AskMode;
 
     use super::*;
     use crate::test_visit::saved::account;
@@ -396,14 +403,21 @@ mod tests {
             own: own.map(str::to_owned),
             server: Some("#80c0ff".into()),
         };
-        let fresh = on_this_xbox(accents(None), &stores).unwrap();
-        assert!(!fresh.opens_last_profile);
+        let keeper = keeper(SERVER, Some("one"), None);
+        let fresh = on_this_xbox(&keeper, accents(None), &stores).unwrap();
+        assert!(!fresh.opens_last_profile && !fresh.uses_xbox_captions);
+        assert_eq!(fresh.buffering_quality_mode, None);
         assert_eq!((fresh.sdr_white_nits, fresh.accent), (100, None));
         assert_eq!(fresh.server_accent, "#80C0FF");
         device::set_opens_last_profile(&stores, true).unwrap();
         device::set_sdr_white_nits(&stores, 150).unwrap();
-        let changed = on_this_xbox(accents(Some("#e5a00d")), &stores).unwrap();
-        assert!(changed.opens_last_profile);
+        keeper.keep_uses_xbox_captions(&stores, true).unwrap();
+        keeper
+            .remember_buffering_mode(&stores, AskMode::Ask)
+            .unwrap();
+        let changed = on_this_xbox(&keeper, accents(Some("#e5a00d")), &stores).unwrap();
+        assert!(changed.opens_last_profile && changed.uses_xbox_captions);
+        assert_eq!(changed.buffering_quality_mode, Some(AskMode::Ask));
         assert_eq!(changed.sdr_white_nits, 150);
         assert_eq!(changed.accent.as_deref(), Some("#e5a00d"));
     }

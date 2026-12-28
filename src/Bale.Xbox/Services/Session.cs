@@ -1,9 +1,10 @@
+#if DEBUG_SERVER
 using Bale.Core;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The app's session as the player and the debug server use it. Who is signed in and which profile acts is Rust's
+/// The app's session as the debug server uses it. Who is signed in and which profile acts is Rust's
 /// (native/bale-native/src/app_abi/window/session.rs): this only follows. UI thread only.
 /// </summary>
 internal static class Session
@@ -19,3 +20,4 @@ internal static class Session
         if (!ReferenceEquals(before, Client)) before?.Dispose();
     }
 }
+#endif

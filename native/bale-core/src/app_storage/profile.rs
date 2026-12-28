@@ -177,8 +177,7 @@ impl LibraryBrowse {
 
 /// A setting of the server that this device remembers for the time before the first read, or keeps for itself. `viewer` is
 /// the server's address, a line break and the profile's id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Remembered {
     BufferingMode,
     TitleArt,

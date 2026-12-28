@@ -5,8 +5,7 @@ namespace Bale.Core.Native;
 
 /// <summary>
 /// What the host answers when the window that Rust draws in asks it something: what came of a call
-/// (native/bale-app/src/navigation/host.rs's <c>Answer</c>), and whether a setting is kept. How a page goes on screen is
-/// <see cref="AppPage.Attach"/>. The same samples hold both sides to it (AppWindowTests).
+/// (native/bale-app/src/navigation/host.rs's <c>Answer</c>). The same samples hold both sides to it (AppWindowTests).
 /// </summary>
 public static class WindowAnswer
 {
@@ -15,14 +14,6 @@ public static class WindowAnswer
 
     /// <summary>For a call that only says whether something is so, too.</summary>
     public static byte[] Done(bool isDone = true) => isDone ? Json(json => json.WriteBoolean("is_done", true)) : NotDone;
-
-    /// <summary>Whether subtitles look as the console's captions (window/host.rs's <c>MatchedCaptions</c>).</summary>
-    /// <param name="isOn">What counts now, kept or not.</param>
-    public static byte[] MatchedCaptions(bool isKept, bool isOn) => Json(json =>
-    {
-        json.WriteBoolean("is_kept", isKept);
-        json.WriteBoolean("is_on", isOn);
-    });
 
     private static byte[] Json(Action<Utf8JsonWriter> write)
     {

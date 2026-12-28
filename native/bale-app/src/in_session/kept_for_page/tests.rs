@@ -254,14 +254,52 @@ fn settings_says_what_counts_now() {
     let accent = |value| Ok(Next::Recolour(kept(Setting::Accent, true, value)));
     assert_eq!(does(Setting::Accent, "#abc"), accent(Some("#AABBCC")));
     assert_eq!(does(Setting::Accent, "none"), accent(None));
-    // The console's, and the player's.
-    for name in [
-        Setting::HardwareDecoding,
-        Setting::BufferingQualityMode,
-        Setting::UsesXboxCaptions,
+    // The console's.
+    assert_eq!(does(Setting::HardwareDecoding, "on"), Ok(Next::NotMine));
+}
+
+#[test]
+fn settings_keeps_what_the_player_goes_by() {
+    let (stores, session) = (memory::open(), session("one"));
+    let page = KeptForPage::of(&Target::Settings, Some(&session));
+    let keeper = Keeper::of(&session);
+    let does = |name, value, stores: &Stores, is_current| {
+        let around = (stores, Some(&session), is_current);
+        does_as(&page, &setting(name, value), around)
+    };
+    // The server has the mode: there is nothing to tell.
+    let mode = Setting::BufferingQualityMode;
+    for (value, is_current, remembered) in [
+        ("never", false, None),
+        ("ask", true, Some(AskMode::Ask)),
+        ("sometimes", true, Some(AskMode::Ask)),
     ] {
-        assert_eq!(does(name, "on"), Ok(Next::NotMine));
+        let done = does(mode, value, &stores, is_current);
+        assert_eq!(done, (Ok(Next::Nothing), vec![]));
+        assert_eq!(keeper.remembered_buffering_mode(&stores), remembered);
     }
+    let captions = Setting::UsesXboxCaptions;
+    let matches = |is_on, is_kept, value| Next::MatchCaptions {
+        is_on,
+        told: kept(captions, is_kept, Some(value)),
+    };
+    for (value, expected) in [
+        ("true", matches(true, true, "true")),
+        ("false", matches(false, true, "false")),
+        ("true", matches(true, true, "true")),
+    ] {
+        let done = does(captions, value, &stores, true);
+        assert_eq!(done, (Ok(expected), vec![]));
+        assert_eq!(keeper.uses_xbox_captions(&stores), value == "true");
+    }
+    // A store that refuses leaves what counted, which the page then shows.
+    let full = fills_up(stores);
+    let line = "Settings: keep uses_xbox_captions: 0x80004005".to_owned();
+    let done = does(captions, "false", &full, true);
+    assert_eq!(done, (Ok(matches(true, false, "true")), vec![line]));
+    let line = "Settings: remember buffering_quality_mode: 0x80004005".to_owned();
+    let done = does(mode, "never", &full, true);
+    assert_eq!(done, (Ok(Next::Nothing), vec![line]));
 }
 
 #[test]

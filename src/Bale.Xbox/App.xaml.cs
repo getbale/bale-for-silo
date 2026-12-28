@@ -14,9 +14,6 @@ public sealed partial class App : Application
     public App()
     {
         InitializeComponent();
-        // Before any client exists: the last buffering-quality mode seen per profile stands in until the first read.
-        Bale.Core.Settings.PlaybackSettingsFeed.DefaultMemory = new Services.LocalSettingsMemory();
-
         // Controller-first: the cursor only appears if a page explicitly asks for it.
         RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
         UnhandledException += (_, e) =>

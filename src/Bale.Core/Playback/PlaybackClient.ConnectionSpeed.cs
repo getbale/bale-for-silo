@@ -13,20 +13,17 @@ public sealed record ConnectionSpeedTestOutcome(ConnectionSpeedResult? Result, T
 }
 
 /// <summary>
-/// What the player knows about this server's speed test on the current connection. In the app it follows Rust, which reads and tests
-/// the connection (native/bale-core/src/connection_speed.rs); each start reads the schedule anew.
+/// What is known about this server's speed test on the current connection, for bale-cli and the tests; the app's is
+/// native/bale-core/src/connection_speed.rs. Each start reads the schedule anew.
 /// </summary>
 public sealed class ConnectionSpeedState
 {
     private readonly Lock _gate = new();
     private ConnectionSpeedSchedule? _schedule;
     private ConnectionStateV2? _connection;
-    private (DateTimeOffset? HeldUntil, string LastTest) _tests = (null, "none");
 
     public ConnectionSpeedSchedule? Schedule { get { lock (_gate) return _schedule; } }
     public ConnectionStateV2? Connection { get { lock (_gate) return _connection; } }
-    /// <summary>For the debug server: until when the server wants no test, and what came of the last one.</summary>
-    public (DateTimeOffset? HeldUntil, string LastTest) Tests { get { lock (_gate) return _tests; } }
     /// <summary>On a metered link no estimate is sent and no automatic test runs.</summary>
     public bool Metered { get; set; }
     /// <summary>
@@ -47,30 +44,6 @@ public sealed class ConnectionSpeedState
             _schedule = schedule;
             if (connection is not null) _connection = connection;
         }
-    }
-
-    /// <summary>Takes what Rust knows, all of it (window/host.rs's <c>Ask::Connection</c>).</summary>
-    public void Follow(JsonElement known)
-    {
-        var schedule = known.GetProperty("schedule");
-        var state = known.GetProperty("state");
-        var held = known.GetProperty("held_until");
-        var test = known.GetProperty("last_test").GetString();
-        lock (_gate)
-        {
-            _schedule = schedule.ValueKind == JsonValueKind.Null ? null : ReadSchedule(schedule);
-            _connection = state.ValueKind == JsonValueKind.Null ? null : state.Deserialize(ConnectionSpeedJson.Default.ConnectionStateV2);
-            _tests = (held.ValueKind == JsonValueKind.Null ? null : DateTimeOffset.UnixEpoch.AddTicks(held.GetInt64()),
-                string.IsNullOrEmpty(test) ? "none" : test);
-        }
-        Metered = known.GetProperty("is_metered").GetBoolean();
-    }
-
-    private static ConnectionSpeedSchedule ReadSchedule(JsonElement schedule)
-    {
-        var target = schedule.GetProperty("target_kbps");
-        return new(new Uri(schedule.GetProperty("probe").GetString()!), target.ValueKind == JsonValueKind.Null ? null : target.GetInt32(),
-            schedule.GetProperty("is_automatic").GetBoolean(), TimeSpan.FromSeconds(schedule.GetProperty("max_age_seconds").GetInt64()));
     }
 
     /// <summary>The estimate a playback start sends, or null (unknown, stale, metered).</summary>

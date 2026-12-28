@@ -45,13 +45,14 @@ internal static unsafe partial class PagesWindow
         {
             case "call":
                 return Call(ask);
+#if DEBUG_SERVER
             case "session":
                 Session.Follow();
                 break;
+#endif
             case "attach":
-                return Attach(ask);
-            case "match_xbox_captions":
-                return MatchXboxCaptions(Is(ask, "is_on"));
+                Attach(Page(ask), Text(ask, "kind")!);
+                break;
             case "player_back":
                 return WindowAnswer.Done(PlayerTakesBack());
             case "request":
@@ -92,12 +93,6 @@ internal static unsafe partial class PagesWindow
             case "left":
                 EndLeave(ask.GetProperty("leave").GetUInt64());
                 break;
-            case "connection":
-                ConnectionSpeedService.Follow(ask);
-                break;
-            case "read_playback_settings":
-                ConnectionSpeedService.ReadPlaybackSettings();
-                break;
             case "exit":
                 Application.Current.Exit();
                 break;
@@ -113,20 +108,12 @@ internal static unsafe partial class PagesWindow
 
     // ---- The pages
 
-    /// <summary>Settings › Subtitles › Use Device Settings, which the player reads. Null: nobody is signed in.</summary>
-    private static byte[]? MatchXboxCaptions(bool isOn)
-    {
-        if (Session.Client is not { } client) return null;
-        var isKept = client.SubtitleSettings.SetMatchDevice(isOn);
-        return WindowAnswer.MatchedCaptions(isKept, client.SubtitleSettings.MatchDevice);
-    }
-
     /// <summary>A page comes on screen.</summary>
-    private static byte[] Attach(JsonElement ask)
+    private static void Attach(ulong id, string kind)
     {
-        IsNotUndrawn(Page(ask));
-        var page = new HostedPage(ask, _element!);
-        LeftPages.Remove(page.Page.Id);
+        IsNotUndrawn(id);
+        var page = new HostedPage(id, kind, _element!);
+        LeftPages.Remove(id);
         if (page.IsShell) _shell = page;
         else
         {
@@ -136,7 +123,6 @@ internal static unsafe partial class PagesWindow
 #if DEBUG_SERVER
         DebugNotePage(page);
 #endif
-        return page.Attach();
     }
 
     private static void Closed(ulong id)

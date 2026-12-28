@@ -160,6 +160,10 @@
 //! itself, the network included: `bale_console_is_known`, `_wait` and `_read_sound_output` are gone, and `bale_console_begin` isn't told how to ask
 //! whether a film runs. So are bale-core's exports for the old page (`bale_core_buffering_*`, `_signals_*`, `_seek_*`,
 //! `_seek_watchdog_*`, `_start_budget_*`, `_throughput_*`, `_smoothness_*` and others).
+//! ABI 117: the window keeps no setting at the host any more, nor tells it of the connection: `attach` only names the page, and
+//! `match_xbox_captions`, `connection` and `read_playback_settings` are gone from what it asks. The debug server gets what is known of
+//! the connection as text (`bale_app_window_describe_connection`). bale-core's calls `storage.read_setting`, `storage.write_setting` and
+//! `storage.journal_path` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

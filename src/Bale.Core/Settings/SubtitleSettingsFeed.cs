@@ -22,9 +22,8 @@ public sealed record SubtitlePreferences(string Language = "", SubtitleMode Mode
 public sealed record SubtitleAppearanceSetting(SubtitleAppearance Value, bool DeviceOverride = false, bool Known = false);
 
 /// <summary>
-/// The subtitle settings the player and Auto use: a view of what Rust remembers (viewer_settings.rs), which reads them and
-/// changes them for the Settings page. Use Device Settings is a device-local switch per server and profile
-/// (AndroidPlayerSettingsStore.kt setSubtitleMatchesDevice, a local write).
+/// The subtitle settings, for bale-cli and the tests: a view of what Rust remembers (viewer_settings.rs), which reads them and
+/// changes them for the Settings page.
 /// </summary>
 public sealed class SubtitleSettingsFeed
 {
@@ -35,43 +34,12 @@ public sealed class SubtitleSettingsFeed
     public const string DeviceScope = PlaybackSettingsFeed.DeviceScope;
 
     private readonly BaleCoreApi _native;
-    private readonly Func<string?>? _scope;
 
-    /// <param name="scope">The server and profile the values belong to (null while no profile is active).</param>
-    internal SubtitleSettingsFeed(BaleCoreApi native, Func<string?>? scope = null)
-    {
-        _native = native;
-        _scope = scope;
-    }
-
-    /// <summary>Device-local storage for Use Device Settings; the playback feed's memory unless set (tests use their own).</summary>
-    public ISettingsMemory? Memory { get; set; } = PlaybackSettingsFeed.DefaultMemory;
+    internal SubtitleSettingsFeed(BaleCoreApi native) => _native = native;
 
     public SubtitlePreferences Preferences => _native.Settings.Subtitles.Preferences;
 
     public SubtitleAppearanceSetting Appearance => _native.Settings.Subtitles.Appearance;
-
-    /// <summary>Use Device Settings for this server and profile: off unless this device turned it on.</summary>
-    public bool MatchDevice
-    {
-        get
-        {
-            try { return Viewer is { } viewer && Memory?.Read("subtitles_match_device", viewer) == "1"; }
-            catch (Exception) { return false; }
-        }
-    }
-
-    /// <summary>Turns Use Device Settings on or off on this device; false when it could not be stored.</summary>
-    public bool SetMatchDevice(bool on)
-    {
-        if (Viewer is not { } viewer || Memory is not { } memory) return false;
-        try
-        {
-            memory.Write("subtitles_match_device", viewer, on ? "1" : "0");
-            return true;
-        }
-        catch (Exception) { return false; }
-    }
 
     /// <summary>Reads every value; a failed read throws and keeps the last known ones.</summary>
     public async Task<SubtitlePreferences> RefreshAsync(CancellationToken cancellationToken = default)
@@ -79,6 +47,4 @@ public sealed class SubtitleSettingsFeed
         await _native.ReadSubtitleSettingsAsync(cancellationToken).ConfigureAwait(false);
         return Preferences;
     }
-
-    private string? Viewer => _scope?.Invoke() is { Length: > 0 } viewer ? viewer : null;
 }

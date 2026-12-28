@@ -3,6 +3,7 @@
 pub mod household;
 pub mod kept;
 pub mod kept_for_page;
+pub mod player_settings;
 
 use bale_core::abi_api::ApiSession;
 use bale_core::app_session::{self, saved_list};

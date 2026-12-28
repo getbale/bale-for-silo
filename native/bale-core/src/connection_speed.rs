@@ -8,6 +8,8 @@
 //!
 //! What waits for the server runs on the caller's thread, which is one of its own for each check, read and test.
 
+#[cfg(any(test, feature = "debug-probes"))]
+mod describing;
 mod reading;
 #[cfg(test)]
 mod tests;
@@ -148,17 +150,15 @@ impl Whose {
     }
 }
 
-/// What is known of the connection. As JSON it is what the player goes by.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+/// What is known of the connection: the player goes by it, and Settings shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Known {
-    #[serde(skip)]
     pub whose: Option<Whose>,
     /// None: the server has no test, or wasn't asked yet.
     pub schedule: Option<Schedule>,
     pub state: Option<ConnectionState>,
     pub is_metered: bool,
     /// Settings' test runs, also when it began in an earlier visit.
-    #[serde(skip)]
     pub is_testing: bool,
     /// The server wants no test before this, in 100 ns since 1970.
     pub held_until: Option<i64>,
@@ -670,7 +670,7 @@ pub fn now() -> i64 {
 }
 
 /// For the log, without the server's words.
-fn failure(error: &ApiError) -> &'static str {
+pub fn failure(error: &ApiError) -> &'static str {
     match error {
         ApiError::Stopped => "stopped",
         ApiError::NoAnswer(_) => "no answer",

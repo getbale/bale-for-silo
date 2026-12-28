@@ -5,6 +5,7 @@ use bale_core::app_storage::profile::LibraryBrowse;
 use bale_core::app_storage::{StoreError, Stores, device};
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::grid_calls::Filter;
+use bale_core::viewer_settings::AskMode;
 
 use super::kept::{Accents, Keeper, ServerAccents};
 use crate::host::{Request, Setting, Told};
@@ -31,6 +32,12 @@ pub enum Next {
     NotMine,
     Nothing,
     Tell(Told),
+    /// Subtitles look as the console's captions now, or no longer do. The page gets those first, so that its sample changes
+    /// once; then this.
+    MatchCaptions {
+        is_on: bool,
+        told: Told,
+    },
     /// The viewer's accent is another one: also for what is on screen. Then tell this.
     Recolour(Told),
 }
@@ -68,7 +75,7 @@ impl KeptForPage {
         }
     }
 
-    pub fn has_viewer(&self) -> bool {
+    fn has_viewer(&self) -> bool {
         self.keeper.is_some()
     }
 
@@ -135,16 +142,9 @@ impl KeptForPage {
 
     // ---- Settings
 
-    /// What the player's side keeps, or the console, is [`Next::NotMine`].
+    /// What the console keeps is [`Next::NotMine`].
     fn save_setting(&self, setting: Setting, value: Option<&str>, around: &Around) -> Done {
-        let is_mine = matches!(
-            setting,
-            Setting::OpensLastProfile
-                | Setting::Audiobooks
-                | Setting::SdrWhiteNits
-                | Setting::Accent
-        );
-        if !is_mine {
+        if setting == Setting::HardwareDecoding {
             return Ok(Next::NotMine);
         }
         let Some(session) = around
@@ -156,7 +156,6 @@ impl KeptForPage {
         let keeper = Keeper::of(session);
         let stores = around.stores;
         let is_on = value == Some("true");
-        let mut recolours = false;
         let (is_kept, value) = match setting {
             Setting::OpensLastProfile => {
                 let kept = device::set_opens_last_profile(stores, is_on)
@@ -174,24 +173,43 @@ impl KeptForPage {
                     Some(device::sdr_white_nits(stores).to_string()),
                 )
             }
+            Setting::BufferingQualityMode => {
+                // The server has it: this is for a start before the next read, and the page needn't know.
+                if let Some(mode) = value.and_then(AskMode::from_name) {
+                    let kept = keeper.remember_buffering_mode(stores, mode);
+                    is_done("Settings: remember buffering_quality_mode", kept, around);
+                }
+                return Ok(Next::Nothing);
+            }
+            Setting::UsesXboxCaptions => {
+                let kept = keeper.keep_uses_xbox_captions(stores, is_on);
+                let is_kept = matches!(kept, Ok(true));
+                is_done(
+                    "Settings: keep uses_xbox_captions",
+                    kept.map(|_| ()),
+                    around,
+                );
+                (is_kept, Some(on_off(keeper.uses_xbox_captions(stores))))
+            }
             _ => {
                 let kept = keeper.keep_accent(stores, value);
-                recolours = kept.is_ok();
                 (
                     is_done("Settings: keep accent", kept, around),
                     Accents::of(Some(&keeper), stores, around.servers)?.own,
                 )
             }
         };
+        // What counts now, kept or not.
+        let is_on = value.as_deref() == Some("true");
         let told = Told::SettingKept {
             setting,
             is_kept,
             value,
         };
-        Ok(if recolours {
-            Next::Recolour(told)
-        } else {
-            Next::Tell(told)
+        Ok(match setting {
+            Setting::UsesXboxCaptions => Next::MatchCaptions { is_on, told },
+            Setting::Accent if is_kept => Next::Recolour(told),
+            _ => Next::Tell(told),
         })
     }
 }

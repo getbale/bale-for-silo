@@ -81,6 +81,7 @@ pub unsafe extern "C" fn bale_app_window_open(
                 assets: assets.into(),
                 ui: UiThread::current()?,
                 device: None,
+                #[cfg(feature = "debug-probes")]
                 told: None,
                 size,
                 highlight: None,
@@ -246,6 +247,20 @@ pub extern "C" fn bale_app_window_is_away() -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_test_connection(is_test: i32) -> i32 {
     guarded("the connection", || connection::debug(is_test != 0)).map_or(0, i32::from)
+}
+
+/// Gives what is known of the connection as text, to be released with `bale_ui_free`, for the debug server. UI thread.
+///
+/// # Safety
+/// `text` and `length` are writable.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_app_window_describe_connection(
+    text: *mut *mut u8,
+    length: *mut usize,
+) -> i32 {
+    // SAFETY: the caller's promise.
+    unsafe { give(text, length, || Some(connection::describe())) }
 }
 
 /// The player that was opened last is laid out, and fades in now.

@@ -365,15 +365,6 @@ fn buffering_mode(mode: AskMode) -> String {
     .to_owned()
 }
 
-/// As the server spells it.
-pub fn mode_name(mode: AskMode) -> &'static str {
-    match mode {
-        AskMode::Never => "never",
-        AskMode::Ask => "ask",
-        AskMode::Always => "always",
-    }
-}
-
 pub fn on_off(on: bool) -> String {
     if on { "On" } else { "Off" }.to_owned()
 }

@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 #[cfg(feature = "debug-probes")]
+use bale_app::in_session::kept::Keeper;
 use bale_app::player_host::Ask;
 #[cfg(feature = "debug-probes")]
 use bale_app::player_host::debug::Settings;
@@ -155,10 +156,11 @@ impl Visit {
         self.attempts.settings.borrow().clone()
     }
 
-    /// Whether the quality may be lowered, as the viewer has set it.
+    /// Whether the quality may be lowered, as the viewer has set it. A film may start before the server has said so.
     pub fn lowering(&self) -> Mode {
         let known = self.session.memory.settings.known();
-        match known.playback.buffering_quality_mode.value {
+        let keeper = Keeper::of(&self.session);
+        match keeper.buffering_mode(app_storage::here(), &known.playback) {
             AskMode::Never => Mode::Never,
             AskMode::Ask => Mode::Ask,
             AskMode::Always => Mode::Always,

@@ -9,7 +9,6 @@ use bale_app::in_session::kept::Keeper;
 use bale_app::player_flow::world::{SubtitleAnswer, SubtitleCall, SubtitleStart};
 use bale_app::settings_page::subtitle_look::with_xbox_captions;
 use bale_core::app_storage;
-use bale_core::app_storage::profile::Remembered;
 use bale_core::player_subtitles::layer::Style;
 use bale_core::player_subtitles::layout::Panel;
 use bale_core::player_subtitles::play::Play;
@@ -232,10 +231,6 @@ impl Visit {
     }
 
     fn uses_xbox_captions(&self) -> bool {
-        let Some(viewer) = Keeper::of(&self.session).settings_key() else {
-            return false;
-        };
-        let read = Remembered::SubtitlesMatchDevice.read(app_storage::here(), &viewer);
-        read.is_ok_and(|value| value.as_deref() == Some("1"))
+        Keeper::of(&self.session).uses_xbox_captions(app_storage::here())
     }
 }

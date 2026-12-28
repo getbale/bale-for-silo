@@ -52,45 +52,6 @@ public sealed class AppWindowTests
         SystemEvent.Collected(1));
 
     [Fact]
-    public void WhetherTheConsolesCaptionsAreFollowedIsAsRustReadsIt() => Same(new JsonArray(Samples("window.json")["matched_captions"]!.DeepClone()),
-        WindowAnswer.MatchedCaptions(isKept: false, isOn: true));
-
-    /// <summary>A store that refuses leaves what counted, which the page then shows.</summary>
-    [Fact]
-    public void WhatCountsIsSaidOfTheConsolesCaptions() => XboxSource.InOrder(
-        XboxSource.Method(Read("PagesWindow.Asks.cs"), "private static byte[]? MatchXboxCaptions("), "return null;",
-        "var isKept = client.SubtitleSettings.SetMatchDevice(isOn);", "MatchedCaptions(isKept, client.SubtitleSettings.MatchDevice)");
-
-    /// <summary>What Rust knows of the connection replaces all that the player knew, and a start's estimate goes by it.</summary>
-    [Fact]
-    public void ThePlayerGoesByWhatRustKnowsOfTheConnection()
-    {
-        var known = Samples("window.json")["asks"]!.AsArray().Where(ask => (string?)ask!["ask"] == "connection").ToArray();
-        var speed = new ConnectionSpeedState();
-        speed.Follow(JsonSerializer.Deserialize<JsonElement>(known[1]!.ToJsonString()));
-        var schedule = new ConnectionSpeedSchedule(new("https://silo.test/probe"), 115_000, Automatic: true, TimeSpan.FromDays(7));
-        Assert.Equal(schedule, speed.Schedule);
-        Assert.Equal(new ConnectionStateV2
-        {
-            Connection = "c",
-            Probe = new(48_000, LowerBound: true, new(2026, 12, 23, 11, 0, 0, TimeSpan.Zero), "wifi"),
-            PlaybackSample = new(52_000, default),
-            LearnedLimit = new(44_000, new(2026, 10, 17, 20, 0, 0, TimeSpan.Zero), null),
-            AutoBudgetKbps = 35_000,
-        }, speed.Connection);
-        Assert.Equal((new DateTimeOffset(2026, 11, 14, 12, 0, 0, TimeSpan.Zero), "48 Mbps Accepted"), speed.Tests);
-        var later = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero);
-        Assert.True(speed.Metered);
-        Assert.Null(speed.StartEstimate(later));
-        speed.Metered = false;
-        Assert.Equal(48_000, speed.StartEstimate(later));
-
-        speed.Metered = true;
-        speed.Follow(JsonSerializer.Deserialize<JsonElement>(known[0]!.ToJsonString()));
-        Assert.Equal((null, null, false, (null, "none")), (speed.Schedule, speed.Connection, speed.Metered, speed.Tests));
-    }
-
-    [Fact]
     public void EverythingTheWindowAsksHasAnAnswer()
     {
         var asks = Read("PagesWindow.Asks.cs");
@@ -101,15 +62,6 @@ public sealed class AppWindowTests
         }
         var calls = Read("PagesWindow.Calls.cs");
         foreach (var call in Samples("navigation.json")["calls"]!.AsArray()) Assert.Contains($"case \"{call!["call"]}\":", calls);
-    }
-
-    /// <summary>What a page gets of this Xbox follows the parts that it is asked for, by their names.</summary>
-    [Fact]
-    public void EveryPartOfAPageIsGiven()
-    {
-        var page = Read("HostedPage.cs");
-        foreach (var ask in Samples("window.json")["asks"]!.AsArray().Where(ask => ask!["parts"] is not null))
-            foreach (var part in ask!["parts"]!.AsArray()) Assert.Contains($"_parts.Contains(\"{part}\")", page);
     }
 
     private static JsonNode Samples(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AppData", name)))!;

@@ -1,52 +1,32 @@
 using System.Text.Json;
-using Bale.Core;
 using Bale.Core.Native;
 using Bale.Xbox.Controls;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The host's side of a page while it is on screen, the shell's too: what it gets of the settings that this side still reads,
-/// and what a screen reader reads of it (host.rs's <c>Request</c>). What it shows, reads, keeps and opens is native/bale-app's.
+/// The host's side of a page while it is on screen, the shell's too: what a screen reader reads of it (host.rs's
+/// <c>Request</c>). All else is native/bale-app's.
 /// </summary>
-internal sealed partial class HostedPage
+internal sealed class HostedPage
 {
     private readonly PagesElement _element;
-    private readonly HashSet<string> _parts;
-    /// <summary>Null for a page that is nobody's: whoever is signed in can change under it.</summary>
-    private readonly SiloClient? _client;
 
-    /// <param name="wanted">window/host.rs's <c>Wanted</c>.</param>
-    internal HostedPage(JsonElement wanted, PagesElement element)
+    internal HostedPage(ulong id, string kind, PagesElement element)
     {
         _element = element;
-        Page = new AppPage(wanted.GetProperty("page").GetUInt64());
-        _parts = wanted.GetProperty("parts").EnumerateArray().Select(part => part.GetString()!).ToHashSet(StringComparer.Ordinal);
-        Kind = Text(wanted, "kind")!;
-        if (_parts.Contains("viewer")) _client = Session.Client;
+        Page = new AppPage(id);
+        Kind = kind;
     }
 
     internal AppPage Page { get; }
 
-    /// <summary>Which page (native/bale-app/src/navigation/target.rs's <c>kind</c>), for the log.</summary>
+    /// <summary>Which page (native/bale-app/src/navigation/target.rs's <c>kind</c>).</summary>
     internal string Kind { get; }
 
     internal bool IsShell => Kind == "shell";
 
-    internal bool IsTitle => _parts.Contains("playback");
-
-    private bool IsSettings => _parts.Contains("on_this_xbox");
-
-    // ---- On and off the screen
-
-    /// <summary>What the player's side knows of what the page starts with. The rest is Rust's.</summary>
-    internal byte[] Attach() => AppPage.Attach(
-        playback: IsTitle && _client is { } player ? Playback(player) : null,
-        settings: IsSettings && _client is { } setter ? PlayerSettingsOf(setter) : null);
-
-    /// <summary>What Auto goes by as far as this side knows it: the display is Rust's.</summary>
-    private static AppPlayback Playback(SiloClient client) =>
-        new(XboxAudioCapabilities.Current, client.Settings.AudioLanguage is { Known: true } setting ? setting.Language : null);
+    internal bool IsTitle => Kind == "title";
 
     // ---- What the page asks for
 
@@ -60,8 +40,7 @@ internal sealed partial class HostedPage
             if (isOnScreen && isCurrent) OnShellRequest(what, request);
             return;
         }
-        if (OnReadingRequest(what, request)) return;
-        if (IsSettings) OnSettingsRequest(what, request, isCurrent);
+        OnReadingRequest(what, request);
     }
 
     private void OnShellRequest(string? what, JsonElement request)
@@ -83,28 +62,26 @@ internal sealed partial class HostedPage
     }
 
     /// <summary>What a screen reader reads of the page.</summary>
-    private bool OnReadingRequest(string? what, JsonElement request)
+    private void OnReadingRequest(string? what, JsonElement request)
     {
         switch (what)
         {
             case "page":
                 _element.Page.Title = Text(request, "title")!;
-                return true;
+                break;
             case "names":
                 _element.Page.SetItems(request.GetProperty("names").EnumerateArray().Select(name => name.GetString()!), Is(request, "append"));
-                return true;
+                break;
             case "focused":
                 _element.Page.FocusChanged(Whole(request, "index") ?? -1, Text(request, "name")!);
 #if DEBUG_SERVER
                 if (Kind is "settings" or "home-sections" or "accounts") DebugServer.RecordFocus(RustUi.Describe(Page));
 #endif
-                return true;
+                break;
             case "focused_field":
                 _element.Page.FieldFocused(Text(request, "name")!, Text(request, "text")!, Is(request, "is_password"),
                     Is(request, "takes_text") ? value => Page.Tell("field_text", json => json.WriteString("text", value)) : null);
-                return true;
-            default:
-                return false;
+                break;
         }
     }
 

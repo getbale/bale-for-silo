@@ -199,34 +199,6 @@ public class BufferingQualitySettingTests
     }
 
     [Fact]
-    public async Task TheLastModeSeenOnThisDeviceStandsInUntilTheFirstRead()
-    {
-        using var server = InOrder(
-            (200, """{"items":[{"key":"playback.buffering_quality_mode","value":"ask","scope":"profile"}],"revision":3}"""),
-            (200, """{"items":[{"key":"playback.buffering_quality_mode","value":"never","scope":"profile"}],"revision":4}"""));
-        using var api = Connect(server);
-        var memory = new FakeSettingsMemory();
-        var profile = "p1";
-        var feed = new PlaybackSettingsFeed(api, () => "server\n" + profile) { Memory = memory };
-        Assert.Equal(BufferingQualityMode.Always, feed.BufferingQuality.Value);
-        await feed.RefreshAsync();
-        Assert.Equal(BufferingQualityMode.Ask, feed.BufferingQuality.Value);
-        Assert.Equal(("buffering_mode", "server\np1"), Assert.Single(memory.Values).Key);
-        // A new launch (or a reset) for the same profile starts on the remembered mode until its own read.
-        var next = new PlaybackSettingsFeed(api, () => "server\n" + profile) { Memory = memory };
-        Assert.Equal(BufferingQualityMode.Ask, next.BufferingQuality.Value);
-        await next.RefreshAsync();
-        Assert.Equal(BufferingQualityMode.Never, next.BufferingQuality.Value);
-        next.Reset();
-        Assert.Equal(BufferingQualityMode.Never, next.BufferingQuality.Value);
-        // Another profile has its own memory; no profile, no memory.
-        profile = "p2";
-        Assert.Equal(BufferingQualityMode.Always, next.BufferingQuality.Value);
-        Assert.Equal(BufferingQualityMode.Always,
-            new PlaybackSettingsFeed(api, () => null) { Memory = memory }.BufferingQuality.Value);
-    }
-
-    [Fact]
     public async Task ThePlayerFollowsTheModeThatIsKnown()
     {
         using var server = InOrder((200, """{"items":[{"key":"playback.buffering_quality_mode","value":"ask","scope":"profile"}],"revision":30}"""));

@@ -1,18 +1,21 @@
 //! The connection to the server as the window has it: [`ConnectionSpeed`] says when it is read and tested, each time on a thread
-//! of its own. The host says when a film is there, and its player goes by what is known here. Settings shows it.
+//! of its own. The player goes by what is known here, and Settings shows it.
 //!
 //! What Windows knows of the network is never asked on the UI thread: it takes about 10 ms each time.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use bale_app::host::{Connection, Request, Told};
+use bale_app::in_session::player_settings::ReadForPlayer;
 use bale_app::navigation::target::Target;
-use bale_app::window::host::Ask;
-use bale_core::connection_speed::{App, ConnectionSpeed, Known, Network, Whose, Why};
+use bale_core::app_storage;
+#[cfg(feature = "debug-probes")]
+use bale_core::connection_speed::now;
+use bale_core::connection_speed::{App, ConnectionSpeed, Known, Network, Whose, Why, failure};
 use ui::log;
 use ui::win::UiThread;
 
-use super::{ask, coming_back, guarded, run, session, way, with};
+use super::{coming_back, guarded, run, session, way, with};
 use crate::abi::app_abi::{calls, tell};
 use crate::console;
 
@@ -85,7 +88,14 @@ pub fn check(why: Why) {
     let Some(session) = session::open().filter(|_| has_profile) else {
         return;
     };
-    ask(&Ask::ReadPlaybackSettings);
+    // A start says whether the server's learned limit counts, and waits for neither.
+    let settings = ReadForPlayer::new(Arc::clone(&session));
+    beside("the player's settings", move |_, _| {
+        if let Err(error) = settings.read(app_storage::here()) {
+            let kind = failure(&error);
+            log::write(&format!("connection speed: settings read failed ({kind})"));
+        }
+    });
     beside("a check", move |speed, network| {
         speed.check(&session, network, why);
     });
@@ -116,12 +126,11 @@ pub fn known_here() -> Option<Known> {
     (known.whose == Whose::of(&session)).then_some(known)
 }
 
-/// Something is new: the player goes by it, and Settings shows it.
+/// Something is new: Settings shows it.
 fn pass_on() {
     let Some(known) = known_here() else {
         return;
     };
-    ask(&Ask::Connection(&known));
     let page = with(|window| window.stage.page().map(|page| page.app)).flatten();
     let is_settings = |page: &u64| {
         way(|way| matches!(way.target(*page), Some(Target::Settings))).unwrap_or_default()
@@ -203,6 +212,15 @@ fn tell_viewer(
 }
 
 // ---- The debug server
+
+/// What is known of the connection, line by line. Asks nothing. UI thread.
+#[cfg(feature = "debug-probes")]
+pub fn describe() -> String {
+    if session::open().is_none() {
+        return "no server\n".to_owned();
+    }
+    known_here().unwrap_or_default().lines(now())
+}
 
 /// Reads the connection, or tests it exactly and waits for the end. Not on the UI thread. False: there was no test.
 #[cfg(feature = "debug-probes")]

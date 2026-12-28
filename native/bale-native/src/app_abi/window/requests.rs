@@ -1,5 +1,5 @@
 //! What the pages ask for: some of it leads to another page, some is about the window, the session or this Xbox, and what a
-//! screen reader reads and the player needs is the host's to do.
+//! screen reader reads is the host's to do.
 
 use std::sync::Arc;
 

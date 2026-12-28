@@ -31,6 +31,7 @@ use crate::console;
 pub struct Session;
 
 /// The login that is open and who acts with it, by their numbers. Another viewer has others.
+#[cfg(feature = "debug-probes")]
 pub type Whose = Option<(u64, Option<sign_in::Viewer>)>;
 
 /// Everything that is signed in, or made up.
@@ -190,11 +191,12 @@ fn open_page() -> Done {
     session_calls::page_to_open(opening, app.map(Arc::as_ref))
 }
 
-/// Passes on what came of something: the host's player follows first, so that whatever comes next finds it with the right login.
+/// Passes on what came of something.
 pub fn finish(done: Done) -> Answer {
     for note in &done.notes {
         log::write(note);
     }
+    #[cfg(feature = "debug-probes")]
     follow();
     for (page, told) in done.tells {
         tell(page, told);
@@ -214,7 +216,8 @@ pub fn finish(done: Done) -> Answer {
     done.answer
 }
 
-/// Says to the host whom its player goes by now, when that is somebody else.
+/// Says to the host whom the debug server goes by now, when that is somebody else.
+#[cfg(feature = "debug-probes")]
 fn follow() {
     let whose = open().map(|session| {
         let viewer = session.sign_in().map(|sign_in| sign_in.known().viewer);
@@ -265,6 +268,7 @@ fn login_over(sign_in: &Arc<SignIn>) {
         return;
     };
     let is_over = app.expire(sign_in);
+    #[cfg(feature = "debug-probes")]
     follow();
     match is_over {
         Ok(true) => happen(Event::LoginOver),

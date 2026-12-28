@@ -68,10 +68,3 @@ internal static class SettingsTestSupport
         return "{" + string.Join(',', members.OrderBy(_ => rng.Next())) + "}";
     }
 }
-
-internal sealed class FakeSettingsMemory : ISettingsMemory
-{
-    public Dictionary<(string Setting, string Viewer), string> Values { get; } = new();
-    public string? Read(string setting, string viewer) => Values.GetValueOrDefault((setting, viewer));
-    public void Write(string setting, string viewer, string value) => Values[(setting, viewer)] = value;
-}

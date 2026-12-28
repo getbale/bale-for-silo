@@ -308,7 +308,7 @@ impl SettingsPage {
         xbox.buffering_quality_mode = Some(mode.value);
         self.ask(Request::SaveSetting {
             setting: Setting::BufferingQualityMode,
-            value: Some(choices::mode_name(mode.value).to_owned()),
+            value: Some(mode.value.name().to_owned()),
         });
     }
 

@@ -34,7 +34,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugFileProbe.cs" Link="DebugFileProbe.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSubtitleEvents.cs" Link="DebugSubtitleEvents.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
-    <Compile Include="../../src/Bale.Xbox/Services/XboxAudioCapabilities.cs" Link="XboxAudioCapabilities.cs" />
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/DebugScreenText.cs" Link="DebugScreenText.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugStageGpuTiming.cs" Link="DebugStageGpuTiming.cs" />

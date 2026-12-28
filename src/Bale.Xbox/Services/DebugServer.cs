@@ -546,7 +546,7 @@ internal sealed partial class DebugServer
                 return await DebugUiDelay.MeasureAsync(query.GetValueOrDefault("seconds"));
 
             case ("GET", "/speed"):
-                return ("200 OK", DebugConnectionSpeed.Describe());
+                return ("200 OK", await DebugConnectionSpeed.DescribeAsync());
             case ("POST", "/speed"):
                 return ("200 OK", await DebugConnectionSpeed.TestAsync(query.GetValueOrDefault("mode")));
             case ("GET", "/rust-home"):

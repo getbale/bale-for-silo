@@ -1,5 +1,5 @@
-//! The settings of the profile that watches, as they were last known. There is one copy, of which the pages of
-//! native/bale-app and the player in C# (`PlaybackSettingsFeed`, `SubtitleSettingsFeed`) read what they need.
+//! The settings of the profile that watches, as they were last known. There is one copy, of which the pages and the player of
+//! native/bale-app read what they need, and bale-cli's `PlaybackSettingsFeed` and `SubtitleSettingsFeed` in C#.
 //!
 //! The defaults count before a read, and a failed read keeps what is known. A stored value counts at once: a read that
 //! began before it may still bring the old one, so what it says of that setting is dropped.

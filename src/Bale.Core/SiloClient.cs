@@ -34,13 +34,13 @@ public sealed partial class SiloClient : IDisposable
         _native = native;
         _device = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(identity));
         DeviceLogin = new DeviceLoginFlow(_device);
-        Settings = new Settings.PlaybackSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
+        Settings = new Settings.PlaybackSettingsFeed(_native);
         Browse = new BrowseFeed(_native, server);
         Landing = new LandingFeed(_native, Settings);
         Grids = new GridFeed(_native);
         Calendar = new CalendarFeed(_native, Settings);
         Detail = new DetailFeed(_native, detailBackdropWidth);
-        SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
+        SubtitleSettings = new Settings.SubtitleSettingsFeed(_native);
         Playback = new Playback.PlaybackClient(_native, server, CapturePlaybackScope, CaptureHeadersAsync)
         {
             BufferingQualityMode = () => Settings.BufferingQuality.Value,

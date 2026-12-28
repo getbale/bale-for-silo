@@ -6,11 +6,10 @@ namespace Bale.Core.Tests;
 public sealed class HostedPageWiringTests
 {
     private static readonly string Page = Read("Services/HostedPage.cs");
-    private static readonly string Settings = Read("Services/HostedPage.Settings.cs");
     private static readonly string Calls = Read("Services/PagesWindow.Calls.cs");
     private static readonly string Session = Read("Services/Session.cs");
 
-    /// <summary>host.rs's requests that reach the host; the others are Rust's own (navigation, the session, the connection, the settings of this Xbox, or what is over a page).</summary>
+    /// <summary>host.rs's requests that reach the host: what a screen reader reads. The others are Rust's own.</summary>
     [Theory]
     [InlineData("page")]
     [InlineData("names")]
@@ -26,36 +25,7 @@ public sealed class HostedPageWiringTests
     [Fact]
     public void APageThatWasLeftOpensNothing()
     {
-        InOrder(Method(Page, "internal void OnRequest("), "if (isOnScreen && isCurrent) OnShellRequest(", "if (OnReadingRequest(",
-            "OnSettingsRequest(what, request, isCurrent);");
-        InOrder(Method(Settings, "private void OnSettingsRequest("), "if (!isCurrent", "return;", "RememberBufferingQuality(");
-    }
-
-    // ---- A title
-
-    /// <summary>
-    /// The sound and the language come with each visit. The display is the console's (native/bale-native/src/console), and what the
-    /// player left is Rust's too (navigation/tests/player.rs).
-    /// </summary>
-    [Fact]
-    public void AVisitBringsTheConsolesFacts()
-    {
-        InOrder(Method(Page, "private static AppPlayback Playback("), "XboxAudioCapabilities.Current", "client.Settings.AudioLanguage");
-        Assert.Contains("playback: IsTitle && _client is { } player ? Playback(player) : null", Page);
-    }
-
-    // ---- Settings
-
-    /// <summary>
-    /// What the player reads of the settings stays with it. All the others are kept in Rust
-    /// (native/bale-app/src/in_session/kept_for_page/tests.rs).
-    /// </summary>
-    [Fact]
-    public void WhatThePlayerReadsIsKeptForIt()
-    {
-        InOrder(Method(Settings, "private void OnSettingsRequest("), "what == \"save_setting\"", "== \"buffering_quality_mode\"",
-            "client.Settings.RememberBufferingQuality(mode)");
-        Assert.Contains("new(client.SubtitleSettings.MatchDevice, client.Settings.RememberedBufferingQuality)", Settings);
+        InOrder(Method(Page, "internal void OnRequest("), "if (isOnScreen && isCurrent) OnShellRequest(", "OnReadingRequest(");
     }
 
     // ---- The session
@@ -73,7 +43,7 @@ public sealed class HostedPageWiringTests
         // The same login with another profile: what was read for the one before isn't the next one's.
         InOrder(Method(client, "public static SiloClient? OfApp("), "return null;", "IsSameAs(native)", "native.Dispose();", "before.ForgetReadChoices();", "return before;");
         foreach (var change in new[] { ".SignIn(", ".UseProfile(", ".ForgetSession(", ".SignOutAsync(", ".RestoreSession(", "new SiloClient(" })
-            Assert.DoesNotContain(change, Page + Settings + Calls + Session);
+            Assert.DoesNotContain(change, Page + Calls + Session);
     }
 
     // ---- The debug server's made-up servers, accounts and profiles

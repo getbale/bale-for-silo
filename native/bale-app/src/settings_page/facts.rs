@@ -8,7 +8,6 @@ use bale_core::viewer_settings::{
     AskMode, KnownSettings, NextEpisodeMode, PlaybackSettings, Setting,
 };
 
-use super::choices::mode_name;
 use super::subtitle_look::with_xbox_captions;
 use crate::host::{OnThisXbox, SpeedNotice};
 
@@ -86,7 +85,7 @@ impl Facts {
         let connection = &self.xbox.connection;
         build(
             mode.known,
-            mode_name(mode.value),
+            mode.value.name(),
             connection.state.as_ref(),
             connection.offered,
             connection.metered,

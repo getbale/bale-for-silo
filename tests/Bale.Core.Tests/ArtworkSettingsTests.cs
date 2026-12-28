@@ -42,27 +42,6 @@ public class ArtworkSettingsTests
     }
 
     [Fact]
-    public async Task TheDeviceRemembersThemPerProfile()
-    {
-        var answer = (200, Values("false", "true"));
-        using var server = new SettingsServer(() => answer);
-        var (memory, profile) = (new FakeSettingsMemory(), "one");
-        Assert.False(await server.Feed(() => profile, memory).RefreshTitleArtAsync());
-        Assert.Equal(new[] { "False", "hide" }, memory.Values.Values);
-
-        // The next start can't reach the server.
-        answer = (500, "{}");
-        var next = server.Feed(() => profile, memory);
-        Assert.False(await next.RefreshTitleArtAsync());
-        Assert.Equal(EpisodeImagePreference.HideUnwatched, await next.RefreshEpisodeImagesAsync());
-        profile = "two";
-        next.Reset();
-        Assert.True(await next.RefreshTitleArtAsync());
-        Assert.Equal(EpisodeImagePreference.Unknown, await next.RefreshEpisodeImagesAsync());
-        Assert.Equal(2, memory.Values.Count);
-    }
-
-    [Fact]
     public async Task AReadOfThePreviousProfileChangesNothing()
     {
         var release = new ManualResetEventSlim();
@@ -71,13 +50,11 @@ public class ArtworkSettingsTests
             release.Wait(TimeSpan.FromSeconds(10));
             return (200, Values("false", "true"));
         });
-        var memory = new FakeSettingsMemory();
-        var settings = server.Feed(() => "one", memory);
+        var settings = server.Feed();
         var read = settings.RefreshEpisodeImagesAsync();
         settings.Reset();
         release.Set();
         Assert.Equal(EpisodeImagePreference.Unknown, await read);
-        Assert.Empty(memory.Values);
         Assert.Equal(EpisodeImagePreference.HideUnwatched, await settings.RefreshEpisodeImagesAsync());
     }
 
@@ -99,8 +76,7 @@ public class ArtworkSettingsTests
 
         public int Reads => _server.Requests.Count(request => request.Path.EndsWith("/effective", StringComparison.Ordinal));
 
-        public PlaybackSettingsFeed Feed(Func<string?>? scope = null, ISettingsMemory? memory = null) =>
-            new(_api, scope) { Memory = memory };
+        public PlaybackSettingsFeed Feed() => new(_api);
 
         public void Dispose()
         {

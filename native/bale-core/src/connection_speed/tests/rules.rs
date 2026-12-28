@@ -33,6 +33,48 @@ fn probe(kbps: i32, lower_bound: bool, ago: i64) -> ConnectionState {
 }
 
 #[test]
+fn the_debug_server_gets_what_is_known_line_by_line() {
+    let state = state(json!({
+        "connection": "c",
+        "probe": { "kbps": 48000, "lower_bound": true, "measured_at": at(NOW - DAY), "transport": "wifi" },
+        "playback_sample": { "kbps": 52000 },
+        "learned_limit": { "kbps": 44000, "observed_at": at(NOW) },
+        "auto_budget_kbps": 35000,
+    }));
+    let known = Known {
+        schedule: Some(schedule()),
+        state: Some(state),
+        held_until: Some(NOW),
+        last_test: "48 Mbps Accepted".into(),
+        ..Known::default()
+    };
+    let expected = "\
+Schedule: target=115000 kbps automatic=true max_age=7.0 d
+Connection: c budget=35000 kbps
+Probe: 48000 kbps lower_bound=true transport=wifi age=1440 min
+Playback sample: 52000 kbps age=?
+Learned limit: 44000 kbps
+Metered: false held_until=2026-11-14T12:00:00+00:00
+Start estimate: 48000 kbps
+Last test: 48 Mbps Accepted
+";
+    assert_eq!(known.lines(NOW), expected);
+    let nothing = "\
+Schedule: none (no connection_speed_v1 or not read yet)
+Connection: unknown budget=none kbps
+Metered: false held_until=none
+Start estimate: none kbps
+Last test: none
+";
+    assert_eq!(Known::default().lines(NOW), nothing);
+    let metered = Known {
+        is_metered: true,
+        ..known
+    };
+    assert!(metered.lines(NOW).contains("Start estimate: none kbps"));
+}
+
+#[test]
 fn an_exact_result_says_enough_and_a_lower_bound_only_at_the_target() {
     assert_eq!(at(NOW), "2026-11-14T12:00:00+00:00");
     let proves = |state: &ConnectionState| schedule().is_proven_by(state, NOW);
@@ -151,7 +193,7 @@ fn the_probe_is_asked_for_a_size() {
 }
 
 #[test]
-fn settings_and_the_player_get_the_state_as_they_read_it() {
+fn settings_gets_the_state_as_it_shows_it() {
     let json = json!({
         "connection": "c",
         "probe": { "kbps": 48_000, "lower_bound": true, "measured_at": "2026-11-14T13:00:00+01:00", "transport": "wifi" },
@@ -159,11 +201,7 @@ fn settings_and_the_player_get_the_state_as_they_read_it() {
         "learned_limit": { "kbps": 44_000, "observed_at": "2026-10-17T20:00:00Z", "expires_at": null },
         "auto_budget_kbps": 35_000,
     });
-    let read = state(json.clone());
-    // The player reads it as the server wrote it: a time that is missing stays so.
-    assert_eq!(serde_json::to_value(&read).unwrap()["probe"], json["probe"]);
-    let sample = &serde_json::to_value(&read).unwrap()["playback_sample"];
-    assert_eq!(*sample, json!({ "kbps": 52_000 }));
+    let read = state(json);
     assert_eq!(read.limit_learned_at(), Some(1_792_267_200));
     let shown = read.shown(Some((10, 18)));
     let probe = shown.probe.unwrap();

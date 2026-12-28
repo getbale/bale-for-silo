@@ -313,9 +313,8 @@ impl PlayerFace {
             return cx.ask(Request::GiveUp);
         }
         self.up_next.title = title;
-        let audio_language = &self.settings.playback.audio_language;
         cx.step(Step::Call(Call::Auto {
-            audio_language: audio_language.known.then(|| audio_language.value.clone()),
+            audio_language: self.settings.playback.known_audio_language(),
         }));
     }
 

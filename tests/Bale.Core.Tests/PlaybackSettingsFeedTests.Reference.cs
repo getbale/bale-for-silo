@@ -106,8 +106,7 @@ public sealed partial class PlaybackSettingsFeedTests
                 """);
         });
         using var api = Connect(server);
-        var memory = new FakeSettingsMemory();
-        var feed = new PlaybackSettingsFeed(api, () => "server\nprofile") { Memory = memory };
+        var feed = new PlaybackSettingsFeed(api);
         var read = feed.RefreshAsync();
         await AllAskedAsync(server, 1);
         feed.Reset();
@@ -115,6 +114,5 @@ public sealed partial class PlaybackSettingsFeedTests
         await read;
         Assert.Equal((new BooleanSetting(true), new IntegerSetting(30), new IntroSkipSetting(), new BooleanSetting(false), new BufferingQualitySetting()),
             (feed.AutoPlayNext, feed.NextUpPromptSeconds, feed.IntroSkip, feed.AutoSkipCredits, feed.BufferingQuality));
-        Assert.Empty(memory.Values);
     }
 }

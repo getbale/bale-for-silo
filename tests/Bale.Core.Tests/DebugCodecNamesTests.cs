@@ -167,7 +167,7 @@ public class DebugCodecNamesTests
         Assert.Contains("GetDefaultAudioRenderId(AudioDeviceRole.Default)", source);
         Assert.Contains("AudioGraph.CreateAsync(new AudioGraphSettings(AudioRenderCategory.Media)).AsTask()", source);
         Assert.Contains("using var graph = created.Graph;", source);
-        Assert.Contains("var baseline = XboxAudioCapabilities.Current;", source);
+        Assert.Contains("ConsoleEvidence.Default.AudioDecodeCodecs", source);
         Assert.DoesNotContain(".GetType(", source);
         Assert.DoesNotContain(".Resources[", source);
         Assert.DoesNotContain("graph.Start(", source);

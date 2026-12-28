@@ -11,7 +11,6 @@ use bale_app::player_face::request::NextPlay;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::Number;
 use bale_app::player_flow::request::PlayRequest;
-use bale_core::abi_api::ApiSession;
 use bale_core::catalog::title::Title;
 
 use super::super::app_abi::window::{self, session as login, way};
@@ -110,7 +109,12 @@ pub fn load(page: u64, content_id: String, library: Option<String>) {
     let play = CardPlay {
         content_id,
         library,
-        audio_language: known_audio_language(&session),
+        audio_language: session
+            .memory
+            .settings
+            .known()
+            .playback
+            .known_audio_language(),
         display_match: console::here().and_then(Console::display_match),
     };
     calls::ask(session, ui, Arc::default(), play, move |play, answer| {
@@ -119,12 +123,6 @@ pub fn load(page: u64, content_id: String, library: Option<String>) {
             loaded(page, play.library, head_start, answer);
         });
     });
-}
-
-fn known_audio_language(session: &ApiSession) -> Option<String> {
-    let known = session.memory.settings.known();
-    let language = &known.playback.audio_language;
-    language.known.then(|| language.value.clone())
 }
 
 fn loaded(

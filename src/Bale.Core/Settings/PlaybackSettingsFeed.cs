@@ -61,18 +61,8 @@ public sealed record NextEpisodeSetting(NextEpisodeMode Mode = NextEpisodeMode.A
 public sealed record AudioLanguageSetting(string Language = "", bool DeviceOverride = false, bool Known = false);
 
 /// <summary>
-/// What this device remembers of a viewer's settings, or keeps for itself: one of Remembered in
-/// native/bale-core/src/app_storage/profile.rs, for a viewer (the server's address, a line break and the profile's id).
-/// </summary>
-public interface ISettingsMemory
-{
-    string? Read(string setting, string viewer);
-    void Write(string setting, string viewer, string value);
-}
-
-/// <summary>
-/// The playback settings the player uses: a view of what Rust remembers (viewer_settings.rs), which also reads and changes
-/// them.
+/// The playback settings, for bale-cli and the tests: a view of what Rust remembers (viewer_settings.rs), which also reads and
+/// changes them.
 /// </summary>
 public sealed partial class PlaybackSettingsFeed
 {
@@ -86,7 +76,6 @@ public sealed partial class PlaybackSettingsFeed
     public const string DeviceScope = "profile_device";
 
     private readonly object _sync = new();
-    private readonly Func<string?>? _scope;
     /// <summary>The profile the artwork settings are of (PlaybackSettingsFeed.Artwork.cs).</summary>
     private int _generation;
 
@@ -129,60 +118,12 @@ public sealed partial class PlaybackSettingsFeed
     /// </summary>
     public IntegerSetting NextUpPromptSeconds => Known.NextUpPromptSeconds;
 
-    /// <summary>
-    /// Device-local memory of the last buffering-quality mode seen per server and profile, so a start before the
-    /// first read uses it instead of the default (the official apps keep the last mode on the device). The app sets it
-    /// once at launch, before any client exists; null keeps the session-only behaviour.
-    /// </summary>
-    public static ISettingsMemory? DefaultMemory { get; set; }
-
-    /// <summary>This feed's memory; <see cref="DefaultMemory"/> unless set (tests use their own).</summary>
-    public ISettingsMemory? Memory { get; set; } = DefaultMemory;
-
-    /// <param name="scope">The server and profile the values belong to (null while no profile is active).</param>
-    internal PlaybackSettingsFeed(BaleCoreApi native, Func<string?>? scope = null)
-    {
-        Native = native;
-        _scope = scope;
-    }
+    internal PlaybackSettingsFeed(BaleCoreApi native) => Native = native;
 
     internal BaleCoreApi Native { get; }
 
-    /// <summary>
-    /// Last known buffering-quality mode. A start never waits for a read: until one lands it plays the last mode seen
-    /// for this profile (this session, else on this device), and the default before that.
-    /// </summary>
-    public BufferingQualitySetting BufferingQuality
-    {
-        get
-        {
-            var known = Known;
-            if (known.WasRead || known.BufferingQuality.Supported || RememberedBufferingQuality is not { } remembered) return known.BufferingQuality;
-            return known.BufferingQuality with { Value = remembered, Supported = true };
-        }
-    }
-
-    /// <summary>The mode this profile had the last time the server gave it, on this device; null without one.</summary>
-    public BufferingQualityMode? RememberedBufferingQuality =>
-        Viewer is { } viewer ? BufferingQualityModes.FromWire(Memory?.Read("buffering_mode", viewer)) : null;
-
-    private string? Viewer => _scope?.Invoke() is { Length: > 0 } viewer ? viewer : null;
-
-    /// <summary>Keeps the mode on this device after a read for <paramref name="viewer"/>.</summary>
-    private void RememberBufferingQuality(ulong viewer)
-    {
-        var known = Native.Settings;
-        // Only a mode the server defines is remembered: a server without the key plays the default.
-        if (known.Viewer == viewer && known.Playback.BufferingQuality is { Supported: true } setting) RememberBufferingQuality(setting.Value);
-    }
-
-    /// <summary>Keeps the acting profile's mode on this device.</summary>
-    public void RememberBufferingQuality(BufferingQualityMode mode)
-    {
-        if (Viewer is not { } viewer) return;
-        try { Memory?.Write("buffering_mode", viewer, BufferingQualityModes.Wire(mode)); }
-        catch (Exception) { /* Memory is a convenience; a failed write keeps the session value. */ }
-    }
+    /// <summary>Last known buffering-quality mode.</summary>
+    public BufferingQualitySetting BufferingQuality => Known.BufferingQuality;
 
     /// <summary>Another account or profile comes: none of its settings is known, those of the subtitles neither.</summary>
     public void Reset()
@@ -203,9 +144,7 @@ public sealed partial class PlaybackSettingsFeed
     /// </summary>
     public async Task<BooleanSetting> RefreshAsync(CancellationToken cancellationToken = default)
     {
-        var viewer = Native.Settings.Viewer;
         await Native.ReadPlaybackSettingsAsync(cancellationToken).ConfigureAwait(false);
-        RememberBufferingQuality(viewer);
         return AutoPlayNext;
     }
 }

@@ -185,9 +185,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         _ if name.starts_with("app.") || name.starts_with("saved_list.") => {
             crate::app_session::call(name, input)
         }
-        _ if name.starts_with("storage.") => {
-            crate::app_storage::call(crate::app_storage::here(), name, input)
-        }
+        // bale-debug.sh storage.
+        #[cfg(feature = "debug-probes")]
+        "storage.list" => with_json(name, input, |(): ()| {
+            crate::app_storage::listing::describe(crate::app_storage::here())
+        }),
         // For the .NET tests: a play's bodies without a server.
         #[cfg(feature = "debug-probes")]
         "player_session.probe" => {

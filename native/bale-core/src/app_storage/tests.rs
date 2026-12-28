@@ -2,10 +2,10 @@ use super::memory::{MemorySecrets, MemorySettings};
 use super::names::{self, Kind, Use};
 use super::*;
 
-mod calls;
 mod device;
 mod profile;
 mod sign_ins;
+mod stored_names;
 
 /// Stores of a new device, and their contents.
 fn new_device() -> (Stores, MemorySettings, MemorySecrets) {

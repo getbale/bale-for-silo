@@ -3,8 +3,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use serde::Deserialize as Read;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
-use serde::{Deserialize as Read, Serialize, Serializer};
 
 use super::Known;
 use crate::api::{ApiError, Stop};
@@ -18,7 +18,7 @@ use crate::meters::{MAX_KBPS, MIN_KBPS};
 use crate::playback_calls::{connection, session};
 use crate::player_session::features::{Connection, Limits};
 
-const TICKS_PER_SECOND: i64 = 10_000_000;
+pub(super) const TICKS_PER_SECOND: i64 = 10_000_000;
 /// The .NET ticks of 1970, which is where [`Stamp`] counts from.
 const TICKS_OF_1970: i64 = 621_355_968_000_000_000;
 /// The server's clock may be this far ahead of the Xbox's.
@@ -33,7 +33,7 @@ fn is_offered(offer: &session::Capabilities) -> bool {
 }
 
 /// The speed test that the server offers.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Schedule {
     /// Its address, without the size of the answer that is wanted.
     pub probe: String,
@@ -41,12 +41,7 @@ pub struct Schedule {
     pub target_kbps: Option<i32>,
     /// Bale may test by itself.
     pub is_automatic: bool,
-    #[serde(rename = "max_age_seconds", serialize_with = "seconds")]
     pub max_age: Duration,
-}
-
-fn seconds<S: Serializer>(time: &Duration, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_u64(time.as_secs())
 }
 
 impl Schedule {
@@ -120,7 +115,7 @@ impl Schedule {
     }
 
     /// What a start tells the server of the connection's speed: the highest reading that is still current.
-    fn estimate(&self, state: &ConnectionState, now: i64) -> Option<i32> {
+    pub(super) fn estimate(&self, state: &ConnectionState, now: i64) -> Option<i32> {
         let (probe, sample) = self.current(state, now);
         let kbps = [probe.map(|probe| probe.kbps), sample.map(|it| it.kbps)];
         let best = kbps.into_iter().flatten().max()?;
@@ -158,7 +153,7 @@ pub fn at_start(
 }
 
 /// What the server knows of the connection that this device uses.
-#[derive(Clone, Debug, Default, PartialEq, Read, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Read)]
 #[serde(default)]
 pub struct ConnectionState {
     pub connection: Option<String>,
@@ -168,32 +163,28 @@ pub struct ConnectionState {
     pub auto_budget_kbps: Option<i32>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Read, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Read)]
 #[serde(default)]
 pub struct Probe {
     pub kbps: i32,
     pub lower_bound: bool,
-    #[serde(skip_serializing_if = "Moment::is_missing")]
     pub measured_at: Moment,
     pub transport: Option<String>,
 }
 
 /// What a play saw: at least this much.
-#[derive(Clone, Debug, Default, PartialEq, Read, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Read)]
 #[serde(default)]
 pub struct Sample {
     pub kbps: i32,
-    #[serde(skip_serializing_if = "Moment::is_missing")]
     pub measured_at: Moment,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Read, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Read)]
 #[serde(default)]
 pub struct LearnedLimit {
     pub kbps: i32,
-    #[serde(skip_serializing_if = "Moment::is_missing")]
     pub observed_at: Moment,
-    pub expires_at: Option<Moment>,
 }
 
 /// A time that the server gives, or leaves out.
@@ -208,21 +199,8 @@ impl Moment {
         (ticks != -TICKS_OF_1970).then_some(ticks)
     }
 
-    fn is_missing(&self) -> bool {
-        self.0.is_none()
-    }
-
     fn dotnet_ticks(&self) -> Option<i64> {
         self.ticks().map(|ticks| ticks + TICKS_OF_1970)
-    }
-}
-
-impl Serialize for Moment {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match &self.0 {
-            Some(stamp) => serializer.serialize_str(&stamp.text),
-            None => serializer.serialize_none(),
-        }
     }
 }
 

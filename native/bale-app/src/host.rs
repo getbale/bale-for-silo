@@ -163,22 +163,32 @@ pub struct LastViewer {
     pub is_offer_open: bool,
 }
 
-/// What decides which file and which tracks the player starts, as far as the host knows it, and what the player left.
-#[derive(Clone, Debug, Deserialize)]
+/// What decides which file and which tracks the player starts, and what the player left.
+#[derive(Clone, Debug)]
 pub struct Playback {
     /// What this console plays.
     pub audio: AudioCapabilities,
     /// What is known of the viewer's setting, empty for no preference; None: it was never read.
     pub audio_language: Option<String>,
-    /// None: the display isn't known, and Auto takes the server's order. Not from the host, like the next two.
-    #[serde(skip)]
+    /// None: the display isn't known, and Auto takes the server's order.
     pub display: Option<DisplayMatch>,
     /// The episode that a series' page goes on with, when the viewer comes from the player.
-    #[serde(skip)]
     pub played: Option<PlayedSeries>,
     /// The choices of tracks that the player saved.
-    #[serde(skip)]
     pub saved_tracks: Option<PlayerTrackChoiceReturn>,
+}
+
+impl Playback {
+    /// Nothing was played yet, and the display isn't known.
+    pub fn of(audio_language: Option<String>) -> Self {
+        Self {
+            audio: AudioCapabilities::of_bale(),
+            audio_language,
+            display: None,
+            played: None,
+            saved_tracks: None,
+        }
+    }
 }
 
 /// Where the player left a series, for its page.

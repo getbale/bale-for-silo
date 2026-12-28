@@ -1,9 +1,4 @@
 {
-  "attach": [
-    { "playback": { "audio": { "decode_codecs": ["aac", "eac3"] }, "audio_language": "de" }, "on_this_xbox": null },
-    { "playback": null, "on_this_xbox": { "uses_xbox_captions": true, "buffering_quality_mode": "ask" } },
-    { "playback": null, "on_this_xbox": { "uses_xbox_captions": false, "buffering_quality_mode": null } }
-  ],
   "told": [
     { "event": "field_text", "text": "a film " },
     { "event": "pick_file", "file": "file" },

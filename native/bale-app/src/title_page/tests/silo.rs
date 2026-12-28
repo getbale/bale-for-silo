@@ -7,7 +7,7 @@ use bale_core::test_http::Reply;
 use serde_json::{Value, json};
 
 use super::super::{Start, TitlePage};
-use crate::host::Attach;
+use crate::host::{Attach, Playback};
 use crate::test_visit;
 use crate::test_visit::detail::DetailScreen;
 
@@ -39,14 +39,14 @@ impl Default for Silo {
     }
 }
 
-/// The host's part of a visit: a viewer who speaks English and always reads along, on a console that plays the usual codecs.
+/// How a visit begins: a viewer who speaks English and always reads along, on a console that plays the usual codecs.
 pub fn attach() -> Attach {
-    let playback = json!({
-        "audio": { "decode_codecs": ["aac", "eac3"], "passthrough": null }, "audio_language": "en",
-        "display": null,
-    });
+    let audio = json!({ "decode_codecs": ["aac", "eac3"], "passthrough": null });
     Attach {
-        playback: Some(serde_json::from_value(playback).unwrap()),
+        playback: Some(Playback {
+            audio: serde_json::from_value(audio).unwrap(),
+            ..Playback::of(Some("en".to_owned()))
+        }),
         ..test_visit::attach()
     }
 }

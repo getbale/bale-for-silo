@@ -29,10 +29,6 @@ public sealed class AppPageTests
     public void WhatHappensIsToldAsThePageReadsIt()
     {
         var samples = Samples("host.json");
-        Same(samples["attach"]!,
-            AppPage.Attach(playback: new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de")),
-            AppPage.Attach(settings: new PlayerSettings(UsesXboxCaptions: true, BufferingQualityMode.Ask)),
-            AppPage.Attach(settings: new PlayerSettings(UsesXboxCaptions: false, BufferingQuality: null)));
         Same(samples["told"]!,
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
             AppPage.Told("pick_file", json => json.WriteString("file", "file")),
