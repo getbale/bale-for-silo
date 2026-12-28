@@ -99,7 +99,7 @@ pub enum NewPlan {
 }
 
 /// What the player has to know of the play's requests: C# keeps a copy, and gets a new one with every change.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Asked {
     pub file_id: String,
     pub audio_track_id: Option<String>,

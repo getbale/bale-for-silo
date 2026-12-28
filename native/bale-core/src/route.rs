@@ -45,8 +45,8 @@ pub struct DecideArgs {
 }
 
 /// The way a mount plays, for the film and for the page (`PlaybackRouteDecision` in C#).
-#[derive(Serialize, Debug, PartialEq)]
-#[cfg_attr(test, derive(Default, serde::Deserialize), serde(default))]
+#[derive(Clone, Default, Serialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(serde::Deserialize), serde(default))]
 pub struct RouteDecision {
     pub use_ffmpeg: bool,
     pub software_video: bool,

@@ -2,13 +2,13 @@
 
 use crate::dotnet::{dotnet_max, dotnet_min};
 
-pub(crate) fn finite(value: Option<f64>, allow_negative: bool) -> f64 {
+pub fn finite(value: Option<f64>, allow_negative: bool) -> f64 {
     value
         .filter(|v| v.is_finite() && (allow_negative || *v >= 0.0))
         .unwrap_or(0.0)
 }
 
-pub(crate) fn map(position: f64, offset: f64, to_player: bool) -> Option<f64> {
+pub fn map(position: f64, offset: f64, to_player: bool) -> Option<f64> {
     if !position.is_finite() || position < 0.0 || !offset.is_finite() {
         return None;
     }
@@ -17,7 +17,7 @@ pub(crate) fn map(position: f64, offset: f64, to_player: bool) -> Option<f64> {
     (mapped.is_finite() && mapped >= 0.0).then_some(mapped)
 }
 
-pub(crate) fn starting_at(offset: f64, player: f64) -> Option<f64> {
+pub fn starting_at(offset: f64, player: f64) -> Option<f64> {
     if player.is_finite() && player > 0.0 {
         Some(offset + player)
     } else {
@@ -25,11 +25,7 @@ pub(crate) fn starting_at(offset: f64, player: f64) -> Option<f64> {
     }
 }
 
-pub(crate) fn resolve_start(
-    override_position: Option<f64>,
-    session: f64,
-    detail: Option<f64>,
-) -> f64 {
+pub fn resolve_start(override_position: Option<f64>, session: f64, detail: Option<f64>) -> f64 {
     if let Some(position) = override_position.filter(|v| v.is_finite() && *v >= 0.0) {
         position
     } else if session.is_finite() && session > 0.0 {
@@ -39,11 +35,11 @@ pub(crate) fn resolve_start(
     }
 }
 
-pub(crate) fn player_start(player: f64, override_position: Option<f64>) -> f64 {
+pub fn player_start(player: f64, override_position: Option<f64>) -> f64 {
     resolve_start(override_position.filter(|v| *v == 0.0), player, None)
 }
 
-pub(crate) fn source_start(
+pub fn source_start(
     source: f64,
     player: f64,
     request: Option<f64>,
@@ -69,11 +65,11 @@ fn valid_source(seconds: f64, duration: Option<f64>) -> bool {
     seconds.is_finite() && seconds >= 0.0 && !duration.is_some_and(|d| d > 0.0 && seconds > d)
 }
 
-pub(crate) fn valid_request(seconds: f64, duration: Option<f64>, limit: f64) -> bool {
+pub fn valid_request(seconds: f64, duration: Option<f64>, limit: f64) -> bool {
     valid_source(seconds, duration) && seconds < limit
 }
 
-pub(crate) fn player_position(
+pub fn player_position(
     seconds: f64,
     offset: f64,
     duration: Option<f64>,
@@ -85,18 +81,18 @@ pub(crate) fn player_position(
     map(seconds, offset, true).filter(|p| *p < limit)
 }
 
-pub(crate) struct Plan {
-    pub(crate) offset: Option<f64>,
-    pub(crate) source_start: Option<f64>,
-    pub(crate) duration: Option<f64>,
-    pub(crate) window_start: Option<f64>,
-    pub(crate) window_end: Option<f64>,
-    pub(crate) progressive: bool,
-    pub(crate) seek_anywhere: bool,
+pub struct Plan {
+    pub offset: Option<f64>,
+    pub source_start: Option<f64>,
+    pub duration: Option<f64>,
+    pub window_start: Option<f64>,
+    pub window_end: Option<f64>,
+    pub progressive: bool,
+    pub seek_anywhere: bool,
 }
 
 impl Plan {
-    pub(crate) fn can_seek(&self, seconds: f64, limit: f64, hls: bool, can_seek: bool) -> bool {
+    pub fn can_seek(&self, seconds: f64, limit: f64, hls: bool, can_seek: bool) -> bool {
         if self.progressive
             || !can_seek
             || player_position(seconds, finite(self.offset, true), self.duration, limit).is_none()
@@ -116,7 +112,7 @@ impl Plan {
         !hls || self.window_start.is_some() && self.window_end.is_some() || self.seek_anywhere
     }
 
-    pub(crate) fn starts_at(&self, seek: f64, limit: f64, hls: bool) -> bool {
+    pub fn starts_at(&self, seek: f64, limit: f64, hls: bool) -> bool {
         seek.is_finite()
             && seek >= 0.0
             && ((finite(self.source_start, false) - seek).abs() <= 1.0
