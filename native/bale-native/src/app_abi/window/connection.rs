@@ -1,0 +1,213 @@
+//! The connection to the server as the window has it: [`ConnectionSpeed`] says when it is read and tested, each time on a thread
+//! of its own. The host says what the system knows of the network and when a film is there, and its player goes by what is known
+//! here. Settings shows it.
+
+use std::sync::OnceLock;
+
+use bale_app::host::{Connection, Request, Told};
+use bale_app::navigation::target::Target;
+use bale_app::window::host::{Ask, LocalDay};
+use bale_core::connection_speed::{App, ConnectionSpeed, Known, Network, Whose, Why};
+use ui::log;
+use ui::win::UiThread;
+
+use super::{answer, ask, coming_back, guarded, run, session, way, with};
+use crate::abi::app_abi::{calls, tell};
+
+static SPEED: OnceLock<(ConnectionSpeed, UiThread)> = OnceLock::new();
+
+struct Around(UiThread);
+
+impl App for Around {
+    fn is_away(&self) -> bool {
+        coming_back::is_away()
+    }
+
+    fn changed(&self) {
+        self.0.post(|| _ = guarded("the connection", pass_on));
+    }
+
+    fn log(&self, line: &str) {
+        log::write(line);
+    }
+}
+
+pub fn begin(ui: UiThread) {
+    SPEED.get_or_init(|| (ConnectionSpeed::new(Box::new(Around(ui.clone()))), ui));
+}
+
+/// On any thread. None: there is no window yet.
+fn speed() -> Option<&'static ConnectionSpeed> {
+    SPEED.get().map(|(speed, _)| speed)
+}
+
+// ---- What happens
+
+pub fn end_test() {
+    if let Some(speed) = speed() {
+        speed.end_test();
+    }
+}
+
+/// A film loads, or it is over. On any thread.
+pub fn film(is_there: bool) {
+    match speed() {
+        Some(speed) if is_there => speed.film_starts(),
+        Some(speed) => speed.film_ends(),
+        None => {}
+    }
+}
+
+/// The system says that the network is another one. On any thread.
+pub fn network_changed() {
+    if let Some((_, ui)) = SPEED.get() {
+        ui.post(|| _ = guarded("the network", || check(Why::Network)));
+    }
+}
+
+/// Reads the connection for the profile that is open, and tests it if that is due.
+pub fn check(why: Why) {
+    let has_profile = session::viewer().is_some_and(|viewer| viewer.profile.is_some());
+    let Some(session) = session::open().filter(|_| has_profile) else {
+        return;
+    };
+    ask(&Ask::ReadPlaybackSettings);
+    beside("a check", move |speed, network| {
+        speed.check(&session, network, why);
+    });
+}
+
+/// Runs `work` on a thread of its own, with what the system says of the network now.
+fn beside(what: &str, work: impl FnOnce(&ConnectionSpeed, Network) + Send + 'static) {
+    let Some(speed) = speed() else {
+        return;
+    };
+    let network = network();
+    if let Err(error) = calls::on_a_thread(move || work(speed, network)) {
+        log::write(&format!("connection speed: no thread for {what}: {error}"));
+    }
+}
+
+/// A network that the system says nothing of isn't metered.
+fn network() -> Network {
+    answer(&Ask::Network).unwrap_or_default()
+}
+
+// ---- Who hears of it
+
+/// What is known, if it is about whoever is here.
+fn known_here() -> Option<Known> {
+    let session = session::open()?;
+    let known = speed()?.known();
+    (known.whose == Whose::of(&session)).then_some(known)
+}
+
+/// Something is new: the player goes by it, and Settings shows it.
+fn pass_on() {
+    let Some(known) = known_here() else {
+        return;
+    };
+    ask(&Ask::Connection(&known));
+    let page = with(|window| window.stage.page().map(|page| page.app)).flatten();
+    let is_settings = |page: &u64| {
+        way(|way| matches!(way.target(*page), Some(Target::Settings))).unwrap_or_default()
+    };
+    if let Some(page) = page.filter(is_settings) {
+        tell(page, Told::Connection(Box::new(shown_of(&known))));
+    }
+}
+
+/// What Settings begins with.
+pub fn shown() -> Connection {
+    known_here().as_ref().map(shown_of).unwrap_or_default()
+}
+
+fn shown_of(known: &Known) -> Connection {
+    let state = known.state.as_ref();
+    let learned_at = state.and_then(|state| state.limit_learned_at());
+    let day = learned_at.and_then(|time| answer::<LocalDay>(&Ask::LocalDay { time }));
+    Connection {
+        state: state.map(|state| state.shown(day.map(|day| (day.month, day.day)))),
+        offered: known.schedule.is_some(),
+        metered: known.is_metered,
+        is_testing: known.is_testing,
+    }
+}
+
+// ---- What Settings asks for
+
+/// Does what a page wants of the connection. False: it wants something else.
+pub fn does(page: u64, is_current: bool, request: &Request) -> bool {
+    let is_about_it = matches!(
+        request,
+        Request::ReadConnection | Request::TestSpeed | Request::ResetLearnedLimit
+    );
+    let session = run::session_of(page).filter(|_| is_about_it && is_current);
+    let Some(session) = session else {
+        return is_about_it;
+    };
+    match request {
+        Request::ReadConnection => beside("a read", move |speed, network| {
+            speed.read(&session, network);
+        }),
+        Request::TestSpeed => beside("a test", move |speed, network| {
+            let whose = Whose::of(&session);
+            let notice = speed.test_for_settings(&session, network);
+            // The page on screen: the viewer may have left Settings and come again while the test ran.
+            let on_screen = || with(|window| window.stage.page().map(|page| page.app)).flatten();
+            tell_viewer(whose, on_screen, Told::SpeedTested { notice });
+        }),
+        _ => beside("a reset", move |speed, _| {
+            let whose = Whose::of(&session);
+            let is_done = speed.reset_limit(&session);
+            tell_viewer(
+                whose,
+                move || Some(page),
+                Told::LearnedLimitReset { is_done },
+            );
+        }),
+    }
+    true
+}
+
+/// Tells a page something on the UI thread, if the viewer is still the one who asked for it.
+fn tell_viewer(
+    whose: Option<Whose>,
+    page: impl FnOnce() -> Option<u64> + Send + 'static,
+    told: Told,
+) {
+    let Some((_, ui)) = SPEED.get() else {
+        return;
+    };
+    let tells = move || {
+        let is_here = whose.is_some() && whose == session::open().as_deref().and_then(Whose::of);
+        if let Some(page) = page().filter(|_| is_here) {
+            tell(page, told);
+        }
+    };
+    ui.post(move || _ = guarded("the connection", tells));
+}
+
+// ---- The debug server
+
+/// Reads the connection, or tests it exactly and waits for the end. Not on the UI thread. False: there was no test.
+#[cfg(feature = "debug-probes")]
+pub fn debug(is_test: bool) -> bool {
+    let Some((speed, ui)) = SPEED.get() else {
+        return false;
+    };
+    if !is_test {
+        ui.post(|| _ = guarded("the connection", || check(Why::Debug)));
+        return true;
+    }
+    let (found, finds) = std::sync::mpsc::channel();
+    ui.post(move || {
+        let find = || session::open().map(|session| (session, network()));
+        if let Some(Some(all)) = guarded("the connection", find) {
+            _ = found.send(all);
+        }
+    });
+    finds
+        .recv()
+        .is_ok_and(|(session, network)| speed.test_for_debugging(&session, network))
+}

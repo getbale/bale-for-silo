@@ -1,5 +1,7 @@
 //! What a page gets of its session and of this Xbox as it goes on screen, without asking the host or the server.
 
+pub mod household;
+
 use bale_core::abi_api::ApiSession;
 use bale_core::app_session::{self, saved_list};
 use bale_core::app_storage::{self, Stores, profile};

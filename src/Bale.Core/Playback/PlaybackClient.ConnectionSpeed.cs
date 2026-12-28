@@ -12,21 +12,22 @@ public sealed record ConnectionSpeedTestOutcome(ConnectionSpeedResult? Result, T
     public IReadOnlyList<long> WindowKbps { get; init; } = [];
 }
 
-/// <summary>How the server took a probe report: kept, refused (never keep it), or not delivered (may keep it).</summary>
-public enum ConnectionSpeedReport { Accepted, Refused, TransportFailure }
-
-/// <summary>What Bale knows about this server's speed test on the current connection.</summary>
+/// <summary>
+/// What the player knows about this server's speed test on the current connection. In the app it follows Rust, which reads and tests
+/// the connection (native/bale-core/src/connection_speed.rs); each start reads the schedule anew.
+/// </summary>
 public sealed class ConnectionSpeedState
 {
     private readonly Lock _gate = new();
     private ConnectionSpeedSchedule? _schedule;
     private ConnectionStateV2? _connection;
-    private DateTimeOffset? _heldUntil;
+    private (DateTimeOffset? HeldUntil, string LastTest) _tests = (null, "none");
 
     public ConnectionSpeedSchedule? Schedule { get { lock (_gate) return _schedule; } }
     public ConnectionStateV2? Connection { get { lock (_gate) return _connection; } }
-    public DateTimeOffset? HeldUntil { get { lock (_gate) return _heldUntil; } }
-    /// <summary>Set by the platform: on a metered link no estimate is sent and no automatic test runs.</summary>
+    /// <summary>For the debug server: until when the server wants no test, and what came of the last one.</summary>
+    public (DateTimeOffset? HeldUntil, string LastTest) Tests { get { lock (_gate) return _tests; } }
+    /// <summary>On a metered link no estimate is sent and no automatic test runs.</summary>
     public bool Metered { get; set; }
     /// <summary>
     /// Whether starts declare buffering_quality_v1 and send the estimate. On by default because the
@@ -48,29 +49,28 @@ public sealed class ConnectionSpeedState
         }
     }
 
-    /// <summary>A 429 holds automatic tests against this server until Retry-After.</summary>
-    public void Hold(DateTimeOffset until)
+    /// <summary>Takes what Rust knows, all of it (window/host.rs's <c>Ask::Connection</c>).</summary>
+    public void Follow(JsonElement known)
     {
-        lock (_gate) _heldUntil = _heldUntil is { } held && held > until ? held : until;
-    }
-
-    /// <summary>A failed or unknown read changes nothing; a profile/account change discards the reading.</summary>
-    public void Clear()
-    {
+        var schedule = known.GetProperty("schedule");
+        var state = known.GetProperty("state");
+        var held = known.GetProperty("held_until");
+        var test = known.GetProperty("last_test").GetString();
         lock (_gate)
         {
-            _schedule = null;
-            _connection = null;
+            _schedule = schedule.ValueKind == JsonValueKind.Null ? null : ReadSchedule(schedule);
+            _connection = state.ValueKind == JsonValueKind.Null ? null : state.Deserialize(ConnectionSpeedJson.Default.ConnectionStateV2);
+            _tests = (held.ValueKind == JsonValueKind.Null ? null : DateTimeOffset.UnixEpoch.AddTicks(held.GetInt64()),
+                string.IsNullOrEmpty(test) ? "none" : test);
         }
+        Metered = known.GetProperty("is_metered").GetBoolean();
     }
 
-    /// <summary>Settings → Reset succeeded: the limit is gone, even if the read after it fails.</summary>
-    public void ForgetLearnedLimit()
+    private static ConnectionSpeedSchedule ReadSchedule(JsonElement schedule)
     {
-        lock (_gate)
-        {
-            if (_connection is { LearnedLimit: not null } connection) _connection = connection with { LearnedLimit = null };
-        }
+        var target = schedule.GetProperty("target_kbps");
+        return new(new Uri(schedule.GetProperty("probe").GetString()!), target.ValueKind == JsonValueKind.Null ? null : target.GetInt32(),
+            schedule.GetProperty("is_automatic").GetBoolean(), TimeSpan.FromSeconds(schedule.GetProperty("max_age_seconds").GetInt64()));
     }
 
     /// <summary>The estimate a playback start sends, or null (unknown, stale, metered).</summary>
@@ -79,7 +79,7 @@ public sealed class ConnectionSpeedState
 
 public sealed partial class PlaybackClient
 {
-    /// <summary>The speed-test state for this server; the platform drives tests, starts read the estimate.</summary>
+    /// <summary>The speed-test state for this server; starts read the estimate.</summary>
     public ConnectionSpeedState Speed { get; } = new();
 
     /// <summary>
@@ -147,44 +147,6 @@ public sealed partial class PlaybackClient
         {
             return new(null);
         }
-    }
-
-    /// <summary>Reports a result. A manual Test speed result clears the server's playback sample.</summary>
-    public async Task<ConnectionSpeedReport> ReportSpeedTestAsync(ConnectionProbeReportV2 report, CancellationToken cancellationToken)
-    {
-        var scope = _captureScope();
-        try
-        {
-            return await TellAsync("playback.speed_report", JsonSerializer.SerializeToUtf8Bytes(report, ConnectionSpeedJson.Default.ConnectionProbeReportV2),
-                scope, cancellationToken).ConfigureAwait(false) switch
-            {
-                null => ConnectionSpeedReport.Accepted,
-                >= 500 => ConnectionSpeedReport.TransportFailure,
-                _ => ConnectionSpeedReport.Refused,
-            };
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return ConnectionSpeedReport.TransportFailure;
-        }
-    }
-
-    /// <summary>DELETE /api/v2/playback/connection/learned-limit (Settings → Reset).</summary>
-    public async Task<bool> ResetLearnedLimitAsync(CancellationToken cancellationToken)
-    {
-        if (await TellAsync("playback.reset_limit", null, _captureScope(), cancellationToken).ConfigureAwait(false) is not null) return false;
-        Speed.ForgetLearnedLimit();
-        return true;
-    }
-
-    /// <summary>Tells the server something that no play depends on.</summary>
-    /// <returns>The status it refused that with, or null when it took it.</returns>
-    private async Task<int?> TellAsync(string call, byte[]? body, PlaybackRequestScope scope, CancellationToken cancellationToken)
-    {
-        var refusal = await _native.CallAsync(call, BaleCoreApiJson.Default.NullableInt32, cancellationToken,
-            arguments => { if (body is not null) arguments.WriteString("body", body); }, scope.Request, refused: status => status).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        return refusal;
     }
 
     private static Uri WithSize(Uri probe, long size)

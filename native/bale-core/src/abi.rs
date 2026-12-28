@@ -95,8 +95,8 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
-        buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, route, saved_servers, software_decode, tone_map, track_preferences,
+        buffering, card_overlay, display, dolby_vision7, evidence, hardware, route, saved_servers,
+        software_decode, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -182,7 +182,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.normalize_codec" => with_json(name, input, |codec: Option<String>| {
             software_decode::normalize_codec(codec.as_deref())
         }),
-        "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
             software_decode::software_video_supported(a.avx2, a.device_form.as_deref())
@@ -358,9 +357,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "server_address.id_for" => {
             with_json(name, input, |a: UrlArg| saved_servers::id_for(&a.url))
         }
-        "server_address.asset" => with_json(name, input, |a: ServerAssetArg| {
-            crate::server_probe::asset(&a.server, &a.address)
-        }),
         "server_address.display_name" => with_json(name, input, |a: ServerDisplayNameArg| {
             saved_servers::server_display_name(
                 &a.url,
@@ -373,16 +369,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         }),
         "saved_servers.accounts_on" => with_json(name, input, |a: StateIdArg| {
             saved_servers::accounts_on(&a.state, &a.id)
-        }),
-        "connection_settings.notice_for_test" => with_json(name, input, |a: NoticeForTestArg| {
-            connection_settings::notice_for_test(
-                a.media_active,
-                a.has_outcome,
-                a.retry_after_ticks,
-                a.has_result,
-                a.report_accepted,
-                a.now_ticks,
-            )
         }),
         "card_overlay.from_responses" => {
             with_json(name, input, |arg: card_overlay::FromResponsesArgs| {
@@ -465,12 +451,6 @@ struct UrlArg {
 }
 
 #[derive(serde::Deserialize)]
-struct ServerAssetArg {
-    server: String,
-    address: String,
-}
-
-#[derive(serde::Deserialize)]
 struct ServerDisplayNameArg {
     url: String,
     fetched_name: Option<String>,
@@ -481,16 +461,6 @@ struct ServerDisplayNameArg {
 struct StateIdArg {
     state: crate::saved_servers::SavedServerState,
     id: String,
-}
-
-#[derive(serde::Deserialize)]
-struct NoticeForTestArg {
-    media_active: bool,
-    has_outcome: bool,
-    retry_after_ticks: Option<i64>,
-    has_result: bool,
-    report_accepted: bool,
-    now_ticks: i64,
 }
 
 fn with_json<I: DeserializeOwned, O: Serialize>(

@@ -1,7 +1,6 @@
 //! What the app opens on: at its start, and whenever the open account is another one.
 
-use serde::Serialize;
-
+use super::client::Shown;
 use super::saved_list::{active, open_account};
 use super::{AppSession, SessionError, moment};
 use crate::app_storage::device;
@@ -12,10 +11,11 @@ use crate::sign_in::Saved;
 pub(super) struct Prepared {
     pub server: String,
     pub login: Saved,
+    /// Its profile, which opens without a question.
+    pub shown: Shown,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "page", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Opens {
     /// The viewer chooses an account.
     ChangeAccount,
@@ -24,18 +24,7 @@ pub enum Opens {
     /// Nobody is signed in on the server.
     Login,
     /// A client for this server. [`AppSession::connect`] signs it in with the saved login.
-    Account {
-        server: String,
-        /// The profile that opens without a question, as the host shows it.
-        profile: Option<Remembered>,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Remembered {
-    pub name: Option<String>,
-    /// Its picture's address.
-    pub picture: Option<String>,
+    Account { server: String },
 }
 
 impl AppSession {
@@ -82,15 +71,16 @@ impl AppSession {
             kept_as: Some(key.clone()),
             profile: profile.clone(),
         };
+        let shown = profile.map(|_| Shown {
+            name: account.profile_name.clone(),
+            picture: account.profile_avatar.clone(),
+        });
         let server = crate::saved_servers::to_base_url(server);
         self.open().prepared = Some(Prepared {
             server: server.clone(),
             login,
+            shown: shown.unwrap_or_default(),
         });
-        let profile = profile.map(|_| Remembered {
-            name: account.profile_name.clone(),
-            picture: account.profile_avatar.clone(),
-        });
-        Ok(Some(Opens::Account { server, profile }))
+        Ok(Some(Opens::Account { server }))
     }
 }

@@ -108,7 +108,7 @@ public sealed class SessionRenewalTests
         // The call the bearer was rejected for: of the account, and of a profile.
         Func<ISessionClient, Task<object?>>[] calls =
         [
-            async client => await client.GetProfilesAsync(), async client => await client.GetAccountAsync(), async client => await client.ReopenAsync(),
+            async client => await client.GetProfilesAsync(), async client => await client.GetAccountAsync(),
         ];
         foreach (var renewal in renewals)
         {

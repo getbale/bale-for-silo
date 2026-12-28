@@ -19,16 +19,6 @@ enum Setting {
     SdrWhiteNits,
     HardwareDecoding,
     CalendarFilter,
-    #[cfg(feature = "debug-probes")]
-    LayoutMargin,
-    #[cfg(feature = "debug-probes")]
-    LayoutText,
-    ServerName {
-        server: String,
-    },
-    ServerMark {
-        server: String,
-    },
     ServerAccent {
         server: String,
     },
@@ -127,12 +117,6 @@ fn read(stores: &Stores, setting: &Setting) -> Result<Json, StoreError> {
         Setting::SdrWhiteNits => json!(device::sdr_white_nits(stores)),
         Setting::HardwareDecoding => json!(device::hardware_decoding(stores)),
         Setting::CalendarFilter => json!(device::calendar_filter(stores)?),
-        #[cfg(feature = "debug-probes")]
-        Setting::LayoutMargin => json!(device::layout_margin(stores)?),
-        #[cfg(feature = "debug-probes")]
-        Setting::LayoutText => json!(device::layout_text(stores)?),
-        Setting::ServerName { server } => json!(server::name(stores, server)?),
-        Setting::ServerMark { server } => json!(server::mark(stores, server)?),
         Setting::ServerAccent { server } => json!(server::accent(stores, server)?),
         Setting::PlaybackLogin { account_scope } => {
             json!(profile::playback_login(stores, account_scope)?)
@@ -165,12 +149,6 @@ fn keep(stores: &Stores, setting: &Setting, value: &Json) -> Option<Result<(), S
         }
         Setting::HardwareDecoding => device::set_hardware_decoding(stores, text?),
         Setting::CalendarFilter => device::set_calendar_filter(stores, optional()?),
-        #[cfg(feature = "debug-probes")]
-        Setting::LayoutMargin => device::set_layout_margin(stores, optional()?),
-        #[cfg(feature = "debug-probes")]
-        Setting::LayoutText => device::set_layout_text(stores, optional()?),
-        Setting::ServerName { server } => server::keep_name(stores, server, text?),
-        Setting::ServerMark { server } => server::keep_mark(stores, server, optional()?),
         Setting::ServerAccent { server } => server::keep_accent(stores, server, optional()?),
         Setting::ProfileAccent { profile_scope } => {
             profile::keep_accent(stores, profile_scope, optional()?)

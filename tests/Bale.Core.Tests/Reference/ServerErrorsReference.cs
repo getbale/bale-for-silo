@@ -1,5 +1,5 @@
 // The C# originals of a refusal's two classes, before Bale had its own (src/Bale.Core/ServerErrors.cs): Kiota's ApiException and
-// the generated Problem, as the app made them, and what the log and the pages said about them. For differential tests only.
+// the generated Problem, as the app made them, and what the log said about them. For differential tests only.
 using Bale.Core.Native;
 using Bale.Core.Profiles;
 
@@ -35,15 +35,6 @@ internal static class ServerErrorsReference
             : $"HTTP {problem.ResponseStatusCode} {problem.Title} ",
         ApiException api => $"HTTP {api.ResponseStatusCode} ",
         _ => string.Empty,
-    };
-
-    /// <summary>FailureText.For.</summary>
-    public static string PageText(Exception error, string fallback) => error switch
-    {
-        Problem { Detail: { } detail } when !string.IsNullOrWhiteSpace(detail) => detail,
-        Problem { Title: { } title } when !string.IsNullOrWhiteSpace(title) => title,
-        HttpRequestException or OperationCanceledException or TimeoutException => "Network error. Check your connection.",
-        _ => fallback,
     };
 
     /// <summary>The values PlaybackProblemLog.Describe reads; empty for a refusal without a problem document, which it isn't asked about.</summary>

@@ -44,16 +44,3 @@ internal static class ReferenceServerAddress
     public static string DisplayName(SavedServer s) => !string.IsNullOrWhiteSpace(s.UserOverrideName) ? s.UserOverrideName
         : !string.IsNullOrWhiteSpace(s.FetchedName) ? s.FetchedName : new Uri(s.Url).Authority;
 }
-
-internal static class ReferenceConnectionSettings
-{
-    public static ConnectionSpeedNotice? NoticeForTest(bool mediaActive, ConnectionSpeedTestOutcome? outcome,
-        ConnectionSpeedReport? report, DateTimeOffset now)
-    {
-        if (mediaActive) return new(ConnectionSpeedNoticeKind.StopPlayback);
-        if (outcome is null) return new(ConnectionSpeedNoticeKind.Failed);
-        if (outcome.RetryAfter is { } wait) return new(ConnectionSpeedNoticeKind.TryAgain, now + wait);
-        if (outcome.Result is null) return new(ConnectionSpeedNoticeKind.Failed);
-        return report == ConnectionSpeedReport.Accepted ? null : new(ConnectionSpeedNoticeKind.NotSaved);
-    }
-}

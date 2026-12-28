@@ -153,8 +153,8 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
   action popover rows (11), eyebrows (11/8.5/7), and empty states (14/11); tabs are 30 epx high, buttons 32. A Store
   requirement only in the general 10.4 sense; see the decisions below.
 - **Prompt start, suspend and resume.** Launch shows the first page without waiting on the network. Entering the
-  background or suspending releases UI art and suspends playback within the deadline (`App.OnSuspending`,
-  `OnEnteredBackground`, `UiResidency`), restores the HDMI mode, and resume reloads lazily. Check: launch a game
+  background or suspending ends playback and frees what the last film left within the deadline
+  (`native/bale-app/src/coming_back.rs`), restores the HDMI mode, and a closed player goes back to its page. Check: launch a game
   during playback, come back, and play again.
 - **Memory.** The 1 GB app limit in Microsoft's 2017 guidance is out of date for this app type: Bale measured
   3328 MiB of app memory (one pool for CPU and GPU, ≤ 2857 MiB GPU-resident) on a Series X with hevcPlayback

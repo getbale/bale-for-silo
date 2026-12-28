@@ -46,6 +46,11 @@ internal static unsafe partial class PagesWindow
         {
             case "call":
                 return Call(ask);
+            case "device":
+                return WindowAnswer.Device(DeviceIdentity.Current());
+            case "session":
+                Session.Follow();
+                break;
             case "facts":
                 return Facts(ask);
             case "attach":
@@ -79,6 +84,34 @@ internal static unsafe partial class PagesWindow
             case "settled":
                 Settled();
                 break;
+            case "close_player":
+                ClosePlayer(ask.GetProperty("leave").GetUInt64());
+                break;
+            case "collect":
+                Collect(ask.GetProperty("leave").GetUInt64(), TimeSpan.FromMilliseconds(ask.GetProperty("wait_ms").GetUInt64()));
+                break;
+            case "release_idle":
+                PlaybackResources.ReleaseIdle(Text(ask, "why")!);
+                break;
+            case "left":
+                EndLeave(ask.GetProperty("leave").GetUInt64());
+                break;
+            case "read_audio_output":
+                DolbyOutputProbe.Refresh();
+                break;
+            case "player_goes_back":
+                PlayerGoesBack();
+                break;
+            case "network":
+                return ConnectionSpeedService.Network();
+            case "connection":
+                ConnectionSpeedService.Follow(ask);
+                break;
+            case "read_playback_settings":
+                ConnectionSpeedService.ReadPlaybackSettings();
+                break;
+            case "local_day":
+                return WindowAnswer.LocalDay(DateTimeOffset.FromUnixTimeSeconds(ask.GetProperty("time").GetInt64()), TimeZoneInfo.Local);
         }
         return null;
     }
@@ -97,16 +130,11 @@ internal static unsafe partial class PagesWindow
         if (Session.Client is not { } client) return null;
         switch (Text(ask, "of"))
         {
-            case "shell":
-                return WindowAnswer.ShellFacts(Session.ProfileName ?? client.Account?.Username ?? "?",
-                    AppSettings.Servers.Active?.DisplayName ?? client.Server.Host, Session.ProfileAvatar);
             case "library":
                 var library = new LibraryBrowseSettings(client, Text(ask, "library_id")!, Text(ask, "media_type"));
                 return WindowAnswer.LibraryFacts(library.Filter, library.Preserve);
             case "calendar":
                 return WindowAnswer.CalendarFacts(StoredSettings.CalendarFilter, CultureInfo.CurrentUICulture);
-            case "requests":
-                return WindowAnswer.RequestsFacts(client.RequestsViewer);
             default:
                 return null;
         }

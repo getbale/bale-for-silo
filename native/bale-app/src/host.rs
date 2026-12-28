@@ -95,20 +95,24 @@ pub struct Attach {
     pub playback: Option<Playback>,
     /// For Settings.
     pub on_this_xbox: Option<OnThisXbox>,
-    /// For Who's watching.
+    /// For Who's watching. Not from the host, like the next one, `viewer` and `sign_in`
+    /// ([`crate::in_session::household::attach`]).
+    #[serde(skip)]
     pub last_viewer: Option<LastViewer>,
     /// The servers and accounts on this Xbox, for a page about them. Their addresses and names are not for the log.
+    #[serde(skip)]
     pub saved: Option<SavedServerState>,
     /// The shell's bar is over the page.
     #[serde(skip)]
     pub is_under_shell: bool,
     /// For the shell: who may request what, as in [`requests_page::Start`].
-    #[serde(default)]
+    #[serde(skip)]
     pub viewer: u64,
     /// There is a page behind this one. For a page that is the first of all at times.
     #[serde(skip)]
     pub can_go_back: bool,
     /// For sign-in.
+    #[serde(skip)]
     pub sign_in: Option<SignIn>,
     /// The server doesn't answer. Not from the host.
     #[serde(skip)]
@@ -116,7 +120,7 @@ pub struct Attach {
 }
 
 /// What sign-in needs to know of this Xbox.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct SignIn {
     pub device: SignInDevice,
     /// What the open server is called, as far as this Xbox remembers it.
@@ -134,7 +138,7 @@ pub struct SignInDevice {
 }
 
 /// Who used Bale last, as far as this Xbox remembers it.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct LastViewer {
     /// The profile that is or was open.
     pub profile: Option<String>,
@@ -262,7 +266,8 @@ pub enum Told {
     /// Retry of [`Request::Warning`], when the page has focus again, or of [`Request::Cover`].
     #[serde(skip_deserializing)]
     WarningRetry,
-    /// The answer to [`Request::ReadAccount`]; None: the server has no name for it.
+    /// The answer to [`Request::ReadAccount`]; None: the server has no name for it. Not from the host.
+    #[serde(skip_deserializing)]
     Account {
         username: Option<String>,
     },
@@ -317,20 +322,26 @@ pub enum Told {
     CaptionStyle {
         style: Option<CaptionStyle>,
     },
-    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]).
+    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]). Not from the host, like the
+    /// next two.
+    #[serde(skip_deserializing)]
     Connection(Box<Connection>),
     /// [`Request::TestSpeed`] is over. None: its result is part of [`Told::Connection`].
+    #[serde(skip_deserializing)]
     SpeedTested {
         notice: Option<SpeedNotice>,
     },
     /// [`Request::ResetLearnedLimit`] is over.
+    #[serde(skip_deserializing)]
     LearnedLimitReset {
         is_done: bool,
     },
-    /// [`Attach::saved`] is another one now.
+    /// [`Attach::saved`] is another one now. Not from the host, like the next one.
+    #[serde(skip_deserializing)]
     Saved(Box<SavedServerState>),
     /// What the page asked for of a server or an account is over, and the page is still on screen. [`Told::Saved`] came
     /// before it.
+    #[serde(skip_deserializing)]
     AccountsChanged {
         is_done: bool,
     },
@@ -340,6 +351,7 @@ pub enum Told {
         servers: Vec<FoundServer>,
     },
     /// The answer to [`Request::UseServer`]: it is the open one, and there is nobody signed in to it.
+    #[serde(skip_deserializing)]
     ServerReady(ReadyServer),
     /// The other answer: it can't be saved.
     #[serde(skip_deserializing)]
@@ -357,7 +369,7 @@ pub enum Told {
     /// Bale is in the foreground again.
     #[serde(skip_deserializing)]
     Foreground,
-    /// The server doesn't answer any more, or answers again.
+    /// The server doesn't answer any more, or answers again. Only the debug server says so from outside.
     Reachability {
         is_offline: bool,
     },
@@ -375,7 +387,7 @@ pub enum Told {
     ShowRequestsSample,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ReadyServer {
     /// Without a slash at its end.
     pub address: String,
@@ -577,8 +589,10 @@ pub enum Request {
     #[serde(skip_serializing)]
     ClosePin,
     /// The account has this many profiles.
+    #[serde(skip_serializing)]
     ProfileCount { count: usize },
     /// Read the account from the server and keep its name: [`Told::Account`].
+    #[serde(skip_serializing)]
     ReadAccount,
     /// Ask whether something is to be done from now on, which can be changed later: [`Told::Confirmed`] or
     /// [`Told::Dismissed`]. `accept` has focus, and `decline` comes before it.
@@ -601,9 +615,11 @@ pub enum Request {
     /// Open the pictures that the profile which is filled in can have.
     #[serde(skip_serializing)]
     ChoosePicture,
-    /// This profile was changed or made. The host has its name and picture if it is the open one.
+    /// This profile was changed or made. The session has its name and picture if it is the open one.
+    #[serde(skip_serializing)]
     ProfileSaved { profile: Viewer },
     /// This profile is gone: nobody is to open it again.
+    #[serde(skip_serializing)]
     ProfileDeleted { id: String },
     /// Go back to the page that this one was opened from.
     #[serde(skip_serializing)]
@@ -645,6 +661,7 @@ pub enum Request {
     AddServer,
     /// Read how many profiles each account on this Xbox has, and keep it: [`Told::Saved`] when a number is another one. A
     /// server that can't be reached keeps the last one, and no account is asked to sign in for it.
+    #[serde(skip_serializing)]
     ReadProfileCounts,
     /// Something that went wrong, on the page until that leaves the screen. A screen reader reads it at once.
     #[serde(skip_serializing)]
@@ -699,15 +716,13 @@ pub enum Request {
         allows_http: bool,
     },
     /// Forget this server, which nobody ever signed in to.
+    #[serde(skip_serializing)]
     ForgetServer { server: String },
     /// Get ready to talk to this server, before anybody is signed in to it.
     Connect { address: String },
     /// Remember how this server presents itself.
-    KeepBranding {
-        address: String,
-        #[serde(flatten)]
-        branding: Branding,
-    },
+    #[serde(skip_serializing)]
+    KeepBranding { address: String, branding: Branding },
     /// Make a QR code of this text: [`Told::QrCode`]. Neither is for the log.
     QrCode { ticket: u64, text: Text },
     /// Somebody signed in. Keep the login that waits for whoever has this ticket (bale_core::app_session::handover), and open
@@ -873,10 +888,6 @@ pub struct MenuRow {
 #[cfg(test)]
 mod tests {
     use bale_core::artwork_settings::EpisodeImages;
-    use bale_core::connection_settings::{
-        ConnectionSpeedNoticeKind, ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput,
-        ProbeInput,
-    };
     use bale_core::viewer_settings::AskMode;
     use serde_json::Value;
 
@@ -893,7 +904,6 @@ mod tests {
         let samples = include_str!("../tests/data/host.json");
         let Samples { attach, told } = serde_json::from_str(samples).unwrap();
 
-        assert_eq!(attach.viewer, 3);
         assert_eq!(attach.thousands.count(12_345_678), "1,23,45,678");
         assert_eq!(
             attach.today,
@@ -901,10 +911,6 @@ mod tests {
         );
         assert_eq!(attach.look.accent_text, 0xFF80_C0FF);
         assert_eq!(attach.look.accent, 0xFF4C_AF50);
-        let viewer = attach.last_viewer.unwrap();
-        assert_eq!(viewer.profile.as_deref(), Some("profile"));
-        assert_eq!(viewer.account, None);
-        assert!(viewer.reads_account && !viewer.is_offer_open);
         let artwork = attach.artwork.unwrap();
         assert_eq!(artwork.title_art, Some(false));
         assert_eq!(artwork.episode_images, EpisodeImages::HideUnwatched);
@@ -925,14 +931,7 @@ mod tests {
         assert_eq!(clock, ["h:mm tt", ":", "AM", "PM"]);
 
         let xbox = attach.on_this_xbox.unwrap();
-        assert_eq!(xbox.server_name, "Cinema");
-        assert_eq!(xbox.server_address, "http://cinema.example/");
         assert_eq!(xbox.app_version, "0.2.1");
-        let names = [xbox.profile_name, xbox.username, xbox.saved_username];
-        assert_eq!(
-            names,
-            [Some("Bale Test".into()), None, Some("viewer".into())]
-        );
         assert!(xbox.opens_last_profile && xbox.uses_xbox_captions);
         assert_eq!(xbox.hardware_decoding, DecodingMode::Above1080p);
         assert_eq!(xbox.sdr_white_nits, 150);
@@ -948,38 +947,6 @@ mod tests {
         assert_eq!(xbox.buffering_quality_mode, Some(AskMode::Ask));
         assert_eq!(xbox.accent.as_deref(), Some("#e5a00d"));
         assert_eq!(xbox.server_accent, "#80c0ff");
-        let connection = Connection {
-            offered: true,
-            is_testing: true,
-            ..Connection::default()
-        };
-        assert_eq!(xbox.connection, connection);
-
-        let saved_servers = attach.saved.unwrap();
-        let groups = bale_core::saved_servers::groups(&saved_servers);
-        let [cinema] = &groups[..] else {
-            panic!("{groups:?}");
-        };
-        assert_eq!(cinema.server.url, "https://cinema.example/");
-        assert_eq!(cinema.server.fetched_name.as_deref(), Some("Cinema"));
-        let [viewer] = &cinema.accounts[..] else {
-            panic!("{groups:?}");
-        };
-        assert_eq!(viewer.username.as_deref(), Some("viewer"));
-        assert_eq!(
-            (viewer.profile_count, viewer.needs_sign_in),
-            (Some(2), true)
-        );
-        assert_eq!(saved_servers.active_account_id.as_ref(), Some(&viewer.id));
-
-        let sign_in = attach.sign_in.unwrap();
-        assert_eq!(sign_in.server_name.as_deref(), Some("Cinema"));
-        let device = sign_in.device;
-        let texts = (device.name.as_str(), device.platform.as_str());
-        assert_eq!(texts, ("Living Room", "xbox"));
-        assert_eq!(device.headers.len(), 10);
-        let header = ("X-Silo-Client".to_owned(), "Bale".to_owned());
-        assert_eq!(device.headers[5], header);
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
@@ -995,10 +962,6 @@ mod tests {
             Ok(Told::PickFile { file }),
             Ok(Told::Play { start: Some(12.5) }),
             Ok(Told::Play { start: None }),
-            Ok(Told::Account {
-                username: Some(username),
-            }),
-            Ok(Told::Account { username: None }),
             Ok(Told::SettingKept {
                 setting: Setting::UsesXboxCaptions,
                 is_kept: false,
@@ -1011,15 +974,6 @@ mod tests {
             }),
             Ok(Told::CaptionStyle { style: Some(style) }),
             Ok(Told::CaptionStyle { style: None }),
-            Ok(Told::Connection(connection)),
-            Ok(Told::SpeedTested {
-                notice: Some(notice),
-            }),
-            Ok(Told::SpeedTested { notice: None }),
-            Ok(Told::LearnedLimitReset { is_done: true }),
-            Ok(Told::Saved(changed)),
-            Ok(Told::AccountsChanged { is_done: true }),
-            Ok(Told::ServerReady(ready)),
             Ok(Told::QrCode {
                 ticket: 7,
                 svg: Some(svg),
@@ -1038,7 +992,6 @@ mod tests {
         assert_eq!((look.accent_text, look.accent), (0xFF80_C0FF, 0xFF4C_AF50));
         assert_eq!(file, "file");
         assert_eq!(text, "a film ");
-        assert_eq!(username, "account");
         assert_eq!(
             (time.as_str(), day.as_str()),
             ("2026-11-02T03:00:00Z", "Nov 2")
@@ -1050,37 +1003,6 @@ mod tests {
             ..CaptionStyle::default()
         };
         assert_eq!(*style, captions);
-        let state = ConnectionStateInput {
-            probe: Some(ProbeInput {
-                kbps: 48_000,
-                lower_bound: true,
-                measured_at_ticks: Some(639_182_664_000_000_000),
-                transport: Some("wifi".into()),
-            }),
-            playback_sample: Some(PlaybackSampleInput {
-                kbps: 52_000,
-                measured_at_ticks: None,
-            }),
-            learned_limit: Some(LearnedLimitInput {
-                kbps: 44_000,
-                observed_month: Some(10),
-                observed_day: Some(18),
-            }),
-            auto_budget_kbps: Some(35_000),
-        };
-        assert_eq!(connection.state, Some(state));
-        assert!(connection.offered && !connection.metered && !connection.is_testing);
-        let busy = SpeedNotice {
-            kind: ConnectionSpeedNoticeKind::TryAgain,
-            retry_after_ms: Some(30_000),
-        };
-        assert_eq!(*notice, busy);
-        assert_eq!(**changed, SavedServerState::default());
-        let server = ReadyServer {
-            address: "https://cinema.example".into(),
-            name: None,
-            can_go_back: true,
-        };
-        assert_eq!((ready, svg.as_str()), (&server, "<svg/>"));
+        assert_eq!(svg, "<svg/>");
     }
 }

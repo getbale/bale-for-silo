@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Core.Settings;
 using Bale.Xbox.Controls;
@@ -18,8 +17,6 @@ internal sealed partial class HostedPage
 {
     private readonly PagesElement _element;
     private readonly HashSet<string> _parts;
-    private readonly bool _isSample;
-    private readonly string? _closedProfile;
     private readonly LibraryBrowseSettings? _library;
     /// <summary>Null for a page that is nobody's: whoever is signed in can change under it.</summary>
     private readonly SiloClient? _client;
@@ -34,8 +31,6 @@ internal sealed partial class HostedPage
         Page = new AppPage(wanted.GetProperty("page").GetUInt64());
         _parts = wanted.GetProperty("parts").EnumerateArray().Select(part => part.GetString()!).ToHashSet(StringComparer.Ordinal);
         Kind = Text(wanted, "kind")!;
-        _isSample = Is(wanted, "is_sample");
-        _closedProfile = Text(wanted, "closed_profile");
         if (_parts.Contains("accent_text")) _client = Session.Client;
         _profile = _client?.ProfileId;
         if (_client is { } client && wanted.GetProperty("library") is { ValueKind: JsonValueKind.Object } library)
@@ -47,7 +42,7 @@ internal sealed partial class HostedPage
     /// <summary>Which page (native/bale-app/src/navigation/target.rs's <c>kind</c>), for the log.</summary>
     internal string Kind { get; }
 
-    internal bool IsShell => _parts.Contains("viewer");
+    internal bool IsShell => Kind == "shell";
 
     internal bool IsTitle => _parts.Contains("playback");
 
@@ -56,19 +51,14 @@ internal sealed partial class HostedPage
     /// <summary>It left the screen. Something that it asked for before may still come.</summary>
     private bool _wasLeft;
 
-    /// <summary>The viewer it was opened for is still the one who is here. Who's watching is the account's, whichever profile is open.</summary>
-    private bool IsForViewer => _client is null
-        || (ReferenceEquals(_client, Session.Client) && (_client.ProfileId == _profile || _parts.Contains("last_viewer")));
+    /// <summary>The viewer it was opened for is still the one who is here.</summary>
+    private bool IsForViewer => _client is null || (ReferenceEquals(_client, Session.Client) && _client.ProfileId == _profile);
 
     // ---- On and off the screen
 
     /// <summary>What the page starts with, and hears of from now on.</summary>
     internal byte[] Attach()
     {
-        // First: another thread can change them while the page opens.
-        FollowSaved();
-        if (IsSettings) ConnectionSpeedService.Changed += OnConnectionChanged;
-        if (IsShell) AppSession.Heard += OnSessionNews;
         var today = DateTime.Today;
         KnownArtwork? artwork = null;
         if (_client is { } reader && _parts.Contains("artwork"))
@@ -77,39 +67,17 @@ internal sealed partial class HostedPage
             _artworkGeneration = artwork.Generation;
         }
         return AppPage.Attach(_parts.Contains("accent_text") ? RustUi.AccentTextArgb() : 0, ProfileAccent.Mark, NumberFormatInfo.CurrentInfo,
-            DateOnly.FromDateTime(today), viewer: IsShell && _client is { } viewer ? viewer.RequestsViewer : 0,
-            time: _parts.Contains("local_time") ? LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat) : null,
+            DateOnly.FromDateTime(today), time: _parts.Contains("local_time") ? LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat) : null,
             artwork: artwork, playback: IsTitle && _client is { } player ? Playback(player) : null,
             tomorrow: _parts.Contains("tomorrow") ? new DateTimeOffset(today.AddDays(1)).ToUnixTimeSeconds() : null,
-            lastViewer: _client is { } last && _parts.Contains("last_viewer") ? LastViewerOf(last) : null,
-            xbox: IsSettings && _client is { } setter ? OnThisXboxOf(setter) : null,
-            saved: _followed?.Snapshot, signIn: SignIn());
+            xbox: IsSettings && _client is { } setter ? OnThisXboxOf(setter) : null);
     }
 
     internal void Close()
     {
         _wasLeft = true;
-        LeaveSaved();
-        ConnectionSpeedService.Changed -= OnConnectionChanged;
-        AppSession.Heard -= OnSessionNews;
-        _countsRead?.Cancel();
-        _accountRead?.Cancel();
         _rest?.Stop();
         _headStart = null;
-    }
-
-    private async void OnSessionNews(AppNews news)
-    {
-        if (news != AppNews.Reachability) return;
-        try
-        {
-            await _element.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
-                Page.Tell("reachability", json => json.WriteBoolean("is_offline", AppSession.IsServerUnreachable)));
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Offline indicator", ex);
-        }
     }
 
     // ---- What the page asks for
@@ -124,11 +92,9 @@ internal sealed partial class HostedPage
             if (isOnScreen && isCurrent) OnShellRequest(what, request);
             return;
         }
-        if (OnReadingRequest(what, request) || OnAnyRequest(what, request)) return;
+        if (OnReadingRequest(what, request) || OnAnyRequest(what, request) || OnSignInRequest(what, request, isOnScreen)) return;
         if (isOnScreen && isCurrent && OnTitleRequest(what, request)) return;
-        if (_parts.Contains("saved")) OnSavedRequest(what, request, isOnScreen);
-        else if (IsSettings) OnSettingsRequest(what, request, isCurrent);
-        else if (isOnScreen && isCurrent && !_isSample) OnProfileRequest(what, request);
+        if (IsSettings) OnSettingsRequest(what, request, isCurrent);
     }
 
     private void OnShellRequest(string? what, JsonElement request)
@@ -145,9 +111,6 @@ internal sealed partial class HostedPage
                     },
                     Text(item, "name")!, Is(item, "selected"))).ToArray();
                 _element.Bar.Announce(items, Whole(request, "focused") ?? -1);
-                break;
-            case "profile_count":
-                Session.RecordProfileCount(_client!, request.GetProperty("count").GetInt32());
                 break;
         }
     }
@@ -215,7 +178,4 @@ internal sealed partial class HostedPage
 
     private static int? Whole(JsonElement json, string name) =>
         json.GetProperty(name) is { ValueKind: JsonValueKind.Number } number ? number.GetInt32() : null;
-
-    internal static Uri? Picture(JsonElement profile) =>
-        Uri.TryCreate(Text(profile, "picture"), UriKind.Absolute, out var picture) ? picture : null;
 }

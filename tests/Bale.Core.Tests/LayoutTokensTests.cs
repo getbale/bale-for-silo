@@ -194,23 +194,15 @@ public sealed class LayoutTokensTests
     }
 
     [Fact]
-    public void XboxSlotScrollAndFocusUseTheRenderGrid()
+    public void XboxSlotsUseTheRenderGrid()
     {
         var tokens = LayoutTokens.Xbox;
         foreach (var cards in new[] { tokens.Poster, tokens.Wide, tokens.Cast })
         {
-            var rail = RailSlotLayout.FromTokens(tokens, cards);
-            Assert.Equal(cards.Pitch, rail.Pitch);
-            Assert.Equal(54, rail.FrameStart);
-            Assert.Equal(906, rail.FrameEnd);
-            Assert.Equal(48, rail.FocusedStart(1, tokens.FocusReach));
-            Assert.Equal(912, rail.FocusedEnd(1, tokens.FocusReach));
+            Assert.Equal(54, cards.LeftPositions[0]);
+            Assert.Equal(906, cards.LeftPositions[^1] + cards.Width, 6);
             // The hint card is just the next card in its slot, past the right safe line.
-            Assert.InRange(rail.FrameStart + rail.VisibleSlots * rail.Pitch, tokens.SafeRight, tokens.Platform.Width);
-            var count = rail.VisibleSlots + 3;
-            Assert.Equal(rail.Pitch, rail.ScrollOffset(rail.VisibleSlots, count, 0));
-            Assert.Equal(3 * rail.Pitch, rail.ScrollOffset(count - 1, count, 0));
-            Assert.Equal(rail.MaxOffset(count), rail.ExtentWidth(count) - tokens.Platform.Width);
+            Assert.InRange(cards.LeftPositions[^1] + cards.Pitch, tokens.SafeRight, tokens.Platform.Width);
         }
     }
 

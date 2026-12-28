@@ -12,14 +12,15 @@ const NOW: i64 = 1_798_286_400;
 /// A server that measures the speed, and has measured 48 Mbps three minutes ago.
 fn measured() -> Connection {
     let ticks = (NOW - 180) * 10_000_000 + 621_355_968_000_000_000;
-    let connection = json!({
-        "state": {
-            "probe": { "kbps": 48_000, "lower_bound": false, "measured_at_ticks": ticks, "transport": "wifi" },
-            "playback_sample": null, "learned_limit": null, "auto_budget_kbps": 35_000
-        },
-        "offered": true, "metered": false, "is_testing": false
+    let state = json!({
+        "probe": { "kbps": 48_000, "lower_bound": false, "measured_at_ticks": ticks, "transport": "wifi" },
+        "playback_sample": null, "learned_limit": null, "auto_budget_kbps": 35_000
     });
-    serde_json::from_value(connection).unwrap()
+    Connection {
+        state: serde_json::from_value(state).unwrap(),
+        offered: true,
+        ..Connection::default()
+    }
 }
 
 fn limited() -> Connection {

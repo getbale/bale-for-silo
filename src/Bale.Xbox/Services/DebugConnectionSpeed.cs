@@ -1,5 +1,6 @@
 #if DEBUG_SERVER
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Bale.Core.Playback;
 
@@ -8,10 +9,13 @@ namespace Bale.Xbox.Services;
 /// <summary>`bale-debug.sh speed [check|test]`: the connection speed state, a check, or Test speed.</summary>
 internal static class DebugConnectionSpeed
 {
+    [DllImport("bale_native.dll", ExactSpelling = true)] private static extern int bale_app_window_test_connection(int isTest);
+
     internal static string Describe()
     {
         if (Session.Client is not { } client) return "no server\n";
         var speed = client.Playback.Speed;
+        var (heldUntil, lastTest) = speed.Tests;
         var now = DateTimeOffset.UtcNow;
         var builder = new StringBuilder();
         if (speed.Schedule is not { } schedule) builder.Append("Schedule: none (no connection_speed_v1 or not read yet)\n");
@@ -23,9 +27,9 @@ internal static class DebugConnectionSpeed
         if (state?.PlaybackSample is { } sample)
             builder.Append(CultureInfo.InvariantCulture, $"Playback sample: {sample.Kbps} kbps age={(now - sample.MeasuredAt).TotalMinutes:0} min\n");
         if (state?.LearnedLimit is { } limit) builder.Append(CultureInfo.InvariantCulture, $"Learned limit: {limit.Kbps} kbps\n");
-        builder.Append(CultureInfo.InvariantCulture, $"Metered: {speed.Metered} held_until={speed.HeldUntil?.ToString("u", CultureInfo.InvariantCulture) ?? "none"}\n");
+        builder.Append(CultureInfo.InvariantCulture, $"Metered: {speed.Metered} held_until={heldUntil?.ToString("u", CultureInfo.InvariantCulture) ?? "none"}\n");
         builder.Append(CultureInfo.InvariantCulture, $"Start estimate: {speed.StartEstimate(now)?.ToString(CultureInfo.InvariantCulture) ?? "none"} kbps\n");
-        builder.Append("Last test: ").Append(ConnectionSpeedService.LastOutcome).Append('\n');
+        builder.Append("Last test: ").Append(lastTest).Append('\n');
         return builder.ToString();
     }
 
@@ -33,13 +37,15 @@ internal static class DebugConnectionSpeed
     {
         if (mode == "check")
         {
-            ConnectionSpeedService.Check("debug");
+            bale_app_window_test_connection(0);
             await Task.Delay(TimeSpan.FromSeconds(9));
             return Describe();
         }
         if (mode != "test") return "mode must be check or test\n";
-        var outcome = await ConnectionSpeedService.TestNowAsync();
-        return (outcome is null ? "Test speed not run (media active or no schedule)\n" : "") + Describe();
+        // It comes back when the test is over, and what was found with it a moment later.
+        var wasRun = await Task.Run(() => bale_app_window_test_connection(1)) != 0;
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        return (!wasRun ? "Test speed not run (media active or no schedule)\n" : "") + Describe();
     }
 }
 #endif

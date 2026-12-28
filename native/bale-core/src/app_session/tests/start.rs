@@ -1,7 +1,7 @@
 //! What the app opens on, and with which login.
 
 use super::*;
-use crate::app_session::start::{Opens, Remembered};
+use crate::app_session::start::Opens;
 
 fn silent() -> TestServer {
     TestServer::start(|_| Reply::status(503))
@@ -48,25 +48,26 @@ fn one_account_opens_and_its_picker_waits_unless_the_viewer_chose_otherwise() {
     app.remember(&alex, "p1");
     let opens = Opens::Account {
         server: address.clone(),
-        profile: None,
     };
     assert_eq!(app.session.open_page(), Ok(opens));
     // The proof stays in the vault until its profile opens.
     let kept = sign_in(&app.client()).kept().unwrap();
     assert_eq!(kept.proof, None);
+    assert_eq!(app.session.shown(), Shown::default());
+    assert_eq!(app.session.automatic_profile(), Ok(None));
 
     app.opens_last_profile();
-    let opens = Opens::Account {
-        server: address,
-        profile: Some(Remembered {
-            name: some("One"),
-            picture: None,
-        }),
-    };
+    assert_eq!(app.session.automatic_profile(), Ok(some("p1")));
+    let opens = Opens::Account { server: address };
     assert_eq!(app.session.open_page(), Ok(opens));
     let client = app.client();
     assert_eq!(sign_in(&client).known().profile, some("p1"));
     assert_eq!(sign_in(&client).kept().unwrap().proof, some("proof"));
+    let remembered = Shown {
+        name: some("One"),
+        picture: None,
+    };
+    assert_eq!(app.session.shown(), remembered);
 }
 
 #[test]
@@ -128,10 +129,7 @@ fn a_prepared_login_is_only_for_its_own_server() {
     let address = app.uses(&server);
     app.add("alex");
     app.session.open_saved(&address).unwrap();
-    let other = ApiSession::of_viewer("https://other.example.com".into(), Vec::new());
-    app.session
-        .connect("https://other.example.com", sign_in(&other))
-        .unwrap();
+    let other = app.session.connect("https://other.example.com").unwrap();
     assert!(held(&other).is_none());
 }
 
@@ -146,11 +144,8 @@ fn a_prepared_login_is_only_for_its_own_account() {
         let list = &app.session.list;
         list.activate_account(&alex.server_id, id).unwrap();
         app.session.open_saved(&address).unwrap();
-        (app.session)
-            .switch_account(&alex.server_id, next, &Shown::default())
-            .unwrap();
-        let client = ApiSession::of_viewer(address.clone(), Vec::new());
-        app.session.connect(&address, sign_in(&client)).unwrap();
+        (app.session).switch_account(&alex.server_id, next).unwrap();
+        let client = app.session.connect(&address).unwrap();
         assert!(held(&client).is_none());
     }
 }

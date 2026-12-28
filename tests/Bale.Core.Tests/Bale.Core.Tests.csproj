@@ -33,12 +33,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugFileProbe.cs" Link="DebugFileProbe.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSubtitleEvents.cs" Link="DebugSubtitleEvents.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugUrl.cs" Link="PlayerPage.DebugUrl.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Exercise Xbox's pure layout math on Linux without referencing UWP/XAML. -->
-    <Compile Include="../../src/Bale.Xbox/Services/CardRailMetrics.cs" Link="CardRailMetrics.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/RailScrollState.cs" Link="RailScrollState.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/UiResidencyState.cs" Link="UiResidencyState.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/ArtworkIdentity.cs" Link="ArtworkIdentity.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugUiMemory.cs" Link="DebugUiMemory.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/XboxAudioCapabilities.cs" Link="XboxAudioCapabilities.cs" />
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->
@@ -52,7 +46,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugMemoryPressurePlan.cs" Link="DebugMemoryPressurePlan.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugMemorySplit.cs" Link="DebugMemorySplit.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugRustMemory.cs" Link="DebugRustMemory.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugArtworkMemory.cs" Link="DebugArtworkMemory.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSampleMemory.cs" Link="DebugSampleMemory.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Stats.cs" Link="DebugServer.Stats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Gc.cs" Link="DebugServer.Gc.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -64,7 +57,6 @@
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Navigation.cs" Link="DebugServer.Navigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.DebugNavigation.cs" Link="PlayerPage.DebugNavigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/Log.cs" Link="Log.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/Artwork.cs" Link="Artwork.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugCodecNames.cs" Link="DebugCodecNames.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlaytest.cs" Link="DebugPlaytest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegPlaytest.cs" Link="DebugFfmpegPlaytest.cs" />
@@ -162,6 +154,7 @@
     <None Include="../../src/Bale.Xbox/Package.appxmanifest" Link="Package.appxmanifest" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Build/FFmpegManifest.xslt" Link="FFmpegManifest.xslt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Core/SiloClient.cs" Link="SiloClient.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Core/SiloClient.AppPages.cs" Link="SiloClient.AppPages.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/Bale.Cli/PlayPlanCommand.cs" Link="PlayPlanCommand.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/Bale.Cli/Program.cs" Link="CliProgram.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Capabilities.cs" Link="DebugServer.Capabilities.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -230,7 +223,6 @@
     <!-- Test focus retry coordination against a minimal event/tree stand-in, not the UWP runtime. -->
     <Compile Include="../../src/Bale.Xbox/Services/FocusRetry.cs" Link="FocusRetry.cs" />
     <!-- Check declarative Skyline geometry/states on Linux; this does not render or compile UWP. -->
-    <None Include="../../src/Bale.Xbox/Themes/Skyline.xaml" Link="Skyline.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Import Project="../../src/Bale.Xbox/Build/FfmpegWrapperVersion.targets" />

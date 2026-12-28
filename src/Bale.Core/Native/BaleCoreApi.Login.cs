@@ -71,30 +71,8 @@ internal sealed partial class BaleCoreApi
         json.WriteString("proof", proof);
     });
 
-    /// <summary>
-    /// The app works with this client from now on (native/bale-core/src/app_session.rs): a login that was saved is opened with
-    /// it, and what becomes of the login is saved.
-    /// </summary>
-    public void BecomeOpen() => ChangeLogin("become_open");
-
-    /// <summary>The server ended the session, which is saved for the account.</summary>
-    /// <returns>Whether the sign-in page has to open: not twice, and not for a client that the app has left.</returns>
-    public bool Expire() => ChangeLogin("expire", null, BaleCoreApiJson.Default.Boolean);
-
-    /// <summary>How many profiles the account has; nothing happens once the app works with another client.</summary>
-    public void RecordProfileCount(int count) => ChangeLogin("profile_count", json => json.WriteNumber("count", count));
-
     /// <summary>Keeps the login in this file from now on, for the command-line tool. False: nobody is signed in.</summary>
     public bool KeepInFile(string path) => ChangeLogin("keep_in_file", json => json.WriteString("path", path), BaleCoreApiJson.Default.Boolean);
-
-    /// <returns>What <see cref="ReopenProfile"/> needs; null when there is no way back.</returns>
-    public LoginClosed? CloseProfile() => ChangeLogin("close_profile", null, BaleCoreApiJson.Default.LoginClosed);
-
-    /// <summary>Asks the server whether the closed profile may be opened again. Once: false after that.</summary>
-    public Task<bool> VerifyClosedProfileAsync(LoginViewer since, CancellationToken cancellationToken) =>
-        CallAsync("login.verify_closed", BaleCoreApiJson.Default.Boolean, cancellationToken, json => since.Write(json, "since"));
-
-    public bool ReopenProfile(LoginViewer since) => ChangeLogin("reopen", json => since.Write(json, "since"), BaleCoreApiJson.Default.Boolean);
 
     /// <summary>
     /// The headers of a request that C# or a player's stream sends, once the login is renewed if it has to be. Without a login
@@ -204,6 +182,3 @@ internal readonly record struct LoginViewer(ulong Account, ulong Selection)
         json.WriteEndObject();
     }
 }
-
-/// <summary>A profile that was closed, and who acts since.</summary>
-internal sealed record LoginClosed(LoginViewer Since, string Profile);

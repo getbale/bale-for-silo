@@ -36,16 +36,6 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
             json!("above_1080p"),
         ),
         (of("calendar_filter", json!({})), json!(null), json!("all")),
-        (
-            of("server_name", server.clone()),
-            json!(null),
-            json!("Home"),
-        ),
-        (
-            of("server_mark", server.clone()),
-            json!(null),
-            json!("https://tv.example/m"),
-        ),
         (of("server_accent", server), json!(null), json!("#102030")),
         (
             of("profile_accent", json!({ "profile_scope": "p" })),
@@ -95,7 +85,7 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
         );
     }
     let all = settings.all().unwrap();
-    assert_eq!(all.len(), 13);
+    assert_eq!(all.len(), 11);
     assert!(
         all.iter()
             .all(|(name, _)| names::of_setting(name).is_some())
@@ -105,7 +95,7 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
 #[test]
 fn a_failure_says_nothing_of_what_was_asked() {
     let (stores, _, _) = new_device();
-    let of_secret = json!({ "setting": "server_name", "server": "secret", "value": 7 });
+    let of_secret = json!({ "setting": "server_accent", "server": "secret", "value": 7 });
     let accent = json!({ "setting": "profile_accent", "profile_scope": "secret", "value": 7 });
     let nothing = json!({ "setting": "secret" });
     for (stores, name, input) in [

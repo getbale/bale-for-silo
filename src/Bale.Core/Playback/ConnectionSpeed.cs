@@ -6,7 +6,7 @@ namespace Bale.Core.Playback;
 /// <summary>
 /// silo-server's connection speed test (docs/design/2026-10-17-buffering-quality.md, "Connection speed test"
 /// and "Reporting and display"; docs/playback-api.md "Bandwidth probe"). Wire shapes and the client rules
-/// for when a reading is current, when to test and what a playback start sends.
+/// for when a reading is current and what a playback start sends. When to test is native/bale-core/src/connection_speed.rs's.
 /// </summary>
 public static class ConnectionSpeed
 {
@@ -51,30 +51,12 @@ public sealed record ConnectionProbeV2(int Kbps, bool LowerBound, DateTimeOffset
 public sealed record ConnectionSampleV2(int Kbps, DateTimeOffset MeasuredAt);
 public sealed record ConnectionLearnedLimitV2(int Kbps, DateTimeOffset ObservedAt, DateTimeOffset? ExpiresAt);
 
-/// <summary>POST /api/v2/playback/bandwidth-probe/results.</summary>
-public sealed record ConnectionProbeReportV2(int Kbps, long Bytes, int DurationMs, string Transport, bool LowerBound, bool Manual);
-
-/// <summary>The client rules for a reading ("When to test").</summary>
+/// <summary>The client rules for a reading that a start sends.</summary>
 public static class ConnectionSpeedPolicy
 {
     /// <summary>A reading is current while it is younger than the server's bandwidth_probe_max_age_seconds.</summary>
     public static bool Current(DateTimeOffset measuredAt, ConnectionSpeedSchedule schedule, DateTimeOffset now) =>
         now - measuredAt < schedule.MaxAge && measuredAt <= now + TimeSpan.FromMinutes(5);
-
-    /// <summary>
-    /// Whether the current reading proves the link, so no automatic test is due. A settled probe proves it;
-    /// a lower bound (a quick test that reached its target, or a playback sample) only while it is at least
-    /// the current target. Without a target any current reading proves it.
-    /// </summary>
-    public static bool ProvesLink(ConnectionStateV2 state, ConnectionSpeedSchedule schedule, DateTimeOffset now)
-    {
-        var probe = state.Probe is { } p && Current(p.MeasuredAt, schedule, now) ? p : null;
-        var sample = state.PlaybackSample is { } s && Current(s.MeasuredAt, schedule, now) ? s : null;
-        if (probe is null && sample is null) return false;
-        if (schedule.TargetKbps is not { } target) return true;
-        if (probe is { LowerBound: false }) return true;
-        return Math.Max(probe?.Kbps ?? 0, sample?.Kbps ?? 0) >= target;
-    }
 
     /// <summary>A playback start sends the highest current reading (probe or playback sample), as "probe".</summary>
     public static int? Estimate(ConnectionStateV2? state, ConnectionSpeedSchedule? schedule, DateTimeOffset now)
@@ -86,26 +68,9 @@ public static class ConnectionSpeedPolicy
             best = Math.Max(best ?? 0, sample.Kbps);
         return best is >= ConnectionSpeedMeter.MinKbps and <= ConnectionSpeedMeter.MaxKbps ? best : null;
     }
-
-    /// <summary>An automatic quick test is due: allowed by the server, nothing current proves the link, no 429 hold.</summary>
-    public static bool AutomaticTestDue(ConnectionStateV2 state, ConnectionSpeedSchedule schedule, DateTimeOffset now,
-        DateTimeOffset? heldUntil) =>
-        schedule.Automatic && !ProvesLink(state, schedule, now) && (heldUntil is not { } until || now >= until);
-
-    /// <summary>
-    /// Settings' rate text: Mbps rounded down, one decimal below 10 Mbps, whole from 10, kbps below 1 Mbps,
-    /// no digit grouping. Rounding down keeps lower bounds and budgets from overstating the link.
-    /// </summary>
-    public static string FormatRate(int kbps)
-    {
-        if (kbps < 1000) return kbps.ToString(CultureInfo.InvariantCulture) + " kbps";
-        if (kbps < 10_000) return (Math.Floor(kbps / 100.0) / 10).ToString("0.0", CultureInfo.InvariantCulture) + " Mbps";
-        return (kbps / 1000).ToString(CultureInfo.InvariantCulture) + " Mbps";
-    }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ConnectionStateV2))]
-[JsonSerializable(typeof(ConnectionProbeReportV2))]
 internal sealed partial class ConnectionSpeedJson : JsonSerializerContext;

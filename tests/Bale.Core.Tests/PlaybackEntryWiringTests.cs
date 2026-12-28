@@ -15,7 +15,7 @@ public sealed class PlaybackEntryWiringTests
     {
         var root = Path.Combine(AppContext.BaseDirectory, "xbox-src");
         var files = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories);
-        Assert.True(files.Length >= 200, $"only {files.Length} Xbox sources found");
+        Assert.True(files.Length >= 150, $"only {files.Length} Xbox sources found");
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);

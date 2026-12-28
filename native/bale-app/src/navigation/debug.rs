@@ -47,6 +47,16 @@ impl Navigation {
                 self.close_previews(host, true);
                 self.open_preview(host, preview);
             }
+            Event::DebugFailAccountChange => {
+                let page = self.page_on_screen();
+                let asked = page.and_then(|page| match page.target {
+                    Target::ChangeAccount { is_sample } => Some((page.id, is_sample)),
+                    _ => None,
+                });
+                if let Some((page, is_sample)) = asked {
+                    self.accounts_changed(page, false, is_sample);
+                }
+            }
             Event::DebugClosePreviews => _ = self.close_previews(host, true),
             _ => {}
         }

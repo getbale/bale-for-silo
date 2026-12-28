@@ -1,14 +1,14 @@
 {
   "asks": [
-    { "ask": "call", "call": "open_page" },
-    { "ask": "call", "call": "keep_login", "ticket": 7 },
-    { "ask": "facts", "of": "shell" },
+    { "ask": "call", "call": "shell_comes" },
+    { "ask": "call", "call": "load_play", "page": 4, "content_id": "film", "library": null },
     { "ask": "facts", "of": "library", "library_id": "7", "media_type": null },
     { "ask": "facts", "of": "calendar" },
-    { "ask": "facts", "of": "requests" },
-    { "ask": "attach", "page": 4, "kind": "title", "parts": ["accent_text", "artwork", "playback", "tomorrow"], "is_sample": false, "closed_profile": null, "library": null },
-    { "ask": "attach", "page": 5, "kind": "profiles", "parts": ["accent_text", "last_viewer"], "is_sample": false, "closed_profile": "sam", "library": null },
-    { "ask": "attach", "page": 6, "kind": "sign-in", "parts": ["saved", "sign_in"], "is_sample": false, "closed_profile": null, "library": null },
+    { "ask": "attach", "page": 4, "kind": "title", "parts": ["accent_text", "artwork", "playback", "tomorrow"], "library": null },
+    { "ask": "attach", "page": 5, "kind": "profiles", "parts": ["accent_text"], "library": null },
+    { "ask": "attach", "page": 6, "kind": "sign-in", "parts": [], "library": null },
+    { "ask": "device" },
+    { "ask": "session" },
     { "ask": "request", "page": 4, "is_on_screen": true, "is_current": false, "request": { "request": "day", "time": "2026-11-02T03:00:00Z" } },
     { "ask": "closed", "page": 4 },
     { "ask": "take_focus" },
@@ -18,6 +18,36 @@
     { "ask": "player_is_gone" },
     { "ask": "player_back" },
     { "ask": "cannot_draw", "page": 4 },
-    { "ask": "settled" }
-  ]
+    { "ask": "settled" },
+    { "ask": "close_player", "leave": 1 },
+    { "ask": "collect", "leave": 1, "wait_ms": 3000 },
+    { "ask": "release_idle", "why": "suspend" },
+    { "ask": "left", "leave": 1 },
+    { "ask": "read_audio_output" },
+    { "ask": "player_goes_back" },
+    { "ask": "network" },
+    { "ask": "connection", "schedule": null, "state": null, "is_metered": false, "held_until": null, "last_test": "" },
+    { "ask": "connection", "schedule": { "probe": "https://silo.test/probe", "target_kbps": 115000, "is_automatic": true, "max_age_seconds": 604800 },
+      "state": { "connection": "c", "probe": { "kbps": 48000, "lower_bound": true, "measured_at": "2026-12-23T11:00:00Z", "transport": "wifi" },
+        "playback_sample": { "kbps": 52000 }, "learned_limit": { "kbps": 44000, "observed_at": "2026-10-17T20:00:00Z", "expires_at": null },
+        "auto_budget_kbps": 35000 }, "is_metered": true, "held_until": 17946576000000000, "last_test": "48 Mbps Accepted" },
+    { "ask": "read_playback_settings" },
+    { "ask": "local_day", "time": 1792267200 }
+  ],
+  "network": { "is_metered": true, "transport": "cellular" },
+  "local_day": { "month": 10, "day": 18 },
+  "system": [
+    { "event": "entered_background", "leave": 1 },
+    { "event": "suspending", "leave": 2, "time_left_ms": 5000 },
+    { "event": "resuming", "is_visible": false },
+    { "event": "left_background" },
+    { "event": "visible", "is_visible": true },
+    { "event": "player_closed", "leave": 1 },
+    { "event": "collected", "leave": 1 }
+  ],
+  "device": { "name": "Living Room", "platform": "xbox", "headers": [
+    ["User-Agent", "Bale/0.1.0 (Test Xbox; dev)"], ["X-Silo-Device-Id", "device"], ["X-Device-ID", "device"],
+    ["X-Silo-Device-Name", "Living Room"], ["X-Silo-Device-Platform", "xbox"], ["X-Silo-Client", "Bale"],
+    ["X-Silo-Client-Version", "0.1.0"], ["X-Silo-Client-Build", "1"], ["X-Silo-Client-Channel", "dev"],
+    ["X-Silo-Client-Family", "tv"]] }
 }

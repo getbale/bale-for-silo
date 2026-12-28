@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 using Bale.Core.Browse;
+using Bale.Core.Connection;
 
 namespace Bale.Core.Native;
 
@@ -12,47 +13,11 @@ namespace Bale.Core.Native;
 /// </summary>
 public static class WindowAnswer
 {
-    /// <summary>There was nothing to do.</summary>
+    /// <summary>There was nothing to do, or it went wrong.</summary>
     public static byte[] NotDone { get; } = Json(_ => { });
-
-    /// <summary>It went wrong, which is something else.</summary>
-    public static byte[] Failed { get; } = Json(json => json.WriteBoolean("has_failed", true));
 
     /// <summary>For a call that only says whether something is so, too.</summary>
     public static byte[] Done(bool isDone = true) => isDone ? Json(json => json.WriteBoolean("is_done", true)) : NotDone;
-
-    /// <param name="page">Which page the saved servers and accounts lead to: change_account, address, login or account.</param>
-    public static byte[] Opens(string page) => Json(json =>
-    {
-        json.WriteBoolean("is_done", true);
-        json.WriteString("opens", page);
-    });
-
-    /// <param name="id">Null: there is none.</param>
-    public static byte[] Profile(string? id) => id is null ? NotDone : Json(json =>
-    {
-        json.WriteBoolean("is_done", true);
-        json.WriteString("profile", id);
-    });
-
-    /// <summary>A server is gone.</summary>
-    /// <param name="wasOpen">It was the one that is open.</param>
-    public static byte[] Removed(bool wasOpen) => Json(json =>
-    {
-        json.WriteBoolean("is_done", true);
-        if (wasOpen) json.WriteBoolean("was_open", true);
-    });
-
-    /// <summary>What the shell starts with.</summary>
-    /// <param name="name">What its menu calls the viewer.</param>
-    /// <param name="server">What the server is called.</param>
-    /// <param name="picture">The profile's.</param>
-    public static byte[] ShellFacts(string name, string server, Uri? picture) => Json(json =>
-    {
-        json.WriteString("name", name);
-        json.WriteString("server", server);
-        json.WriteString("picture", picture?.AbsoluteUri);
-    });
 
     /// <summary>What the Calendar starts with.</summary>
     /// <param name="filter">The view that was kept: following, trending or all.</param>
@@ -74,9 +39,37 @@ public static class WindowAnswer
         json.WriteBoolean("preserve", preserve);
     });
 
-    /// <summary>What the Requests pages start with.</summary>
-    /// <param name="viewer"><see cref="SiloClient.RequestsViewer"/>.</param>
-    public static byte[] RequestsFacts(long viewer) => Json(json => json.WriteNumber("requests_viewer", viewer));
+    /// <summary>What a server gets to know of this Xbox (native/bale-app/src/host.rs's <c>SignInDevice</c>).</summary>
+    public static byte[] Device(ClientIdentity device) => Json(json =>
+    {
+        json.WriteString("name", device.DeviceName);
+        json.WriteString("platform", device.Platform);
+        json.WriteStartArray("headers");
+        foreach (var (name, value) in SiloRequestHeaders.All(device))
+        {
+            json.WriteStartArray();
+            json.WriteStringValue(name);
+            json.WriteStringValue(value);
+            json.WriteEndArray();
+        }
+        json.WriteEndArray();
+    });
+
+    /// <summary>The network now (native/bale-core/src/connection_speed.rs's <c>Network</c>).</summary>
+    /// <param name="transport">wifi, ethernet, cellular or other.</param>
+    public static byte[] Network(bool isMetered, string transport) => Json(json =>
+    {
+        json.WriteBoolean("is_metered", isMetered);
+        json.WriteString("transport", transport);
+    });
+
+    /// <summary>The day of a moment on the viewer's calendar.</summary>
+    public static byte[] LocalDay(DateTimeOffset moment, TimeZoneInfo zone) => Json(json =>
+    {
+        var local = TimeZoneInfo.ConvertTime(moment, zone);
+        json.WriteNumber("month", local.Month);
+        json.WriteNumber("day", local.Day);
+    });
 
     private static byte[] Json(Action<Utf8JsonWriter> write)
     {

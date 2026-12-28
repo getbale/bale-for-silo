@@ -4,6 +4,7 @@
 //! Every answer has a digest of all the page was built from. The caller sends the digest of the page on screen, and a
 //! read that finds the same again builds no cards.
 
+mod early;
 mod library;
 
 use std::collections::HashSet;
@@ -23,6 +24,7 @@ use crate::catalog::wire::{Section, SectionCollection};
 use crate::page_calls::{Widths, digest_text, read_answer, shown_libraries};
 use crate::session_memory::Memory;
 
+pub use early::read_home_early;
 pub use library::{LibraryArguments, library};
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.
@@ -82,44 +84,73 @@ pub struct LandingFacts {
 #[derive(Default)]
 pub struct KnownItemLimit(Mutex<Option<Option<i64>>>);
 
+/// What the server says for Home. The page is made of it for the caller, who knows what is on screen.
+pub struct HomeRead {
+    sections: Vec<Section>,
+    /// The libraries TV shows, when a row of collections depends on them.
+    shown_library_ids: Option<HashSet<String>>,
+    artwork: ArtworkSettings,
+    digest: DefaultHasher,
+}
+
 pub fn home(
     api: Api,
     contract: &KnownContract,
     item_limit: &KnownItemLimit,
     arguments: &HomeArguments,
 ) -> Result<LandingAnswer, ApiError> {
+    read_home(api, contract, item_limit, &arguments.widths)?.page(api, arguments)
+}
+
+fn read_home(
+    api: Api,
+    contract: &KnownContract,
+    item_limit: &KnownItemLimit,
+    widths: &Widths,
+) -> Result<HomeRead, ApiError> {
     let mut digest = DefaultHasher::new();
-    ("landing.home", &arguments.widths).hash(&mut digest);
+    ("landing.home", widths).hash(&mut digest);
     let (page, artwork) = std::thread::scope(|scope| {
         let artwork = scope.spawn(|| artwork_settings::read(api, contract));
-        let page = home_sections(api, item_limit, &arguments.widths, &mut digest);
+        let page = home_sections(api, item_limit, widths, &mut digest);
         let artwork = artwork.join().unwrap_or_else(|panic| resume_unwind(panic));
         (page, artwork)
     });
     let (sections, shown_library_ids) = page?;
-    let artwork = artwork?;
-
-    let shown_settings = artwork.or(arguments.known);
-    let show_title_art = shown_settings.title_art.unwrap_or(true);
-    let episode_images = shown_settings.episode_images;
-    (show_title_art, episode_images).hash(&mut digest);
-    let shown = arguments.shown.as_deref();
-    let mut answer = finish(&digest, shown, false, || {
-        let options = SectionsOptions {
-            server: api.server.to_owned(),
-            library_id: None,
-            media_scope: None,
-            show_title_art,
-            episode_images,
-            shown_library_ids,
-        };
-        Ok(rows::from_sections(sections, &options))
-    })?;
-    answer.facts.artwork = Some(artwork);
-    Ok(answer)
+    Ok(HomeRead {
+        sections,
+        shown_library_ids,
+        artwork: artwork?,
+        digest,
+    })
 }
 
-/// [`home`] for a page of native/bale-app. What it says of its rows is kept for Customize Home.
+impl HomeRead {
+    fn page(self, api: Api, arguments: &HomeArguments) -> Result<LandingAnswer, ApiError> {
+        let shown_settings = self.artwork.or(arguments.known);
+        let show_title_art = shown_settings.title_art.unwrap_or(true);
+        let episode_images = shown_settings.episode_images;
+        let mut digest = self.digest;
+        (show_title_art, episode_images).hash(&mut digest);
+        let shown = arguments.shown.as_deref();
+        let mut answer = finish(&digest, shown, false, || {
+            let options = SectionsOptions {
+                server: api.server.to_owned(),
+                library_id: None,
+                media_scope: None,
+                show_title_art,
+                episode_images,
+                shown_library_ids: self.shown_library_ids,
+            };
+            Ok(rows::from_sections(self.sections, &options))
+        })?;
+        answer.facts.artwork = Some(self.artwork);
+        Ok(answer)
+    }
+}
+
+/// [`home`] for a page of native/bale-app: with the answer that was asked for [early](read_home_early), when there is one.
+/// What it says of its rows is kept for Customize Home.
 pub fn home_for_a_page(
     api: Api,
     memory: &Memory,
@@ -127,7 +158,11 @@ pub fn home_for_a_page(
 ) -> Result<LandingAnswer, ApiError> {
     let viewer = memory.settings.viewer();
     let (contract, limit) = (&memory.settings_contract, &memory.item_limit);
-    let answer = home(api, contract, limit, arguments)?;
+    let read = match memory.early_home.take(api.stop) {
+        Some(early) => early.answer,
+        None => read_home(api, contract, limit, &arguments.widths),
+    };
+    let answer = read?.page(api, arguments)?;
     if let Some(page) = &answer.page
         && !api.stop.is_stopped()
     {

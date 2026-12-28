@@ -270,66 +270,6 @@ internal struct NativeLayoutTokensTable
     public NativeLayoutText AzRestText;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeEdgeRamp
-{
-    public double Opaque;
-    public double Clear;
-    public double BandStart;
-    public double BandEnd;
-    public byte HasValue;
-    private byte _pad0;
-    private byte _pad1;
-    private byte _pad2;
-    private byte _pad3;
-    private byte _pad4;
-    private byte _pad5;
-    private byte _pad6;
-
-    public readonly EdgeRamp? ToManaged() =>
-        HasValue != 0 ? new EdgeRamp(Opaque, Clear, BandStart, BandEnd) : null;
-
-    public static NativeEdgeRamp From(EdgeRamp? ramp) => ramp is { } r
-        ? new() { Opaque = r.Opaque, Clear = r.Clear, BandStart = r.BandStart, BandEnd = r.BandEnd, HasValue = 1 }
-        : default;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeEdgeFadeMask
-{
-    public double Extent;
-    public NativeEdgeRamp Start;
-    public NativeEdgeRamp End;
-    public byte Vertical;
-    private byte _pad0;
-    private byte _pad1;
-    private byte _pad2;
-    private byte _pad3;
-    private byte _pad4;
-    private byte _pad5;
-    private byte _pad6;
-
-    public readonly EdgeFadeMask ToManaged() =>
-        new(Vertical != 0, Extent, Start.ToManaged(), End.ToManaged());
-
-    public static NativeEdgeFadeMask From(EdgeFadeMask mask) => new()
-    {
-        Extent = mask.Extent,
-        Start = NativeEdgeRamp.From(mask.Start),
-        End = NativeEdgeRamp.From(mask.End),
-        Vertical = Convert.ToByte(mask.Vertical),
-    };
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeAzColumnRow
-{
-    public double Top;
-    public NativeLayoutText Text;
-
-    public readonly AzColumnRow ToManaged() => new(Top, Text.ToManaged());
-}
-
 internal static unsafe class BaleCoreLayout
 {
     private const string Library = "bale_native";
@@ -408,53 +348,6 @@ internal static unsafe class BaleCoreLayout
             return bale_core_layout_accent_backdrop_from_server_color(ptr, value.Length);
     }
 
-    internal static double EdgeRampOpacity(double opaque, double clear, double position) =>
-        bale_core_layout_edge_ramp_opacity(opaque, clear, position);
-
-    internal static double EdgeFadeOpacity(EdgeFadeMask mask, double position)
-    {
-        var native = NativeEdgeFadeMask.From(mask);
-        return bale_core_layout_edge_fade_opacity(&native, position);
-    }
-
-    internal static EdgeFadeMask EdgeFadeForRow(LayoutTokens tokens, double left, double width)
-    {
-        ArgumentNullException.ThrowIfNull(tokens);
-        var native = tokens.Native;
-        return bale_core_layout_edge_fade_for_row(&native, left, width).ToManaged();
-    }
-
-    internal static EdgeFadeMask EdgeFadeForGrid(LayoutTokens tokens, double top, double height, bool alignedGrid)
-    {
-        ArgumentNullException.ThrowIfNull(tokens);
-        var native = tokens.Native;
-        return bale_core_layout_edge_fade_for_grid(&native, top, height, Convert.ToByte(alignedGrid)).ToManaged();
-    }
-
-    internal static EdgeFadeMask EdgeFadeForGrid(LayoutTokens tokens, double top, double height, LayoutBand topFade)
-    {
-        ArgumentNullException.ThrowIfNull(tokens);
-        var native = tokens.Native;
-        return bale_core_layout_edge_fade_for_grid_band(&native, top, height, NativeLayoutBand.From(topFade)).ToManaged();
-    }
-
-    internal static AzColumnRow[] AzColumnRows(LayoutTokens tokens, int highlight)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(highlight);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(highlight, AzColumnLayout.EntryCount);
-        var native = tokens.Native;
-        Span<NativeAzColumnRow> buffer = stackalloc NativeAzColumnRow[AzColumnLayout.EntryCount];
-        fixed (NativeAzColumnRow* ptr = buffer)
-        {
-            var status = bale_core_layout_az_column_rows(&native, highlight, ptr);
-            if (status != LayoutOk)
-                throw new InvalidOperationException($"bale_core rejected A-Z column layout ({status}).");
-        }
-        var rows = new AzColumnRow[AzColumnLayout.EntryCount];
-        for (int i = 0; i < rows.Length; i++) rows[i] = buffer[i].ToManaged();
-        return rows;
-    }
-
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_layout_abi_version();
 
@@ -479,22 +372,4 @@ internal static unsafe class BaleCoreLayout
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_layout_accent_backdrop_from_server_color(char* chars, int length);
 
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern double bale_core_layout_edge_ramp_opacity(double opaque, double clear, double position);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern double bale_core_layout_edge_fade_opacity(NativeEdgeFadeMask* mask, double position);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeEdgeFadeMask bale_core_layout_edge_fade_for_row(NativeLayoutTokensTable* tokens, double left, double width);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeEdgeFadeMask bale_core_layout_edge_fade_for_grid(NativeLayoutTokensTable* tokens, double top, double height, byte alignedGrid);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern NativeEdgeFadeMask bale_core_layout_edge_fade_for_grid_band(NativeLayoutTokensTable* tokens, double top, double height, NativeLayoutBand topFade);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern int bale_core_layout_az_column_rows(
-        NativeLayoutTokensTable* tokens, int highlight, NativeAzColumnRow* outRows);
 }

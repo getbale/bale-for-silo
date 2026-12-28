@@ -21,8 +21,6 @@ internal interface IPlayerCalls
     Task<ConnectionStateV2?> ConnectionAsync();
     /// <param name="probe">Its path on the server.</param>
     Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps);
-    Task<ConnectionSpeedReport> ReportSpeedAsync(ConnectionProbeReportV2 report);
-    Task<bool> ResetLimitAsync();
     /// <summary>Tells the server how a plan of <paramref name="start"/>'s play went.</summary>
     Task<bool> ReportRouteAsync(BufferingPlanSummary summary, PlaybackStartRequestV3 start, string sessionId, PlaybackPlan plan);
 
@@ -42,8 +40,6 @@ internal sealed class PlayerCalls(PlaybackClient player) : IPlayerCalls
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
         player.RunSpeedTestAsync(Schedule(player.Server, probe, targetKbps), mode, default);
-    public Task<ConnectionSpeedReport> ReportSpeedAsync(ConnectionProbeReportV2 report) => player.ReportSpeedTestAsync(report, default);
-    public Task<bool> ResetLimitAsync() => player.ResetLearnedLimitAsync(default);
     public Task<bool> ReportRouteAsync(BufferingPlanSummary summary, PlaybackStartRequestV3 start, string sessionId, PlaybackPlan plan) =>
         player.Assume(sessionId, start, plan, Installation, [PlaybackPlanRecord.Feature]).RememberPlan().SendSummaryAsync(summary, default);
     public string Meaning(Exception error) => $"{PlaybackServerEnds.From(error)} {PlaybackSessionLoss.IsLost(error)}";
@@ -64,8 +60,6 @@ internal sealed class PlayerCallsReference(PlaybackClientReference player) : IPl
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
         player.RunSpeedTestAsync(PlayerCalls.Schedule(player.Server, probe, targetKbps), mode, default);
-    public Task<ConnectionSpeedReport> ReportSpeedAsync(ConnectionProbeReportV2 report) => player.ReportSpeedTestAsync(report, default);
-    public Task<bool> ResetLimitAsync() => player.ResetLearnedLimitAsync(default);
     public Task<bool> ReportRouteAsync(BufferingPlanSummary summary, PlaybackStartRequestV3 start, string sessionId, PlaybackPlan plan) =>
         player.ReportRouteEventAsync(PlaybackRouteEvents.ForPlanSummary(summary, PlanSummaryContext.From(start.PlaybackAttemptId, sessionId, plan,
             "plan-attempt", [PlaybackPlanRecord.Feature]), Installation.InstallationId, "event")!);

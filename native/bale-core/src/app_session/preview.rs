@@ -1,6 +1,5 @@
 //! Made-up servers and accounts, for the debug server's previews of the pages about them: no store, no login and no network.
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -8,21 +7,22 @@ use super::lock;
 use super::saved_list::{InMemory, ListError, SavedList};
 use crate::api::Stop;
 
-/// They last as long as the program: a page can come back to its list.
-static LISTS: Mutex<Option<HashMap<u64, Arc<SavedList>>>> = Mutex::new(None);
+/// The one of the last preview.
+static LATEST: Mutex<Option<Arc<SavedList>>> = Mutex::new(None);
 
-pub fn list(number: u64) -> Option<Arc<SavedList>> {
-    lock(&LISTS).as_ref()?.get(&number).cloned()
+/// None: there was no preview yet, or no list could be made for it.
+pub fn latest() -> Option<Arc<SavedList>> {
+    lock(&LATEST).clone()
 }
 
-/// A new list, by its number; None: it can't be made.
-pub fn open() -> Option<u64> {
-    let list = made_up().ok()?;
-    let mut lists = lock(&LISTS);
-    let lists = lists.get_or_insert_default();
-    let number = lists.len() as u64 + 1;
-    lists.insert(number, Arc::new(list));
-    Some(number)
+/// Another preview begins, with a new list. `changed` hears of every change of it, as the session's listener does of the
+/// app's own.
+pub fn renew(changed: impl Fn() + Send + Sync + 'static) {
+    let list = made_up().ok();
+    if let Some(list) = &list {
+        list.on_change(Box::new(changed));
+    }
+    *lock(&LATEST) = list.map(Arc::new);
 }
 
 /// Two servers: one with an open account and one that has to sign in again, and one with another account.
@@ -63,6 +63,8 @@ pub fn read_counts(list: &SavedList, stop: &Stop) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::super::saved_list::{active, open_account};
     use super::*;
 
@@ -101,12 +103,23 @@ mod tests {
 
     #[test]
     fn one_preview_never_changes_another() {
-        let (first, second) = (open().unwrap(), open().unwrap());
-        let (first, second) = (list(first).unwrap(), list(second).unwrap());
+        renew(|| {});
+        let first = latest().unwrap();
+        let hears = Arc::new(AtomicUsize::new(0));
+        let heard = hears.clone();
+        renew(move || _ = heard.fetch_add(1, Ordering::Relaxed));
+        let second = latest().unwrap();
         for server in &first.state().entries {
             first.remove_server(&server.id).unwrap();
         }
         assert!(first.state().entries.is_empty());
         assert_eq!(second.state().entries.len(), 2);
+        assert_eq!(hears.load(Ordering::Relaxed), 0);
+        // Each has its own word of what the viewer agreed to.
+        first.approve_http("http://192.0.2.10:8090").unwrap();
+        assert!(second.requires_http_approval("http://192.0.2.10:8090"));
+        assert_eq!(hears.load(Ordering::Relaxed), 0);
+        second.approve_http("http://192.0.2.10:8090").unwrap();
+        assert_eq!(hears.load(Ordering::Relaxed), 1);
     }
 }

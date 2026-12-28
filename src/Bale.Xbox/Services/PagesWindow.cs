@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Bale.Core;
+using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Windows.Graphics.Display;
@@ -16,7 +17,7 @@ namespace Bale.Xbox.Services;
 /// The place in the window of everything that Rust draws: the pages, the shell's bar and what is open over them. What is on screen,
 /// what follows it and how one fades into another is Rust's (native/bale-app/src/navigation and window, run by
 /// native/bale-native/src/app_abi/window). This gives it one element, with the keys, the focus and Narrator (PagesWindow.Focus.cs),
-/// and does what it asks for: the session's calls (.Calls.cs), a page's requests (<see cref="HostedPage"/>) and the player, which is
+/// and does what it asks for: calls (.Calls.cs), a page's requests (<see cref="HostedPage"/>) and the player, which is
 /// the only page that is XAML's (.Player.cs). UI thread.
 /// </summary>
 internal static unsafe partial class PagesWindow
@@ -27,8 +28,6 @@ internal static unsafe partial class PagesWindow
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_tell(byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_back();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_size(float width, float height, float scale);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_power(int isOn);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_foreground(int isOn);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_colours(uint highlight, uint backdrop);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_open_again();
 
@@ -100,7 +99,6 @@ internal static unsafe partial class PagesWindow
             return;
         }
         OverlayLayer.Open();
-        SiloClient.OpenForPages(Session.Client);
         Tell(WindowEvent.Start());
     }
 
@@ -150,26 +148,8 @@ internal static unsafe partial class PagesWindow
         fixed (byte* json = happened) Check("event", bale_app_window_tell(json, (nuint)happened.Length));
     }
 
-    /// <summary>Whose login the pages from now on read with.</summary>
-    internal static void GiveSession(SiloClient? client)
-    {
-        if (_isOpen) SiloClient.OpenForPages(client);
-    }
-
     /// <summary>Back, wherever it comes from. False: nothing has a use for it, and Bale is to close.</summary>
     internal static bool GoBack() => _isOpen && bale_app_window_back() != 0;
-
-    /// <summary>The app is being suspended, or it is back.</summary>
-    internal static void TellPower(bool isOn)
-    {
-        if (_isOpen) bale_app_window_power(isOn ? 1 : 0);
-    }
-
-    /// <summary>The app leaves the foreground, where nothing is animated any more, or it is there again.</summary>
-    internal static void TellForeground(bool isOn)
-    {
-        if (_isOpen) bale_app_window_foreground(isOn ? 1 : 0);
-    }
 
     // ---- Colours
 

@@ -69,7 +69,7 @@ impl SavedList {
 
     /// A made-up list, which nothing came before.
     #[cfg(any(test, feature = "debug-probes"))]
-    pub(super) fn empty(place: Box<dyn Place>) -> Result<Self, ListError> {
+    pub fn empty(place: Box<dyn Place>) -> Result<Self, ListError> {
         Self::open(place, &first_read::Nothing)
     }
 

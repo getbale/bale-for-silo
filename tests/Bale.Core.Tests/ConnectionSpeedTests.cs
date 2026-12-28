@@ -19,39 +19,14 @@ public class ConnectionSpeedTests
         """;
 
     [Fact]
-    public void ASettledCurrentProbeProvesTheLinkAndALowerBoundOnlyAtTheTarget()
-    {
-        var settled = new ConnectionStateV2 { Probe = new(48_000, false, Now.AddDays(-1), "wifi") };
-        Assert.True(ConnectionSpeedPolicy.ProvesLink(settled, Schedule, Now));
-        var lowBound = new ConnectionStateV2 { Probe = new(100_000, true, Now.AddHours(-1), "ethernet") };
-        Assert.False(ConnectionSpeedPolicy.ProvesLink(lowBound, Schedule, Now));
-        Assert.True(ConnectionSpeedPolicy.ProvesLink(lowBound with { Probe = lowBound.Probe! with { Kbps = 115_000 } }, Schedule, Now));
-        // A playback sample is a lower bound too.
-        Assert.True(ConnectionSpeedPolicy.ProvesLink(new() { PlaybackSample = new(120_000, Now) }, Schedule, Now));
-        // Without a target any current reading proves the link.
-        Assert.True(ConnectionSpeedPolicy.ProvesLink(lowBound, Schedule with { TargetKbps = null }, Now));
-        // A stale reading proves nothing and is never sent.
-        var stale = new ConnectionStateV2 { Probe = new(48_000, false, Now.AddDays(-8), "wifi") };
-        Assert.False(ConnectionSpeedPolicy.ProvesLink(stale, Schedule, Now));
-        Assert.Null(ConnectionSpeedPolicy.Estimate(stale, Schedule, Now));
-    }
-
-    [Fact]
     public void StartsSendTheHighestCurrentReading()
     {
         var state = new ConnectionStateV2 { Probe = new(48_000, false, Now.AddDays(-1), "wifi"), PlaybackSample = new(51_200, Now.AddHours(-2)) };
         Assert.Equal(51_200, ConnectionSpeedPolicy.Estimate(state, Schedule, Now));
         Assert.Null(ConnectionSpeedPolicy.Estimate(state, null, Now));
-    }
-
-    [Fact]
-    public void AutomaticTestsHonourTheServerSwitchAndA429Hold()
-    {
-        var none = new ConnectionStateV2();
-        Assert.True(ConnectionSpeedPolicy.AutomaticTestDue(none, Schedule, Now, null));
-        Assert.False(ConnectionSpeedPolicy.AutomaticTestDue(none, Schedule with { Automatic = false }, Now, null));
-        Assert.False(ConnectionSpeedPolicy.AutomaticTestDue(none, Schedule, Now, Now.AddSeconds(5)));
-        Assert.True(ConnectionSpeedPolicy.AutomaticTestDue(none, Schedule, Now, Now.AddSeconds(-1)));
+        // A stale reading is never sent.
+        var stale = new ConnectionStateV2 { Probe = new(48_000, false, Now.AddDays(-8), "wifi") };
+        Assert.Null(ConnectionSpeedPolicy.Estimate(stale, Schedule, Now));
     }
 
     [Theory]
@@ -61,13 +36,6 @@ public class ConnectionSpeedTests
     [InlineData("45", 45)]
     public void RetryAfterDefaultsTo30SecondsAndNeverUnderOne(string? header, int seconds) =>
         Assert.Equal(TimeSpan.FromSeconds(seconds), ConnectionSpeed.RetryAfter(header, Now));
-
-    [Theory]
-    [InlineData(850, "850 kbps")]
-    [InlineData(9_990, "9.9 Mbps")]
-    [InlineData(48_000, "48 Mbps")]
-    [InlineData(115_999, "115 Mbps")]
-    public void SettingsRoundRatesDown(int kbps, string text) => Assert.Equal(text, ConnectionSpeedPolicy.FormatRate(kbps));
 
     [Fact]
     public async Task AStartDeclaresBufferingQualityAndSendsTheProbeEstimate()

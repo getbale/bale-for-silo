@@ -71,7 +71,7 @@ pub struct ConnectionSettingsViewDto {
 
 /// Settings' rate text: Mbps rounded down, one decimal below 10 Mbps, whole from 10, kbps below 1 Mbps,
 /// no digit grouping. Rounding down keeps lower bounds and budgets from overstating the link.
-fn format_rate(kbps: i32) -> String {
+pub(crate) fn format_rate(kbps: i32) -> String {
     if kbps < 1000 {
         return format!("{kbps} kbps");
     }
@@ -170,49 +170,6 @@ fn speed_line(
         };
     }
     "Not measured yet".to_owned()
-}
-
-/// The notice for one Test speed: media active, nothing measured, a 429, or a result the server did not keep.
-pub fn notice_for_test(
-    media_active: bool,
-    has_outcome: bool,
-    retry_after_ticks: Option<i64>,
-    has_result: bool,
-    report_accepted: bool,
-    now_ticks: i64,
-) -> Option<ConnectionSpeedNoticeDto> {
-    if media_active {
-        return Some(ConnectionSpeedNoticeDto {
-            kind: ConnectionSpeedNoticeKind::StopPlayback,
-            retry_until_ticks: None,
-        });
-    }
-    if !has_outcome {
-        return Some(ConnectionSpeedNoticeDto {
-            kind: ConnectionSpeedNoticeKind::Failed,
-            retry_until_ticks: None,
-        });
-    }
-    if let Some(wait) = retry_after_ticks {
-        return Some(ConnectionSpeedNoticeDto {
-            kind: ConnectionSpeedNoticeKind::TryAgain,
-            retry_until_ticks: Some(now_ticks.wrapping_add(wait)),
-        });
-    }
-    if !has_result {
-        return Some(ConnectionSpeedNoticeDto {
-            kind: ConnectionSpeedNoticeKind::Failed,
-            retry_until_ticks: None,
-        });
-    }
-    if report_accepted {
-        None
-    } else {
-        Some(ConnectionSpeedNoticeDto {
-            kind: ConnectionSpeedNoticeKind::NotSaved,
-            retry_until_ticks: None,
-        })
-    }
 }
 
 /// The line under the row; None once a 429's wait has passed (the notice then hides).
@@ -341,8 +298,10 @@ mod tests {
     #[test]
     fn retry_notice_counts_down_and_hides() {
         let now = 1_000_000_000_i64;
-        let notice = notice_for_test(false, true, Some(30 * 10_000_000), false, false, now)
-            .expect("retry notice");
+        let notice = ConnectionSpeedNoticeDto {
+            kind: ConnectionSpeedNoticeKind::TryAgain,
+            retry_until_ticks: Some(now + 30 * 10_000_000),
+        };
         assert_eq!(
             notice_text(notice.kind, notice.retry_until_ticks, now).as_deref(),
             Some("Try again in 30 seconds")

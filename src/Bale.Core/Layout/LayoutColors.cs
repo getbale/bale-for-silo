@@ -56,7 +56,7 @@ public static class LayoutColors
     public const double DialogScrimOpacity = 0.62;
     public const double MenuScrimOpacity = 0.40;
     public const double FloatingSurfaceShadowOpacity = 0.50;
-    // Edge fade (ui-spec §2.3 rule 4): opaque on the safe line, linear to 0 at the screen edge it faces (EdgeFadeMask).
+    // Edge fade (ui-spec §2.3 rule 4): opaque on the safe line, linear to 0 at the screen edge it faces.
     public const double EdgeFadeOpaqueOpacity = 1;
     public const double EdgeFadeClearOpacity = 0;
     public const double BackdropMiddleScrimOpacity = 0.60;

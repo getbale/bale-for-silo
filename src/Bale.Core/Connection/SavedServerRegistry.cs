@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Bale.Core.Native;
 
 namespace Bale.Core.Connection;
@@ -44,38 +43,18 @@ public sealed record SavedServerState(
     SavedServer[] Entries, SavedAccount[] Accounts, string? ActiveServerId, string? ActiveAccountId, string[] ApprovedHttpOrigins);
 
 /// <summary>
-/// The saved servers and accounts, which Rust keeps (native/bale-core/src/app_session/saved_list.rs). The app's own list changes
-/// with the session (<see cref="AppSession"/>); here is what the pages show of it, and the few changes that concern nobody who
-/// is signed in.
+/// The app's saved servers and accounts as they are now. Rust keeps and changes them (native/bale-core/src/app_session): here is
+/// what the host reads of them, once the window's first page has made Rust read them.
 /// </summary>
 public sealed class SavedServerRegistry
 {
-    /// <summary>Numbers what is read, so that it can be stopped.</summary>
-    private static long _lastRead;
-
-    /// <summary>The app's own is 0; made-up ones have other numbers.</summary>
-    private readonly ulong _list;
     private readonly Lock _gate = new();
     private ulong _version;
     private SavedServerState _state = new([], [], null, null, []);
 
-    private SavedServerRegistry(ulong list) => _list = list;
+    private SavedServerRegistry() { }
 
-    /// <summary>The app's own. It can be read once <see cref="AppSession.OpenPage"/> has read it.</summary>
-    internal static SavedServerRegistry OfApp { get; } = new(0);
-
-#if DEBUG_SERVER
-    /// <summary>Two servers with three accounts, which only this program knows.</summary>
-    public static SavedServerRegistry MakeUp() => new(BaleCoreConnection.MakeUpList());
-#endif
-
-    /// <summary>
-    /// Something in it is another now. On the thread that changed it, and while nobody else can change it: a handler only passes
-    /// that on.
-    /// </summary>
-    public event Action? Changed;
-
-    internal void TellChanged() => Changed?.Invoke();
+    internal static SavedServerRegistry OfApp { get; } = new();
 
     /// <summary>The list as it is now. Rust gives it again only when it has changed.</summary>
     public SavedServerState Snapshot
@@ -84,7 +63,7 @@ public sealed class SavedServerRegistry
         {
             lock (_gate)
             {
-                if (BaleCoreConnection.KnownList(_list, _version) is { } known) (_version, _state) = known;
+                if (BaleCoreConnection.KnownList(_version) is { } known) (_version, _state) = known;
                 return _state;
             }
         }
@@ -112,70 +91,4 @@ public sealed class SavedServerRegistry
 
     /// <summary>A server's accounts in the order they were added.</summary>
     public IReadOnlyList<SavedAccount> AccountsOn(string serverId) => BaleCoreConnection.AccountsOn(Snapshot, serverId);
-
-    public SavedServer? Find(Uri server)
-    {
-        var id = BaleCoreConnection.IdFor(server.ToString());
-        return Snapshot.Entries.FirstOrDefault(saved => saved.Id == id);
-    }
-
-    /// <summary>Nothing may be sent to this address before the viewer agreed to do without encryption.</summary>
-    public bool RequiresHttpApproval(Uri server) => BaleCoreConnection.RequiresHttpApproval(_list, ServerAddress.ToBaseUrl(server));
-
-    /// <summary>The viewer agreed to use this server without encryption.</summary>
-    public void ApproveHttp(Uri server) => Change("approve_http", json => json.WriteString("server", ServerAddress.ToBaseUrl(server)));
-
-    /// <summary>What the server calls itself, when it is the active one.</summary>
-    public void LearnName(string server, string name) => Change("learn_name", json =>
-    {
-        json.WriteString("server", server);
-        json.WriteString("name", name);
-    });
-
-    /// <summary>Forgets a server that nobody is signed in to. <see cref="AppSession.RemoveServer"/> also ends its sessions.</summary>
-    public void Remove(string id) => Change("remove_server", json => json.WriteString("id", id));
-
-    /// <summary>
-    /// Reads how many profiles each account has, with the account's own login, and waits for every server: not for the UI thread.
-    /// A server that can't be reached or refuses the login keeps the last number.
-    /// </summary>
-    /// <returns>How many numbers are others now.</returns>
-    public int ReadProfileCounts(CancellationToken cancellationToken)
-    {
-        var ticket = Interlocked.Increment(ref _lastRead);
-        int changed;
-        using (cancellationToken.Register(() => BaleCoreConnection.StopProfileCounts(ticket)))
-            changed = BaleCoreConnection.ReadProfileCounts(_list, ticket);
-        if (_list != 0 && changed > 0) TellChanged();
-        return changed;
-    }
-
-    // ---- Only for a made-up list (debug server): the app's own changes with its session.
-
-    public void AddAndActivate(Uri server, string? name = null, string? verifiedServerId = null) => Change("add_server", json =>
-    {
-        json.WriteString("server", server.ToString());
-        json.WriteString("name", name);
-        json.WriteString("verified_id", verifiedServerId);
-    });
-
-    /// <summary>Makes the account the open one on its server, or with null none of them.</summary>
-    public void ActivateAccount(string serverId, string? accountId) => Change("open_account", json =>
-    {
-        json.WriteString("server_id", serverId);
-        json.WriteString("account_id", accountId);
-    });
-
-    public void RemoveAccount(string accountId, bool removeServer = false) => Change("remove_account", json =>
-    {
-        json.WriteString("id", accountId);
-        json.WriteBoolean("removes_server", removeServer);
-    });
-
-    private void Change(string change, Action<Utf8JsonWriter> write)
-    {
-        BaleCoreConnection.ChangeList(_list, change, write);
-        // Rust tells of the app's own.
-        if (_list != 0) TellChanged();
-    }
 }

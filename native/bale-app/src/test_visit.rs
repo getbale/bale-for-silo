@@ -4,6 +4,7 @@ pub mod calendar;
 mod card_menu;
 pub mod detail;
 pub mod grid;
+pub mod home;
 pub mod home_sections;
 pub mod landing;
 pub mod pictures;
@@ -491,5 +492,13 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             false => String::from_utf8(request.body).unwrap(),
         });
         text.collect()
+    }
+}
+
+/// The same with what Settings gets of this Xbox.
+pub fn settings_attach() -> Attach {
+    Attach {
+        on_this_xbox: Some(crate::host::OnThisXbox::default()),
+        ..attach()
     }
 }

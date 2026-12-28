@@ -45,34 +45,9 @@ public static class StoredSettings
         set => Write(new("calendar_filter"), value);
     }
 
-#if DEBUG_SERVER
-    /// <summary>The layout comparison's switches (bale-debug.sh layout), for the next start.</summary>
-    public static string? LayoutMargin
-    {
-        get => Text(new("layout_margin"));
-        set => Write(new("layout_margin"), value);
-    }
-
-    public static string? LayoutText
-    {
-        get => Text(new("layout_text"));
-        set => Write(new("layout_text"), value);
-    }
-#endif
-
-    /// <param name="server">Without a slash at its end, as for the two below.</param>
-    public static string? ServerName(string server) => Text(OfServer("server_name", server));
-
-    public static void KeepServerName(string server, string name) => Write(OfServer("server_name", server), name);
-
-    public static string? ServerMark(string server) => Text(OfServer("server_mark", server));
-
-    public static void KeepServerMark(string server, string? address) => Write(OfServer("server_mark", server), address);
-
     /// <summary>Null when the server was never asked, empty when it has no accent.</summary>
+    /// <param name="server">Without a slash at its end.</param>
     public static string? ServerAccent(string server) => Text(OfServer("server_accent", server));
-
-    public static void KeepServerAccent(string server, string? accent) => Write(OfServer("server_accent", server), accent);
 
     /// <summary>Which login the player's journal belongs to (repository/SequencedPlayback.kt); made when there is none.</summary>
     public static string PlaybackLogin(string accountScope) => Text(OfAccount(accountScope))!;

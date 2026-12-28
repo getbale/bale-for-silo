@@ -1,6 +1,5 @@
-//! What a server tells everyone, as calls of `abi_api.rs`: whether it is a Silo server Bale can use, its version, its
-//! identity, its name and mark. C# only reads the last of these (`ServerBranding`). No login goes with them,
-//! and no answer is an answer too: only the caller's end is an error.
+//! What a server tells everyone: whether it is a Silo server Bale can use, its version, its
+//! identity, its name and mark. No login goes with them, and no answer is an answer too: only the caller's end is an error.
 //!
 //! An address that somebody typed or that the network offers may be anything. It can't send Bale elsewhere and can't keep it
 //! busy (`Rules::UNKNOWN_SERVER`). The server Bale is connected to may redirect.

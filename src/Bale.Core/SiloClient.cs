@@ -19,13 +19,19 @@ public sealed partial class SiloClient : IDisposable
     private readonly Native.BaleCoreApi _device;
     private readonly Func<SiloClient, Task>? _onSessionExpired;
 
-    /// <param name="onSessionExpired">Finish root sign-in navigation before failed requests reach page error handlers.</param>
-    public SiloClient(Uri server, ClientIdentity identity, Func<SiloClient, Task>? onSessionExpired = null, int detailBackdropWidth = 1920)
+    /// <summary>A client with a login of its own, for the command-line tool and the tests.</summary>
+    /// <param name="onSessionExpired">Runs before the requests fail that waited for the login.</param>
+    public SiloClient(Uri server, ClientIdentity identity, Func<SiloClient, Task>? onSessionExpired = null)
+        : this(server, Native.BaleCoreApi.ForViewer(ServerAddress.ToBaseUrl(server), identity), identity, detailBackdropWidth: 1920)
+    {
+        _onSessionExpired = onSessionExpired;
+        _native.ListenToLogin(() => TokensRefreshed?.Invoke(this, EventArgs.Empty), ShowSessionExpiredAsync);
+    }
+
+    private SiloClient(Uri server, Native.BaleCoreApi native, ClientIdentity identity, int detailBackdropWidth)
     {
         Server = server;
-        _onSessionExpired = onSessionExpired;
-        _native = Native.BaleCoreApi.ForViewer(ServerAddress.ToBaseUrl(server), identity);
-        _native.ListenToLogin(() => TokensRefreshed?.Invoke(this, EventArgs.Empty), ShowSessionExpiredAsync);
+        _native = native;
         _device = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(identity));
         DeviceLogin = new DeviceLoginFlow(_device);
         Settings = new Settings.PlaybackSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
@@ -34,7 +40,6 @@ public sealed partial class SiloClient : IDisposable
         Grids = new GridFeed(_native);
         Calendar = new CalendarFeed(_native, Settings);
         Detail = new DetailFeed(_native, detailBackdropWidth);
-        Requests = new Requests.RequestsFeed();
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native, () => ProfileId is { Length: > 0 } profile ? Server.AbsoluteUri + "\n" + profile : null);
         Playback = new Playback.PlaybackClient(_native, server, CapturePlaybackScope, CaptureHeadersAsync)
         {
@@ -58,8 +63,6 @@ public sealed partial class SiloClient : IDisposable
     public CalendarFeed Calendar { get; }
 
     public DetailFeed Detail { get; }
-
-    internal Requests.RequestsFeed Requests { get; }
 
     /// <summary>Playback settings (auto-play) for the active profile on this device.</summary>
     public Settings.PlaybackSettingsFeed Settings { get; }
@@ -85,8 +88,7 @@ public sealed partial class SiloClient : IDisposable
     public bool IsSignedIn => _native.Login.IsSignedIn;
 
     /// <summary>
-    /// Raised when the login was renewed. The app's own is saved by then (native/bale-core/src/app_session/renewed.rs). No request
-    /// goes on with it before the handlers return.
+    /// Raised when the login was renewed. No request goes on with it before the handlers return.
     /// </summary>
     public event EventHandler? TokensRefreshed;
 
@@ -111,36 +113,8 @@ public sealed partial class SiloClient : IDisposable
         _native.SignIn(tokens, profileId, profileToken);
     }
 
-    /// <summary>
-    /// The app works with this client from now on, in the place of the one before. A login that <see cref="AppSession"/> prepared
-    /// is opened with it, without a request; what becomes of the login is saved for its account.
-    /// </summary>
-    public void BecomeOpen() => _native.BecomeOpen();
-
-    /// <summary>
-    /// Somebody signed in on this server, which the app works with: a saved account that this is gets the new login, and anybody
-    /// else is saved as another account. Throws when it can't be saved, or the app works with another server by now.
-    /// </summary>
-    /// <param name="ticket">For the login, which the sign-in page left with Rust.</param>
-    public void KeepSignIn(long ticket)
-    {
-        ForgetReadChoices();
-        Native.BaleCoreConnection.KeepSignIn(ticket);
-    }
-
-    /// <summary>The server ended the session. It is no sign-out: the account stays saved, and asks to sign in again.</summary>
-    /// <returns>Whether the sign-in page has to open: not twice, and not for a client that the app has left.</returns>
-    public bool Expire() => _native.Expire();
-
-    /// <summary>How many profiles the account has, for the pages that show it without asking.</summary>
-    public void RecordProfileCount(int count) => _native.RecordProfileCount(count);
-
     /// <summary>What was read for one account or profile isn't the next one's.</summary>
-    private void ForgetReadChoices()
-    {
-        Requests.Reset();
-        Settings.Reset();
-    }
+    private void ForgetReadChoices() => Settings.Reset();
 
     /// <summary>
     /// Resumes a saved session. Returns false when the server no longer accepts the refresh token,
@@ -214,36 +188,6 @@ public sealed partial class SiloClient : IDisposable
         _native.UseProfile(profileId, proof);
     }
 
-    /// <summary>Closes the viewer and keeps its proof in memory for one attempt to cancel Switch Profile.</summary>
-    public ClosedProfile? CloseProfileForSwitch()
-    {
-        ForgetReadChoices();
-        return _native.CloseProfile() is { } closed ? new(this, closed) : null;
-    }
-
-    /// <summary>AuthService.swift reopenProfile: only the account and selection that opened the picker can return.</summary>
-    public sealed class ClosedProfile
-    {
-        private readonly SiloClient _client;
-        private readonly Native.LoginClosed _closed;
-
-        internal ClosedProfile(SiloClient client, Native.LoginClosed closed) => (_client, _closed) = (client, closed);
-
-        public string ProfileId => _closed.Profile;
-
-        /// <summary>Asks the server, once, whether it may be opened again: it may be deleted, or its PIN changed.</summary>
-        public Task<bool> VerifyAsync(CancellationToken cancellationToken) =>
-            _client._native.VerifyClosedProfileAsync(_closed.Since, cancellationToken);
-
-        /// <summary>Commit on the caller's navigation turn, after confirming the same picker is still open.</summary>
-        public bool TryReopen()
-        {
-            if (!_client._native.ReopenProfile(_closed.Since)) return false;
-            _client.ForgetReadChoices();
-            return true;
-        }
-    }
-
     /// <summary>Ends the session on the server (best effort) and forgets it locally.</summary>
     public async Task SignOutAsync(CancellationToken cancellationToken = default)
     {
@@ -273,7 +217,6 @@ public sealed partial class SiloClient : IDisposable
 
     public void Dispose()
     {
-        _native.ForgetHousehold();
         _native.Dispose();
         _device.Dispose();
     }
@@ -316,8 +259,7 @@ public sealed partial class SiloClient : IDisposable
         IsSignedIn && !string.IsNullOrWhiteSpace(profileId) && ProfileId == profileId ? CapturePlaybackScope().Request : null;
 
     /// <summary>
-    /// The server refused to renew the login, which is forgotten already. TvAppNavigation.kt owns expiry outside every page: the
-    /// requests that wait fail once this is over, so that the sign-in page comes before a page's own error.
+    /// The server refused to renew the login, which is forgotten already. The requests that wait fail once this is over.
     /// </summary>
     private async Task ShowSessionExpiredAsync()
     {

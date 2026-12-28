@@ -264,37 +264,6 @@ internal sealed class PlaybackClientReference
         }
     }
 
-    /// <summary>Reports a result. A manual Test speed result clears the server's playback sample.</summary>
-    public async Task<ConnectionSpeedReport> ReportSpeedTestAsync(ConnectionProbeReportV2 report, CancellationToken cancellationToken)
-    {
-        var scope = _captureScope();
-        try
-        {
-            using var request = Request(HttpMethod.Post, new Uri(Server, "/api/v2/playback/bandwidth-probe/results"), scope);
-            request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(report, ConnectionSpeedJson.Default.ConnectionProbeReportV2));
-            request.Content.Headers.ContentType = new("application/json");
-            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            scope.Request.CheckCurrent();
-            if (response.IsSuccessStatusCode) return ConnectionSpeedReport.Accepted;
-            return (int)response.StatusCode >= 500 ? ConnectionSpeedReport.TransportFailure : ConnectionSpeedReport.Refused;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return ConnectionSpeedReport.TransportFailure;
-        }
-    }
-
-    /// <summary>DELETE /api/v2/playback/connection/learned-limit (Settings → Reset).</summary>
-    public async Task<bool> ResetLearnedLimitAsync(CancellationToken cancellationToken)
-    {
-        var scope = _captureScope();
-        using var request = Request(HttpMethod.Delete, new Uri(Server, "/api/v2/playback/connection/learned-limit"), scope);
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        scope.Request.CheckCurrent();
-        if (response.IsSuccessStatusCode) Speed.ForgetLearnedLimit();
-        return response.IsSuccessStatusCode;
-    }
-
     private static HttpRequestMessage Request(HttpMethod method, Uri uri, ActingViewer scope)
     {
         var request = new HttpRequestMessage(method, uri);

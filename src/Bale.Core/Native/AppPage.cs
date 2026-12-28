@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Native;
@@ -20,24 +19,19 @@ public sealed partial class AppPage(ulong id)
     public ulong Id => id;
 
     /// <summary>
-    /// How the page goes on screen (host.rs's <c>Attach</c>), but for what the way between the pages knows itself: whose page it is
-    /// and what is around it.
+    /// How the page goes on screen (host.rs's <c>Attach</c>), but for what Rust knows itself: whose page it is, what is
+    /// around it, and what the session has for it.
     /// </summary>
     /// <param name="accentText">The ink of accent text, as ARGB.</param>
     /// <param name="accent">The viewer's accent for marks, as ARGB.</param>
     /// <param name="today">Where the viewer is.</param>
-    /// <param name="viewer">For the shell: <see cref="SiloClient.RequestsViewer"/>.</param>
     /// <param name="time">For a page that shows times.</param>
     /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
     /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
     /// <param name="tomorrow">When the day after <paramref name="today"/> begins, in Unix seconds.</param>
-    /// <param name="lastViewer">For Who's watching.</param>
     /// <param name="xbox">For Settings.</param>
-    /// <param name="saved">For a page about the servers and accounts on this Xbox.</param>
-    /// <param name="signIn">For sign-in.</param>
-    public static byte[] Attach(uint accentText, uint accent, NumberFormatInfo numbers, DateOnly today, long viewer = 0, LocalTime? time = null, KnownArtwork? artwork = null,
-        AppPlayback? playback = null, long? tomorrow = null, LastViewer? lastViewer = null, OnThisXbox? xbox = null,
-        SavedServerState? saved = null, SignInAttach? signIn = null) => Json(json =>
+    public static byte[] Attach(uint accentText, uint accent, NumberFormatInfo numbers, DateOnly today, LocalTime? time = null, KnownArtwork? artwork = null,
+        AppPlayback? playback = null, long? tomorrow = null, OnThisXbox? xbox = null) => Json(json =>
     {
         WriteLook(json, accentText, accent);
         json.WriteStartObject("thousands");
@@ -47,15 +41,11 @@ public sealed partial class AppPage(ulong id)
         json.WriteEndArray();
         json.WriteEndObject();
         json.WriteString("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        json.WriteNumber("viewer", viewer);
         if (time is not null) WriteTime(json, time);
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
         json.Number("tomorrow", tomorrow);
         if (playback is not null) WritePlayback(json, playback);
-        if (lastViewer is not null) WriteLastViewer(json, lastViewer);
-        if (xbox is not null) WriteOnThisXbox(json, xbox, TimeZoneInfo.Local);
-        if (saved is not null) WriteSaved(json, saved);
-        if (signIn is not null) WriteSignIn(json, signIn);
+        if (xbox is not null) WriteOnThisXbox(json, xbox);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)

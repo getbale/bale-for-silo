@@ -1,12 +1,8 @@
 //! Pure TV layout helpers ported from `src/Bale.Core/Layout/` (docs/rust-port.md, slice 12):
 //! - `AccentMark`: 3:1 non-text and 4.5:1 text accent color derivation against UI surfaces
-//! - `EdgeFadeMask` / `EdgeRamp`: linear edge-fade opacity masks for scrolling viewports
 //! - `OverlayMenuLayout`: detail, calendar-filter and card menu placement
-//! - `AzColumnLayout`: gapless vertically centred 28-entry magnified A–Z column
 
-use crate::layout_tokens::{
-    LayoutBand, LayoutText, LayoutTokensTable, clamp_dotnet, max_dotnet, min_dotnet, snap,
-};
+use crate::layout_tokens::{LayoutTokensTable, clamp_dotnet, max_dotnet, min_dotnet, snap};
 
 // ---- AccentMark ----
 
@@ -174,132 +170,6 @@ pub fn accent_backdrop_from_server_color(chars: Option<&[u16]>) -> u32 {
         .unwrap_or(PAGE_BACKGROUND)
 }
 
-// ---- EdgeFadeMask ----
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeEdgeRamp {
-    pub opaque: f64,
-    pub clear: f64,
-    pub band_start: f64,
-    pub band_end: f64,
-    pub has_value: u8,
-    pub _pad: [u8; 7],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeEdgeFadeMask {
-    pub extent: f64,
-    pub start: NativeEdgeRamp,
-    pub end: NativeEdgeRamp,
-    pub vertical: u8,
-    pub _pad: [u8; 7],
-}
-
-pub fn edge_ramp_opacity(opaque: f64, clear: f64, position: f64) -> f64 {
-    let length = (opaque - clear).abs();
-    if length == 0.0 {
-        1.0
-    } else {
-        clamp_dotnet((position - clear) / (opaque - clear), 0.0, 1.0)
-    }
-}
-
-pub fn edge_fade_opacity(mask: &NativeEdgeFadeMask, position: f64) -> f64 {
-    if mask.start.has_value != 0 && position < mask.start.band_end {
-        return edge_ramp_opacity(mask.start.opaque, mask.start.clear, position);
-    }
-    if mask.end.has_value != 0 && position > mask.end.band_start {
-        return edge_ramp_opacity(mask.end.opaque, mask.end.clear, position);
-    }
-    1.0
-}
-
-fn build_ramp(opaque: f64, clear: f64, origin: f64, extent: f64) -> NativeEdgeRamp {
-    let o = opaque - origin;
-    let c = clear - origin;
-    let start = max_dotnet(0.0, min_dotnet(o, c));
-    let end = min_dotnet(extent, max_dotnet(o, c));
-    if end > start {
-        NativeEdgeRamp {
-            opaque: o,
-            clear: c,
-            band_start: start,
-            band_end: end,
-            has_value: 1,
-            _pad: [0; 7],
-        }
-    } else {
-        NativeEdgeRamp::default()
-    }
-}
-
-fn edge_fade_along(
-    vertical: bool,
-    origin: f64,
-    length: f64,
-    safe_start: f64,
-    safe_end: f64,
-    edge: f64,
-) -> NativeEdgeFadeMask {
-    let extent = max_dotnet(0.0, length);
-    NativeEdgeFadeMask {
-        extent,
-        start: build_ramp(safe_start, 0.0, origin, extent),
-        end: build_ramp(safe_end, edge, origin, extent),
-        vertical: u8::from(vertical),
-        _pad: [0; 7],
-    }
-}
-
-pub fn edge_fade_for_row(tokens: &LayoutTokensTable, left: f64, width: f64) -> NativeEdgeFadeMask {
-    edge_fade_along(
-        false,
-        left,
-        width,
-        tokens.safe_left,
-        tokens.safe_right,
-        tokens.platform.width,
-    )
-}
-
-pub fn edge_fade_for_grid(
-    tokens: &LayoutTokensTable,
-    top: f64,
-    height: f64,
-    aligned_grid: bool,
-) -> NativeEdgeFadeMask {
-    if !aligned_grid {
-        edge_fade_along(
-            true,
-            top,
-            height,
-            tokens.safe_top,
-            tokens.safe_bottom,
-            tokens.platform.height,
-        )
-    } else {
-        edge_fade_for_grid_band(tokens, top, height, tokens.grid_top_fade)
-    }
-}
-
-pub fn edge_fade_for_grid_band(
-    tokens: &LayoutTokensTable,
-    top: f64,
-    height: f64,
-    top_fade: LayoutBand,
-) -> NativeEdgeFadeMask {
-    let extent = max_dotnet(0.0, height);
-    NativeEdgeFadeMask {
-        extent,
-        start: build_ramp(top_fade.bottom, top_fade.top, top, extent),
-        end: build_ramp(tokens.safe_bottom, tokens.platform.height, top, extent),
-        vertical: 1,
-        _pad: [0; 7],
-    }
-}
-
 // ---- OverlayMenuLayout ----
 
 /// A menu's panel, and how many of its rows it shows whole when they don't all fit.
@@ -443,49 +313,6 @@ pub fn overlay_for_card(
     size
 }
 
-// ---- AzColumnLayout ----
-
-pub const AZ_ENTRY_COUNT: usize = 28;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct NativeAzColumnRow {
-    pub top: f64,
-    pub text: LayoutText,
-}
-
-pub fn az_column_rows(
-    tokens: &LayoutTokensTable,
-    highlight: i32,
-    out: &mut [NativeAzColumnRow; AZ_ENTRY_COUNT],
-) -> bool {
-    if highlight < 0 || highlight >= AZ_ENTRY_COUNT as i32 {
-        return false;
-    }
-    let mut height = 0.0;
-    for (index, row) in out.iter_mut().enumerate() {
-        let text = match (index as i32 - highlight).abs() {
-            0 => tokens.az_highlight_text,
-            1 => tokens.az_adjacent_text,
-            2 => tokens.az_near_text,
-            _ => tokens.az_rest_text,
-        };
-        *row = NativeAzColumnRow { top: height, text };
-        height += text.line_height;
-    }
-
-    let band = tokens.az_column_band;
-    // Snap the centred stack to the platform grid (ui-spec §2.3 rule 6).
-    let top = snap(
-        band.top + (band.height() - height) / 2.0,
-        tokens.platform.step,
-    );
-    for row in out.iter_mut() {
-        row.top += top;
-    }
-    true
-}
-
 #[cfg(test)]
 mod menu_tests;
 
@@ -559,19 +386,5 @@ mod tests {
         let titled = overlay_for_calendar_filter(&tokens, bottom, &short, true);
         let plain = overlay_for_calendar_filter(&tokens, bottom, &short, false);
         assert_eq!(titled.height - plain.height, tokens.menu_header_height);
-    }
-
-    #[test]
-    fn edge_fade_and_az_match_xbox() {
-        let t = compute(XBOX).unwrap();
-        let row = edge_fade_for_row(&t, 0.0, XBOX.width);
-        assert_eq!(row.start.has_value, 1);
-        assert_eq!(row.start.opaque, 48.0);
-        assert_eq!(row.start.clear, 0.0);
-        assert_eq!(edge_fade_opacity(&row, 24.0), 0.5);
-
-        let mut az = [NativeAzColumnRow::default(); AZ_ENTRY_COUNT];
-        assert!(az_column_rows(&t, 14, &mut az));
-        assert_eq!(az[0].top, 172.5);
     }
 }

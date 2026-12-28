@@ -98,7 +98,6 @@ internal static partial class PagesWindow
 #if DEBUG_SERVER
             DebugNotePlayer(page, parameter);
 #endif
-            UiResidency.PlayerComes(page);
         }
         catch (Exception ex)
         {

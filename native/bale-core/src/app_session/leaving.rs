@@ -2,10 +2,9 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
-
+use super::client::Shown;
 use super::saved_list::{ListError, active, open_account};
-use super::{AppSession, SessionError, lock};
+use super::{AppSession, SessionError};
 use crate::account_calls::session::logout;
 use crate::api::Stop;
 use crate::api_session::ApiSession;
@@ -18,24 +17,23 @@ struct Revocation {
     login: Saved,
 }
 
-/// What [`AppSession::revoke`] still has to do.
-#[derive(Default)]
-pub(super) struct Revocations {
-    last: u64,
-    waiting: Vec<(u64, Vec<Revocation>)>,
-}
-
-/// What the host does after somebody left.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+/// Who left. Their servers don't know it before [`AppSession::tell_servers`].
+#[must_use]
 pub struct Left {
     /// How many accounts are gone, for the log.
     pub accounts: usize,
     /// The app worked with the server that is gone.
     pub was_active: bool,
-    /// The open client was one of them: the host ends its session on the server, and closes it.
-    pub ends_client: bool,
-    /// For [`AppSession::revoke`].
-    pub ticket: u64,
+    /// The open client, when it was one of them: it ends its own session.
+    client: Option<Arc<ApiSession>>,
+    revocations: Vec<Revocation>,
+}
+
+impl Left {
+    /// The app works with nobody now.
+    pub fn ends_client(&self) -> bool {
+        self.client.is_some()
+    }
 }
 
 impl AppSession {
@@ -47,7 +45,7 @@ impl AppSession {
         let revocations = self.revocations(id, leaving)?;
         // The list first: when it can't be written, every session stays usable.
         let gone = self.list.remove_server(id)?;
-        let ends_client = self.let_go(&gone);
+        let client = self.let_go(&gone);
         if was_active {
             self.disconnect();
         }
@@ -55,8 +53,8 @@ impl AppSession {
         Ok(Left {
             accounts: gone.len(),
             was_active,
-            ends_client,
-            ticket: self.queue(revocations),
+            client,
+            revocations,
         })
     }
 
@@ -68,18 +66,17 @@ impl AppSession {
         let was_active = active(&state).is_some_and(|server| server.id == account.server_id);
         let revocations = self.revocations(&account.server_id, [account].into_iter())?;
         let gone = self.list.remove_account(id, removes_server)?;
-        let ends_client = self.let_go(&gone);
+        let client = self.let_go(&gone);
         self.forget_secrets(&gone);
         Ok(Left {
             accounts: gone.len(),
             was_active: was_active && removes_server,
-            ends_client,
-            ticket: self.queue(revocations),
+            client,
+            revocations,
         })
     }
 
-    /// Signs out of the open account. The host ends the session on the server afterwards, with the client it still has:
-    /// here nobody knows the client any more, so nothing that comes back late is saved.
+    /// Signs out of the open account. Nobody knows its client any more, so nothing that comes back late is saved.
     pub fn sign_out(&self, removes_server: bool) -> Result<Left, SessionError> {
         let state = self.list.state();
         let gone = match (open_account(&state), active(&state)) {
@@ -87,14 +84,13 @@ impl AppSession {
             (None, Some(server)) if removes_server => self.list.remove_server(&server.id)?,
             _ => Vec::new(),
         };
-        let ends_client = self.sign_in().is_some();
-        self.disconnect();
+        let client = self.disconnect();
         self.forget_secrets(&gone);
         Ok(Left {
             accounts: gone.len(),
             was_active: removes_server,
-            ends_client,
-            ticket: 0,
+            client,
+            revocations: Vec::new(),
         })
     }
 
@@ -116,23 +112,19 @@ impl AppSession {
             self.logins.forget(&account.credential_key);
         }
         sign_in.forget();
+        // Nobody acts any more, and nothing leads back.
+        self.with_client(|client| {
+            client.forget_closed_profile();
+            client.shown = Shown::default();
+        });
         Ok(true)
     }
 
     /// The open client, when its account is gone: nothing that it still hears is saved.
-    fn let_go(&self, gone: &[SavedAccount]) -> bool {
-        let client = {
-            let mut open = self.open();
-            open.client.take_if(|client| {
-                gone.iter()
-                    .any(|account| client.account.as_ref() == Some(&account.id))
-            })
-        };
-        let Some(client) = client else {
-            return false;
-        };
-        client.reachability.end();
-        true
+    fn let_go(&self, gone: &[SavedAccount]) -> Option<Arc<ApiSession>> {
+        let account = self.with_client(|client| client.account.clone())?;
+        let is_gone = |gone: &SavedAccount| account.as_ref() == Some(&gone.id);
+        gone.iter().any(is_gone).then(|| self.disconnect())?
     }
 
     fn forget_secrets(&self, gone: &[SavedAccount]) {
@@ -150,7 +142,7 @@ impl AppSession {
         let state = self.list.state();
         let server = state.entries.iter().find(|server| server.id == server_id);
         let server = server.ok_or(ListError::Refused("Saved server was not found."))?;
-        let open = (self.open().client.as_ref()).and_then(|client| client.account.clone());
+        let open = self.with_client(|client| client.account.clone()).flatten();
         let mut revocations = Vec::new();
         for account in accounts {
             if open.as_ref() == Some(&account.id) || account.needs_sign_in {
@@ -172,39 +164,43 @@ impl AppSession {
         Ok(revocations)
     }
 
-    fn queue(&self, revocations: Vec<Revocation>) -> u64 {
-        let mut queue = lock(&self.revocations);
-        queue.last += 1;
-        let ticket = queue.last;
-        queue.waiting.push((ticket, revocations));
-        ticket
+    /// Tells the servers of whoever is gone, and waits for them: not for the UI thread. Answers how many didn't hear it; the
+    /// session then ends there by itself one day.
+    pub fn tell_servers(&self, left: Left) -> usize {
+        let Left {
+            client,
+            revocations,
+            ..
+        } = left;
+        std::thread::scope(|threads| {
+            threads.spawn(|| client.as_deref().map(end_client));
+            let heard = revocations.into_iter().map(|it| self.revoke(it));
+            heard.filter(|is_heard| !is_heard).count()
+        })
     }
 
-    /// Tells the servers of the accounts that are gone, one after the other, and waits for them: not for the UI thread.
-    /// Answers how many didn't hear it; the session then ends there by itself one day.
-    pub fn revoke(&self, ticket: u64) -> usize {
-        let revocations = {
-            let mut queue = lock(&self.revocations);
-            let at = queue
-                .waiting
-                .iter()
-                .position(|(waiting, _)| *waiting == ticket);
-            at.map(|at| queue.waiting.swap_remove(at).1)
-        };
-        let mut unheard = 0;
-        for Revocation { server, login } in revocations.unwrap_or_default() {
-            // The viewer never agreed to send a login there.
-            if self.list.requires_http_approval(&server) {
-                continue;
-            }
-            let session = ApiSession::of_viewer(server, self.device.clone());
-            if let Some(sign_in) = session.sign_in() {
-                sign_in.restore(login);
-            }
-            if session.with_login(&Stop::default(), logout).is_err() {
-                unheard += 1;
-            }
+    /// Whether the server heard it, or isn't to.
+    fn revoke(&self, revocation: Revocation) -> bool {
+        let Revocation { server, login } = revocation;
+        // The viewer never agreed to send a login there.
+        if self.list.requires_http_approval(&server) {
+            return true;
         }
-        unheard
+        let session = ApiSession::of_viewer(server, self.device.clone());
+        if let Some(sign_in) = session.sign_in() {
+            sign_in.restore(login);
+        }
+        session.with_login(&Stop::default(), logout).is_ok()
     }
+}
+
+/// Ends the session of whoever is signed in, and forgets the login. Without the network it is forgotten here only.
+fn end_client(session: &ApiSession) {
+    let Some(sign_in) = session.sign_in() else {
+        return;
+    };
+    if sign_in.known().is_signed_in {
+        let _ = session.with_login(&Stop::default(), logout);
+    }
+    sign_in.forget();
 }

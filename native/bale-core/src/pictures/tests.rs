@@ -1,4 +1,5 @@
 use super::*;
+use crate::catalog::address::Address;
 use crate::test_http::{Reply, TestServer};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -70,6 +71,27 @@ fn names_match_existing_cache_keys() {
     for invalid in ["/p", "/p.", "/p.abcde", "/p.ñ", "/p.a_b"] {
         assert!(key(identity, invalid).ends_with(".img"));
     }
+}
+
+#[test]
+fn a_picture_is_downloaded_once_however_often_its_address_is_signed_again() {
+    let (folder, store) = store();
+    let server = TestServer::start(|_| Reply::ok(b"picture".to_vec()));
+    let signed = |signature| {
+        Address::web(&format!("{}/A.WEBP?sig={signature}", server.base)).expect("an address")
+    };
+    let (first, again) = (signed(1), signed(2));
+    let path = result(request(&store, first.url(), first.key())).unwrap();
+    assert_eq!(path.parent(), Some(folder.0.as_path()));
+    assert_eq!(fs::read(&path).unwrap(), b"picture");
+    let found = store.get(
+        again.url(),
+        again.key(),
+        Box::new(|_, _| unreachable!()),
+        |found| found == path,
+    );
+    assert_eq!(found, 1);
+    assert_eq!(server.requests().len(), 1);
 }
 
 #[test]

@@ -841,6 +841,17 @@ pub fn complete(app: u64, attach: &mut Attach) {
     });
 }
 
+/// Ends what the page asked for in this visit, once that is over.
+pub fn visit(handle: u64) -> Arc<Stop> {
+    let stop = APPS.with_borrow_mut(|apps| Some(Arc::clone(&apps.drawn(handle)?.stop)));
+    // It is over already.
+    stop.unwrap_or_else(|| {
+        let stop = Arc::<Stop>::default();
+        stop.stop();
+        stop
+    })
+}
+
 /// The host has other colours for the page, whose badges and ratings are the session's.
 pub fn complete_look(app: u64, look: &mut Look) {
     let Some(session) = session_of(app) else {

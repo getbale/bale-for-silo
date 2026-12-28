@@ -84,8 +84,15 @@ impl Session {
 
 /// What a call is called.
 fn name(call: &Call) -> String {
-    let json = serde_json::to_value(call).unwrap();
-    json["call"].as_str().unwrap().to_owned()
+    let shown = format!("{call:?}");
+    let mut name = String::new();
+    for letter in shown.chars().take_while(|letter| letter.is_alphabetic()) {
+        if letter.is_uppercase() && !name.is_empty() {
+            name.push('_');
+        }
+        name.push(letter.to_ascii_lowercase());
+    }
+    name
 }
 
 impl Host for Session {

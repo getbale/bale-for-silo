@@ -42,7 +42,11 @@ fn somebody_who_is_signed_in_goes_on_to_the_profile_that_opens_by_itself() {
     let app = started(Some(Lead::Account), Some("sam"));
     assert_eq!(app.on_screen(), &Target::Shell);
     // Its login came with the proof of the PIN: it isn't chosen once more.
-    assert_eq!(app.called(), ["open_page", "automatic_profile"]);
+    // Home is asked for before the shell is there.
+    assert_eq!(
+        app.called(),
+        ["open_page", "automatic_profile", "read_home"]
+    );
     assert!(app.steps.contains(&Step::Call(Call::ShellComes)));
 }
 
@@ -52,7 +56,12 @@ fn without_such_a_profile_the_app_asks_who_is_watching() {
     assert_eq!(app.on_screen(), &who_is_watching());
     assert_eq!(
         app.called(),
-        ["open_page", "automatic_profile", "use_profile"]
+        [
+            "open_page",
+            "automatic_profile",
+            "use_profile",
+            "prepare_home"
+        ]
     );
     assert!(app.has_called(&Call::UseProfile { id: None }));
 }

@@ -61,8 +61,6 @@ fn the_names_are_those_of_the_versions_before() {
         ("SdrWhiteNits".into(), Kind::Whole),
         ("HardwareDecodingMode".into(), Kind::Text),
         ("calendar.filter".into(), Kind::Text),
-        ("debug.layout.margin".into(), Kind::Text),
-        ("debug.layout.text".into(), Kind::Text),
         (names::SERVER_NAME.of("https://tv.example:8443"), Kind::Text),
         ("ServerMark.https://tv.example".into(), Kind::Text),
         ("ServerAccent.https://tv.example".into(), Kind::Text),
@@ -95,6 +93,11 @@ fn the_names_are_those_of_the_versions_before() {
     ] {
         let row = names::of_setting(name).unwrap_or_else(|| panic!("{name}"));
         assert_eq!((row.kind, row.used), (kind, Use::Migration), "{name}");
+    }
+    // The layout comparison went with XAML's pages.
+    for name in ["debug.layout.margin", "debug.layout.text"] {
+        let row = names::of_setting(name).unwrap_or_else(|| panic!("{name}"));
+        assert_eq!((row.kind, row.used), (Kind::Text, Use::Retired), "{name}");
     }
     assert_eq!(
         names::SECRETS,

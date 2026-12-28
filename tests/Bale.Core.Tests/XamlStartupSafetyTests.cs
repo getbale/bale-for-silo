@@ -7,8 +7,7 @@ namespace Bale.Core.Tests;
 /// Static guards for UWP XAML startup and resource integrity that CI's Windows build cannot catch
 /// because it cannot launch the Xbox app. Covers the 2026-12-01 startup crash (0.2.856/0.2.858:
 /// accessing Application.Resources in App() threw E_UNEXPECTED 0x8000FFFF before OnLaunched),
-/// Resource load order, Setter/attribute token types, compiled Detail template types, and
-/// the 0.2.866 failure when XAML's hit-test walk reached a closed Composition visual.
+/// resource load order and Setter/attribute token types.
 /// </summary>
 public sealed class XamlStartupSafetyTests
 {
@@ -24,17 +23,11 @@ public sealed class XamlStartupSafetyTests
         @"\((?<type>[A-Za-z0-9_.]+)\)\s*(?:Application\.Current\.)?Resources\[""(?<key>[^""]+)""\]",
         RegexOptions.Compiled);
 
-    private static readonly Regex PreviewOverrideRegex = new(
-        @"Override(?:Inset|Double)?\(""(?<key>[^""]+)"",\s*(?<expr>new Thickness\([^)]*\)|\w+)" +
-        @"(?:,\s*typeof\((?<target>\w+)\),\s*(?<property>\w+\.\w+)(?:,\s*""(?<style>[^""]+)"")+)?\);",
-        RegexOptions.Compiled);
-
     private static readonly Dictionary<string, string> PropertyExpectedType = new(StringComparer.Ordinal)
     {
         ["Margin"] = "Thickness",
         ["Padding"] = "Thickness",
         ["BorderThickness"] = "Thickness",
-        ["services:RailLayout.ContentInset"] = "Thickness",
         ["CornerRadius"] = "CornerRadius",
         ["Spacing"] = "Double",
         ["FontSize"] = "Double",
@@ -48,121 +41,17 @@ public sealed class XamlStartupSafetyTests
         ["MinHeight"] = "Double",
         ["MaxWidth"] = "Double",
         ["MaxHeight"] = "Double",
-        ["services:RailLayout.CardWidth"] = "Double",
-        ["services:RailLayout.CardHeight"] = "Double",
     };
 
     [Fact]
-    public void AppConstructorNeverAccessesApplicationResourcesAndPreviewRunsInOnLaunched()
+    public void AppConstructorNeverAccessesApplicationResources()
     {
         // In UWP, App.InitializeComponent() does not load App.xaml; evaluating Application.Resources
         // inside App() throws E_UNEXPECTED (0x8000FFFF) before UnhandledException or OnLaunched runs.
         var appSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "App.xaml.cs"));
         var ctorBody = ExtractMethodBody(appSource, "public App()");
-        var onLaunchedStart = appSource.IndexOf("protected override void OnLaunched(", StringComparison.Ordinal);
-        Assert.True(onLaunchedStart > 0);
 
         Assert.DoesNotMatch(@"\bResources\b", ctorBody);
-        Assert.DoesNotContain("DebugLayoutPreview.ApplySaved", ctorBody);
-
-        var onLaunched = appSource[onLaunchedStart..];
-        var applyAt = onLaunched.IndexOf("DebugLayoutPreview.ApplySaved(() => Resources);", StringComparison.Ordinal);
-        var navigateAt = onLaunched.IndexOf("PagesWindow.Start();", StringComparison.Ordinal);
-        Assert.True(applyAt >= 0, "OnLaunched must apply saved layout previews via a lazy Resources getter.");
-        Assert.True(navigateAt > applyAt, "Layout previews must apply before the first page opens.");
-
-        var previewSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DebugLayoutPreview.cs"));
-        Assert.StartsWith("#if DEBUG_SERVER", previewSource.TrimStart());
-        Assert.EndsWith("#endif", previewSource.TrimEnd());
-        Assert.Matches(@"#if DEBUG_SERVER\s*(?://[^\r\n]*\s*)?DebugLayoutPreview\.ApplySaved\(\(\) => Resources\);\s*#endif", onLaunched);
-        Assert.Matches(@"if \(margin != ""tvos"" && text != ""floor""\)\s*return;\s*try\s*\{\s*(?://[^\r\n]*\s*)*var resources = getResources\(\);", previewSource);
-    }
-
-    [Fact]
-    public void PreviewPublishesASeparateDictionaryAfterBuildingItsOverrides()
-    {
-        var previewSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DebugLayoutPreview.cs"));
-        Assert.Contains("var preview = new ResourceDictionary();", previewSource);
-        Assert.DoesNotMatch(@"\bSource\s*=|MergedDictionaries\s*\[|resources\[[^\]]+\]\s*=", previewSource);
-        Assert.Contains("void Override(string key, object value) => preview[key] = value;", previewSource);
-        Assert.Contains("resources[styleKey] is not Style basedOn", previewSource);
-        Assert.Contains("new Style(targetType) { BasedOn = basedOn }", previewSource);
-        Assert.Contains("style.Setters.Add(new Setter(property, value));", previewSource);
-        Assert.Contains("preview.Add(styleKey, style);", previewSource);
-
-        const string publish = "resources.MergedDictionaries.Add(preview);";
-        var publishAt = previewSource.IndexOf(publish, StringComparison.Ordinal);
-        Assert.True(publishAt >= 0 && PreviewOverrideRegex.Matches(previewSource).All(match => match.Index < publishAt),
-            "Every override must be ready before the preview is published.");
-        Assert.Contains("Log.Info($\"Debug layout preview applied:", previewSource[publishAt..]);
-    }
-
-    [Fact]
-    public void PreviewShadowsStylesWhoseEffectiveSettersUseAnOverriddenToken()
-    {
-        var previewSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DebugLayoutPreview.cs"));
-        var overrideMatches = PreviewOverrideRegex.Matches(previewSource).Cast<Match>().ToList();
-        var overriddenKeys = overrideMatches.Select(match => match.Groups["key"].Value).ToHashSet(StringComparer.Ordinal);
-        var skyline = XDocument.Load(Path.Combine(XboxXamlRoot, "Themes", "Skyline.xaml"));
-        var styles = skyline.Root!.Elements()
-            .Where(entry => entry.Name.LocalName == "Style")
-            .ToDictionary(entry => entry.Attribute(Xaml + "Key")?.Value ?? entry.Attribute("TargetType")!.Value);
-        var errors = new List<string>();
-
-        var actual = overrideMatches
-            .SelectMany(match => match.Groups["style"].Captures.Select(style =>
-                (Token: match.Groups["key"].Value, Style: style.Value, Target: match.Groups["target"].Value,
-                    Property: match.Groups["property"].Value)))
-            .ToList();
-        var expected = new List<(string Token, string Style, string Target, string Property)>();
-        foreach (var (styleKey, style) in styles)
-        {
-            var qualifiedType = style.Attribute("TargetType")!.Value;
-            var targetType = qualifiedType.Split(':').Last();
-            var effectiveProperties = new HashSet<string>();
-
-            // A BasedOn style inside Skyline still inherits from the original Skyline style.
-            // A more specific Setter for the same property ends that inheritance.
-            for (var current = style; current is not null;)
-            {
-                foreach (var setter in current.Elements().Where(element => element.Name.LocalName == "Setter"))
-                {
-                    var property = setter.Attribute("Property")?.Value;
-                    if (property is null || !effectiveProperties.Add(property))
-                        continue;
-
-                    var reference = ResourceMarkupRegex.Match(setter.Attribute("Value")?.Value ?? string.Empty);
-                    var token = reference.Groups[2].Value;
-                    if (!overriddenKeys.Contains(token))
-                        continue;
-
-                    var dependencyProperty = property switch
-                    {
-                        "services:RailLayout.ContentInset" => "RailLayout.ContentInsetProperty",
-                        "Margin" => "FrameworkElement.MarginProperty",
-                        "Width" => "FrameworkElement.WidthProperty",
-                        "Height" => "FrameworkElement.HeightProperty",
-                        "FontSize" when targetType == "Button" => "Control.FontSizeProperty",
-                        "FontSize" => "TextBlock.FontSizeProperty",
-                        "LineHeight" => "TextBlock.LineHeightProperty",
-                        "Padding" when targetType == "ScrollViewer" => "Control.PaddingProperty",
-                        "Padding" => $"{targetType}.PaddingProperty",
-                        _ => throw new InvalidOperationException($"Unhandled preview setter '{property}' in {styleKey}."),
-                    };
-                    expected.Add((token, styleKey, targetType, dependencyProperty));
-                }
-
-                var basedOn = ResourceMarkupRegex.Match(current.Attribute("BasedOn")?.Value ?? string.Empty);
-                current = styles.GetValueOrDefault(basedOn.Groups[2].Value);
-            }
-        }
-
-        Assert.NotEmpty(expected);
-        foreach (var missing in expected.Except(actual))
-            errors.Add($"Missing preview style override: {missing}.");
-        foreach (var extra in actual.Except(expected))
-            errors.Add($"Unexpected preview style override: {extra}.");
-        Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
     }
 
     [Fact]
@@ -259,19 +148,6 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
-    public void ShadowTeardownDetachesTheCompositionTreeWithoutClosingItsVisuals()
-    {
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "UiShadow.cs"));
-        var release = ExtractMethodBody(source, "public UiResourceCounts Release()");
-        Assert.Contains("ElementCompositionPreview.SetElementChildVisual(_host, null);", release);
-        Assert.Contains("_root.Children.RemoveAll();", release);
-        Assert.Contains("_layers.Clear();", release);
-        Assert.Contains("_root = null;", release);
-        // Closing any handed-in visual races UWP's hit-test walk. The detached DropShadow can close.
-        Assert.DoesNotMatch(@"\.(Dispose|Close)\s*\(", release.Replace("shadow.Dispose();", string.Empty, StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void NoPageSitsOnPureBlackExceptThePlayer()
     {
         foreach (var file in Directory.GetFiles(XboxXamlRoot, "*Page.xaml").Where(file => Path.GetFileName(file) != "PlayerPage.xaml"))
@@ -282,7 +158,7 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
-    public void CSharpResourceCastsAndLayoutPreviewOverridesMatchSkylineResourceTypes()
+    public void CSharpResourceCastsMatchSkylineResourceTypes()
     {
         var skylineTypes = LoadResourceTypes("Skyline.xaml");
         var csFiles = Directory.GetFiles(XboxSrcRoot, "*.cs", SearchOption.AllDirectories)
@@ -310,26 +186,6 @@ public sealed class XamlStartupSafetyTests
                 {
                     errors.Add($"{rel}: ({castType})Resources[\"{key}\"] does not match Skyline.xaml type {xamlType}.");
                 }
-            }
-        }
-
-        var previewSource = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DebugLayoutPreview.cs"));
-        var overrideMatches = PreviewOverrideRegex.Matches(previewSource);
-        Assert.NotEmpty(overrideMatches);
-        foreach (Match match in overrideMatches)
-        {
-            var key = match.Groups["key"].Value;
-            var expr = match.Groups["expr"].Value.Trim();
-            if (!skylineTypes.TryGetValue(key, out var xamlType))
-            {
-                errors.Add($"DebugLayoutPreview.cs: Override(\"{key}\", ...) does not match any key in Themes/Skyline.xaml.");
-                continue;
-            }
-
-            var expected = expr.StartsWith("new Thickness(", StringComparison.Ordinal) ? "Thickness" : "Double";
-            if (!string.Equals(xamlType, expected, StringComparison.Ordinal))
-            {
-                errors.Add($"DebugLayoutPreview.cs: Override(\"{key}\", {expr}) writes {expected} but Skyline.xaml defines {xamlType}.");
             }
         }
 

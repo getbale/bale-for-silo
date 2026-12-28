@@ -46,7 +46,7 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
         headers: &headers,
         stop: &stop,
     };
-    let start = json!({ "body": body() });
+    let report = connection::ReportArguments::new(body());
     let session = session::SessionArguments::new(SESSION.to_owned(), body());
     match name {
         "playback.capabilities" => json(session::capabilities(api)),
@@ -65,9 +65,9 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
                 json!({ "address": format!("{server}/probe?key={SECRET}"), "quick": true, "target_kbps": null }),
             ),
         )),
-        "playback.speed_report" => json(connection::report_speed(api, &arguments(start))),
+        "playback.speed_report" => json(connection::report_speed(api, &report)),
         "playback.reset_limit" => json(connection::reset_limit(api)),
-        "playback.route_event" => json(connection::report_route(api, &arguments(start))),
+        "playback.route_event" => json(connection::report_route(api, &report)),
         _ => unreachable!("{name}"),
     }
 }

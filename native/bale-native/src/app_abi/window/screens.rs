@@ -3,6 +3,7 @@
 //! lives on until then, and goes to rest while it fades.
 
 use bale_app::host::{Attach, Request, Told};
+use bale_app::in_session::household;
 use bale_app::navigation::target::Target;
 use bale_app::navigation::{Event, Screen};
 use bale_app::window::host::{Ask, Holder, Wanted};
@@ -10,7 +11,9 @@ use ui::log;
 use windows::UI::Composition::ContainerVisual;
 
 use super::stage::{PagePlace, ScreenPlace, ShellPlace, Size};
-use super::{answer, ask, fades, focus, ground, happen, is_failure, session, way, with};
+use super::{
+    answer, ask, connection, fades, focus, ground, happen, is_failure, session, way, with,
+};
 use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
 use crate::abi::{Ground, bale_ui_close, bale_ui_resize, bale_ui_set_accent, to_host_units};
@@ -255,6 +258,19 @@ fn attach(app: u64) -> Option<Box<Attach>> {
     let viewer = session::viewer();
     let visit = way(|way| way.visit(app, viewer.as_ref()))?;
     visit.complete(&mut attach);
+    if let Some(session) = run::session_of(app) {
+        let sessions = session::sessions();
+        household::attach(
+            &target,
+            &mut attach,
+            &session,
+            &sessions,
+            &session::device(),
+        );
+    }
+    if let Some(xbox) = &mut attach.on_this_xbox {
+        xbox.connection = connection::shown();
+    }
     Some(attach)
 }
 

@@ -12,6 +12,13 @@ pub struct Viewer {
     pub(super) selection: u64,
 }
 
+impl Viewer {
+    /// Counts the viewers of a login: a later one has a higher number.
+    pub fn number(self) -> u64 {
+        self.account + self.selection
+    }
+}
+
 /// The profile that a request names.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]

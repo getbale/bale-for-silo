@@ -1,4 +1,3 @@
-using Bale.Core.Auth;
 using Bale.Core.Connection;
 using Bale.Core.Settings;
 
@@ -14,15 +13,8 @@ internal static class AppSettings
     private static string PlaybackAccount => Servers.ActiveAccount?.ServerScope
         ?? throw new InvalidOperationException("Playback needs a saved account.");
 
-    /// <summary>
-    /// Read when the window asks for the accounts, at the app's start. When the list can't be read its reads throw, until the next start.
-    /// </summary>
+    /// <summary>Read when the window asks for its first page. When the list can't be read its reads throw, until the next start.</summary>
     public static SavedServerRegistry Servers => AppSession.Servers;
-
-    /// <summary>The open account's last pick, not permission to open it automatically (ProfileLaunchPreferences.kt).</summary>
-    public static string? ProfileId => Servers.ActiveAccount?.ProfileId;
-
-    public static string? AccountName => Servers.ActiveAccount?.Username;
 
     /// <summary>
     /// The key a device-local per-profile preference uses: the profile id, plus the account for every account but the
@@ -30,29 +22,4 @@ internal static class AppSettings
     /// </summary>
     public static string? ProfileScope(string? profileId) =>
         profileId is null ? null : Servers.ActiveAccount is { } account ? account.ProfileScope(profileId) : profileId;
-
-    // SignInServer.kt / ServerBranding.kt cache the public name per server, including after sign-out.
-    public static string? GetServerName(string server) =>
-        ServerAddress.TryParse(server, out var address) && Servers.Find(address)?.FetchedName is { } name ? name : StoredSettings.ServerName(server);
-
-    public static ServerBranding GetServerBranding(Uri server)
-    {
-        var url = ServerAddress.ToBaseUrl(server);
-        return new ServerBranding(GetServerName(url), ServerBranding.ResolveAsset(server, StoredSettings.ServerMark(url)),
-            StoredSettings.ServerAccent(url));
-    }
-
-    public static void SetServerBranding(string server, ServerBranding branding)
-    {
-        if (branding.ServerName is { } name)
-        {
-            StoredSettings.KeepServerName(server, name);
-            Servers.LearnName(server, name);
-        }
-        StoredSettings.KeepServerMark(server, branding.MarkUrl?.AbsoluteUri);
-        CacheServerAccent(server, branding.AccentColor);
-    }
-
-    // An empty value records a successful fetch from a server that has no accent configured.
-    public static void CacheServerAccent(string server, string? accent) => StoredSettings.KeepServerAccent(server, accent);
 }

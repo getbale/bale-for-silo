@@ -29,6 +29,17 @@ internal sealed partial class BaleCoreApi : IDisposable
     private BaleCoreApi(string server, IReadOnlyList<KeyValuePair<string, string>> device, bool hasViewer) =>
         _session = Open(server, device, hasViewer);
 
+    private BaleCoreApi(SessionHandle session) => _session = session;
+
+    /// <summary>
+    /// Calls of whoever is signed in to the app, which works with this session itself. Null: no server is open. What becomes of
+    /// the login is Rust's to hear (native/bale-native/src/app_abi/window/session.rs).
+    /// </summary>
+    public static BaleCoreApi? OfApp() => bale_core_app_client() is not 0 and var session ? new(new SessionHandle(session)) : null;
+
+    /// <summary>Both are the same session.</summary>
+    public bool IsSameAs(BaleCoreApi other) => _session.DangerousGetHandle() == other._session.DangerousGetHandle();
+
     /// <summary>Calls of whoever signs in.</summary>
     /// <param name="server">The server's address without a slash at its end (<see cref="ServerAddress.ToBaseUrl"/>).</param>
     public static BaleCoreApi ForViewer(string server, ClientIdentity identity) => new(server, SiloRequestHeaders.All(identity), hasViewer: true);
@@ -270,6 +281,10 @@ internal sealed partial class BaleCoreApi : IDisposable
         }
     }
 
+    /// <returns>One more reference, for <c>bale_core_api_close</c>.</returns>
+    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern nint bale_core_app_client();
+
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe nint bale_core_api_open(byte* json, nuint length);
 
@@ -316,7 +331,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(CalendarMonthAnswer))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
-[JsonSerializable(typeof(ServerBrandingAnswer))]
 [JsonSerializable(typeof(DeviceLoginCapability))]
 [JsonSerializable(typeof(DeviceLoginCode))]
 [JsonSerializable(typeof(DeviceLoginPoll))]
@@ -337,7 +351,6 @@ internal sealed record BaleCoreApiFailure(string Error, uint? Failure = null, in
 [JsonSerializable(typeof(SpeedTestAnswer))]
 [JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(LoginKnown))]
-[JsonSerializable(typeof(LoginClosed))]
 [JsonSerializable(typeof(string[][]))]
 internal sealed partial class BaleCoreApiJson : JsonSerializerContext;
 

@@ -31,7 +31,7 @@ internal static class ProfileAccent
             var server = ServerAddress.ToBaseUrl(client.Server);
             if (!ServerColors.TryGetValue(server, out var serverColor))
             {
-                serverColor = AppSettings.GetServerBranding(client.Server).AccentColor;
+                serverColor = StoredSettings.ServerAccent(server);
                 ServerColors.Add(server, serverColor);
             }
             return serverColor;

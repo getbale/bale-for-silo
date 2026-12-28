@@ -172,7 +172,7 @@ fn a_renewed_login_never_replaces_a_newer_one_nor_brings_an_account_back() {
         let vault = &of.app.vault;
         vault.put(names::REFRESH_TOKEN, &sam.credential_key, "newer refresh");
         vault.put(names::ACCESS_TOKEN, &sam.credential_key, "newer access");
-        of.app.session.sign_out_account(&kim.id, false).unwrap();
+        let _ = of.app.session.sign_out_account(&kim.id, false).unwrap();
         gate.open();
         reading.join().unwrap();
     });

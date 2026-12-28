@@ -115,16 +115,20 @@ impl test_visit::Library for Library {
     }
 }
 
-/// What the host says of this Xbox.
+/// What the page gets of this Xbox.
 fn xbox() -> OnThisXbox {
     let xbox = json!({
-        "server_name": "Living room", "server_address": "https://silo.example/", "app_version": "1.2.3",
-        "profile_name": "Test", "username": null, "saved_username": "tester", "opens_last_profile": true,
+        "app_version": "1.2.3", "opens_last_profile": true,
         "hardware_decoding": "on", "sdr_white_nits": 100, "uses_xbox_captions": false, "xbox_captions": null,
-        "buffering_quality_mode": null, "accent": null, "server_accent": "#E3B54B",
-        "connection": { "state": null, "offered": false, "metered": false, "is_testing": false }
+        "buffering_quality_mode": null, "accent": null, "server_accent": "#E3B54B"
     });
-    serde_json::from_value(xbox).unwrap()
+    OnThisXbox {
+        server_name: "Living room".into(),
+        server_address: "https://silo.example/".into(),
+        profile_name: Some("Test".into()),
+        saved_username: Some("tester".into()),
+        ..serde_json::from_value(xbox).unwrap()
+    }
 }
 
 /// The page before it is on screen.

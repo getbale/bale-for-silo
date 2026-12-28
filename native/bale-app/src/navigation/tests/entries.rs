@@ -75,23 +75,17 @@ fn what_the_host_says_is_understood() {
     }
     let samples = include_str!("../../../tests/data/navigation.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 27);
+    assert_eq!(samples.events.len(), 23);
     assert!(matches!(
-        &samples.events[3],
+        &samples.events[2],
         Event::SignOutAnswered {
             removes_server: Some(true)
         }
     ));
-    assert_eq!(samples.answers[1].opens, Some(Lead::ChangeAccount));
-    assert_eq!(samples.answers[2].profile.as_deref(), Some("sam"));
-    assert!(samples.answers[3].was_open && samples.answers[4].has_failed);
-    let shell = &samples.facts[0];
-    assert_eq!((&*shell.name, &*shell.server), ("Sam", "Home server"));
-    assert!(shell.picture.is_some());
-    assert_eq!(samples.facts[1].languages, ["de-DE", "de"]);
-    assert_eq!(samples.facts[2].filter.as_deref(), Some("{}"));
-    assert!(samples.facts[2].preserve);
-    assert_eq!(samples.facts[3].requests_viewer, 3);
+    assert!(samples.answers[0].is_done && !samples.answers[1].is_done);
+    assert_eq!(samples.facts[0].languages, ["de-DE", "de"]);
+    assert_eq!(samples.facts[1].filter.as_deref(), Some("{}"));
+    assert!(samples.facts[1].preserve);
     let calls: Vec<_> = every_call().iter().map(json).collect();
     assert_eq!(samples.calls, calls);
 }
@@ -100,64 +94,9 @@ fn json(call: &Call) -> serde_json::Value {
     serde_json::to_value(call).unwrap()
 }
 
-/// One of each kind.
+/// One of each kind that the host does.
 fn every_call() -> Vec<Call> {
-    let (address, account) = ("https://home".to_owned(), "one".to_owned());
     vec![
-        Call::OpenPage,
-        Call::OpenSaved {
-            address: address.clone(),
-        },
-        Call::UseProfile { id: None },
-        Call::OpenProfile {
-            profile: sam(),
-            proof: Some(crate::text_fields::Text("proof".to_owned())),
-        },
-        Call::IsOpenAccount {
-            account: account.clone(),
-            is_sample: false,
-        },
-        Call::SwitchAccount {
-            server: None,
-            account: Some(account.clone()),
-            is_sample: false,
-        },
-        Call::SignOutAccount {
-            account,
-            removes_server: true,
-            is_sample: false,
-        },
-        Call::RemoveServer {
-            server: "home".to_owned(),
-            is_sample: true,
-        },
-        Call::AccountsChanged {
-            page: 4,
-            is_done: true,
-            is_sample: false,
-        },
-        Call::ApproveHttp {
-            address: address.clone(),
-            is_sample: false,
-        },
-        Call::SaveServer {
-            address: address.clone(),
-            server: crate::host::NewServer {
-                name: Some("Home server".to_owned()),
-                id: None,
-            },
-            is_sample: false,
-        },
-        Call::ServerReady {
-            page: 4,
-            address,
-            can_go_back: true,
-            is_sample: false,
-        },
-        Call::KeepLogin { ticket: 7 },
-        Call::SignOut {
-            removes_server: true,
-        },
         Call::LoadPlay {
             page: 4,
             content_id: "film".to_owned(),
@@ -174,15 +113,15 @@ fn every_call() -> Vec<Call> {
                 episode_number_end: None,
             },
         },
-        Call::AutomaticProfile,
-        Call::CloseProfile,
-        Call::CheckClosedProfile,
-        Call::ForgetClosedProfile,
-        Call::ReopenProfile,
-        Call::LeaveProfile,
         Call::ShellComes,
         Call::AskToLeave,
         Call::AskToSignOut,
         Call::CloseQuestion,
     ]
+}
+
+#[test]
+fn what_is_the_sessions_never_leaves_rust() {
+    let login = Call::KeepLogin { ticket: 7 };
+    assert!(serde_json::to_value(&login).is_err());
 }

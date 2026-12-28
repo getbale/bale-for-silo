@@ -21,7 +21,19 @@ pub fn failure_text(error: &ApiError, own: &str) -> String {
     }
 }
 
-/// The same for the account's profiles (ProfileRepository.kt errorMessage): other words for the network, and where to go
+/// Why there is no answer, for the log: without what the server or the address says.
+pub fn failure_kind(error: &ApiError) -> String {
+    match error {
+        ApiError::Stopped => "stopped".to_owned(),
+        ApiError::NoAnswer(failure) => format!("no answer ({failure:?})"),
+        ApiError::Refused(refusal) => format!("refused with {}", refusal.status),
+        ApiError::Unreadable | ApiError::Invalid(_) | ApiError::OtherQuery => {
+            "an answer that can't be read".to_owned()
+        }
+    }
+}
+
+/// [`failure_text`] for the account's profiles (ProfileRepository.kt errorMessage): other words for the network, and where to go
 /// with a password that has to be changed first.
 pub fn profile_failure_text(error: &ApiError, own: &str) -> String {
     let ApiError::Refused(refusal) = error else {

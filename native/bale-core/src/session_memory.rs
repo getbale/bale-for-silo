@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use crate::artwork_settings::KnownContract;
 use crate::calendar_calls::ArtMemory;
+use crate::early_answer::Early;
 use crate::home_layout::HomePreviews;
 use crate::household::Household;
-use crate::landing_calls::KnownItemLimit;
+use crate::landing_calls::{HomeRead, KnownItemLimit};
 use crate::look::LookMemory;
 use crate::request_calls::RequestsMemory;
 use crate::title_calls::TitleMemory;
@@ -23,6 +24,8 @@ pub struct Memory {
     pub household: Arc<Household>,
     pub settings: ViewerSettings,
     pub home_previews: HomePreviews,
+    /// Home's rows, asked for before Home is there (landing_calls/early.rs).
+    pub early_home: Early<HomeRead>,
     pub look: LookMemory,
 }
 
@@ -31,5 +34,6 @@ impl Memory {
     pub fn forget_viewer(&self) {
         self.settings.forget();
         self.look.forget();
+        self.early_home.forget();
     }
 }

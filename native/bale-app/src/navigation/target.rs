@@ -96,7 +96,8 @@ pub enum Target {
     },
 }
 
-/// What only the host knows of what a page starts with.
+/// What a page starts with that no page before it knows: the host's, and the session's
+/// ([`crate::in_session::household::start`]).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Facts {
@@ -106,26 +107,28 @@ pub struct Facts {
     pub preserve: bool,
     /// The viewer's language, then what it falls back to.
     pub languages: Vec<String>,
-    /// Whose requests: the host counts the viewers.
+    /// Whose requests: the session counts the viewers.
+    #[serde(skip)]
     pub requests_viewer: u64,
     /// What the shell calls the viewer and the server.
+    #[serde(skip)]
     pub name: String,
+    #[serde(skip)]
     pub server: String,
     /// The address of the profile's picture.
+    #[serde(skip)]
     pub picture: Option<String>,
 }
 
-/// Which facts a page needs, as the host is asked for them.
+/// Which facts a page needs of the host.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "of", rename_all = "snake_case")]
 pub enum Needs {
-    Shell,
     Library {
         library_id: String,
         media_type: Option<String>,
     },
     Calendar,
-    Requests,
 }
 
 impl Target {
@@ -173,7 +176,6 @@ impl Target {
 
     pub fn needs(&self) -> Option<Needs> {
         Some(match self {
-            Self::Shell => Needs::Shell,
             Self::Grid {
                 source:
                     Source::Library {
@@ -187,7 +189,6 @@ impl Target {
                 media_type: media_type.clone(),
             },
             Self::Calendar => Needs::Calendar,
-            Self::Requests { .. } | Self::RequestTitle { .. } => Needs::Requests,
             _ => return None,
         })
     }

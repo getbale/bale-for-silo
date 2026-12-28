@@ -1,5 +1,4 @@
-//! One rail: the focused card and the whole-slot scroll position. The rules are those of native/bale-core's
-//! `rail::model` and `rail::layout` (`RailModel::step`, `SlotLayout::scroll_offset`), copied rather than depended on:
+//! One rail: the focused card and the whole-slot scroll position (ui-spec §2.3 rule 7).
 //! Left and Right stop at the ends; a step walks across the visible slots without scrolling, and leaving the first
 //! or last one scrolls by one pitch. The position is a slot number, so it is always the target of a scroll and never
 //! an offset read in the middle of one (behavior-spec SC-3).

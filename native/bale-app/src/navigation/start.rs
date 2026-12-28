@@ -35,6 +35,7 @@ impl Navigation {
         };
         if profile.is_none() {
             host.call(Call::UseProfile { id: None });
+            host.call(Call::PrepareHome);
             self.open_alone(host, Target::who_is_watching(false, None));
             return;
         }
