@@ -55,7 +55,8 @@ impl PlayerFlow {
         })
     }
 
-    pub(super) fn facts(&mut self, turn: &Turn<'_>) -> Facts {
+    /// What the controls go by, but for what only the page knows.
+    pub fn facts(&mut self, turn: &Turn<'_>) -> Facts {
         let position = self.read_position(turn);
         Facts {
             now_ms: turn.ms,

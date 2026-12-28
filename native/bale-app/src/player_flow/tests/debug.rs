@@ -26,7 +26,7 @@ fn file(place: Option<f64>) -> Bench {
         ..plans::request()
     };
     let mut bench = Bench::of(plans::title(None), request.clone());
-    bench.flow = PlayerFlow::new(plans::title(None), None, request);
+    bench.flow = PlayerFlow::new(plans::title(None), None, request, 0);
     bench.world.opens.debug = Some(DebugRoute {
         words: "route=ffmpeg-hardware".to_owned(),
         refused: None,

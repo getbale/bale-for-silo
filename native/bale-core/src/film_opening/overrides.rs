@@ -132,6 +132,15 @@ const EXTRA_DECODERS: [(&str, &str); 8] = [
 ];
 
 impl Overrides {
+    /// Whether a film may open beside its place. None: as in a viewer's build.
+    pub fn opens_near(&self) -> Option<bool> {
+        match self.open_at {
+            Some(OpenAt::Window) => Some(true),
+            Some(OpenAt::Exact) => Some(false),
+            _ => None,
+        }
+    }
+
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {
         self.dolby_route.map(|route| match route {
             0 => DolbyRoute::Ffmpeg,

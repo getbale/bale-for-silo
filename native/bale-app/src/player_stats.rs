@@ -211,6 +211,15 @@ fn with_base_layer(output: &str, plan: &PlaybackPlan) -> String {
     format!("{output}{note}")
 }
 
+/// The plan's frame rate, whoever plays it.
+pub fn plan_frame_rate(plan: &PlaybackPlan) -> Option<f64> {
+    let args = PlanFactsArgs {
+        plan: plan.clone(),
+        is_hls: None,
+    };
+    planned_frame_rate(plan, plan_facts(&args, &[]).hls)
+}
+
 /// The server keeps a transcode's frame rate, and says it in the recipe.
 fn planned_frame_rate(plan: &PlaybackPlan, is_hls: bool) -> Option<f64> {
     let of_source = || plan.source.as_ref()?.frame_rate;
@@ -283,6 +292,19 @@ fn missed_text(smooth: &NativeSmoothnessSnapshot) -> Option<String> {
     let missed = format_fixed(smooth.missed_frames.round(), 0);
     let percent = format_fixed(smooth.missed_percent, 1);
     Some(format!("{missed} ({percent}%)"))
+}
+
+/// The log's line about how smoothly a film played, but for what only .NET read of the decoders: that goes between the two.
+#[cfg(any(test, feature = "debug-probes"))]
+pub fn smoothness_summary(smooth: &NativeSmoothnessSnapshot) -> (String, String) {
+    let missed = missed_text(smooth).unwrap_or_else(|| "unavailable".to_owned());
+    let stalls = debug_rows::stalls_text(smooth);
+    let begins = format!(
+        "player: smoothness summary Missed frames: {missed}; Stalls: {stalls}; Dropped (engine): {}",
+        smooth.dropped_frames.cast_signed()
+    );
+    let ends = format!("Playback time: {}", playback_time_text(smooth));
+    (begins, ends)
 }
 
 fn playback_time_text(smooth: &NativeSmoothnessSnapshot) -> String {

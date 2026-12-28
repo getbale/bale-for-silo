@@ -153,7 +153,7 @@ fn without_zeros(text: String) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-fn stalls_text(smooth: &NativeSmoothnessSnapshot) -> String {
+pub(super) fn stalls_text(smooth: &NativeSmoothnessSnapshot) -> String {
     let ms = |seconds: f64| format_fixed(seconds * 1000.0, 0);
     let by_decoder = smooth.stalled_seconds - smooth.network_stalled_seconds;
     format!(

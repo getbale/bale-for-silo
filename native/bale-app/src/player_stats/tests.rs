@@ -183,6 +183,19 @@ fn what_was_measured_joins_the_figures() {
 }
 
 #[test]
+fn a_film_that_ends_is_summed_up_on_one_line() {
+    let (begins, ends) = smoothness_summary(&smooth());
+    assert_eq!(
+        begins,
+        "player: smoothness summary Missed frames: 20 (2.5%); Stalls: 3 · 500 ms · longest 250 ms · last 10 s 1/100 ms · \
+         network 1/200 ms · decoder 2/300 ms; Dropped (engine): 2"
+    );
+    assert_eq!(ends, "Playback time: 10.0 s for 9.7 s of media");
+    let (unknown, _) = smoothness_summary(&NativeSmoothnessSnapshot::default());
+    assert!(unknown.contains("Missed frames: unavailable; Stalls: 0"));
+}
+
+#[test]
 fn the_bandwidth_is_sampled_and_kept() {
     let mut bandwidth = Bandwidth::default();
     bandwidth.sample(Some((1_000_000, 1_000_000)));

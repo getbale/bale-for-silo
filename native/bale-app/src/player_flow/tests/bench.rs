@@ -67,7 +67,7 @@ impl Default for Bench {
 impl Bench {
     pub fn of(title: Arc<Title>, request: PlayRequest) -> Self {
         Self {
-            flow: PlayerFlow::new(title, Some(SERVER.to_owned()), request),
+            flow: PlayerFlow::new(title, Some(SERVER.to_owned()), request, 0),
             world: Pretended::default(),
             ms: 1_000_000,
             is_offline: false,

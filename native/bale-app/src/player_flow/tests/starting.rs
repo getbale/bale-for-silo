@@ -157,7 +157,7 @@ fn the_films_memory_is_waited_for_and_no_longer_than_the_owner_waits() {
 fn nobody_is_signed_in() {
     let request = plans::request();
     let mut bench = Bench::default();
-    bench.flow = PlayerFlow::new(plans::title(None), None, request);
+    bench.flow = PlayerFlow::new(plans::title(None), None, request, 0);
     bench.send(Event::Loaded);
     bench.assert_order(&["error Failed to start playback: No active playback viewer."]);
     bench.assert_never("ask prepare");

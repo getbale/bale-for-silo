@@ -178,12 +178,17 @@ pub struct PlayerFlow {
 }
 
 impl PlayerFlow {
-    pub fn new(title: Arc<Title>, server: Option<String>, request: PlayRequest) -> Self {
+    /// Its numbers begin after `last_number`, so that no other visit has the same.
+    pub fn new(
+        title: Arc<Title>,
+        server: Option<String>,
+        request: PlayRequest,
+        last_number: Number,
+    ) -> Self {
         Self {
             title,
             server,
-            // A head start keeps the number that the player before gave it.
-            last_number: request.head_start.unwrap_or(0),
+            last_number,
             request,
             is_active: true,
             is_leaving: false,
