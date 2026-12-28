@@ -16,9 +16,7 @@ use crate::text_fields::Text;
 
 impl Home {
     fn does(&self, call: Call) -> Done {
-        super::call(call, &self.sessions)
-            .ok()
-            .expect("is the session's")
+        super::call(call, &self.sessions).unwrap_or_else(|_| panic!("is the session's"))
     }
 }
 

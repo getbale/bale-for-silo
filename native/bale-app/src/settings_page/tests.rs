@@ -120,8 +120,7 @@ fn xbox() -> OnThisXbox {
     let xbox = json!({
         "app_version": "1.2.3", "opens_last_profile": true,
         "hardware_decoding": "on", "sdr_white_nits": 100, "uses_xbox_captions": false, "xbox_captions": null,
-        "buffering_quality_mode": null, "accent": null, "server_accent": "#E3B54B",
-        "connection": { "state": null, "offered": false, "metered": false, "is_testing": false }
+        "buffering_quality_mode": null, "accent": null, "server_accent": "#E3B54B"
     });
     OnThisXbox {
         server_name: "Living room".into(),

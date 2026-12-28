@@ -23,7 +23,7 @@ public sealed class ConnectionCallsTests
          "learned_limit":{"kbps":8000,"observed_at":"2026-12-23T11:30:00Z","expires_at":null},"auto_budget_kbps":38400}
         """;
 
-    /// <summary>Known before each call. A failure keeps it, and a reset forgets its limit.</summary>
+    /// <summary>Known before each call. A failure keeps it.</summary>
     private static readonly ConnectionStateV2 Earlier = new()
     {
         Connection = "earlier", LearnedLimit = new(9_000, SessionComparison.Now, null), AutoBudgetKbps = 7_200,
@@ -35,9 +35,6 @@ public sealed class ConnectionCallsTests
         ["playback.connection"] = (Connection, true, async player => await player.ConnectionAsync()),
         ["playback.speed_test"] = (Probe, false, player => MeasureAsync(player, ConnectionSpeedTestMode.Quick, 25_000)),
         ["playback.speed_test for Settings"] = (Probe, false, player => MeasureAsync(player, ConnectionSpeedTestMode.Accurate, 25_000)),
-        ["playback.speed_report"] = ("/api/v2/playback/bandwidth-probe/results", true,
-            async player => await player.ReportSpeedAsync(new(48_000, 30_000_000, 5_000, "ethernet", false, true))),
-        ["playback.reset_limit"] = ("/api/v2/playback/connection/learned-limit", true, async player => await player.ResetLimitAsync()),
         ["playback.route_event"] = ("/api/v2/playback/route-events", false, async player => await player.ReportRouteAsync(
             new("adoption", 125_000, 2, 9_000, 6_000, 63_000, BufferingQualityMode.Always, BufferingAction.Lowered, 44_100) { ThroughputKbps = 30_000 },
             PlaybackTestSupport.Start(), "s/1 é", new() { PlanId = "plan \"1\"", PlanAttemptKey = "key", AppliedQuirks = [new() { Id = "q" }] })),
@@ -53,7 +50,7 @@ public sealed class ConnectionCallsTests
     }
 
     /// <summary>All but the server's port.</summary>
-    private static string Known(ConnectionSpeedState speed) => SessionComparison.Text((speed.Connection, speed.HeldUntil,
+    private static string Known(ConnectionSpeedState speed) => SessionComparison.Text((speed.Connection,
         speed.Schedule is { } schedule ? $"{schedule.ProbeUrl.PathAndQuery} {schedule.TargetKbps} {schedule.Automatic} {schedule.MaxAge}" : null));
 
     /// <summary>Compares the two, with what they know of the connection afterwards, and says for which answer they differ.</summary>
@@ -102,16 +99,15 @@ public sealed class ConnectionCallsTests
 
     /// <summary>
     /// The generated client's request layer had a failure of its own for a server that stays busy, and nobody handled it. Now that is a
-    /// refusal like any other: no state, a result that was not delivered, a limit that is still there.
+    /// refusal like any other: no state.
     /// </summary>
     [Theory]
-    [InlineData(429, ConnectionSpeedReport.Refused)]
-    [InlineData(503, ConnectionSpeedReport.TransportFailure)]
-    [InlineData(504, ConnectionSpeedReport.TransportFailure)]
-    public async Task AServerThatStaysBusyRefusesNow(int status, ConnectionSpeedReport report)
+    [InlineData(429)]
+    [InlineData(503)]
+    [InlineData(504)]
+    public async Task AServerThatStaysBusyRefusesNow(int status)
     {
-        var results = new Dictionary<string, object?> { ["playback.connection"] = null, ["playback.speed_report"] = report, ["playback.reset_limit"] = false };
-        foreach (var (name, (path, _, run)) in Calls.Where(call => call.Value.Repeats))
+        foreach (var (path, _, run) in Calls.Values.Where(call => call.Repeats))
         {
             foreach (var before in new[] { true, false })
             {
@@ -125,7 +121,7 @@ public sealed class ConnectionCallsTests
 
                 if (before) Assert.IsType<AggregateException>(error);
                 else Assert.Null(error);
-                if (!before) Assert.Equal(results[name], result);
+                if (!before) Assert.Null(result);
                 Assert.Equal(4, server.Requests.Count(request => request.Path == path));
                 Assert.Same(Earlier, client.Player.Speed.Connection);
             }

@@ -18,9 +18,11 @@ REQUIRED = frozenset("""
     bale_app_window_back
     bale_app_window_colours
     bale_app_window_drops_key
+    bale_app_window_film
     bale_app_window_focus
     bale_app_window_is_away
     bale_app_window_key
+    bale_app_window_network_changed
     bale_app_window_open
     bale_app_window_open_again
     bale_app_window_player
@@ -88,6 +90,7 @@ DEBUG_ONLY = frozenset("""
     bale_app_shell_fail
     bale_app_shell_stats
     bale_app_window_describe
+    bale_app_window_test_connection
     bale_player_debug_do
     bale_player_debug_pane
     bale_player_debug_plan

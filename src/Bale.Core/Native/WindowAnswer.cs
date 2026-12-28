@@ -55,6 +55,22 @@ public static class WindowAnswer
         json.WriteEndArray();
     });
 
+    /// <summary>The network now (native/bale-core/src/connection_speed.rs's <c>Network</c>).</summary>
+    /// <param name="transport">wifi, ethernet, cellular or other.</param>
+    public static byte[] Network(bool isMetered, string transport) => Json(json =>
+    {
+        json.WriteBoolean("is_metered", isMetered);
+        json.WriteString("transport", transport);
+    });
+
+    /// <summary>The day of a moment on the viewer's calendar.</summary>
+    public static byte[] LocalDay(DateTimeOffset moment, TimeZoneInfo zone) => Json(json =>
+    {
+        var local = TimeZoneInfo.ConvertTime(moment, zone);
+        json.WriteNumber("month", local.Month);
+        json.WriteNumber("day", local.Day);
+    });
+
     private static byte[] Json(Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();

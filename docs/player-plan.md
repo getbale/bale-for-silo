@@ -2093,10 +2093,11 @@ should now plan progressive without forcing).
 
 Bale runs silo-server's connection speed test (design: buffering-quality, "Connection speed test").
 - **Core:** `ConnectionSpeedMeter` implements the window arithmetic and passes every server probe
-  vector (fixture copied from silo-server, AGPL-3.0). `ConnectionSpeedPolicy` holds the reading rules.
+  vector (fixture copied from silo-server, AGPL-3.0). The reading rules, and when a test is due, are
+  `connection_speed.rs` in bale-core.
   `PlaybackClient` reads `GET /playback/connection`, posts results, resets the learned limit and streams
   the probe (on this server's origin only).
-- **Console:** `ConnectionSpeedService` checks on sign-in, on return to the foreground and on a network
+- **Console:** Bale checks on sign-in, on return to the foreground and on a network
   change. An automatic quick test runs only when due, with no media active, in the foreground and on an
   unmetered link, and a 429 holds tests. Starts on an unmetered link declare `buffering_quality_v1` and
   send the highest current reading as a `probe` estimate. Replans never send an estimate, but repeat the

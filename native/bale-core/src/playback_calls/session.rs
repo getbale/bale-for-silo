@@ -18,11 +18,11 @@ pub struct Capabilities {
     pub protocol_versions: Option<Vec<Option<i64>>>,
     pub features: Option<Vec<Option<String>>>,
     pub installation_id: Option<String>,
-    /// The speed test's address and conditions (`ConnectionSpeedSchedule`).
-    bandwidth_probe_url: Option<String>,
-    bandwidth_probe_automatic: Option<bool>,
-    bandwidth_probe_target_kbps: Option<i64>,
-    bandwidth_probe_max_age_seconds: Option<i64>,
+    /// The speed test's address and conditions (connection_speed.rs's `Schedule`).
+    pub bandwidth_probe_url: Option<String>,
+    pub bandwidth_probe_automatic: Option<bool>,
+    pub bandwidth_probe_target_kbps: Option<i64>,
+    pub bandwidth_probe_max_age_seconds: Option<i64>,
 }
 
 pub fn capabilities(api: Api) -> Result<Option<Capabilities>, ApiError> {

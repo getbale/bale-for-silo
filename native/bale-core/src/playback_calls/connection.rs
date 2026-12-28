@@ -26,17 +26,17 @@ fn raw(json: &[u8]) -> Result<Box<RawValue>, ApiError> {
 #[derive(Deserialize)]
 pub struct SpeedTestArguments {
     /// The probe's address, with the size of the answer that is wanted.
-    address: String,
-    quick: bool,
-    target_kbps: Option<i32>,
+    pub address: String,
+    pub quick: bool,
+    pub target_kbps: Option<i32>,
 }
 
 #[derive(Serialize)]
 pub struct SpeedTestAnswer {
     /// What was measured (speed_test.rs). None when the server is too busy for a test.
-    report: Option<Box<RawValue>>,
+    pub report: Option<Box<RawValue>>,
     /// How long the server then wants to be left alone, if it says so.
-    retry_after_ms: Option<i64>,
+    pub retry_after_ms: Option<i64>,
 }
 
 /// Downloads the probe and counts its bytes. A busy server isn't asked again, and a redirect is not followed.
@@ -93,7 +93,6 @@ pub fn speed_test(api: Api, arguments: &SpeedTestArguments) -> Result<SpeedTestA
     }
 }
 
-#[derive(Deserialize)]
 pub struct ReportArguments {
     /// JSON.
     body: String,

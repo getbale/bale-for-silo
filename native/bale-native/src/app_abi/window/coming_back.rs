@@ -11,10 +11,11 @@ use bale_app::navigation::Event as Happened;
 use bale_app::overlays::host::Ask as LayerAsk;
 use bale_app::window::host::Ask;
 use bale_core::app_session;
+use bale_core::connection_speed::Why;
 use bale_core::film_reader::known_servers;
 use ui::log;
 
-use super::{ask, fades, ground, guarded, happen, with};
+use super::{ask, connection, fades, ground, guarded, happen, with};
 use crate::abi::app_abi::{calls, overlays, tell};
 use crate::abi::{bale_ui_resume, bale_ui_suspend};
 
@@ -55,7 +56,7 @@ fn carry_out(step: Step) {
         Step::PagesRest => rest(),
         Step::PagesWake => wake(),
         Step::SaveFilmServers { leave } => save_film_servers(leave),
-        Step::EndSpeedTest => _ = ask(&Ask::EndSpeedTest),
+        Step::EndSpeedTest => connection::end_test(),
         Step::ClosePlayer { leave } => _ = ask(&Ask::ClosePlayer { leave }),
         Step::Collect { leave, wait } => {
             let wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
@@ -63,7 +64,7 @@ fn carry_out(step: Step) {
         }
         Step::ReleaseIdle { why } => _ = ask(&Ask::ReleaseIdle { why }),
         Step::Left { leave } => _ = ask(&Ask::Left { leave }),
-        Step::ReadConnection => _ = ask(&Ask::ReadConnection),
+        Step::ReadConnection => connection::check(Why::Foreground),
         Step::ReadAudioOutput => _ = ask(&Ask::ReadAudioOutput),
         Step::PlayerGoesBack => _ = ask(&Ask::PlayerGoesBack),
     }

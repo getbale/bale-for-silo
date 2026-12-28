@@ -39,8 +39,6 @@ internal static partial class PagesWindow
         Log.Info("Shell: navigated to ");
         // Recovery runs after the saved login and acting profile have both been restored.
         _ = PlaybackSessions.ReplayAsync();
-        // A sign-in (the shell opening for a profile) reads the connection speed; a due test follows.
         ConnectionSpeedService.Start();
-        ConnectionSpeedService.Check("sign-in");
     }
 }

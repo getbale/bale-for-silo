@@ -108,7 +108,7 @@ impl Sessions {
 
 /// Does a call. An error gives back what is not the session's to do: the player, what lies over the pages, and
 /// [`Call::OpenPage`], for which the caller opens the session itself ([`page_to_open`]).
-pub fn call(call: Call, sessions: &Sessions) -> Result<Done, Call> {
+pub fn call(call: Call, sessions: &Sessions) -> Result<Done, Box<Call>> {
     Ok(match call {
         Call::OpenSaved { address } => open_saved(sessions, &address),
         Call::AutomaticProfile => profile::automatic(sessions),
@@ -162,7 +162,7 @@ pub fn call(call: Call, sessions: &Sessions) -> Result<Done, Call> {
         | Call::LoadPlay { .. }
         | Call::AskToLeave
         | Call::AskToSignOut
-        | Call::CloseQuestion) => return Err(other),
+        | Call::CloseQuestion) => return Err(Box::new(other)),
     })
 }
 

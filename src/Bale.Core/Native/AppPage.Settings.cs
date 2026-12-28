@@ -21,33 +21,7 @@ public sealed partial class AppPage
     /// <summary>The console's caption settings were read again.</summary>
     public void TellCaptionStyle(SystemCaptionStyle? style) => Tell("caption_style", json => WriteCaptionStyle(json, "style", style));
 
-    /// <summary>The connection was read, or something is new about it.</summary>
-    public void TellConnection(ServerConnection connection) => Tell("connection", json => WriteConnection(json, connection, TimeZoneInfo.Local));
-
-    /// <summary>The speed test is over.</summary>
-    /// <param name="notice">Why it has no result to show.</param>
-    public void TellSpeedTested(ConnectionSpeedNotice? notice) =>
-        Tell("speed_tested", json => WriteSpeedTested(json, notice, DateTimeOffset.UtcNow));
-
-    /// <summary>The page counts a server's wait down from now.</summary>
-    internal static void WriteSpeedTested(Utf8JsonWriter json, ConnectionSpeedNotice? notice, DateTimeOffset now)
-    {
-        if (notice is null)
-        {
-            json.WriteNull("notice");
-            return;
-        }
-        json.WriteStartObject("notice");
-        json.WriteString("kind", BaleCoreConnection.NoticeKindWire(notice.Kind));
-        if (notice.RetryUntil is { } until) json.WriteNumber("retry_after_ms", (long)(until - now).TotalMilliseconds);
-        else json.WriteNull("retry_after_ms");
-        json.WriteEndObject();
-    }
-
-    /// <summary>The server was asked to forget the speed it learned.</summary>
-    public void TellLearnedLimitReset(bool isDone) => Tell("learned_limit_reset", json => json.WriteBoolean("is_done", isDone));
-
-    private static void WriteOnThisXbox(Utf8JsonWriter json, OnThisXbox xbox, TimeZoneInfo zone)
+    private static void WriteOnThisXbox(Utf8JsonWriter json, OnThisXbox xbox)
     {
         json.WriteStartObject("on_this_xbox");
         json.WriteString("app_version", xbox.AppVersion);
@@ -59,21 +33,7 @@ public sealed partial class AppPage
         json.WriteString("buffering_quality_mode", xbox.BufferingQuality is { } mode ? BufferingQualityModes.Wire(mode) : null);
         json.WriteString("accent", xbox.Accent);
         json.WriteString("server_accent", xbox.ServerAccent);
-        json.WriteStartObject("connection");
-        WriteConnection(json, xbox.Connection, zone);
         json.WriteEndObject();
-        json.WriteEndObject();
-    }
-
-    /// <param name="zone">The viewer's: the learned limit says on which day it was learned.</param>
-    internal static void WriteConnection(Utf8JsonWriter json, ServerConnection connection, TimeZoneInfo zone)
-    {
-        json.WritePropertyName("state");
-        if (connection.State is { } state) BaleCoreConnection.WriteConnectionState(json, state, zone);
-        else json.WriteNullValue();
-        json.WriteBoolean("offered", connection.Offered);
-        json.WriteBoolean("metered", connection.Metered);
-        json.WriteBoolean("is_testing", connection.IsTesting);
     }
 
     internal static void WriteCaptionStyle(Utf8JsonWriter json, string name, SystemCaptionStyle? style)

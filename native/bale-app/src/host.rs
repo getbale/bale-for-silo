@@ -322,13 +322,17 @@ pub enum Told {
     CaptionStyle {
         style: Option<CaptionStyle>,
     },
-    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]).
+    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]). Not from the host, like the
+    /// next two.
+    #[serde(skip_deserializing)]
     Connection(Box<Connection>),
     /// [`Request::TestSpeed`] is over. None: its result is part of [`Told::Connection`].
+    #[serde(skip_deserializing)]
     SpeedTested {
         notice: Option<SpeedNotice>,
     },
     /// [`Request::ResetLearnedLimit`] is over.
+    #[serde(skip_deserializing)]
     LearnedLimitReset {
         is_done: bool,
     },
@@ -884,10 +888,6 @@ pub struct MenuRow {
 #[cfg(test)]
 mod tests {
     use bale_core::artwork_settings::EpisodeImages;
-    use bale_core::connection_settings::{
-        ConnectionSpeedNoticeKind, ConnectionStateInput, LearnedLimitInput, PlaybackSampleInput,
-        ProbeInput,
-    };
     use bale_core::viewer_settings::AskMode;
     use serde_json::Value;
 
@@ -947,12 +947,6 @@ mod tests {
         assert_eq!(xbox.buffering_quality_mode, Some(AskMode::Ask));
         assert_eq!(xbox.accent.as_deref(), Some("#e5a00d"));
         assert_eq!(xbox.server_accent, "#80c0ff");
-        let connection = Connection {
-            offered: true,
-            is_testing: true,
-            ..Connection::default()
-        };
-        assert_eq!(xbox.connection, connection);
 
         let told = told.into_iter().map(serde_json::from_value);
         let [
@@ -980,12 +974,6 @@ mod tests {
             }),
             Ok(Told::CaptionStyle { style: Some(style) }),
             Ok(Told::CaptionStyle { style: None }),
-            Ok(Told::Connection(connection)),
-            Ok(Told::SpeedTested {
-                notice: Some(notice),
-            }),
-            Ok(Told::SpeedTested { notice: None }),
-            Ok(Told::LearnedLimitReset { is_done: true }),
             Ok(Told::QrCode {
                 ticket: 7,
                 svg: Some(svg),
@@ -1015,31 +1003,6 @@ mod tests {
             ..CaptionStyle::default()
         };
         assert_eq!(*style, captions);
-        let state = ConnectionStateInput {
-            probe: Some(ProbeInput {
-                kbps: 48_000,
-                lower_bound: true,
-                measured_at_ticks: Some(639_182_664_000_000_000),
-                transport: Some("wifi".into()),
-            }),
-            playback_sample: Some(PlaybackSampleInput {
-                kbps: 52_000,
-                measured_at_ticks: None,
-            }),
-            learned_limit: Some(LearnedLimitInput {
-                kbps: 44_000,
-                observed_month: Some(10),
-                observed_day: Some(18),
-            }),
-            auto_budget_kbps: Some(35_000),
-        };
-        assert_eq!(connection.state, Some(state));
-        assert!(connection.offered && !connection.metered && !connection.is_testing);
-        let busy = SpeedNotice {
-            kind: ConnectionSpeedNoticeKind::TryAgain,
-            retry_after_ms: Some(30_000),
-        };
-        assert_eq!(*notice, busy);
         assert_eq!(svg, "<svg/>");
     }
 }

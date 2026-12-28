@@ -1,6 +1,7 @@
 //! What Settings shows and this Xbox keeps itself, or finds out itself: the host has it, not the server.
 
-use bale_core::connection_settings::{ConnectionSpeedNoticeKind, ConnectionStateInput};
+use bale_core::connection_settings::ConnectionStateInput;
+pub use bale_core::connection_speed::Notice as SpeedNotice;
 use bale_core::viewer_settings::AskMode;
 use serde::Deserialize;
 
@@ -35,6 +36,8 @@ pub struct OnThisXbox {
     pub accent: Option<String>,
     /// The server's accent, or Bale's when it has none.
     pub server_accent: String,
+    /// Not from the host either.
+    #[serde(skip)]
     pub connection: Connection,
 }
 
@@ -48,7 +51,7 @@ pub enum DecodingMode {
 }
 
 /// What is known of the connection to the server.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Connection {
     /// None: not read yet.
     pub state: Option<ConnectionStateInput>,
@@ -57,14 +60,6 @@ pub struct Connection {
     pub metered: bool,
     /// The viewer's test is running.
     pub is_testing: bool,
-}
-
-/// Why a speed test has no result to show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub struct SpeedNotice {
-    pub kind: ConnectionSpeedNoticeKind,
-    /// How long the server wants to be left alone.
-    pub retry_after_ms: Option<i64>,
 }
 
 /// The console's own caption settings (Accessibility › Closed captions). None: the system leaves it to the app.

@@ -84,9 +84,6 @@ internal static unsafe partial class PagesWindow
             case "settled":
                 Settled();
                 break;
-            case "end_speed_test":
-                ConnectionSpeedService.CancelTest();
-                break;
             case "close_player":
                 ClosePlayer(ask.GetProperty("leave").GetUInt64());
                 break;
@@ -99,15 +96,22 @@ internal static unsafe partial class PagesWindow
             case "left":
                 EndLeave(ask.GetProperty("leave").GetUInt64());
                 break;
-            case "read_connection":
-                ConnectionSpeedService.Check("foreground");
-                break;
             case "read_audio_output":
                 DolbyOutputProbe.Refresh();
                 break;
             case "player_goes_back":
                 PlayerGoesBack();
                 break;
+            case "network":
+                return ConnectionSpeedService.Network();
+            case "connection":
+                ConnectionSpeedService.Follow(ask);
+                break;
+            case "read_playback_settings":
+                ConnectionSpeedService.ReadPlaybackSettings();
+                break;
+            case "local_day":
+                return WindowAnswer.LocalDay(DateTimeOffset.FromUnixTimeSeconds(ask.GetProperty("time").GetInt64()), TimeZoneInfo.Local);
         }
         return null;
     }

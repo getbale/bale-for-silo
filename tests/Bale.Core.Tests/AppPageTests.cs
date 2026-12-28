@@ -27,9 +27,6 @@ public sealed class AppPageTests
     private static void Same(JsonNode expected, string json) =>
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(json)), $"expected {expected.ToJsonString()}, got {json}");
 
-    /// <summary>host.json's <c>measured_at_ticks</c>.</summary>
-    private const long MeasuredTicks = 639182664000000000;
-
     [Fact]
     public void WhatHappensIsToldAsThePageReadsIt()
     {
@@ -44,17 +41,7 @@ public sealed class AppPageTests
                 new OnThisXbox("0.2.1", OpensLastProfile: true,
                     HardwareDecoding.Above1080p, 150, UsesXboxCaptions: true,
                     new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
-                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff", new ServerConnection(null, Offered: true, Metered: false, IsTesting: true)))));
-        // Late on the 17th in UTC is the 18th where the viewer is.
-        var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
-        var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
-        var connection = new ConnectionStateV2
-        {
-            Probe = new(48000, LowerBound: true, new DateTimeOffset(MeasuredTicks, TimeSpan.Zero), "wifi"),
-            PlaybackSample = new(52000, default),
-            LearnedLimit = new(44000, new DateTimeOffset(2026, 10, 17, 20, 0, 0, TimeSpan.Zero), null),
-            AutoBudgetKbps = 35000,
-        };
+                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff"))));
         Same(samples["told"]!,
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
             AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
@@ -70,10 +57,6 @@ public sealed class AppPageTests
             AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style",
                 new(Font: SystemCaptionFont.Casual, Edge: SystemCaptionEdge.Raised, BackgroundColor: "#000000", BackgroundOpacity: 0))),
             AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style", null)),
-            AppPage.Told("connection", json => AppPage.WriteConnection(json, new(connection, Offered: true, Metered: false, IsTesting: false), east)),
-            AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, new(ConnectionSpeedNoticeKind.TryAgain, now.AddSeconds(30)), now)),
-            AppPage.Told("speed_tested", json => AppPage.WriteSpeedTested(json, null, now)),
-            AppPage.Told("learned_limit_reset", json => json.WriteBoolean("is_done", true)),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
             AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
             AppPage.Told("look", json => AppPage.WriteLook(json, 0xFF80C0FF, 0xFF4CAF50)),

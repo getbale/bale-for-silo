@@ -11,7 +11,9 @@ use ui::log;
 use windows::UI::Composition::ContainerVisual;
 
 use super::stage::{PagePlace, ScreenPlace, ShellPlace, Size};
-use super::{answer, ask, fades, focus, ground, happen, is_failure, session, way, with};
+use super::{
+    answer, ask, connection, fades, focus, ground, happen, is_failure, session, way, with,
+};
 use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
 use crate::abi::{Ground, bale_ui_close, bale_ui_resize, bale_ui_set_accent, to_host_units};
@@ -265,6 +267,9 @@ fn attach(app: u64) -> Option<Box<Attach>> {
             &sessions,
             &session::device(),
         );
+    }
+    if let Some(xbox) = &mut attach.on_this_xbox {
+        xbox.connection = connection::shown();
     }
     Some(attach)
 }

@@ -1,7 +1,8 @@
-//! What the window asks the host for, as JSON. An [`Ask::Call`], [`Ask::Device`], [`Ask::Facts`], [`Ask::Attach`] or
-//! [`Ask::PlayerBack`] is answered before the host returns; the others have no answer.
+//! What the window asks the host for, as JSON. An [`Ask::Call`], [`Ask::Device`], [`Ask::Facts`], [`Ask::Attach`],
+//! [`Ask::PlayerBack`], [`Ask::Network`] or [`Ask::LocalDay`] is answered before the host returns; the others have no answer.
 
-use serde::Serialize;
+use bale_core::connection_speed::Known;
+use serde::{Deserialize, Serialize};
 
 use crate::coming_back::Why;
 use crate::host::Request;
@@ -58,9 +59,7 @@ pub enum Ask<'a> {
     },
     /// The fade that was going on is over.
     Settled,
-    /// Leaving Bale and coming back ([`Step`](crate::coming_back::Step)): a test of the connection ends.
-    EndSpeedTest,
-    /// The player closes. The host says when it has, as [`Event`](crate::coming_back::Event).
+    /// Leaving Bale and coming back ([`Step`](crate::coming_back::Step)): the player closes. The host says when it has, as [`Event`](crate::coming_back::Event).
     ClosePlayer {
         leave: u64,
     },
@@ -77,10 +76,25 @@ pub enum Ask<'a> {
     Left {
         leave: u64,
     },
-    ReadConnection,
     ReadAudioOutput,
     /// A player that was closed goes back to its page.
     PlayerGoesBack,
+    /// What the system says of the network now: [`Network`](bale_core::connection_speed::Network).
+    Network,
+    /// What is known of the connection to the server is something else: the player's starts go by it.
+    Connection(&'a Known),
+    /// The player's settings are read again: a start says whether the server's learned limit counts.
+    ReadPlaybackSettings,
+    /// The day of this moment, in Unix seconds, on the viewer's calendar: [`LocalDay`].
+    LocalDay {
+        time: i64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct LocalDay {
+    pub month: u32,
+    pub day: u32,
 }
 
 /// Who has what a screen reader reads.
@@ -170,6 +184,9 @@ pub fn is_for_reading(request: &Request) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bale_core::connection_speed::{Network, Schedule, Transport};
     use serde_json::json;
 
     use super::*;
@@ -257,6 +274,29 @@ mod tests {
         assert_eq!(attach.playback.unwrap().played, played);
     }
 
+    fn known() -> Known {
+        let state = json!({
+            "connection": "c",
+            "probe": { "kbps": 48000, "lower_bound": true, "measured_at": "2026-12-23T11:00:00Z", "transport": "wifi" },
+            "playback_sample": { "kbps": 52000 },
+            "learned_limit": { "kbps": 44000, "observed_at": "2026-10-17T20:00:00Z", "expires_at": null },
+            "auto_budget_kbps": 35000,
+        });
+        Known {
+            schedule: Some(Schedule {
+                probe: "https://silo.test/probe".into(),
+                target_kbps: Some(115_000),
+                is_automatic: true,
+                max_age: Duration::from_secs(604_800),
+            }),
+            state: Some(serde_json::from_value(state).unwrap()),
+            is_metered: true,
+            held_until: Some(17_946_576_000_000_000),
+            last_test: "48 Mbps Accepted".into(),
+            ..Known::default()
+        }
+    }
+
     /// The .NET tests hold the host to the same samples (AppWindowTests).
     #[test]
     fn what_the_window_asks_is_as_the_host_reads_it() {
@@ -300,7 +340,6 @@ mod tests {
             Ask::PlayerBack,
             Ask::CannotDraw { page: Some(4) },
             Ask::Settled,
-            Ask::EndSpeedTest,
             Ask::ClosePlayer { leave: 1 },
             Ask::Collect {
                 leave: 1,
@@ -308,11 +347,25 @@ mod tests {
             },
             Ask::ReleaseIdle { why: Why::Suspend },
             Ask::Left { leave: 1 },
-            Ask::ReadConnection,
             Ask::ReadAudioOutput,
             Ask::PlayerGoesBack,
+            Ask::Network,
+            Ask::Connection(&Known::default()),
+            Ask::Connection(&known()),
+            Ask::ReadPlaybackSettings,
+            Ask::LocalDay {
+                time: 1_792_267_200,
+            },
         ];
         assert_eq!(json!(asks), samples["asks"]);
+        let network: Network = serde_json::from_value(samples["network"].clone()).unwrap();
+        let expected = Network {
+            is_metered: true,
+            transport: Transport::Cellular,
+        };
+        assert_eq!(network, expected);
+        let day: LocalDay = serde_json::from_value(samples["local_day"].clone()).unwrap();
+        assert_eq!((day.month, day.day), (10, 18));
         let device: SignInDevice = serde_json::from_value(samples["device"].clone()).unwrap();
         let texts = (device.name.as_str(), device.platform.as_str());
         assert_eq!(texts, ("Living Room", "xbox"));

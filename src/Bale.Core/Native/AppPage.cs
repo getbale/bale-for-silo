@@ -45,7 +45,7 @@ public sealed partial class AppPage(ulong id)
         if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
         json.Number("tomorrow", tomorrow);
         if (playback is not null) WritePlayback(json, playback);
-        if (xbox is not null) WriteOnThisXbox(json, xbox, TimeZoneInfo.Local);
+        if (xbox is not null) WriteOnThisXbox(json, xbox);
     });
 
     private static void WriteTime(Utf8JsonWriter json, LocalTime time)

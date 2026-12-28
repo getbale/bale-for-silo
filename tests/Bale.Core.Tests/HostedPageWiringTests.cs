@@ -12,7 +12,7 @@ public sealed class HostedPageWiringTests
     private static readonly string Calls = Read("Services/PagesWindow.Calls.cs");
     private static readonly string Session = Read("Services/Session.cs");
 
-    /// <summary>host.rs's requests that reach the host; the others are Rust's own (navigation, the session, or what is over a page).</summary>
+    /// <summary>host.rs's requests that reach the host; the others are Rust's own (navigation, the session, the connection, or what is over a page).</summary>
     [Theory]
     [InlineData("page")]
     [InlineData("names")]
@@ -28,9 +28,6 @@ public sealed class HostedPageWiringTests
     [InlineData("warm_decoder")]
     [InlineData("prepare_player")]
     [InlineData("link")]
-    [InlineData("read_connection")]
-    [InlineData("test_speed")]
-    [InlineData("reset_learned_limit")]
     [InlineData("connect")]
     [InlineData("qr_code")]
     public void EveryRequestIsAnswered(string request) =>
@@ -53,7 +50,7 @@ public sealed class HostedPageWiringTests
     /// <summary>What the page follows ends with it. The rest of its visit is Rust's (native/bale-native/src/app_abi/run.rs).</summary>
     [Fact]
     public void NothingOfThePageOutlastsIt() => InOrder(Method(Page, "internal void Close()"), "_wasLeft = true;",
-        "ConnectionSpeedService.Changed -= OnConnectionChanged;", "_rest?.Stop();");
+        "_rest?.Stop();");
 
     // ---- A title
 

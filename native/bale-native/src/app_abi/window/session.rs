@@ -13,11 +13,12 @@ use bale_app::session_calls::{self, Done, Sessions};
 use bale_app::window::host::Ask;
 use bale_core::abi_api::ApiSession;
 use bale_core::app_session::{self, Listener, News};
+use bale_core::connection_speed::Why;
 use bale_core::sign_in::{self, SignIn};
 use ui::log;
 use ui::win::UiThread;
 
-use super::{answer, ask, guarded, happen, keys, run, way, with};
+use super::{answer, ask, connection, guarded, happen, keys, run, way, with};
 use crate::abi::app_abi::{calls, create, tell};
 
 pub struct Session;
@@ -36,7 +37,8 @@ pub fn sessions() -> Sessions {
     }
 }
 
-fn open() -> Option<Arc<ApiSession>> {
+/// The open login.
+pub fn open() -> Option<Arc<ApiSession>> {
     app_session::here()?.client()
 }
 
@@ -117,7 +119,14 @@ pub fn does(call: Call) -> Answer {
     }
     match session_calls::call(call, &sessions()) {
         Ok(done) => finish(done),
-        Err(call) => answer(&Ask::Call(call)).unwrap_or_default(),
+        Err(call) => {
+            let is_shell = matches!(*call, Call::ShellComes);
+            let answer = answer(&Ask::Call(*call)).unwrap_or_default();
+            if is_shell {
+                connection::check(Why::SignIn);
+            }
+            answer
+        }
     }
 }
 

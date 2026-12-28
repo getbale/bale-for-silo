@@ -1,13 +1,14 @@
 //! The one window that everything of Bale is in, but for the player. It has the way between the pages
 //! ([`bale_app::navigation`]), and carries out what that says: `screens.rs` opens and closes the pages, `stage.rs` has their
 //! places, `fades.rs` leads from one to the next, `focus.rs` and `keys.rs` say whose the focus and the keys are, and
-//! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale. What it can't do itself it asks the host for ([`Ask`]).
+//! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale, and `connection.rs` about the connection to the server. What it can't do itself it asks the host for ([`Ask`]).
 //!
 //! Everything here is on the UI thread. The host may call back while it is asked something: nothing of the window is borrowed
 //! then, and what happens meanwhile waits until the step at hand is done.
 
 mod abi;
 mod coming_back;
+mod connection;
 mod fades;
 mod focus;
 mod ground;

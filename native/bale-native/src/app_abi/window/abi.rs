@@ -11,6 +11,8 @@
 //!   that is drawn.
 //! - `bale_app_window_system(json, length)`: the app leaves the screen, is suspended or comes back; `coming_back.rs`.
 //!   `bale_app_window_is_away()`: whether it has left.
+//! - `bale_app_window_network_changed()`: the system says so. `bale_app_window_film(is_there)`: a film loads, or that one is over.
+//!   Both on any thread; `connection.rs`.
 //! - `bale_app_window_player(visual)`: the player can be seen, in this visual of the host's, which is clear until then.
 //! - `bale_app_window_open_again()`: Retry, where the host has to say that nothing could be drawn.
 
@@ -28,8 +30,8 @@ use windows_core::{IInspectable, Interface};
 use super::keys::Done;
 use super::stage::{Size, Stage};
 use super::{
-    Asks, WINDOW, Window, coming_back, fades, focus, ground, guarded, happen, keys, screens, way,
-    with,
+    Asks, WINDOW, Window, coming_back, connection, fades, focus, ground, guarded, happen, keys,
+    screens, way, with,
 };
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::give;
@@ -92,6 +94,7 @@ pub unsafe extern "C" fn bale_app_window_open(
             })
         };
         let window = made().map_err(|error| error.code().0)?;
+        connection::begin(window.ui.clone());
         WINDOW.set(Some(window));
         Ok(())
     })
@@ -229,6 +232,26 @@ pub unsafe extern "C" fn bale_app_window_system(json: *const u8, length: usize) 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_is_away() -> i32 {
     i32::from(coming_back::is_away())
+}
+
+/// The network is another one. On any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_app_window_network_changed() {
+    guarded("the network", connection::network_changed);
+}
+
+/// 1: a film loads. 0: it is over. On any thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_app_window_film(is_there: i32) {
+    guarded("a film", || connection::film(is_there != 0));
+}
+
+/// Reads the connection, or tests its speed as Settings does, for the debug server. The answer to a test comes when it is over: not
+/// on the UI thread. 0: there was no test.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_app_window_test_connection(is_test: i32) -> i32 {
+    guarded("the connection", || connection::debug(is_test != 0)).map_or(0, i32::from)
 }
 
 /// The colours of the viewer who is here, as ARGB: what the focus is drawn with, and what the gradient behind the pages is made of.

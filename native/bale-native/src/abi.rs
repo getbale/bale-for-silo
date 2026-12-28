@@ -69,7 +69,7 @@ mod app_abi;
 mod player_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 111;
+const ABI_VERSION: u32 = 112;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

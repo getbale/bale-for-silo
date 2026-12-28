@@ -140,6 +140,8 @@
 //! ABI 110: who is signed in is decided here (`app_abi/window/session.rs`), and the host's player follows it
 //! (`bale_core_app_client`): `bale_app_window_session` is gone. ABI 111: `bale_app_window_system` takes what the system says of
 //! the app, instead of `bale_app_window_power` and `_foreground`; `bale_app_window_is_away` tells whether it has left.
+//! ABI 112: `bale_app_window_network_changed` and `_film` are for the connection to the server, which is read and tested here
+//! (`app_abi/window/connection.rs`).
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

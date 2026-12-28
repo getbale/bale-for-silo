@@ -49,6 +49,7 @@ pub mod card_overlay;
 pub mod catalog;
 pub mod catalog_browse;
 pub mod connection_settings;
+pub mod connection_speed;
 pub mod device_code;
 pub mod device_naming;
 pub mod display;

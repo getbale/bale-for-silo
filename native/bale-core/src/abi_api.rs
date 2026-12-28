@@ -244,8 +244,6 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
         "playback.capabilities" => plain(&playback::capabilities(api)?),
         "playback.connection" => plain(&connection::state(api)?),
         "playback.speed_test" => plain(&connection::speed_test(api, &arguments(start)?)?),
-        "playback.speed_report" => plain(&connection::report_speed(api, &arguments(start)?)?),
-        "playback.reset_limit" => plain(&connection::reset_limit(api)?),
         name => Err(broken(format!("unknown call {name}"))),
     }
 }
@@ -568,7 +566,6 @@ mod tests {
                 "login.headers",
                 json!({ "path": "/", "rejected": ["secret"] }),
             ),
-            ("playback.speed_report", json!({ "body": ["secret"] })),
             ("playback.speed_test", json!({ "address": "secret" })),
         ] {
             let start = json!({ "call": name, "arguments": arguments });

@@ -59,7 +59,6 @@ internal sealed partial class HostedPage
     /// <summary>What the page starts with, and hears of from now on.</summary>
     internal byte[] Attach()
     {
-        if (IsSettings) ConnectionSpeedService.Changed += OnConnectionChanged;
         var today = DateTime.Today;
         KnownArtwork? artwork = null;
         if (_client is { } reader && _parts.Contains("artwork"))
@@ -77,7 +76,6 @@ internal sealed partial class HostedPage
     internal void Close()
     {
         _wasLeft = true;
-        ConnectionSpeedService.Changed -= OnConnectionChanged;
         _rest?.Stop();
         _headStart = null;
     }

@@ -1,11 +1,10 @@
 using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Settings;
-using Windows.UI.Core;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>What Settings asks for: what this Xbox keeps, and the connection to the server.</summary>
+/// <summary>What Settings asks for: what this Xbox keeps.</summary>
 internal sealed partial class HostedPage
 {
     private void OnSettingsRequest(string? what, JsonElement request, bool isCurrent)
@@ -15,15 +14,6 @@ internal sealed partial class HostedPage
         {
             case "save_setting":
                 SaveSetting(client, Text(request, "setting")!, Text(request, "value"));
-                break;
-            case "read_connection":
-                _ = ReadConnectionAsync(client);
-                break;
-            case "test_speed":
-                _ = TestSpeedAsync();
-                break;
-            case "reset_learned_limit":
-                _ = ResetLearnedLimitAsync(client);
                 break;
         }
     }
@@ -35,7 +25,7 @@ internal sealed partial class HostedPage
         var usesXboxCaptions = client.SubtitleSettings.MatchDevice;
         return new(DeviceIdentity.Current().ClientVersion ?? string.Empty, StoredSettings.OpensLastProfile, StoredSettings.HardwareDecodingMode,
             StoredSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
-            client.Settings.RememberedBufferingQuality, ProfileAccent.Override, ProfileAccent.Server, ConnectionSpeedService.Known(client));
+            client.Settings.RememberedBufferingQuality, ProfileAccent.Override, ProfileAccent.Server);
     }
 
     private void SaveSetting(SiloClient client, string setting, string? value)
@@ -96,50 +86,5 @@ internal sealed partial class HostedPage
             isKept = false;
         }
         Page.TellSettingKept(setting, isKept, read());
-    }
-
-    // ---- The connection
-
-    /// <summary>Every test, read and change of the network.</summary>
-    private void OnConnectionChanged() => _ = _element.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-    {
-        if (!_wasLeft && _client is { } client) TellConnection(client);
-    });
-
-    private void TellConnection(SiloClient client)
-    {
-        if (IsForViewer) Page.TellConnection(ConnectionSpeedService.Known(client));
-    }
-
-    private async Task ReadConnectionAsync(SiloClient client)
-    {
-        try { await ConnectionSpeedService.ReadAsync(client); }
-        catch (Exception error) { Log.Error("Settings connection read", error); }
-        TellConnection(client);
-    }
-
-    private async Task TestSpeedAsync()
-    {
-        ConnectionSpeedNotice? notice;
-        try { notice = await ConnectionSpeedService.TestSpeedAsync(); }
-        catch (Exception error)
-        {
-            Log.Error("Settings test speed", error);
-            notice = new ConnectionSpeedNotice(ConnectionSpeedNoticeKind.Failed);
-        }
-        // The page on screen: the viewer can have left Settings and come again while the test ran.
-        if (IsForViewer) PagesWindow.PageOnScreen?.Page.TellSpeedTested(notice);
-    }
-
-    private async Task ResetLearnedLimitAsync(SiloClient client)
-    {
-        bool isDone;
-        try { isDone = await client.Playback.ResetLearnedLimitAsync(CancellationToken.None); }
-        catch (Exception error)
-        {
-            Log.Error("Settings learned-limit reset", error);
-            isDone = false;
-        }
-        if (IsForViewer) Page.TellLearnedLimitReset(isDone);
     }
 }
