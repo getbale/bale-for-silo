@@ -140,8 +140,7 @@ public sealed class DebugFrameLogTests
     public void RoutesAndScriptExposeTheSwitch()
     {
         var routes = Read("DebugServer.cs.txt");
-        var duplicateGuard = routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/frame-log\"", duplicateGuard);
+        Assert.Contains("/frame-log", DebugRoutes.KeysOnce);
         var get = Slice(routes, "case (\"GET\", \"/frame-log\")", "case (\"POST\", \"/frame-log\")");
         Assert.Contains("if (query.Count != 0)", get);
         Assert.Contains("frame-log={DebugFrameLogSwitch.Mode}\\n", get);
@@ -152,8 +151,7 @@ public sealed class DebugFrameLogTests
         Assert.Contains("applies to the next playback attempt", post);
         Assert.Contains("///   GET  /frame-log", routes);
         Assert.Contains("///   POST /frame-log?mode=on", routes);
-        var notFound = routes.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /frame-log, POST /frame-log?mode={on|off}", notFound);
+        Assert.Contains("GET /frame-log, POST /frame-log?mode={on|off}", DebugRoutes.All);
         var script = Read("bale-debug.sh");
         Assert.Contains("#   scripts/bale-debug.sh frame-log [on|off]", script);
         var handler = Slice(script, "  frame-log)\n", "  start-budget)\n");

@@ -286,9 +286,8 @@ public class DebugAudioOutTests
         var route = server[start..server.IndexOf("case (", start + 1, StringComparison.Ordinal)];
         Assert.Contains("return await AudioOutTestAsync(query);", route);
         Assert.Contains("///   GET  /audio-out-test?seconds=5&tone=440", server);
-        var notFound = server.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1,", notFound);
-        Assert.Contains("or \"/audio-out-test\" or \"/webview-test\"))", server);
+        Assert.Contains("GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1,", DebugRoutes.All);
+        Assert.Contains("/audio-out-test", DebugRoutes.KeysOnce);
 
         var handler = Read("DebugServer.AudioOut.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", handler);

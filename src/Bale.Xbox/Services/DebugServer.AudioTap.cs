@@ -1,8 +1,6 @@
 #if DEBUG_SERVER
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
-using Windows.Storage.Streams;
 
 namespace Bale.Xbox.Services;
 
@@ -118,54 +116,39 @@ internal sealed partial class DebugServer
 
     /// <summary>
     /// GET /audio-tap?point=pre|post&amp;action=take&amp;part=wav, answered before routing because its body is binary
-    /// (audio/wav, up to 30 s of 8 ch float32 at 48 kHz, ~46 MB): one managed copy of the capture, sent from the array as
-    /// it is (no base64, no second buffer). False for any other request.
+    /// (audio/wav, up to 30 s of 8 ch float32 at 48 kHz, ~46 MB). Null for any other request.
     /// </summary>
-    private static async Task<bool> TryAudioTapWavAsync(string requestLine, IOutputStream output)
+    private static async Task<(string Status, string Type, byte[] Body)?> TryAudioTapWavAsync(string method, string path, IReadOnlyDictionary<string, string> query)
     {
-        var parts = requestLine.Split(' ');
-        if (parts.Length < 2 || parts[0] != "GET" || !Uri.TryCreate("http://bale" + parts[1], UriKind.Absolute, out var target)
-            || target.AbsolutePath.TrimEnd('/') != "/audio-tap")
-            return false;
-        var query = ParseQuery(target.Query, out var duplicateKeys);
-        if (duplicateKeys || !DebugAudioTapRequest.TryParse(query, out var request) || request.Action != DebugAudioTapAction.TakeWav)
-            return false;
+        if (method != "GET" || path != "/audio-tap"
+            || !DebugAudioTapRequest.TryParse(query, out var request) || request.Action != DebugAudioTapAction.TakeWav)
+            return null;
         byte[]? wav = null;
-        int length = 0;
         string? failure = null;
         try
         {
-            // Off the socket thread: the copy of a full capture takes tens of milliseconds.
-            (wav, length, failure) = await Task.Run(() => TakeWav(request.Point));
+            (wav, failure) = await Task.Run(() => TakeWav(request.Point));
         }
         catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)
         {
             failure = $"audio tap unavailable in this bale_gpu.dll ({ex.GetType().Name})\n";
         }
-        if (wav is null)
-        {
-            await WriteResponseAsync(output, "409 Conflict", failure ?? "nothing captured\n");
-            return true;
-        }
-        Log.Info($"Debug audio-tap: take {DebugAudioTapRequest.PointName(request.Point)} wav {length} bytes");
-        var header = Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
-        await output.WriteAsync(header.AsBuffer());
-        await output.WriteAsync(wav.AsBuffer(0, length));
-        await output.FlushAsync();
-        return true;
+        if (wav is null) return ("409 Conflict", PlainText, Encoding.UTF8.GetBytes(failure ?? "nothing captured\n"));
+        Log.Info($"Debug audio-tap: take {DebugAudioTapRequest.PointName(request.Point)} wav {wav.Length} bytes");
+        return ("200 OK", "audio/wav", wav);
     }
 
-    private static unsafe (byte[]? Wav, int Length, string? Failure) TakeWav(uint point)
+    private static unsafe (byte[]? Wav, string? Failure) TakeWav(uint point)
     {
         ulong size = 0;
         var result = bale_audio_tap_take_wav(point, null, 0, &size);
         if (result != -6 || size == 0 || size > int.MaxValue)
-            return (null, 0, $"take {DebugAudioTapRequest.PointName(point)}: {DebugAudioTapText.ResultName(result)}\n");
+            return (null, $"take {DebugAudioTapRequest.PointName(point)}: {DebugAudioTapText.ResultName(result)}\n");
         var wav = GC.AllocateUninitializedArray<byte>((int)size);
         fixed (byte* buffer = wav)
             result = bale_audio_tap_take_wav(point, buffer, (ulong)wav.Length, &size);
-        return result == 0 ? (wav, (int)size, null) : (null, 0, $"take {DebugAudioTapRequest.PointName(point)}: {DebugAudioTapText.ResultName(result)}\n");
+        if (size < (ulong)wav.Length) Array.Resize(ref wav, (int)size);
+        return result == 0 ? (wav, null) : (null, $"take {DebugAudioTapRequest.PointName(point)}: {DebugAudioTapText.ResultName(result)}\n");
     }
 }
 #endif

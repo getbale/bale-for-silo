@@ -184,8 +184,7 @@ public class DebugStatsRowFilterTests
         Assert.Contains("case (\"GET\", \"/stats\")", routes);
         Assert.Contains("case (\"GET\", \"/stats-rows\")", routes);
         Assert.Contains("case (\"POST\", \"/stats-rows\")", routes);
-        var duplicateGuard = routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/stats-rows\"", duplicateGuard);
+        Assert.Contains("/stats-rows", DebugRoutes.KeysOnce);
     }
 
     private static IReadOnlyList<string> Apply(DebugStatsRowFilter filter, string action, string? labels)

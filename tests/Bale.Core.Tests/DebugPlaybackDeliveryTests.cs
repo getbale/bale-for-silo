@@ -113,8 +113,7 @@ public class DebugPlaybackDeliveryTests
         Assert.Contains("case (\"GET\", \"/delivery\"):", server);
         Assert.Contains("case (\"POST\", \"/delivery\"):", server);
         Assert.Contains("query.Count != 1 || !DebugPlaybackDelivery.TrySet(deliveryMode)", server);
-        var duplicateGuard = server.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/delivery\"", duplicateGuard);
+        Assert.Contains("/delivery", DebugRoutes.KeysOnce);
         var script = Read("bale-debug.sh");
         Assert.Contains("scripts/bale-debug.sh delivery [hls|hls-h264|progressive|auto]", script);
         Assert.Contains("\"$BASE/delivery\" --data-urlencode \"mode=$2\"", script);

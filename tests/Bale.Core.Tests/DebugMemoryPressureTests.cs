@@ -171,7 +171,7 @@ public class DebugMemoryPressureTests
     public void TheRouteAllocatesOnAWorkerSharesTheProbeGateAndReleasesWithoutIt()
     {
         var routes = Source("Services/DebugServer.cs");
-        Assert.Contains("\"/mem-pressure\"", routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal)));
+        Assert.Contains("/mem-pressure", DebugRoutes.KeysOnce);
         Assert.Contains("case (\"GET\" or \"POST\", \"/mem-pressure\"):", routes);
         Assert.Contains("return await MemoryPressureAsync(method, query);", routes);
         Assert.Contains("///   GET  /mem-pressure", routes);
@@ -179,7 +179,7 @@ public class DebugMemoryPressureTests
         // Level and limit events reach the log from the debug server's start.
         var start = routes[routes.IndexOf("public async Task StartAsync()", StringComparison.Ordinal)..];
         Assert.True(start.IndexOf("DebugMemoryPressure.WatchPlatform();", StringComparison.Ordinal) is >= 0 and var watch
-            && watch < start.IndexOf("BindServiceNameAsync", StringComparison.Ordinal));
+            && watch < start.IndexOf("Listen();", StringComparison.Ordinal));
 
         var memory = Source("Services/DebugServer.Memory.cs");
         var route = memory[memory.IndexOf("MemoryPressureAsync(string method", StringComparison.Ordinal)..];

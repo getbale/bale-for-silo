@@ -92,7 +92,7 @@ public class DebugMemprobeTests
     public void RouteRejectsDuplicatesAndPlaybackBeforeStartingWorkerAndAlwaysReleasesGate()
     {
         var routes = Read("DebugServer.cs.txt");
-        Assert.Contains("\"/memprobe\"", routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal)));
+        Assert.Contains("/memprobe", DebugRoutes.KeysOnce);
         Assert.Contains("case (\"GET\", \"/memprobe\"):", routes);
         Assert.Contains("return await MemprobeAsync(query);", routes);
         var route = Read("DebugServer.Memprobe.cs.txt");

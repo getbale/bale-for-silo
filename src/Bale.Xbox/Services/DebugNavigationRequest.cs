@@ -30,12 +30,5 @@ internal sealed record DebugNavigationRequest(string ContentId, string? FileId, 
 
     // A redirected episode must still be the exact Play target. Never silently play next-up.
     internal bool MatchesTarget(string? pageId, string? targetId) => ContentId == pageId || ContentId == targetId;
-
-    internal static bool TryCount(string? input, out int count)
-    {
-        count = 50;
-        return input is null || int.TryParse(input, NumberStyles.None, CultureInfo.InvariantCulture, out count)
-            && count is >= 1 and <= DebugNavigationHistory.Capacity;
-    }
 }
 #endif

@@ -68,9 +68,9 @@ DEBUG_ONLY = frozenset("""
     bale_app_shell_stats
     bale_app_window_describe
     bale_app_window_test_connection
-    bale_debug_server_log
+    bale_debug_server_answer
     bale_debug_server_note
-    bale_debug_server_notes
+    bale_debug_server_start
     bale_film_clock
     bale_film_figures
     bale_film_file_length

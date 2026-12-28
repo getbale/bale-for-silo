@@ -77,6 +77,7 @@
     <!-- Every src file named for debugging, for DebugSourceGuardTests (wholly inside #if DEBUG_SERVER). -->
     <None Include="../../src/**/*Debug*.cs" Exclude="../../src/**/obj/**;../../src/**/bin/**" LinkBase="debug-guard-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <!-- Every native source, for BaleGpuDebugExportTests (the debug-server feature gates against CI's export lists). -->
+    <None Include="../../native/bale-app/src/debug_server/**/*.rs" LinkBase="debug-server-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-core/src/**/*.rs" LinkBase="bale-core-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-gpu/src/**/*.rs" LinkBase="bale-gpu-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugVideoMediaType.cs" Link="DebugVideoMediaType.cs" />
@@ -146,6 +147,7 @@
     <!-- The debug audio tap: request rules and text compile here; the native calls and route are compared by source. -->
     <Compile Include="../../src/Bale.Xbox/Services/DebugAudioTap.cs" Link="DebugAudioTap.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.AudioTap.cs" Link="DebugServer.AudioTap.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Xbox/Services/DebugServer.Host.cs" Link="DebugServer.Host.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../native/bale-gpu/include/bale_audio_tap.h" Link="bale_audio_tap.h" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/bale-debug.sh" Link="bale-debug.sh" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/xbox-host.sh" Link="xbox-host.sh" CopyToOutputDirectory="PreserveNewest" />

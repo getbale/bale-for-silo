@@ -47,8 +47,8 @@ public class DebugSeekWatchdogTests
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/seek-watchdog\"):", server);
         Assert.Contains("case (\"POST\", \"/seek-watchdog\"):", server);
-        Assert.Contains("\"/start-budget\" or \"/seek-watchdog\" or", server);
-        Assert.Contains("GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}", server);
+        Assert.Contains("/seek-watchdog", DebugRoutes.KeysOnce);
+        Assert.Contains("GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}", DebugRoutes.All);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("seek-watchdog)", script);
         Assert.Contains("seconds=([0-9]+|default)|hang=(none|once)", script);

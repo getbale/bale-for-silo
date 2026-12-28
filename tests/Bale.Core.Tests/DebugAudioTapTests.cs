@@ -110,15 +110,16 @@ public class DebugAudioTapTests
     {
         var server = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", server);
-        var intercept = server.IndexOf("if (await TryAudioTapWavAsync(request, socket.OutputStream)) return;", StringComparison.Ordinal);
-        var route = server.IndexOf("var (status, body) = await RouteAsync(request);", StringComparison.Ordinal);
+        var host = Read("DebugServer.Host.cs.txt");
+        var intercept = host.IndexOf("if (await TryAudioTapWavAsync(method, path, query) is { } wav)", StringComparison.Ordinal);
+        var route = host.IndexOf("await RouteAsync(method, path, query);", StringComparison.Ordinal);
         Assert.True(intercept >= 0 && route > intercept);
         Assert.Contains("case (\"GET\" or \"POST\", \"/audio-tap\"):\n                return AudioTap(method, query);", server);
-        Assert.Contains("or \"/audio-tap\" or \"/audio-out-test\" or", server);
+        Assert.Contains("/audio-tap", DebugRoutes.KeysOnce);
+        Assert.Contains("/audio-out-test", DebugRoutes.KeysOnce);
         Assert.Contains("///   GET  /audio-tap ", server);
         Assert.Contains("///   POST /audio-tap?effect=on|off", server);
-        var notFound = server.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off},", notFound);
+        Assert.Contains("GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off},", DebugRoutes.All);
 
         var tap = Read("DebugServer.AudioTap.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", tap);
@@ -130,10 +131,9 @@ public class DebugAudioTapTests
         }
         Assert.Contains("private static extern unsafe int bale_audio_tap_take_wav(uint point, byte* output, ulong capacity, ulong* size);", tap);
         Assert.Contains("private static extern unsafe int bale_audio_tap_effect(int mode, BaleAudioTapEffectInfo* info);", tap);
-        // The WAV goes out as it is: no base64, no second managed copy.
-        Assert.Contains("await output.WriteAsync(wav.AsBuffer(0, length));", tap);
+        // The WAV goes out as it is.
+        Assert.Contains("return (\"200 OK\", \"audio/wav\", wav);", tap);
         Assert.DoesNotContain("Base64", tap);
-        Assert.Contains("Content-Type: audio/wav", tap);
         // An older or production bale_gpu.dll lacks the app side: answered, never thrown.
         Assert.Contains("catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException)", tap);
         Assert.DoesNotContain("ex.Message", tap);

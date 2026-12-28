@@ -70,21 +70,6 @@ public class DebugNavigationTests
         Assert.False(request.MatchesTarget("series-1", null));
     }
 
-    [Theory]
-    [InlineData(null, true, 50)]
-    [InlineData("1", true, 1)]
-    [InlineData("200", true, 200)]
-    [InlineData("0", false, 0)]
-    [InlineData("201", false, 201)]
-    [InlineData("-1", false, 0)]
-    [InlineData("", false, 0)]
-    [InlineData(" 2", false, 0)]
-    public void BoundsHistoryReads(string? text, bool valid, int count)
-    {
-        Assert.Equal(valid, DebugNavigationRequest.TryCount(text, out var parsed));
-        if (valid) Assert.Equal(count, parsed);
-    }
-
     [Fact]
     public void NavigationUsesNormalPlayAndShutdownAndCannotPickAProfileOrInjectInput()
     {
@@ -113,8 +98,8 @@ public class DebugNavigationTests
         foreach (var forbidden in new[] { "UseProfile(", "ContinueToHome(", "InjectKeyboard", "Playback.StartAsync(" })
             Assert.DoesNotContain(forbidden, server + page + title);
         var routes = Read("DebugServer.cs.txt");
-        foreach (var path in new[] { "/open", "/play", "/home", "/navlog" }) Assert.Contains($"\"{path}\"", routes);
-        Assert.Contains("if (duplicateQueryKeys", routes);
+        foreach (var path in new[] { "/open", "/play", "/home" }) Assert.Contains($"\"{path}\"", routes);
+        foreach (var path in new[] { "/open", "/play", "/home", "/navlog" }) Assert.Contains(path, DebugRoutes.KeysOnce);
     }
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));

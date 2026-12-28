@@ -45,8 +45,8 @@ public class DebugStartBudgetTests
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/start-budget\"):", server);
         Assert.Contains("case (\"POST\", \"/start-budget\"):", server);
-        Assert.Contains("\"/start-budget\" or", server);
-        Assert.Contains("GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}", server);
+        Assert.Contains("/start-budget", DebugRoutes.KeysOnce);
+        Assert.Contains("GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}", DebugRoutes.All);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("start-budget)", script);
         Assert.Contains("seconds=([0-9]+|default)|hang=(none|open|ready)", script);

@@ -21,7 +21,7 @@ public class DebugWebViewTestTests
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/webview-test\")", server);
         Assert.Contains("if (query.Count != 1 || !IsWebViewTestAction(webViewAction))", server);
-        Assert.Contains("or \"/webview-test\"))", server);
+        Assert.Contains("/webview-test", DebugRoutes.KeysOnce);
 
         var script = Read("bale-debug.sh");
         Assert.Contains("^(open-video|open-blank|close|status)$", script);

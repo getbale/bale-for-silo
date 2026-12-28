@@ -31,8 +31,7 @@ public class DebugGcTests
     {
         var routes = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", routes);
-        var duplicateGuard = routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/gc\"", duplicateGuard);
+        Assert.Contains("/gc", DebugRoutes.KeysOnce);
         var get = routes[routes.IndexOf("case (\"GET\", \"/gc\")", StringComparison.Ordinal)
             ..routes.IndexOf("case (\"POST\", \"/gc\")", StringComparison.Ordinal)];
         Assert.Contains("if (query.Count != 0)", get);
@@ -45,8 +44,7 @@ public class DebugGcTests
         Assert.Contains("return GcStatus(query[\"latency\"])", post);
         Assert.Contains("///   GET  /gc", routes);
         Assert.Contains("///   POST /gc?latency=", routes);
-        var notFound = routes.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /gc, POST /gc?latency={batch|interactive|sustained|default}", notFound);
+        Assert.Contains("GET /gc, POST /gc?latency={batch|interactive|sustained|default}", DebugRoutes.All);
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

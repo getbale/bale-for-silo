@@ -166,6 +166,8 @@
 //! `storage.journal_path` are gone.
 //! ABI 118: `bale.log` is written here (`app_log.rs`), and C# writes to it with `bale_app_log_write`. So neither `bale_console_begin`
 //! nor `bale_player_open` is given a function for lines any more, and bale-core's `bale_core_log_*` are gone.
+//! ABI 119: the debug server listens, reads and answers here (`debug_server/`, `bale_debug_server_start`). What isn't answered in Rust goes
+//! to the host, which answers by number (`bale_debug_server_answer`).
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

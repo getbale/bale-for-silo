@@ -36,8 +36,7 @@ public class DebugPacketSourceSwitchTests
         Assert.DoesNotContain("packet_source", Read("Bale.Xbox.csproj.txt"));
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("query.Count != 1 || !DebugPacketSourceSwitch.TrySet(packetSource)", server);
-        var duplicateGuard = server.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/packet-source\"", duplicateGuard);
+        Assert.Contains("/packet-source", DebugRoutes.KeysOnce);
         Assert.Contains("\"$BASE/packet-source\" --data-urlencode \"mode=$2\"", Read("bale-debug.sh"));
     }
 

@@ -275,10 +275,8 @@ public class DebugFfmpegPlaytestTests
         var server = Read("DebugServer.cs.txt");
         foreach (var key in new[] { "ahead", "delay", "prio", "maxres", "dpb" }) Assert.Contains($"query.GetValueOrDefault(\"{key}\")", server);
         Assert.DoesNotContain("query.GetValueOrDefault(\"sws\")", server);
-        var duplicateGuard = server.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/playtest-ffmpeg\"", duplicateGuard);
-        Assert.Contains("\"/ffmpeg-tune\"", duplicateGuard);
-        Assert.Contains("if (values.ContainsKey(key)) duplicateKeys = true", server);
+        Assert.Contains("/playtest-ffmpeg", DebugRoutes.KeysOnce);
+        Assert.Contains("/ffmpeg-tune", DebugRoutes.KeysOnce);
         Assert.Contains("TryParseTuning(threads, output10bit, rate, ahead, delay, prio, maxres, dpb", Read("DebugServer.Ffmpeg.cs.txt"));
         Assert.DoesNotContain("DebugFfmpegInputTuning.Current", source);
     }

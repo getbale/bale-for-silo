@@ -113,8 +113,7 @@ public class NativeFrameDeliveryTests
         Assert.Contains("\"200 OK\", player.DebugLateFrameTrace", endpoint);
         Assert.DoesNotContain("ex.Message", endpoint);
         var routes = Read("DebugServer.cs.txt");
-        var duplicateGuard = routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/frame-trace\"", duplicateGuard);
+        Assert.Contains("/frame-trace", DebugRoutes.KeysOnce);
         var get = routes[routes.IndexOf("case (\"GET\", \"/frame-trace\")", StringComparison.Ordinal)
             ..routes.IndexOf("case (\"POST\", \"/frame-trace\")", StringComparison.Ordinal)];
         Assert.Contains("if (query.Count != 0)", get);
