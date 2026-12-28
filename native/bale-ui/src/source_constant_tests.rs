@@ -138,6 +138,14 @@ fn a_menus_focused_row_is_a_pill_and_the_avatars_menu_as_wide_as_the_others() {
     Source::new("shell_content.rs").says(&format!("width: l.units({units:?}),"));
 }
 
+/// The spec leaves the line between a menu's rows and its actions to the drawing: one epx, in the middle of an S gap.
+#[test]
+fn a_menus_two_parts_are_divided_by_a_thin_line() {
+    let panel = Source::new("win/panel.rs");
+    panel.says("DIVIDER, (inner_w - 2.0 * gap_s).max(1.0), self.px(1.0).max(1.0),");
+    panel.says("line.SetOffset(point(gap_s, row_y + (gap_s * 0.5).round()))?;");
+}
+
 /// The A–Z column of a grid.
 #[test]
 fn the_letters_have_the_specs_sizes_times_and_ground() {
