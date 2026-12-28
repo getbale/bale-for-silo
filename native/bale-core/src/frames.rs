@@ -450,3 +450,6 @@ impl FrameProcessor {
         self.trace.reset();
     }
 }
+
+#[cfg(test)]
+mod tests;
