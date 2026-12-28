@@ -1,5 +1,7 @@
 //! The connection to the server as the window has it: [`ConnectionSpeed`] says when it is read and tested, each time on a thread
 //! of its own. The host says when a film is there, and its player goes by what is known here. Settings shows it.
+//!
+//! What Windows knows of the network is never asked on the UI thread: it takes about 10 ms each time.
 
 use std::sync::OnceLock;
 
@@ -58,8 +60,20 @@ pub fn film(is_there: bool) {
     }
 }
 
+/// From the first shell on, Bale hears of every other network.
+pub fn follow_network() {
+    let follow = || {
+        if let Some(console) = console::here() {
+            console.follow_network(network_changed);
+        }
+    };
+    if let Err(error) = calls::on_a_thread(follow) {
+        log::write(&format!("the network isn't followed: {error}"));
+    }
+}
+
 /// The system says that the network is another one. On any thread.
-pub fn network_changed() {
+fn network_changed() {
     if let Some((_, ui)) = SPEED.get() {
         ui.post(|| _ = guarded("the network", || check(Why::Network)));
     }
@@ -82,8 +96,7 @@ fn beside(what: &str, work: impl FnOnce(&ConnectionSpeed, Network) + Send + 'sta
     let Some(speed) = speed() else {
         return;
     };
-    let network = network();
-    if let Err(error) = calls::on_a_thread(move || work(speed, network)) {
+    if let Err(error) = calls::on_a_thread(move || work(speed, network())) {
         log::write(&format!("connection speed: no thread for {what}: {error}"));
     }
 }
@@ -203,12 +216,11 @@ pub fn debug(is_test: bool) -> bool {
     }
     let (found, finds) = std::sync::mpsc::channel();
     ui.post(move || {
-        let find = || session::open().map(|session| (session, network()));
-        if let Some(Some(all)) = guarded("the connection", find) {
-            _ = found.send(all);
+        if let Some(Some(session)) = guarded("the connection", session::open) {
+            _ = found.send(session);
         }
     });
     finds
         .recv()
-        .is_ok_and(|(session, network)| speed.test_for_debugging(&session, network))
+        .is_ok_and(|session| speed.test_for_debugging(&session, network()))
 }

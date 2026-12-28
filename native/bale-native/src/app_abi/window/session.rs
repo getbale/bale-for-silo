@@ -152,9 +152,7 @@ pub fn does(call: Call) -> Answer {
             let is_shell = matches!(*call, Call::ShellComes);
             let answer = answer(&Ask::Call(*call)).unwrap_or_default();
             if is_shell {
-                if let Some(console) = console::here() {
-                    console.follow_network(connection::network_changed);
-                }
+                connection::follow_network();
                 connection::check(Why::SignIn);
             }
             answer
