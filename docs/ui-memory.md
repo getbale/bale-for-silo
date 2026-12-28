@@ -1,5 +1,12 @@
 # UI artwork residency
 
+> **Since every page is Rust's (2026-12-27)** the only XAML page left is the player. The pages, the shell's bar and what is open
+> over them are in one window of Rust's (`native/bale-native/src/app_abi/window`): a page that nobody sees gives its pictures
+> back as it leaves the screen, and a covered shell too; none is kept drawn to make a return faster. What this document says of
+> PageFrame, ShellPage, Browse, Detail, `AmbientTint`, `DitheredGradient`, the `reentry` switches (with `shell-cache`),
+> `PlaybackMenus` and the timings of a return to Home or a Detail opening is how it was, kept for its measurements. `UiResidency`
+> still releases and restores what the player's page shows.
+
 **UI off screen → release decoded artwork; visible again → restore from disk, visible art first.**
 This applies to EnteredBackground/Suspending and to pages underneath PlayerPage. During playback, heavy
 menu trees are also torn down ("Playback menu teardown" below); background alone keeps their existing trees. Pause does not change residency. There is no navigation reset, cache eviction timer,

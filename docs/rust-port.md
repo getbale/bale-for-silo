@@ -887,7 +887,7 @@ or of another type counts as absent. One odd field must never cost the whole pag
 
 **Step 2, what stayed and what changed.** Since 2026-12-26 Home, a library's Recommended and For You are Rust altogether:
 `native/bale-app` (`landing_page.rs`) has their states, card menu, quiet reads and the hero's details, `home_follow.rs` in
-bale-core holds the events socket, and `RustAppPage` in C# passes keys and answers on (docs/rust-app-plan.md). `LandingFeed`
+bale-core holds the events socket, and `PagesWindow` in C# passes keys and answers on (docs/rust-app-plan.md). `LandingFeed`
 remains for bale-cli. The C# loaders, cards, rows and wide-card art live on in
 `tests/Bale.Core.Tests/Reference` (`LandingLoaderReference`, `BrowseFeedReference`, `LandingRowsReference`), where the
 differential tests read them. What was compared through questions only the C# page asked (the drawn rows, badges, focus,
@@ -898,7 +898,7 @@ own row's art back.
 
 **Step 3, what stayed and what changed.** Since 2026-12-26 the grid pages, a person's page, Search and the Calendar are Rust altogether:
 `native/bale-app` (`grid_page.rs`, `person_page.rs`, `search_page.rs`, `calendar_page.rs`, `title_page.rs`) has their queries, states, menus and texts, and
-`RustAppPage` in C# only passes keys and answers on (docs/rust-app-plan.md). `GridFeed`
+`PagesWindow` in C# only passes keys and answers on (docs/rust-app-plan.md). `GridFeed`
 remains for bale-cli. The C# loaders and the grid's JSON live on in the tests (`GridLoaderReference`,
 `RustGridItemsReference`), like that of a library's collections (`LibraryLoaderReference`). Two differences: coming back to History, Watchlist or Favorites reads the list again behind the cards on screen and redraws it
 only if something changed, and a person's later pages are asked for with the audiobook setting of the first.
