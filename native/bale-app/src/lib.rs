@@ -40,6 +40,7 @@ pub mod profile_faces;
 pub mod profile_picture_page;
 pub mod profiles_page;
 mod qr_code;
+pub mod reading;
 mod request_texts;
 pub mod request_title_page;
 pub mod requests_page;

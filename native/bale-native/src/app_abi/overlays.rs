@@ -366,6 +366,7 @@ pub fn tell(tell: &Tell) {
     let (Some(tells), Ok(json)) = (with(|layer| layer.tells), serde_json::to_vec(tell)) else {
         return;
     };
+    window::reads::layer_tells(tell);
     tells(json.as_ptr(), json.len());
     // The host has kept what had the focus, or has let go of it.
     match tell {

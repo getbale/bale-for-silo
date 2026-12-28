@@ -34,9 +34,10 @@ use windows::Win32::UI::Accessibility::{
     UIA_ControlTypePropertyId, UIA_E_ELEMENTNOTAVAILABLE, UIA_EVENT_ID, UIA_EditControlTypeId,
     UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId, UIA_IsContentElementPropertyId,
     UIA_IsControlElementPropertyId, UIA_IsEnabledPropertyId, UIA_IsKeyboardFocusablePropertyId,
-    UIA_IsPasswordPropertyId, UIA_ListControlTypeId, UIA_ListItemControlTypeId, UIA_NamePropertyId,
-    UIA_PATTERN_ID, UIA_PROPERTY_ID, UIA_PaneControlTypeId, UIA_ToolBarControlTypeId,
-    UIA_ValuePatternId, UiaAppendRuntimeId, UiaRect,
+    UIA_IsPasswordPropertyId, UIA_ListControlTypeId, UIA_ListItemControlTypeId,
+    UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_PATTERN_ID, UIA_PROPERTY_ID,
+    UIA_PaneControlTypeId, UIA_TabItemControlTypeId, UIA_ToolBarControlTypeId, UIA_ValuePatternId,
+    UiaAppendRuntimeId, UiaRect,
 };
 use windows_core::{
     BOOL, BSTR, HRESULT, IInspectable, IUnknown, IUnknownImpl, Interface, PCWSTR, Result,
@@ -288,6 +289,8 @@ fn control_type(role: Role) -> UIA_CONTROLTYPE_ID {
         Role::List => UIA_ListControlTypeId,
         Role::Item => UIA_ListItemControlTypeId,
         Role::Edit => UIA_EditControlTypeId,
+        Role::Tab => UIA_TabItemControlTypeId,
+        Role::MenuRow => UIA_MenuItemControlTypeId,
     }
 }
 

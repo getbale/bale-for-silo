@@ -7,6 +7,8 @@ use std::sync::Arc;
 use bale_app::player_host::Ask;
 use ui::log;
 
+use crate::abi::app_abi::window::reads;
+
 /// A line for the app's log, or several that belong together. From any thread.
 pub type Log = extern "C" fn(text: *const u8, length: usize);
 /// [`Ask`] as JSON. `number` is 0, or comes back with the answer (`bale_player_answer`).
@@ -82,6 +84,7 @@ impl Host {
 
     /// A question whose answer comes with this number.
     pub fn ask_for(&self, number: u64, ask: &Ask<'_>) -> i32 {
+        reads::player_asks(ask);
         match serde_json::to_vec(ask) {
             Ok(json) => (self.ask)(self.context, number, json.as_ptr(), json.len()),
             Err(error) => {

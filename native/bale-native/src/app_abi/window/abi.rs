@@ -18,6 +18,8 @@ use std::ffi::c_void;
 
 use bale_app::navigation::Event;
 use bale_app::overlays::host::Ask as LayerAsk;
+#[cfg(feature = "debug-probes")]
+use bale_app::reading::lines;
 use bale_app::window::host::Holder;
 use bale_app::window::keys::Key;
 use ui::log;
@@ -26,6 +28,8 @@ use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{IInspectable, Interface};
 
 use super::keys::Done;
+#[cfg(feature = "debug-probes")]
+use super::reads;
 use super::stage::{Size, Stage};
 use super::{
     Asks, WINDOW, Window, colours, coming_back, connection, fades, focus, ground, guarded, happen,
@@ -323,6 +327,7 @@ impl Window {
             "focus": self.focus.holder(),
             "has_element": self.focus.has_element(),
             "gradient": self.gradient.is_drawn(),
+            "reads": reads::read(|reading| lines(&reading.tree())),
         })
     }
 }

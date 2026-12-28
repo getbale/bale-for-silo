@@ -58,6 +58,10 @@ pub enum Role {
     List,
     Item,
     Edit,
+    /// Of the shell's bar.
+    Tab,
+    /// Of an open menu.
+    MenuRow,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -87,6 +91,24 @@ pub struct Node {
     pub value: String,
     /// The text is secret: `value` is empty.
     pub password: bool,
+    /// The tab whose page is on screen.
+    pub selected: bool,
+}
+
+impl Node {
+    /// One without a place on the screen.
+    pub fn new(parent: u32, id: u32, role: Role, name: &str) -> Self {
+        Self {
+            id,
+            parent,
+            role,
+            name: name.to_owned(),
+            frame: Frame::default(),
+            value: String::new(),
+            password: false,
+            selected: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,13 +130,8 @@ pub struct Tree {
 impl Tree {
     pub fn add(&mut self, parent: u32, id: u32, role: Role, name: &str, frame: Frame) {
         self.nodes.push(Node {
-            id,
-            parent,
-            role,
-            name: name.to_owned(),
             frame,
-            value: String::new(),
-            password: false,
+            ..Node::new(parent, id, role, name)
         });
     }
 

@@ -3,7 +3,7 @@
 //! places, `fades.rs` leads from one to the next, `focus.rs` and `keys.rs` say whose the focus and the keys are, and
 //! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale, `connection.rs` about the connection to the server, and
 //! `this_xbox.rs` about the console. `kept_settings.rs` is what pages keep on it, `colours.rs` the viewer's accent, and
-//! `questions.rs` what the window asks the viewer. What it can't do itself it asks the host for ([`Ask`]).
+//! `questions.rs` what the window asks the viewer, `reads.rs` what a screen reader finds in it. What it can't do itself it asks the host for ([`Ask`]).
 //!
 //! Everything here is on the UI thread. The host may call back while it is asked something: nothing of the window is borrowed
 //! then, and what happens meanwhile waits until the step at hand is done.
@@ -18,6 +18,7 @@ mod ground;
 mod kept_settings;
 mod keys;
 mod questions;
+pub mod reads;
 mod requests;
 mod screens;
 pub mod session;
@@ -144,6 +145,7 @@ fn ask(ask: &Ask) -> Option<String> {
         window.answer = None;
         window.asks
     })?;
+    reads::window_asks(ask);
     let json = serde_json::to_vec(ask).ok()?;
     asks(json.as_ptr(), json.len());
     with(|window| window.answer.take()).flatten()
