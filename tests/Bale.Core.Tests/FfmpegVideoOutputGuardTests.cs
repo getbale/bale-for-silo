@@ -45,7 +45,7 @@ public sealed class FfmpegVideoOutputGuardTests
     {
         var media = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt"));
         var item = media.IndexOf("media.Item = media.FfmpegSource.CreateMediaPlaybackItem();", StringComparison.Ordinal);
-        var guard = media.IndexOf("media.VideoOutputGuard = new FfmpegVideoOutputGuard", StringComparison.Ordinal);
+        var guard = media.IndexOf("media.VideoOutputGuard = GuardOutput(attempt, media, guard);", StringComparison.Ordinal);
         var renderer = media.IndexOf("media.RendererDevice = new PlaybackResources.MediaDevice(media.FfmpegSource);", StringComparison.Ordinal);
         Assert.True(item >= 0 && guard > item && renderer > guard);
     }

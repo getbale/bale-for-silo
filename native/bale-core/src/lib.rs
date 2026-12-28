@@ -60,6 +60,7 @@ mod events_socket;
 mod events_ticket;
 pub mod evidence;
 pub mod film_network;
+pub mod film_opening;
 pub mod film_reader;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]

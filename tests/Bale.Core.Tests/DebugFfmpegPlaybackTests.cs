@@ -1,6 +1,7 @@
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -101,9 +102,9 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains("media.RandomStream = NativeRandomAccessStream(media.Stream!);", source);
         Assert.Equal(2, source.Split("media.ForwardInput = NativeInputStream(media.Progressive);").Length - 1);
         Assert.DoesNotContain("AsRandomAccessStream", source);
-        Assert.Contains("Route = PlaybackRoutePolicy.Decide(attempt.Plan!, transport.IsHls, attempt.FfmpegEnabled, attempt.ForceFfmpeg,", source);
-        Assert.Contains("if (media.Route.UseFfmpeg)", source);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", source);
+        Assert.Contains("media.Opens = FilmQuestion(attempt, transport, playerStart, paused).Ask(attempt.Request.Detail.Files);\n        media.Route = media.Opens.Route;", source);
+        Assert.Contains("if (media.Opens.Source is { } plan)", source);
+        Assert.Contains("var config = FilmSourceSettings.Config(plan.Settings);", source);
         Assert.Contains(": await FFmpegMediaSource.CreateFromStreamAsync(media.RandomStream!, config).AsTask()", source);
         // A progressive remux reaches FFmpeg through its non-seekable input, still as authenticated bytes.
         Assert.Contains("? await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()", source);
@@ -171,11 +172,15 @@ public class DebugFfmpegPlaybackTests
         var player = Read("PlayerPage.Media.cs.txt");
         var cached = player.IndexOf("var dolbyOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
         var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);
-        var choose = player.IndexOf("dolbyRoute = PlaybackDolbyRoute.Choose(dolbyOutput);", StringComparison.Ordinal);
+        var choose = player.IndexOf("Rav1gLibrary.Usable, dolbyOutput);", StringComparison.Ordinal);
         Assert.True(cached >= 0 && refresh > cached && choose > refresh);
-        Assert.Contains("dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;", player);
-        Assert.Contains("attempt.SdrWhiteNits, dolbyRoute);", player);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", player);
+        foreach (var (output, route) in new[] { (0, "0"), (1, "1"), (2, "2"), ((int?)null, "1") })
+        {
+            FilmOpeningQuestion Output(FilmOpeningQuestion film) => film with { Console = film.Console with { DolbyOutput = output } };
+            Assert.Equal(route, Option(Open(change: Output), "bale_system_decoder_dolby"));
+            Assert.Equal(route, Option(Open(new(), change: Output), "bale_system_decoder_dolby"));
+            Assert.Equal("2", Option(Open(new(DolbyRoute: DolbyDecoderRoute.SystemForAtmos), change: Output), "bale_system_decoder_dolby"));
+        }
         Assert.Contains("PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, systemDecoder, fed: false)", player);
 
         var probe = Read("DolbyOutputProbe.cs.txt");
@@ -200,7 +205,7 @@ public class DebugFfmpegPlaybackTests
             "BackendDisplayName = \"Bale Engine\"",
             "BackendRoute = media.Progressive is null ? \"Bale Direct\" : media.Transport.IsHls ? \"Bale HLS\" : \"Bale Progressive\"", "CurrentVideoStream", "CurrentAudioStream",
             "VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute)",
-            "AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder, media.VorbisDecoder, media.AlacDecoder, media.Mp2Decoder, media.PcmDecoder)",
+            "AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.OwnDecoders.Truehd, media.OwnDecoders.Flac, media.OwnDecoders.Opus, media.OwnDecoders.Vorbis, media.OwnDecoders.Alac, media.OwnDecoders.Mp2, media.OwnDecoders.Pcm)",
             "bandwidth = media.Throughput.Sample(stream.DownloadedBytes, stream.DownloadTime)",
         ];
         foreach (var text in official) Assert.Contains(text, hud);

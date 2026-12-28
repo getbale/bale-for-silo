@@ -76,20 +76,8 @@ public sealed partial class PlayerPage
         public int? FedAudioIndex { get; set; }
         /// <summary>The open set the wrapper's in-place audio switch key (direct play of the original), so a pick may feed.</summary>
         public bool AudioSwitchInPlace { get; set; }
-        /// <summary>The open set bale_truehd_decoder, so a TrueHD stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool TrueHdDecoder { get; set; }
-        /// <summary>The open set bale_flac_decoder, so a FLAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool FlacDecoder { get; set; }
-        /// <summary>The open set bale_opus_decoder, so an Opus stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool OpusDecoder { get; set; }
-        /// <summary>The open set bale_vorbis_decoder, so a Vorbis stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool VorbisDecoder { get; set; }
-        /// <summary>The open set bale_alac_decoder, so an ALAC stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool AlacDecoder { get; set; }
-        /// <summary>The open set bale_mp2_decoder, so an MP1/MP2 stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool Mp2Decoder { get; set; }
-        /// <summary>The open set bale_pcm_decoder, so a PCM/LPCM stream the wrapper reports as FFmpeg software is bale_gpu's.</summary>
-        public bool PcmDecoder { get; set; }
+        /// <summary>The codecs bale_gpu decodes on this mount, which the wrapper reports as FFmpeg software.</summary>
+        public FilmOwnDecoders OwnDecoders { get; set; } = new(false, false, false, false, false, false, false);
         /// <summary>
         /// The FFmpeg source's current streams for the UI thread (HUD, stats, debug readers): read at open, refreshed on
         /// the thread pool. The UI thread never calls the wrapper's locking members during playback (FfmpegStreamSnapshot).
@@ -97,10 +85,8 @@ public sealed partial class PlayerPage
         public BackgroundSnapshot<FfmpegStreamSnapshot>? FfmpegStreams { get; set; }
         public PlaybackResources.MediaDevice? RendererDevice { get; set; }
         public FfmpegVideoOutputGuard? VideoOutputGuard { get; set; }
-        /// <summary>EngineOutputPolicy's decision, made once when the FFmpeg source is configured (null on other routes).</summary>
-        public EngineOutputDecision? EngineOutput { get; set; }
-        /// <summary>The stage was asked for dithered 8-bit NV12 (bale_tonemap_output_depth=8) for this mount.</summary>
-        public bool StageOutput8Bit { get; set; }
+        /// <summary>What this mount's film is opened with (native/bale-core/src/film_opening).</summary>
+        public FilmOpening Opens { get; set; } = null!;
         public int? BaseLayerStreamIndex { get; set; }
         public PlaybackRouteDecision Route { get; set; } = null!;
         // Set by StartSubtitles for pictures in the film itself: the FFmpeg source hands them over under the token.
@@ -109,8 +95,6 @@ public sealed partial class PlayerPage
         public MediaPlaybackItem? Item { get; set; }
         /// <summary>Network throughput for the Stats tab's Estimated bandwidth row (one sample a second).</summary>
         public PlaybackThroughputMeter Throughput { get; } = new();
-        /// <summary>This FFmpeg mount's AV1 decoder decision (Rav1gPolicy.Route); not rav1g is dav1d.</summary>
-        public Rav1gRouteDecision? Rav1g { get; set; }
         /// <summary>This mount was configured for rav1g (bale_av1_decoder=1): a software AV1 route with a usable rav1g.dll.</summary>
         public bool Rav1gRoute { get; set; }
         /// <summary>The open took rav1g's provider (its D3D11 engine), not the fork's open-time dav1d fallback.</summary>
@@ -208,17 +192,8 @@ public sealed partial class PlayerPage
             DebugHang = DebugStartBudget.TakeHang(),
 #endif
         };
-        media.Route = PlaybackRoutePolicy.Decide(attempt.Plan!, transport.IsHls, attempt.FfmpegEnabled, attempt.ForceFfmpeg,
-                sdrOutput: sdrOutput, files: attempt.Request.Detail.Files, hlsThroughFfmpeg: attempt.HlsThroughFfmpeg,
-                hardwareDecode: attempt.HardwareDecode, display: DisplayHdrOutput.CurrentRawSize(),
-                sdrDownscale: !attempt.SdrDownscaleDeclined && ConsoleToneMapPolicy.SdrDownscaleWrapperSupported(FfmpegWrapperVersion.Value)
-                    && ConsoleToneMapRuntime.SupportsSdrDownscale,
-                // The claims as they stand (a replan may have withdrawn software video): only those admit a software fallback.
-                softwareDecode: attempt.Play?.Asked.VideoDecode,
-                // Phase B: the stage (tone map, downscale) takes FFmpeg software frames too (wrapper bale.80+).
-                softwareStage: ConsoleToneMapPolicy.SoftwareStageWrapperSupported(FfmpegWrapperVersion.Value)
-                    && ConsoleToneMapRuntime.IsAvailable,
-                hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);
+        media.Opens = FilmQuestion(attempt, transport, playerStart, paused).Ask(attempt.Request.Detail.Files);
+        media.Route = media.Opens.Route;
 #if DEBUG_SERVER
         DebugValidateUrlRoute(attempt, media);
 #endif
@@ -231,15 +206,7 @@ public sealed partial class PlayerPage
     private async Task OpenMountAsync(Attempt attempt, Mount media, PlaybackMedia transport, double playerStart, bool paused,
         bool rangeRefused)
     {
-        var dolbyOutput = DolbyOutputProbe.LastAnswer;
-        DolbyOutputProbe.Refresh();
-        if (media.Route.ConsoleToneMap && !media.Route.UseFfmpeg)
-            throw new InvalidDataException("An HDR original on SDR requires the FFmpeg tone-map route.");
-        if (media.Route.DolbyVision7BaseLayer)
-        {
-            if (!media.Route.UseFfmpeg) throw new InvalidDataException("DV7 requires FFmpeg base-layer decoding.");
-            DolbyVision7Policy.ValidatePlan(attempt.Plan!);
-        }
+        if (media.Opens.Refused is { } refused) throw new InvalidDataException(refused);
         _delivery = transport.Delivery;
         _duration = transport.DurationSeconds;
         StartSubtitles(attempt, media);
@@ -250,9 +217,6 @@ public sealed partial class PlayerPage
         var delivery = _delivery is { Length: > 0 and < 80 } value
             && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? value : "unknown";
         Log.Info($"player: playable delivery={delivery}");
-        // Every HLS package plays through the Rust HLS reader and FFmpeg; Windows' HLS source is gone (owner,
-        // 2026-11-17: it cannot feed IMFMediaEngine, the player's future main path).
-        if (transport.IsHls && !media.Route.UseFfmpeg) throw new InvalidDataException("HLS requires the FFmpeg route.");
 #if DEBUG_SERVER
         // bale-debug.sh start-budget hang=open: this mount's open never returns, as a source that never answers.
         if (media.DebugHang == "open") await DebugStartBudget.HangAsync(media.Token);
@@ -262,7 +226,6 @@ public sealed partial class PlayerPage
             {
                 // PlaybackProgressive: no length, no ranges. Windows' sources need both; FFmpeg's
                 // non-seekable input does not. Every seek is a server reanchor (PlayerPage.Seek.cs).
-                if (!media.Route.UseFfmpeg) throw new InvalidDataException("A progressive remux requires the FFmpeg route.");
                 try
                 {
                     media.Progressive = await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token);
@@ -318,204 +281,37 @@ public sealed partial class PlayerPage
                 media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, OlderReader(attempt), media.Start.To), media.Token);
             }
             media.Token.ThrowIfCancellationRequested();
-            if (media.Route.UseFfmpeg)
+            if (media.Opens.Source is { } plan)
             {
                 if (media.Stream is { } range) media.RandomStream = NativeRandomAccessStream(range);
                 // Keep auth, profile ownership and range cancellation in Core; FFmpeg receives bytes, not a bare URI.
                 Log.Info("player: FFmpeg before create stream");
-                // Software AV1 decodes on rav1g (owner, 2026-11-26: every build) where rav1g.dll is usable, never again on
-                // this attempt once a rav1g mount failed; dav1d otherwise.
-                var sdrDisplay = !attempt.Play!.Asked.HasHdrOutput;
-                var rav1g = media.Rav1g = Rav1gPolicy.Route(attempt.Av1Decoder, media.Route, attempt.Plan!,
-                    attempt.Request.Detail.Files, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,
-                    Rav1gLibrary.Usable);
-                var rav1gRoute = rav1g.Rav1g;
+                var rav1gRoute = media.Rav1gRoute = plan.Rav1g;
 #if DEBUG_SERVER
-                // A debug decoder override (ffmpeg-tune decoder=) takes the mount off software video, and off rav1g with it.
-                media.SoftwareVideo = attempt.FfmpegTuning.SoftwareVideo(media.Route.SoftwareVideo);
-                rav1gRoute &= media.SoftwareVideo;
+                media.SoftwareVideo = plan.SoftwareVideo;
+                if (rav1gRoute) DebugRav1gLog.Reset();
 #endif
-                media.Rav1gRoute = rav1gRoute;
-                if (rav1gRoute)
-                {
+                if (plan.DecoderLine is { } decoder) Log.Info(decoder);
 #if DEBUG_SERVER
-                    DebugRav1gLog.Reset();
-#endif
-                    var output = rav1g.OutputWidth is { } width && rav1g.OutputHeight is { } height ? $"{width}x{height}" : "source";
-                    Log.Info($"player: AV1 decoder rav1g buffer={rav1g.BufferMs} ms output={output} tonemap={rav1g.ToneMap}");
-                }
-                var dolbyRoute = PlaybackDolbyRoute.Choose(dolbyOutput);
-#if DEBUG_SERVER
-                dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;
                 DebugDescribeUrlRoute(attempt, media);
-                var config = FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,
-                    attempt.SdrWhiteNits, dolbyRoute);
-                media.FfmpegDecoderOverride = attempt.FfmpegTuning.DecoderOverride;
-                media.FfmpegToneMapOverride = attempt.FfmpegTuning.ToneMapOverride;
-                media.FfmpegColorInfoOverride = attempt.FfmpegTuning.ColorInfoOverride;
-                // Read actual native properties, not the current override (which may have changed since this attempt began).
-                media.FfmpegReadAhead = DebugFfmpegInputTuning.ReadAheadText(config.General.ReadAheadBufferEnabled,
-                    config.General.ReadAheadBufferSize, config.General.ReadAheadBufferDuration);
-                media.FfmpegStreamReads = media.Stream is { } prefetched
-                    ? DebugFfmpegInputTuning.StreamReadsText(config.General.FileStreamReadSize, prefetched.PrefetchBlocks)
-                    : $"{config.General.FileStreamReadSize} B · forward";
-                media.FfmpegHdrSupport = config.Video.HdrSupport.ToString();
-                if (!attempt.FfmpegTuningLogged)
-                {
-                    Log.Info($"player: FFmpeg input read-ahead={media.FfmpegReadAhead} · readsize={media.FfmpegStreamReads} · hdr={media.FfmpegHdrSupport} · decoder={media.FfmpegDecoderOverride} decoderMode={config.Video.VideoDecoderMode} · tonemap={media.FfmpegToneMapOverride} · colorinfo={media.FfmpegColorInfoOverride}");
-                    attempt.FfmpegTuningLogged = true;
-                }
-#else
-                var config = FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits);
 #endif
-                FfmpegSource.ApplyDisplaySize(config, media.Route, DisplayHdrOutput.CurrentRawSize());
-                // Phase 2 of the bit-depth rule: decide the stage's depth with the engine output, once per open.
-                media.EngineOutput = DecideEngineOutput(attempt, media, ConsoleToneMapRuntime.SupportsDitheredNv12);
-                media.StageOutput8Bit = FfmpegSource.ApplyStageOutputDepth(config, media.Route, media.EngineOutput,
-                    rav1gRoute && rav1g.DownscaleStage);
-                if (!media.StageOutput8Bit && media.EngineOutput.StageOutputDepth == 8)
-                    media.EngineOutput = DecideEngineOutput(attempt, media, stageNv12Dithered: false);
+                // Debug captures only our safe Bale diagnostics; production keeps the native logger off.
+                FfmpegLogging.Configure();
+                foreach (var line in plan.SettingsLines) Log.Info(line);
+                if (plan.Refused is { } unplayable) throw new InvalidDataException(unplayable);
+                var config = FilmSourceSettings.Config(plan.Settings);
+#if DEBUG_SERVER
+                DescribeDebugTuning(attempt, media, config);
+#endif
+                foreach (var line in plan.Lines) Log.Info(line);
                 FfmpegSource.ApplySubtitleSink(config, media.SubtitleStreamIndex, media.SubtitleSinkToken);
                 // In-band closed captions (fork bale.84's packet tap, docs/closed-captions.md): an H.264, HEVC or MPEG-2 mount
                 // gets its own decoder and bale_cc_sink token, drawn at once while CC is on. After the transport opened, so an
                 // HLS mount's clock already starts at its first segment (StartPlayerClockAt), the captions' timing origin.
                 StartCaptions(media, config);
-                // The engine sets a forward-only mount's real remaining duration itself: IMFMediaEngine ends at the
-                // duration it read at load, so FFmpegInteropX's few-second auto-extended estimate would stop it.
-                if (media.Progressive is not null) config.General.AutoExtendDuration = false;
-                // The engine gives FFmpegInteropX no MediaPlaybackSession; wrapper bale.30's opt-in FastSeek lands on
-                // the keyframe without one (reported via SetActualStartPosition).
-                config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
-                // A paused start still seeks: its position is read from the player's clock at once, which stays at 0 until the
-                // first picture when the source opens at its place by itself.
-                if (media.Progressive is null && playerStart > 0 && !paused)
-                {
-                    FfmpegSource.ApplyStart(config, media.Start);
-                    media.OpensAtStart = true;
-#if DEBUG_SERVER
-                    media.OpensAtStart = FfmpegSource.ApplyOpenAt(config, attempt.FfmpegTuning.OpenAt);
-#endif
-                }
-                // Open a direct play on its planned audio: a switch right after open hits a wrapper re-seek loop (12-08).
-                // A debug play-url has no catalog (OpenOrdinal is null) and keeps FFmpeg's best stream.
-                {
-                    var planAudio = attempt.Plan?.SelectedTracks?.Audio?.Index;
-                    if (PlaybackOriginalAudioSelection.OpenOrdinal(attempt.Plan?.Delivery, planAudio,
-                            attempt.PlayingFile?.AudioTracks.Length) is { } audioOrdinal)
-                    {
-                        config.FFmpegOptions[PlaybackOriginalAudioSelection.OpenOrdinalKey] = audioOrdinal.ToString(CultureInfo.InvariantCulture);
-                        Log.Info($"player: open with audio ordinal={audioOrdinal} (catalog ordinal; the wrapper logs its stream)");
-                    }
-                }
-                // Wrapper bale.100's in-place audio switch on every direct play of the original: a mid-play pick in the
-                // playing track's format is fed into the stream Media Foundation already plays (SwitchOriginalAudioAsync).
-                // Packaged deliveries (remux, HLS, transcode) carry one audio stream and never set it.
-                media.AudioSwitchInPlace = attempt.Plan?.Delivery == "original_http";
-                var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;
-                var pcmUniformType = true;
-                var trueHdDecoder = true;
-                var flacDecoder = true;
-                var swrConverter = false;
-                var opusDecoder = false;
-                var vorbisDecoder = false;
-                var dvdSubDecoder = false;
-                var dvbSubDecoder = false;
-                var alacDecoder = false;
-                var mp2Decoder = false;
-                var pcmDecoder = false;
-#if DEBUG_SERVER
-                if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)
-                {
-                    media.AudioSwitchInPlace = false;
-                    Log.Info("player: ffmpeg-tune switchinplace=off leaves bale_audio_switch_in_place unset (no feed switch)");
-                }
-                if (attempt.FfmpegTuning.DolbyUniformType is { } dolbyOverride)
-                {
-                    dolbyUniformType = dolbyOverride;
-                    Log.Info($"player: ffmpeg-tune dolbytype={(dolbyOverride > 0 ? dolbyOverride.ToString(CultureInfo.InvariantCulture) : "off")}");
-                }
-                if (attempt.FfmpegTuning.PcmUniformTypeOff)
-                {
-                    pcmUniformType = false;
-                    Log.Info("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset");
-                }
-                if (attempt.FfmpegTuning.OpusDecoder)
-                {
-                    opusDecoder = true;
-                    Log.Info("player: ffmpeg-tune opus=on sets bale_opus_decoder=1");
-                }
-                if (attempt.FfmpegTuning.VorbisDecoder)
-                {
-                    vorbisDecoder = true;
-                    Log.Info("player: ffmpeg-tune vorbis=on sets bale_vorbis_decoder=1");
-                }
-                if (attempt.FfmpegTuning.DvdSubDecoder)
-                {
-                    dvdSubDecoder = true;
-                    Log.Info("player: ffmpeg-tune dvdsub=on sets bale_sub_dvd_decoder=1");
-                }
-                if (attempt.FfmpegTuning.DvbSubDecoder)
-                {
-                    dvbSubDecoder = true;
-                    Log.Info("player: ffmpeg-tune dvbsub=on sets bale_sub_dvb_decoder=1");
-                }
-                if (attempt.FfmpegTuning.AlacDecoder)
-                {
-                    alacDecoder = true;
-                    Log.Info("player: ffmpeg-tune alac=on sets bale_alac_decoder=1");
-                }
-                if (attempt.FfmpegTuning.Mp2Decoder)
-                {
-                    mp2Decoder = true;
-                    Log.Info("player: ffmpeg-tune mp2=on sets bale_mp2_decoder=1");
-                }
-                if (attempt.FfmpegTuning.PcmDecoder)
-                {
-                    pcmDecoder = true;
-                    Log.Info("player: ffmpeg-tune pcm=on sets bale_pcm_decoder=1");
-                }
-                if (attempt.FfmpegTuning.SwrConverter)
-                {
-                    swrConverter = true;
-                    Log.Info("player: ffmpeg-tune swr=on sets bale_swr=1");
-                }
-                if (attempt.FfmpegTuning.FlacDecoderOff)
-                {
-                    flacDecoder = false;
-                    Log.Info("player: ffmpeg-tune flac=off leaves bale_flac_decoder unset (FFmpeg's FLAC decoder)");
-                }
-                if (attempt.FfmpegTuning.TrueHdDecoderOff)
-                {
-                    trueHdDecoder = false;
-                    Log.Info("player: ffmpeg-tune truehd=off leaves bale_truehd_decoder unset (FFmpeg's TrueHD decoder)");
-                }
-#endif
-                if (media.AudioSwitchInPlace)
-                {
-                    config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = "1";
-                    // Dolby tracks share one type (E-AC-3, or AC-3 when the file has no E-AC-3) and every decoded track one PCM type,
-                    // so picks stay feed switches.
-                    if (dolbyUniformType > 0)
-                        config.FFmpegOptions[FfmpegAudioSwitch.DolbyUniformTypeKey] = dolbyUniformType.ToString(CultureInfo.InvariantCulture);
-                    if (pcmUniformType) config.FFmpegOptions[FfmpegAudioSwitch.PcmUniformTypeKey] = "1";
-                }
-                if (trueHdDecoder) config.FFmpegOptions[FfmpegAudioSwitch.TrueHdDecoderKey] = "1";
-                media.TrueHdDecoder = trueHdDecoder;
-                if (flacDecoder) config.FFmpegOptions[FfmpegAudioSwitch.FlacDecoderKey] = "1";
-                media.FlacDecoder = flacDecoder;
-                if (swrConverter) config.FFmpegOptions[FfmpegAudioSwitch.SwrConverterKey] = "1";
-                if (opusDecoder) config.FFmpegOptions[FfmpegAudioSwitch.OpusDecoderKey] = "1";
-                media.OpusDecoder = opusDecoder;
-                if (vorbisDecoder) config.FFmpegOptions[FfmpegAudioSwitch.VorbisDecoderKey] = "1";
-                media.VorbisDecoder = vorbisDecoder;
-                if (dvdSubDecoder) config.FFmpegOptions[FfmpegAudioSwitch.DvdSubDecoderKey] = "1";
-                if (dvbSubDecoder) config.FFmpegOptions[FfmpegAudioSwitch.DvbSubDecoderKey] = "1";
-                if (alacDecoder) config.FFmpegOptions[FfmpegAudioSwitch.AlacDecoderKey] = "1";
-                media.AlacDecoder = alacDecoder;
-                if (mp2Decoder) config.FFmpegOptions[FfmpegAudioSwitch.Mp2DecoderKey] = "1";
-                media.Mp2Decoder = mp2Decoder;
-                if (pcmDecoder) config.FFmpegOptions[FfmpegAudioSwitch.PcmDecoderKey] = "1";
-                media.PcmDecoder = pcmDecoder;
+                if (media.Progressive is null) media.OpensAtStart = plan.OpensAtStart;
+                media.AudioSwitchInPlace = plan.AudioSwitchInPlace;
+                media.OwnDecoders = plan.OwnDecoders;
 #if DEBUG_SERVER
                 // Back or the start budget may dispose the packet source while FFmpeg opens it: keep it until that returns.
                 using var packetSource = (media.Progressive as PacketSourceStream)?.Hold();
@@ -585,27 +381,7 @@ public sealed partial class PlayerPage
                 }
                 Log.Info("player: FFmpeg stream created; before item");
                 media.Item = media.FfmpegSource.CreateMediaPlaybackItem();
-                // Both stage routes must deliver the fork's marked SDR output, never an unmapped fallback.
-                var guardToneMap = media.Route.ConsoleStage;
-#if DEBUG_SERVER
-                if (!media.Route.DolbyVision7BaseLayer)
-                    guardToneMap = attempt.FfmpegTuning.RequiresToneMapGuard(media.Route);
-#endif
-                if (rav1gRoute)
-                {
-                    // Design §4: direct output only with the rav1g mark, the source depth and colour; stage output marked as
-                    // today; unmarked output is the open's dav1d fallback, reported and accepted (the chain's next decoder).
-                    media.Rav1gCheck = new Rav1gOutputCheck(rav1g.Source, sdrDisplay, !ConsoleToneMapRuntime.SupportsP010,
-                        nv12Requested: media.StageOutput8Bit);
-                    media.VideoOutputGuard = new FfmpegVideoOutputGuard(media.FfmpegSource, () =>
-                        _ = DispatchAsync(() => QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false)), media.Rav1gCheck);
-                }
-                else if (guardToneMap || media.Route.DolbyVision7BaseLayer)
-                    media.VideoOutputGuard = new FfmpegVideoOutputGuard(media.FfmpegSource, () =>
-                        _ = DispatchAsync(() => QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false)),
-                        toneMap: guardToneMap, baseLayerStreamIndex: media.BaseLayerStreamIndex,
-                        allowNv12: !ConsoleToneMapRuntime.SupportsP010, nv12Requested: media.StageOutput8Bit,
-                        softwareStage: media.Route.SoftwareVideo);
+                if (plan.Guard is { } guard) media.VideoOutputGuard = GuardOutput(attempt, media, guard);
 
                 // Low-frequency Starting only, no sample observer or rendering state changes.
                 media.RendererDevice = new PlaybackResources.MediaDevice(media.FfmpegSource);
@@ -616,15 +392,7 @@ public sealed partial class PlayerPage
 #endif
                 // The MSS only exists after CreateMediaPlaybackItem and is kept alive by the item.
                 // FFmpegInteropX sets BufferTime 0, so the renderer pulls decoded frames only ~0.3 s ahead.
-                // rav1g's route: a few frames of BufferTime (Rav1gPolicy.Route, 250 ms), unless debug ffmpeg-tune buffer= overrides it.
-                int? bufferOverrideMs = rav1gRoute ? rav1g.BufferMs : null;
-                var softwareVideo = media.Route.SoftwareVideo;
-#if DEBUG_SERVER
-                bufferOverrideMs = attempt.FfmpegTuning.BufferMs ?? bufferOverrideMs;
-                softwareVideo = media.SoftwareVideo;
-#endif
-                if (SoftwareDecodeTuning.BufferTimeMs(softwareVideo, bufferOverrideMs,
-                        media.Route.VideoWidth, media.Route.VideoHeight) is { } bufferMs)
+                if (plan.BufferMs is { } bufferMs)
                 {
                     var mss = media.FfmpegSource.GetMediaStreamSource();
                     if (mss is null) Log.Info("player: FFmpeg MediaStreamSource unavailable; BufferTime setting skipped");
@@ -702,14 +470,14 @@ public sealed partial class PlayerPage
             type = mime;
         }
         else throw new InvalidDataException("The engine has no source for this route.");
-        Log.Info($"player: backend=engine route={RouteText(media)}");
-        var target = EngineTarget(attempt, media);
+        Log.Info($"player: backend=engine route={media.Opens.RouteWords}");
+        foreach (var line in media.Opens.Engine.Lines) Log.Info(line);
 #if DEBUG_SERVER
         // Before the open: the engine pulls its preroll samples while it opens. Its clock follows the open.
         AttachEngineFrameDelivery(attempt, media, engine);
 #endif
         var hr = await engine.OpenAsync(source, type, canSeek: media.Progressive is null, media.Token,
-            start: media.OpensAtStart ? 0 : media.StartPosition, target: target);
+            start: media.OpensAtStart ? 0 : media.StartPosition, target: media.Opens.Engine.Code);
         foreach (var line in engine.Report.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Info("engine: " + line);
         // Another mount took this one's place while it opened: nothing of it counts any more.
         if (!ReferenceEquals(attempt.Media, media)) return;
@@ -757,69 +525,60 @@ public sealed partial class PlayerPage
     }
 #endif
 
-    /// <summary>
-    /// The engine swap-chain format for this mount (bale_gpu target code), capped at display depth for SDR
-    /// (owner's bit-depth rule, AGENTS.md; EngineOutputPolicy). Read HDMI on the UI thread; log once per open.
-    /// </summary>
-    private static uint EngineTarget(Attempt attempt, Mount media)
+    /// <summary>What the film's opening depends on. The display is read on the UI thread.</summary>
+    private static FilmOpeningQuestion FilmQuestion(Attempt attempt, PlaybackMedia transport, double playerStart, bool paused)
     {
-        var displayBitsPerPixel = DisplayHdrOutput.CurrentBitsPerPixel();
-        // An FFmpeg mount decided at configuration, together with the stage depth it asked for.
-        var output = media.EngineOutput ?? DecideEngineOutput(attempt, media, stageNv12Dithered: false);
-        if (output.Frames == "unknown") Log.Info("player: engine output depth unknown; bgra kept");
-        var code = output.Code;
-        var name = output.Target;
+        var dolbyOutput = DolbyOutputProbe.LastAnswer;
+        DolbyOutputProbe.Refresh();
+        var asked = attempt.Play!.Asked;
+        // The claims as they stand: a new plan may have withdrawn some of the software ones.
+        var facts = new FilmAttemptFacts(attempt.FfmpegEnabled, attempt.ForceFfmpeg, attempt.HlsThroughFfmpeg,
+            attempt.HardwareOnlyAbove1080p, asked.HasHdrOutput, attempt.HardwareDecode, asked.VideoDecode, attempt.SdrDownscaleDeclined,
+            attempt.Av1Decoder, attempt.Rav1gRemounted, attempt.SdrWhiteNits);
+        var console = new FilmConsoleFacts(FfmpegWrapperVersion.Value, ConsoleToneMapRuntime.IsAvailable,
+            ConsoleToneMapRuntime.SupportsP010, ConsoleToneMapRuntime.SupportsDownscale, ConsoleToneMapRuntime.SupportsSdrDownscale,
+            ConsoleToneMapRuntime.SupportsDitheredNv12, Rav1gLibrary.Usable, dolbyOutput);
+        return new(attempt.Plan!, attempt.PlayingFileId, transport.IsHls, transport.IsProgressive, playerStart,
+            attempt.ResumesAt == playerStart, paused, facts, DisplayHdrOutput.CurrentRawSize(), DisplayHdrOutput.CurrentBitsPerPixel(), console
 #if DEBUG_SERVER
-        if (DebugEngineTargetSwitch.Code is { } forced)
-        {
-            code = forced;
-            name = DebugEngineTargetSwitch.Mode + " (debug engine-target)";
-        }
+            , attempt.FfmpegTuning.WriteOverrides
 #endif
-        var display = displayBitsPerPixel is { } bpp ? $"{bpp}bpp" : "unknown";
-        Log.Info($"player: engine output={name} frames={output.Frames} display={display} reason={output.Reason}");
-        return code;
+            );
     }
 
-    /// <summary>
-    /// EngineOutputPolicy for this mount: the swap-chain format and the console stage's output depth (8 = dithered NV12
-    /// on an 8-bit SDR display, phase 2 of the bit-depth rule). Reads the current HDMI mode on the UI thread.
-    /// </summary>
-    private static EngineOutputDecision DecideEngineOutput(Attempt attempt, Mount media, bool stageNv12Dithered)
+    /// <summary>Checks the film's decoded frames, before any of them is shown.</summary>
+    private FfmpegVideoOutputGuard GuardOutput(Attempt attempt, Mount media, FilmGuard guard)
     {
-        var ceiling = "display";
-#if DEBUG_SERVER
-        ceiling = DebugOutputDepthSwitch.Mode;
-#endif
-        try
+        void Failed() => _ = DispatchAsync(() => QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false));
+        if (guard.Rav1g is { } rav1g)
         {
-            // rav1g's display pass is the downscale stage of a rav1g mount (route.rs marks only its tone map).
-            return attempt.Plan is { } plan
-                ? EngineOutputPolicy.Decide(plan, media.Route, attempt.Request.Detail.Files, ConsoleToneMapRuntime.SupportsP010,
-                    DisplayHdrOutput.CurrentBitsPerPixel(), ceiling, stageNv12Dithered,
-                    rav1gDownscale: media.Rav1gRoute && media.Rav1g is { DownscaleStage: true })
-                : new EngineOutputDecision("bgra", "unknown", "no plan");
+            media.Rav1gCheck = new Rav1gOutputCheck(rav1g.Source, rav1g.SdrDisplay, rav1g.Nv12Only, rav1g.Nv12Requested);
+            return new(media.FfmpegSource!, Failed, media.Rav1gCheck);
         }
-        catch (Exception ex)
-        {
-            Log.Info($"player: engine output policy failed {ex.GetType().Name}");
-            return new EngineOutputDecision("bgra", "unknown", "policy failed");
-        }
+        var stage = guard.Stage!;
+        return new(media.FfmpegSource!, Failed, toneMap: stage.ToneMap, baseLayerStreamIndex: media.BaseLayerStreamIndex,
+            allowNv12: stage.Nv12Only, nv12Requested: stage.Nv12Requested, softwareStage: stage.SoftwareStage);
     }
 
-    /// <summary>The mount's route in words, for the log: never a URL.</summary>
-    private static string RouteText(Mount media)
+#if DEBUG_SERVER
+    /// <summary>The stats rows about the debug overrides, and once per attempt their log line.</summary>
+    private static void DescribeDebugTuning(Attempt attempt, Mount media, MediaSourceConfig config)
     {
-        var route = media.Route;
-        // Software frames through the stage (phase B); the rav1g route (its display pass or the stage) keeps its words.
-        var software = route.SoftwareVideo && route.VideoCodec != "av1";
-        return route.UseFfmpeg
-            ? "ffmpeg " + (route.ConsoleToneMap ? (software ? "software + console tone map" : "d3d11va + console tone map")
-                : route.ConsoleDownscale ? (software ? "software + console downscale" : "d3d11va + console downscale")
-                : route.DolbyVision7BaseLayer ? "DV7 base layer"
-                : route.SoftwareVideo ? "software decode" : route.DolbyVisionBaseLayer ? "system decoder, DV8 base layer" : "system decoder passthrough")
-            : "Windows reader (direct)";
+        media.FfmpegDecoderOverride = attempt.FfmpegTuning.DecoderOverride;
+        media.FfmpegToneMapOverride = attempt.FfmpegTuning.ToneMapOverride;
+        media.FfmpegColorInfoOverride = attempt.FfmpegTuning.ColorInfoOverride;
+        // Read actual native properties, not the current override (which may have changed since this attempt began).
+        media.FfmpegReadAhead = DebugFfmpegInputTuning.ReadAheadText(config.General.ReadAheadBufferEnabled,
+            config.General.ReadAheadBufferSize, config.General.ReadAheadBufferDuration);
+        media.FfmpegStreamReads = media.Stream is { } prefetched
+            ? DebugFfmpegInputTuning.StreamReadsText(config.General.FileStreamReadSize, prefetched.PrefetchBlocks)
+            : $"{config.General.FileStreamReadSize} B · forward";
+        media.FfmpegHdrSupport = config.Video.HdrSupport.ToString();
+        if (attempt.FfmpegTuningLogged) return;
+        Log.Info($"player: FFmpeg input read-ahead={media.FfmpegReadAhead} · readsize={media.FfmpegStreamReads} · hdr={media.FfmpegHdrSupport} · decoder={media.FfmpegDecoderOverride} decoderMode={config.Video.VideoDecoderMode} · tonemap={media.FfmpegToneMapOverride} · colorinfo={media.FfmpegColorInfoOverride}");
+        attempt.FfmpegTuningLogged = true;
     }
+#endif
 
     private void OnMediaOpened(PlaybackBackend sender, object? args) => _ = DispatchAsync(() =>
     {

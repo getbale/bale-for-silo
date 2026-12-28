@@ -1,5 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -301,19 +302,23 @@ public sealed class EngineOutputPolicyTests
     public void EveryEngineOpenPassesThePolicyTarget()
     {
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("var displayBitsPerPixel = DisplayHdrOutput.CurrentBitsPerPixel();", media);
-        Assert.Contains("EngineOutputPolicy.Decide(plan, media.Route, attempt.Request.Detail.Files, ConsoleToneMapRuntime.SupportsP010,", media);
-        Assert.Contains("DisplayHdrOutput.CurrentBitsPerPixel(), ceiling, stageNv12Dithered,\n                    rav1gDownscale: media.Rav1gRoute && media.Rav1g is { DownscaleStage: true })", media);
-        // FFmpeg mounts decide once at configuration: the stage depth key, the guards and the engine share it.
-        Assert.Contains("media.EngineOutput = DecideEngineOutput(attempt, media, ConsoleToneMapRuntime.SupportsDitheredNv12);", media);
-        Assert.Contains("media.StageOutput8Bit = FfmpegSource.ApplyStageOutputDepth(config, media.Route, media.EngineOutput,\n                    rav1gRoute && rav1g.DownscaleStage);", media);
-        Assert.Contains("nv12Requested: media.StageOutput8Bit", media);
-        Assert.Contains("new Rav1gOutputCheck(rav1g.Source, sdrDisplay, !ConsoleToneMapRuntime.SupportsP010,\n                        nv12Requested: media.StageOutput8Bit);", media);
+        Assert.Contains("DisplayHdrOutput.CurrentRawSize(), DisplayHdrOutput.CurrentBitsPerPixel(), console", media);
+        Assert.Contains("ConsoleToneMapRuntime.SupportsP010, ConsoleToneMapRuntime.SupportsDownscale, ConsoleToneMapRuntime.SupportsSdrDownscale,\n            ConsoleToneMapRuntime.SupportsDitheredNv12,", media);
+        // Decided once for the mount: the stage depth key, the guards and the engine share it.
+        foreach (var (dithers, depth) in new[] { (true, "8"), (false, null) })
+        foreach (var film in new[] { "hevc hdr10 4k", "av1 hdr10 4k", "av1 4k 60" })
+        {
+            var opening = Open(film: film, change: on => on with { Console = on.Console with { StageDitheredNv12 = dithers } });
+            Assert.Equal(depth, Option(opening, "bale_tonemap_output_depth"));
+            Assert.Equal(dithers, opening.Source!.Guard?.Stage?.Nv12Requested ?? opening.Source.Guard!.Rav1g!.Nv12Requested);
+            Assert.Contains(opening.Engine.Lines, line => line.Contains(dithers ? "frames=nv12" : "frames=p010"));
+        }
+        Assert.Contains("nv12Requested: stage.Nv12Requested", media);
         Assert.DoesNotContain("until rav1g is stable", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt")));
-        Assert.True(media.IndexOf("FfmpegSource.ApplyStageOutputDepth(", StringComparison.Ordinal)
+        Assert.True(media.IndexOf("FilmSourceSettings.Config(plan.Settings)", StringComparison.Ordinal)
             < media.IndexOf("FFmpegMediaSource.CreateFromInputStreamAsync", StringComparison.Ordinal));
-        Assert.Contains("frames={output.Frames} display={display} reason={output.Reason}", media);
-        Assert.Contains("target: target);", media);
+        Assert.Contains("foreach (var line in media.Opens.Engine.Lines) Log.Info(line);", media);
+        Assert.Contains("target: media.Opens.Engine.Code);", media);
         var engine = Read("EngineBackend.cs.txt");
         Assert.Contains("bale_gpu_engine_session_open_target(", engine);
         Assert.DoesNotContain("bale_gpu_engine_session_open(", engine);

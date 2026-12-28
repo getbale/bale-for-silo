@@ -2,6 +2,7 @@ using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
 using Windows.Media.Core;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -197,8 +198,10 @@ public sealed class DebugFfmpegDecoderTests
     public void EffectiveSoftwareFlagAndLiveDecoderReachPlayerStatsAndWhere()
     {
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("media.SoftwareVideo = attempt.FfmpegTuning.SoftwareVideo(media.Route.SoftwareVideo)", media);
-        Assert.Contains("softwareVideo = media.SoftwareVideo;", media);
+        Assert.Contains("media.SoftwareVideo = plan.SoftwareVideo;", media);
+        Assert.True(Open(new(Decoder: DebugFfmpegDecoder.Software)).Source!.SoftwareVideo);
+        Assert.False(Open(new(Decoder: DebugFfmpegDecoder.System), "av1 1080p").Source!.SoftwareVideo);
+        Assert.True(Open(new(), "av1 1080p").Source!.SoftwareVideo);
         Assert.Contains("if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)", media);
         Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, attempt.FfmpegTuning, rav1gRoute)", media);
         Assert.Contains("decoder={media.FfmpegDecoderOverride} decoderMode={config.Video.VideoDecoderMode}", media);

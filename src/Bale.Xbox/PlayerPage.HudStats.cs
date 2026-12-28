@@ -111,7 +111,7 @@ public sealed partial class PlayerPage
             stats = stats with
             {
                 AudioCodec = PlaybackStats.CompactValue(audio.CodecName, 80),
-                AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder, media.VorbisDecoder, media.AlacDecoder, media.Mp2Decoder, media.PcmDecoder),
+                AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.OwnDecoders.Truehd, media.OwnDecoders.Flac, media.OwnDecoders.Opus, media.OwnDecoders.Vorbis, media.OwnDecoders.Alac, media.OwnDecoders.Mp2, media.OwnDecoders.Pcm),
                 AudioChannelCount = audio.Channels,
             };
         return stats;

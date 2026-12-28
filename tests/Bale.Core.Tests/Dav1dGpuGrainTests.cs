@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -85,8 +86,8 @@ public sealed class Dav1dGpuGrainTests
         Assert.Null(typeof(StoredSettings).GetProperty("Dav1dGpuFilmGrain"));
         Assert.DoesNotContain("GpuFilmGrain", Read("PlayerPage.cs.txt"));
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute)", media);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", media);
+        Assert.Equal("3", Option(Open(film: "av1 1080p", change: film => film with { Attempt = film.Attempt with { Av1Decoder = "dav1d" } }),
+            "bale_film_grain_mode"));
         Assert.DoesNotContain("GpuFilmGrain", media);
         var production = DebugFfmpegDecoderTests.ProductionSource();
         Assert.Contains("Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,\n        int sdrWhiteNits = SdrBrightness.DefaultNits)", production);

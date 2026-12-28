@@ -1,6 +1,7 @@
 using Bale.Xbox.Services;
 using FFmpegInteropX;
 using Windows.Media.Core;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -79,7 +80,7 @@ public sealed class FfmpegUiThreadTests
         Assert.Contains("media.Rav1gActive = media.FfmpegStreams?.Value?.Video?.DecoderEngine", media);
         // PlaybackSession's setter takes the source lock, and the engine has no such session: wrapper bale.30's key seeks without.
         Assert.DoesNotContain(".PlaybackSession = ", media);
-        Assert.Contains("config.FFmpegOptions[\"bale_fast_seek_without_session\"] = \"1\";", media);
+        Assert.Equal("1", Option(Open(), "bale_fast_seek_without_session"));
         var opened = Between(media, "private void OnMediaOpened(", "private void SelectOriginalAudioTrack(");
         foreach (var member in LockingMembers) Assert.DoesNotContain(member, opened);
         Assert.Contains("media.FfmpegStreams?.RequestRefresh();", opened);

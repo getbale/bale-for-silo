@@ -356,7 +356,7 @@ public class RustPortDifferentialTests
 
     private static T Pick<T>(Random random, IReadOnlyList<T> values) => values[random.Next(values.Count)];
 
-    private static PlaybackPlan Plan(Random random)
+    internal static PlaybackPlan Plan(Random random)
     {
         var plan = new PlaybackPlan
         {
@@ -414,7 +414,7 @@ public class RustPortDifferentialTests
         return plan;
     }
 
-    private static FileVersion Version(Random random) => new()
+    internal static FileVersion Version(Random random) => new()
     {
         FileId = Pick(random, FileIds),
         CodecVideo = Pick(random, VideoCodecs),

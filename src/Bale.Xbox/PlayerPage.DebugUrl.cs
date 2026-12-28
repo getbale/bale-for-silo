@@ -106,7 +106,7 @@ public sealed partial class PlayerPage
             route += !attempt.FfmpegTuning.SoftwareVideo(media.Route.SoftwareVideo) ? "; rav1g not applied: ffmpeg-tune decoder override"
                 : attempt.Av1Decoder != "rav1g" ? "; rav1g not selected (av1-decoder dav1d)"
                 : !Rav1gLibrary.Usable ? $"; rav1g unavailable ({Rav1gLibrary.Detail}); dav1d"
-                : media.Rav1g?.Rav1g == true ? "; rav1g requested (no server fps/size claim gate)"
+                : media.Opens.Source?.Av1.Rav1g == true ? "; rav1g requested (no server fps/size claim gate)"
                 : "; rav1g declined: route is not software AV1 or decoder was withdrawn";
         }
         _debugUrlDiagnostics += "Debug file: " + route + "\n";

@@ -1,0 +1,117 @@
+use serde_json::json;
+
+use super::{changed, film, open, question};
+use crate::film_opening::{DolbyRoute, MediaOptions, StartWindow, is_dolby, reopens_for_dolby};
+
+fn option(opening: &super::Opening, key: &str) -> Option<String> {
+    let source = opening.source.as_ref().expect("FFmpeg opens it");
+    source.settings.options.get(key).map(str::to_owned)
+}
+
+#[test]
+fn a_resume_opens_on_a_keyframe_near_its_place_and_any_other_start_exactly() {
+    let resume = open(
+        changed(&[("/place", json!(3.0)), ("/resumes", json!(true))]),
+        &film(2),
+    );
+    assert_eq!(
+        resume.window,
+        StartWindow {
+            place: 3.0,
+            from: 0.0,
+            to: 6.0
+        }
+    );
+    assert_eq!(option(&resume, "bale_start_from_ms").as_deref(), Some("0"));
+    let start = open(changed(&[("/place", json!(3.0))]), &film(2));
+    assert_eq!(start.window, StartWindow::exact(3.0));
+    assert!(start.source.is_some_and(|source| source.opens_at_start));
+}
+
+#[test]
+fn the_player_seeks_itself_to_a_paused_start_and_never_in_a_forward_only_film() {
+    for change in [("/paused", json!(true)), ("/stream", json!("hls"))] {
+        let opening = open(changed(&[("/place", json!(90.0)), change]), &film(2));
+        assert_eq!(option(&opening, "bale_start_ms"), None);
+        assert!(!opening.source.expect("FFmpeg opens it").opens_at_start);
+    }
+}
+
+#[test]
+fn only_a_track_of_the_catalog_is_opened_with() {
+    let planned = |index: i64, tracks: usize| {
+        let audio = json!({"id": "audio", "index": index});
+        let question = changed(&[("/plan/selected_tracks/audio", audio)]);
+        option(&open(question, &film(tracks)), "bale_audio_ordinal")
+    };
+    assert_eq!(planned(1, 2).as_deref(), Some("1"));
+    assert_eq!(planned(2, 2), None);
+    assert_eq!(planned(-1, 2), None);
+    assert_eq!(planned(0, 0), None);
+}
+
+#[test]
+fn a_file_that_is_not_the_titles_has_no_catalog() {
+    let opening = open(changed(&[("/file", json!(null))]), &film(2));
+    assert_eq!(option(&opening, "bale_audio_ordinal"), None);
+}
+
+#[test]
+fn a_release_reads_no_overrides_and_differs_from_an_untouched_debug_build() {
+    let mut debug = question();
+    debug["overrides"] = json!({});
+    let (release, debug) = (open(question(), &film(2)), open(debug, &film(2)));
+    assert_eq!(option(&release, "bale_demux"), None);
+    assert_eq!(option(&debug, "bale_demux").as_deref(), Some("2"));
+}
+
+#[test]
+fn what_only_the_mount_knows_is_added_while_it_opens() {
+    let mut options = MediaOptions::default();
+    options.draw_subtitles(Some(4), 0);
+    options.draw_subtitles(None, 7);
+    options.hand_captions(0);
+    options.hand_captions(1_000_000_000);
+    assert_eq!(options, MediaOptions::default());
+    options.draw_subtitles(Some(4), 7);
+    options.hand_captions(999_999_999);
+    options.read_packets(11, 12);
+    let set: Vec<_> = options.iter().collect();
+    let expected = [
+        ("bale_subtitle_stream", "4"),
+        ("bale_subtitle_sink", "7"),
+        ("bale_cc_sink", "999999999"),
+        ("bale_packet_source_api", "11"),
+        ("bale_packet_source", "12"),
+    ];
+    assert_eq!(set, expected);
+}
+
+#[test]
+fn an_option_set_again_keeps_its_place() {
+    let mut options = MediaOptions::default();
+    options.set("a", "1");
+    options.set("b", "1");
+    options.set("a", "2");
+    assert_eq!(options.iter().collect::<Vec<_>>(), [("a", "2"), ("b", "1")]);
+    options.remove("a");
+    assert!(!options.has("a"));
+}
+
+#[test]
+fn only_a_pick_into_dolby_on_the_system_decoder_opens_the_film_again() {
+    assert!(is_dolby(Some("EAC3")) && is_dolby(Some("ac3")));
+    assert!(!is_dolby(Some("truehd")) && !is_dolby(None));
+    assert!(reopens_for_dolby(Some("eac3"), true));
+    assert!(!reopens_for_dolby(Some("eac3"), false));
+    assert!(!reopens_for_dolby(Some("aac"), true));
+}
+
+#[test]
+fn ffmpeg_decodes_dolby_only_for_a_plain_output() {
+    assert_eq!(DolbyRoute::choose(Some(0)), DolbyRoute::Ffmpeg);
+    assert_eq!(DolbyRoute::choose(Some(2)), DolbyRoute::SystemForAtmos);
+    for unknown in [None, Some(1), Some(-1), Some(3)] {
+        assert_eq!(DolbyRoute::choose(unknown), DolbyRoute::System);
+    }
+}

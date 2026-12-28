@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -166,8 +167,14 @@ public sealed class SdrBrightnessTests
         Assert.Contains(capture, attempt[..attempt.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal)]);
         Assert.DoesNotContain("StoredSettings.SdrWhiteNits", player.Replace(capture, "", StringComparison.Ordinal));
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute);", media);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", media);
+        Assert.Contains("attempt.Av1Decoder, attempt.Rav1gRemounted, attempt.SdrWhiteNits);", media);
+        FilmOpeningQuestion White(FilmOpeningQuestion film) => film with { Attempt = film.Attempt with { SdrWhiteNits = 203 } };
+        foreach (var film in new[] { "hevc hdr10 4k", "av1 hdr10 4k" })
+        {
+            Assert.Equal("203", Option(Open(film: film, change: White), "bale_tonemap_white_nits"));
+            Assert.Equal("203", Option(Open(new(), film, White), "bale_tonemap_white_nits"));
+            Assert.Equal("150", Option(Open(new(SdrWhiteNits: 150), film, White), "bale_tonemap_white_nits"));
+        }
         Assert.DoesNotContain("StoredSettings.SdrWhiteNits", media);
         Assert.DoesNotContain("bale_tonemap_white_nits", media);
         // Release builds set the key too; only the override is debug-only.

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Title;
 use crate::catalog::answer;
+use crate::film_opening::Question;
 use crate::formatting::options::{MenuChoice, SelectorKind, SelectorOption, track_options};
 use crate::formatting::{DisplayMatch, VersionChoice};
 use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
@@ -43,6 +44,7 @@ impl Title {
     fn answer_with_plan(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
         let files = || self.versions();
         Some(match name {
+            "film.opening" => answer(name, input, |a: Question| a.answer(files())),
             "route.decide" => answer(name, input, |a| route::decide(a, files())),
             "tone_map.requires_tone_map" => answer(name, input, |a: ToneMapArgs| {
                 tone_map::requires_tone_map(&a.plan, a.sdr_output, files(), a.hls_through_ffmpeg)

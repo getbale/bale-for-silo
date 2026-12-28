@@ -2,6 +2,7 @@ using System.Globalization;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -126,9 +127,14 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     public void BufferTimeIsAppliedAfterItemCreationWithOnlyTheOverrideDebugGuarded()
     {
         var player = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("int? bufferOverrideMs = rav1gRoute ? rav1g.BufferMs : null;\n                var softwareVideo = media.Route.SoftwareVideo;\n#if DEBUG_SERVER\n                bufferOverrideMs = attempt.FfmpegTuning.BufferMs ?? bufferOverrideMs;\n                softwareVideo = media.SoftwareVideo;\n#endif\n                if (SoftwareDecodeTuning.BufferTimeMs(softwareVideo, bufferOverrideMs,\n                        media.Route.VideoWidth, media.Route.VideoHeight) is { } bufferMs)", player);
+        // Only software video is asked for further ahead, and rav1g's less far; buffer= is for any film.
+        Assert.Null(Open(film: "hevc 4k 10 bit").Source!.BufferMs);
+        Assert.Equal(1000, Open(film: "h264 10 bit").Source!.BufferMs);
+        Assert.Equal(250, Open(film: "av1 4k 60").Source!.BufferMs);
+        foreach (var film in new[] { "hevc 4k 10 bit", "h264 10 bit", "av1 4k 60" })
+            Assert.Equal(77, Open(new(BufferMs: 77), film).Source!.BufferMs);
         var item = player.IndexOf("media.Item = media.FfmpegSource.CreateMediaPlaybackItem();", StringComparison.Ordinal);
-        var buffering = player.IndexOf("if (SoftwareDecodeTuning.BufferTimeMs(", StringComparison.Ordinal);
+        var buffering = player.IndexOf("if (plan.BufferMs is { } bufferMs)", StringComparison.Ordinal);
         Assert.True(item >= 0 && buffering > item);
         Assert.Contains("var mss = media.FfmpegSource.GetMediaStreamSource();\n                    if (mss is null)", player);
         Assert.Contains("mss.BufferTime = TimeSpan.FromMilliseconds(bufferMs);", player);
@@ -389,9 +395,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         var player = Read("PlayerPage.Media.cs.txt");
         // Bale's older reader is a debug build's choice only: a release has the engine's.
         Assert.Contains("#if DEBUG_SERVER\n        return attempt.FfmpegTuning.Prefetch;\n#else\n        return null;\n#endif", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.EarlyStream.cs")));
-        Assert.Contains("FfmpegSource.Configuration(media.Route, attempt.FfmpegTuning, media.Rav1g,\n                    attempt.SdrWhiteNits, dolbyRoute)", player);
+        Assert.Contains("#if DEBUG_SERVER\n            , attempt.FfmpegTuning.WriteOverrides\n#endif", player);
         Assert.Contains("prefetched.PrefetchBlocks", player);
-        Assert.Contains("if (!attempt.FfmpegTuningLogged)", player);
+        Assert.Contains("if (attempt.FfmpegTuningLogged) return;", player);
         Assert.Contains("attempt.FfmpegTuningLogged = true", player);
         Assert.DoesNotContain("DebugFfmpegInputTuning.Current", player);
         Assert.DoesNotContain("ex.Message", player);
@@ -706,7 +712,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.DoesNotContain("bale_seek_actual_start", FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()).FFmpegOptions.Keys);
         var player = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("AudioOrdinalOff", player);
-        Assert.Contains("PlaybackOriginalAudioSelection.OpenOrdinalKey", player);
+        Assert.Equal("1", Option(Open(), "bale_audio_ordinal"));
     }
 
     [Fact]
@@ -731,10 +737,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("opus", cleared.Description);
             }
             Assert.Contains("[opus=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.OpusDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (opusDecoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var opusDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.OpusDecoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_opus_decoder"));
+            Assert.Null(Option(Open(new()), "bale_opus_decoder"));
+            Assert.Null(Option(Open(), "bale_opus_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = "default" }, out _); }
     }
@@ -762,10 +767,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("vorbis", cleared.Description);
             }
             Assert.Contains("[vorbis=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.VorbisDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (vorbisDecoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var vorbisDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.VorbisDecoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_vorbis_decoder"));
+            Assert.Null(Option(Open(new()), "bale_vorbis_decoder"));
+            Assert.Null(Option(Open(), "bale_vorbis_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["vorbis"] = "default" }, out _); }
     }
@@ -792,10 +796,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("dvdsub", cleared.Description);
             }
             Assert.Contains("[dvdsub=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.DvdSubDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (dvdSubDecoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var dvdSubDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.DvdSubDecoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_sub_dvd_decoder"));
+            Assert.Null(Option(Open(new()), "bale_sub_dvd_decoder"));
+            Assert.Null(Option(Open(), "bale_sub_dvd_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvdsub"] = "default" }, out _); }
     }
@@ -963,10 +966,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("dvbsub", cleared.Description);
             }
             Assert.Contains("[dvbsub=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.DvbSubDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (dvbSubDecoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var dvbSubDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.DvbSubDecoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_sub_dvb_decoder"));
+            Assert.Null(Option(Open(new()), "bale_sub_dvb_decoder"));
+            Assert.Null(Option(Open(), "bale_sub_dvb_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvbsub"] = "default" }, out _); }
     }
@@ -993,10 +995,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("alac", cleared.Description);
             }
             Assert.Contains("[alac=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.AlacDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (alacDecoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var alacDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.AlacDecoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_alac_decoder"));
+            Assert.Null(Option(Open(new()), "bale_alac_decoder"));
+            Assert.Null(Option(Open(), "bale_alac_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = "default" }, out _); }
     }
@@ -1023,10 +1024,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("mp2", cleared.Description);
             }
             Assert.Contains("[mp2=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.Mp2DecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (mp2Decoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var mp2Decoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.Mp2Decoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_mp2_decoder"));
+            Assert.Null(Option(Open(new()), "bale_mp2_decoder"));
+            Assert.Null(Option(Open(), "bale_mp2_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = "default" }, out _); }
     }
@@ -1053,10 +1053,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("pcm", cleared.Description);
             }
             Assert.Contains("[pcm=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.PcmDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (pcmDecoder)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var pcmDecoder = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.PcmDecoder", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_pcm_decoder"));
+            Assert.Null(Option(Open(new()), "bale_pcm_decoder"));
+            Assert.Null(Option(Open(), "bale_pcm_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcm"] = "default" }, out _); }
     }
@@ -1083,10 +1082,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("swr", cleared.Description);
             }
             Assert.Contains("[swr=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.SwrConverterKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (swrConverter)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var swrConverter = false;", StringComparison.Ordinal) < player.IndexOf("attempt.FfmpegTuning.SwrConverter", StringComparison.Ordinal));
+            Assert.Equal("1", Option(Open(set), "bale_swr"));
+            Assert.Null(Option(Open(new()), "bale_swr"));
+            Assert.Null(Option(Open(), "bale_swr"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["swr"] = "default" }, out _); }
     }
@@ -1113,12 +1111,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("flac", cleared.Description);
             }
             Assert.Contains("[flac=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.FlacDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (flacDecoder)", StringComparison.Ordinal));
-            Assert.True(key > player.IndexOf("#endif", player.IndexOf("attempt.FfmpegTuning.FlacDecoderOff", StringComparison.Ordinal), StringComparison.Ordinal));
-            var declared = player.IndexOf("var flacDecoder = true;", StringComparison.Ordinal);
-            Assert.True(declared > 0 && declared < player.IndexOf("#if DEBUG_SERVER", declared, StringComparison.Ordinal));
+            Assert.Null(Option(Open(set), "bale_flac_decoder"));
+            Assert.Equal("1", Option(Open(new()), "bale_flac_decoder"));
+            Assert.Equal("1", Option(Open(), "bale_flac_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["flac"] = "default" }, out _); }
     }
@@ -1145,11 +1140,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("truehd", cleared.Description);
             }
             Assert.Contains("[truehd=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.TrueHdDecoderKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(key > player.IndexOf("if (trueHdDecoder)", StringComparison.Ordinal));
-            Assert.True(key > player.IndexOf("#endif", player.IndexOf("attempt.FfmpegTuning.TrueHdDecoderOff", StringComparison.Ordinal), StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var trueHdDecoder = true;", StringComparison.Ordinal) < player.IndexOf("#if DEBUG_SERVER", player.IndexOf("var trueHdDecoder = true;", StringComparison.Ordinal), StringComparison.Ordinal));
+            Assert.Null(Option(Open(set), "bale_truehd_decoder"));
+            Assert.Equal("1", Option(Open(new()), "bale_truehd_decoder"));
+            Assert.Equal("1", Option(Open(), "bale_truehd_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = "default" }, out _); }
     }
@@ -1176,11 +1169,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("pcmtype", cleared.Description);
             }
             Assert.Contains("[pcmtype=on|off|default]", DebugFfmpegInputTuning.Usage);
-            var player = Read("PlayerPage.Media.cs.txt");
-            var feed = player.IndexOf("if (media.AudioSwitchInPlace)\n", StringComparison.Ordinal);
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.PcmUniformTypeKey] = \"1\"", StringComparison.Ordinal);
-            Assert.True(feed > 0 && key > feed && key < player.IndexOf("if (trueHdDecoder)", StringComparison.Ordinal));
-            Assert.True(key > player.IndexOf("#endif", player.IndexOf("attempt.FfmpegTuning.PcmUniformTypeOff", StringComparison.Ordinal), StringComparison.Ordinal));
+            // Only with the feed, which needs an original.
+            Assert.Null(Option(Open(set), "bale_pcm_uniform_type"));
+            Assert.Null(Option(Open(new(AudioSwitchInPlaceOff: true)), "bale_pcm_uniform_type"));
+            Assert.Null(Option(Open(change: Remux), "bale_pcm_uniform_type"));
+            Assert.Equal("1", Option(Open(new()), "bale_pcm_uniform_type"));
+            Assert.Equal("1", Option(Open(), "bale_pcm_uniform_type"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "default" }, out _); }
     }
@@ -1208,12 +1202,13 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.DoesNotContain("dolbytype", cleared.Description);
             Assert.Contains("[dolbytype=1|2|3|off|default]", DebugFfmpegInputTuning.Usage);
             Assert.Contains("internal const int ReleaseDolbyUniformType = 3;", Read("FfmpegAudioSwitch.cs.txt"));
-            var player = Read("PlayerPage.Media.cs.txt");
-            var feed = player.IndexOf("if (media.AudioSwitchInPlace)\n", StringComparison.Ordinal);
-            var key = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.DolbyUniformTypeKey]", StringComparison.Ordinal);
-            Assert.True(feed > 0 && key > feed && key > player.IndexOf("if (dolbyUniformType > 0)", StringComparison.Ordinal));
-            Assert.True(player.IndexOf("var dolbyUniformType = FfmpegAudioSwitch.ReleaseDolbyUniformType;", StringComparison.Ordinal)
-                < player.IndexOf("#if DEBUG_SERVER", player.IndexOf("var dolbyUniformType", StringComparison.Ordinal), StringComparison.Ordinal));
+            foreach (var (level, option) in new[] { (0, null), (1, "1"), (2, "2"), ((int?)null, "3") })
+            {
+                Assert.Equal(option, Option(Open(new(DolbyUniformType: level)), "bale_dolby_uniform_type"));
+                Assert.Null(Option(Open(new(DolbyUniformType: level, AudioSwitchInPlaceOff: true)), "bale_dolby_uniform_type"));
+            }
+            Assert.Equal("3", Option(Open(), "bale_dolby_uniform_type"));
+            Assert.Null(Option(Open(change: Remux), "bale_dolby_uniform_type"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = "default" }, out _); }
     }
@@ -1246,17 +1241,13 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             }
             Assert.Contains("[switchinplace=on|off|default]", DebugFfmpegInputTuning.Usage);
 
-            var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
-            // Only the original's direct play sets the key, in release too (outside any DEBUG_SERVER block); off clears it.
-            var key = player.IndexOf("media.AudioSwitchInPlace = attempt.Plan?.Delivery == \"original_http\";", StringComparison.Ordinal);
-            var off2 = player.IndexOf("if (media.AudioSwitchInPlace && attempt.FfmpegTuning.AudioSwitchInPlaceOff)", StringComparison.Ordinal);
-            var set = player.IndexOf("config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey] = \"1\";", StringComparison.Ordinal);
-            var open = player.IndexOf("FFmpegMediaSource.CreateFromInputStreamAsync(forward, config)", StringComparison.Ordinal);
-            Assert.True(key > 0 && key < off2 && off2 < set && set < open);
-            var between = player[key..set];
-            Assert.Equal(1, between.Split("#if DEBUG_SERVER").Length - 1);
-            Assert.Equal(1, between.Split("#endif").Length - 1);
-            Assert.Equal(1, player.Split("config.FFmpegOptions[FfmpegAudioSwitch.InPlaceKey]").Length - 1);
+            // Only the original's direct play sets the key, in release too; off clears it.
+            foreach (var (opening, option) in new[] { (Open(), "1"), (Open(new()), "1"), (Open(off), null), (Open(change: Remux), null) })
+            {
+                Assert.Equal(option, Option(opening, "bale_audio_switch_in_place"));
+                Assert.Equal(option is not null, opening.Source!.AudioSwitchInPlace);
+            }
+            Assert.Contains("media.AudioSwitchInPlace = plan.AudioSwitchInPlace;", Read("PlayerPage.Media.cs.txt"));
             Assert.Contains("internal const string InPlaceKey = \"bale_audio_switch_in_place\";", Read("FfmpegAudioSwitch.cs.txt"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "default" }, out _); }
@@ -1313,6 +1304,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.True(tracks.IndexOf("if (!_lifecycle.Wait(0))", StringComparison.Ordinal)
             < tracks.IndexOf("switch (await TrySwitchAudioLocallyAsync(", StringComparison.Ordinal));
     }
+
+    private static FilmOpeningQuestion Remux(FilmOpeningQuestion question) =>
+        question with { Plan = Delivered(question.Plan, "server_remux_progressive"), IsProgressive = true };
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

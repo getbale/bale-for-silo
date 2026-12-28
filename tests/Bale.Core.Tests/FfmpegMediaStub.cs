@@ -13,7 +13,8 @@ namespace FFmpegInteropX
         public AudioConfig Audio { get; } = new();
         public GeneralConfig General { get; } = new();
         public SubtitleConfig Subtitles { get; } = new();
-        public Dictionary<string, object> FFmpegOptions { get; } = [];
+        /// <summary>In the order in which they were set.</summary>
+        public OrderedDictionary<string, object> FFmpegOptions { get; } = [];
     }
 
     internal sealed class VideoConfig
@@ -36,6 +37,7 @@ namespace FFmpegInteropX
         public TimeSpan ReadAheadBufferDuration { get; set; }
         public uint FileStreamReadSize { get; set; }
         public bool FastSeek { get; set; } = true;
+        public bool AutoExtendDuration { get; set; } = true;
     }
 
     internal sealed class SubtitleConfig
@@ -140,9 +142,11 @@ namespace Bale.Xbox.Services
 
     internal static class ConsoleToneMapRuntime
     {
-        internal static bool IsAvailable => true;
+        internal static bool IsAvailable { get; set; } = true;
+        internal static bool SupportsP010 { get; set; } = true;
         internal static bool SupportsDownscale { get; set; } = true;
         internal static bool SupportsSdrDownscale { get; set; } = true;
+        internal static bool SupportsDitheredNv12 { get; set; } = true;
     }
 }
 

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::dotnet::{eq_ignore_case, is_blank, trim_lower};
 use crate::models::{FileVersion, PlaybackPlan};
+use crate::route::RouteDecision;
 use crate::software_decode::normalize_codec;
 
 /// Deliveries whose video is the source file's own stream (no server encode).
@@ -22,9 +23,9 @@ const COPIED_VIDEO_DELIVERIES: [&str; 4] = [
     "server_remux_hls",
 ];
 
-#[derive(Deserialize, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Deserialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-enum Ceiling {
+pub enum Ceiling {
     #[default]
     Display,
     Source,
@@ -41,30 +42,43 @@ pub struct EngineRoute {
     pub dolby_vision7_base_layer: bool,
 }
 
+impl From<&RouteDecision> for EngineRoute {
+    fn from(route: &RouteDecision) -> Self {
+        Self {
+            use_ffmpeg: route.use_ffmpeg,
+            software_video: route.software_video,
+            video_codec: route.video_codec.clone(),
+            console_tone_map: route.console_tone_map,
+            console_downscale: route.console_downscale,
+            dolby_vision7_base_layer: route.dolby_vision7_base_layer,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct DecideArgs {
-    plan: PlaybackPlan,
-    route: EngineRoute,
+    pub plan: PlaybackPlan,
+    pub route: EngineRoute,
     /// bale_gpu's console stage writes P010 (`ConsoleToneMapRuntime.SupportsP010`); without it the
     /// tone map and the downscale write NV12.
-    stage_p010: bool,
+    pub stage_p010: bool,
     /// bale_gpu dithers the stage's NV12 output (`ConsoleToneMapRuntime.SupportsDitheredNv12`,
     /// BALE_TONEMAP_OUTPUT_NV12_DITHERED); only then is 8-bit stage output requested.
     #[serde(default)]
-    stage_nv12_dithered: bool,
+    pub stage_nv12_dithered: bool,
     /// The mount's rav1g route scales SDR down to the display in rav1g's display pass, or the fork's
     /// stage on rav1g's frames (`av1_decoder::RouteDecision::downscale_stage`): a downscale stage like
     /// the console one, which route.rs keeps to HEVC/VP9/H.264. Its tone map is `console_tone_map`.
     #[serde(default)]
-    rav1g_downscale: bool,
+    pub rav1g_downscale: bool,
     /// Current HDMI mode, not the display's supported modes. Unknown caps SDR at 8 bits.
-    display_bits_per_pixel: Option<i32>,
+    pub display_bits_per_pixel: Option<i32>,
     #[serde(default)]
-    ceiling: Ceiling,
+    pub ceiling: Ceiling,
 }
 
 /// `EngineOutputDecision`.
-#[derive(Serialize, Debug, PartialEq, Eq)]
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct EngineOutput {
     /// `bgra` or `rgb10` (`engine_target::Target` names in bale_gpu).
     pub target: &'static str,

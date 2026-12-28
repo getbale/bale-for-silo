@@ -5,6 +5,7 @@ using Bale.Xbox.Services;
 using System.Text.Json;
 using System.Xml.Linq;
 using static Bale.Core.Tests.TitleTestSupport;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -152,14 +153,16 @@ public sealed class Rav1gReleaseTests
     public void ReleaseMountsTakeTheRav1gRouteItsGuardBufferAndOneDav1dRemount()
     {
         var media = Release("PlayerPage.Media.cs.txt");
-        Assert.Contains("var rav1g = media.Rav1g = Rav1gPolicy.Route(attempt.Av1Decoder, media.Route, attempt.Plan!,\n"
-            + "                    attempt.Request.Detail.Files, DisplayHdrOutput.CurrentRawSize(), sdrDisplay, attempt.Rav1gRemounted,\n"
-            + "                    Rav1gLibrary.Usable);", media);
-        Assert.Contains("var config = FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits);", media);
+        Assert.Contains("attempt.Av1Decoder, attempt.Rav1gRemounted, attempt.SdrWhiteNits);", media);
+        Assert.Contains("ConsoleToneMapRuntime.SupportsDitheredNv12, Rav1gLibrary.Usable, dolbyOutput);", media);
+        Assert.Contains("var rav1gRoute = media.Rav1gRoute = plan.Rav1g;", media);
+        Assert.Contains("var config = FilmSourceSettings.Config(plan.Settings);", media);
+        Assert.DoesNotContain("WriteOverrides", media);
         Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute);", media);
         Assert.Contains("media.Rav1gActive = media.FfmpegStreams?.Value?.Video?.DecoderEngine == DecoderEngine.FFmpegD3D11HardwareDecoder;", media);
-        Assert.Contains("media.Rav1gCheck = new Rav1gOutputCheck(rav1g.Source, sdrDisplay, !ConsoleToneMapRuntime.SupportsP010,", media);
-        Assert.Contains("int? bufferOverrideMs = rav1gRoute ? rav1g.BufferMs : null;", media);
+        Assert.Contains("media.Rav1gCheck = new Rav1gOutputCheck(rav1g.Source, rav1g.SdrDisplay, rav1g.Nv12Only, rav1g.Nv12Requested);", media);
+        var source = Open(film: "av1 hdr10 4k").Source!;
+        Assert.True(source.Rav1g && source.Guard!.Rav1g!.SdrDisplay && source.BufferMs == source.Av1.BufferMs && source.BufferMs == 250);
         Assert.DoesNotContain("DebugRav1gLog", media);
         Assert.DoesNotContain("DebugRav1gTuning", media);
         var player = Release("PlayerPage.cs.txt");

@@ -1,6 +1,7 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -195,10 +196,12 @@ public sealed class DebugSoftwareFallbackTests
         Assert.Contains("if (attempt.FfmpegTuning.SoftwareFallbackAdmits(media.Route))", url);
         // The player decides every mount with the attempt's claims as they stand.
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("softwareDecode: attempt.Play?.Asked.VideoDecode,", media);
+        Assert.Contains("asked.HasHdrOutput, attempt.HardwareDecode, asked.VideoDecode, attempt.SdrDownscaleDeclined,", media);
         // Phase B: software frames take the stage when the pinned wrapper and bale_gpu run it on them.
-        Assert.Contains("softwareStage: ConsoleToneMapPolicy.SoftwareStageWrapperSupported(FfmpegWrapperVersion.Value)", media);
-        Assert.Contains("softwareStage: media.Route.SoftwareVideo);", media);
+        Assert.True(Open(film: "h264 4k").Source!.Guard!.Stage!.SoftwareStage);
+        Assert.Equal("The video codec cannot use the local fallback.",
+            Open(film: "h264 4k", change: film => film with { Console = film.Console with { Wrapper = "2.1.0-bale.79" } }).Source!.Refused);
+        Assert.Contains("softwareStage: stage.SoftwareStage);", media);
         // The switch is the captured per-attempt tuning, not a setting.
         Assert.Contains("public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current;", Read("PlayerPage.cs.txt"));
         Assert.Contains("swfallback=on|off|default", Read("DebugServer.cs.txt"));

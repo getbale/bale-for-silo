@@ -1,6 +1,7 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -73,9 +74,12 @@ public sealed class PlaybackStartWindowTests
         var media = Page("PlayerPage.Media.cs");
         Assert.Contains("Start = StartWindow(attempt, playerStart),", media);
         // Paused, nothing plays its clock to the place: it is sought there.
-        Assert.Contains("if (media.Progressive is null && playerStart > 0 && !paused)", media);
-        Assert.Contains("FfmpegSource.ApplyStart(config, media.Start);\n                    media.OpensAtStart = true;", media);
-        Assert.Contains("start: media.OpensAtStart ? 0 : media.StartPosition, target: target);", media);
+        Assert.True(Open(change: at => at with { Place = 90 }).Source!.OpensAtStart);
+        Assert.False(Open(change: at => at with { Place = 90, Paused = true }).Source!.OpensAtStart);
+        Assert.False(Open(change: at => at with { Place = 0 }).Source!.OpensAtStart);
+        Assert.False(Open(change: at => at with { Place = 90, Plan = Delivered(at.Plan, "server_remux_hls"), IsHls = true }).Source!.OpensAtStart);
+        Assert.Contains("if (media.Progressive is null) media.OpensAtStart = plan.OpensAtStart;", media);
+        Assert.Contains("start: media.OpensAtStart ? 0 : media.StartPosition, target: media.Opens.Engine.Code);", media);
         Assert.Contains("if (!media.OpensAtStart) sender.PlaybackSession.Position = TimeSpan.FromSeconds(media.StartPosition);", media);
         // The reader looks ahead to the end of the window: a keyframe at any place in it lies before.
         Assert.Contains("OlderReader(attempt), StartWindow(attempt, playerStart).To)", Page("PlayerPage.EarlyStream.cs"));
