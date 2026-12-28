@@ -103,12 +103,12 @@ public sealed partial class PlayerPage
             switch (action)
             {
                 case PlaybackSeekWatchdogAction.Remount:
-                    Log.Info($"player: seek did not land; remounting the same plan at the target route={RouteText(media)}");
+                    Log.Info($"player: seek did not land; remounting the same plan at the target route={media.Opens.RouteWords}");
                     _ = RemountStuckSeekAsync(attempt, media, watched.SourceTarget,
                         watched.Paused || watched.Session.PlaybackState == MediaPlaybackState.Paused);
                     break;
                 case PlaybackSeekWatchdogAction.Fail:
-                    Log.Info($"player: seek did not land after the remount; failure recovery route={RouteText(media)}");
+                    Log.Info($"player: seek did not land after the remount; failure recovery route={media.Opens.RouteWords}");
                     attempt.StuckSeekTarget = watched.SourceTarget;
                     QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false, PlaybackSeekWatchdog.Failure(media.Route.UseFfmpeg));
                     break;

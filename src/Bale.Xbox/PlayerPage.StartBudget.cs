@@ -55,7 +55,7 @@ public sealed partial class PlayerPage
     private void StartBudgetRanOut(Attempt attempt, Mount media)
     {
         media.StartBudgetRanOut = true;
-        Log.Info($"player: start budget ran out route={RouteText(media)} opened={media.Opened} mounting={media.Mounting}");
+        Log.Info($"player: start budget ran out route={media.Opens.RouteWords} opened={media.Opened} mounting={media.Mounting}");
         // An open still inside MountPlanAsync holds the lifecycle: stop it so whoever recovers can take over. Its
         // await then fails (stream opens are abandoned, FFmpeg's reads end, the engine's wait
         // ends with the token), and the caller's own failure path or the queued failure below recovers once.
