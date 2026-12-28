@@ -861,6 +861,9 @@ pub fn compute(platform: LayoutPlatform) -> Result<LayoutTokensTable, LayoutErro
 }
 
 #[cfg(test)]
+pub(crate) mod test_spec;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
