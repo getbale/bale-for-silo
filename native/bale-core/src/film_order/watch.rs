@@ -44,6 +44,11 @@ impl EngineState {
     fn is(&self, flag: u32) -> bool {
         self.flags & flag != 0
     }
+
+    /// The engine goes on at once when it is told to play.
+    pub fn has_picture(&self) -> bool {
+        !self.is(WAITING | SEEKING)
+    }
 }
 
 /// The numbers are Windows' `MediaPlaybackState`.

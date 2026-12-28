@@ -1,0 +1,47 @@
+//! The film itself: what belongs to one mount, by its number. The host asks for it on the UI thread and never waits; each
+//! film has a thread of its own ([`worker`]) that opens, plays and closes it.
+
+pub mod gpu;
+pub mod notice;
+
+#[cfg(windows)]
+mod config;
+#[cfg(windows)]
+mod controls;
+#[cfg(windows)]
+mod device;
+#[cfg(windows)]
+mod engine;
+#[cfg(windows)]
+mod figures;
+#[cfg(windows)]
+mod helper;
+#[cfg(all(windows, feature = "debug-probes"))]
+mod media_type;
+#[cfg(windows)]
+mod parts;
+#[cfg(windows)]
+mod picture;
+#[cfg(windows)]
+mod playing;
+#[cfg(all(windows, feature = "debug-probes"))]
+mod probes;
+#[cfg(windows)]
+mod running;
+#[cfg(windows)]
+mod shared;
+#[cfg(windows)]
+mod sound;
+#[cfg(windows)]
+mod source;
+#[cfg(windows)]
+mod worker;
+
+#[cfg(windows)]
+mod films;
+#[cfg(windows)]
+pub use films::{Film, OpenRequest, Screen, close, create, film};
+#[cfg(windows)]
+pub use parts::Reads;
+#[cfg(windows)]
+pub use shared::{HostCalls, Moment, Pointer};

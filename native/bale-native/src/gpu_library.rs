@@ -1,4 +1,4 @@
-//! The functions of bale_gpu.dll that draw subtitles, looked up in the DLL beside this one.
+//! The functions of bale_gpu.dll that this library calls, looked up in the DLL beside this one.
 
 use std::ffi::CStr;
 use std::sync::OnceLock;
@@ -35,7 +35,7 @@ fn captions() -> Result<CaptionFunctions, Missing> {
 }
 
 /// bale_gpu.dll, if its function `version` answers `expected`: only then do the others take what they are given here.
-fn library(version: &CStr, expected: u32) -> Result<HMODULE, Missing> {
+pub fn library(version: &CStr, expected: u32) -> Result<HMODULE, Missing> {
     // SAFETY: a library of this package. It stays loaded until the process ends.
     let library =
         unsafe { LoadPackagedLibrary(w!("bale_gpu.dll"), None) }.map_err(|_| Missing::Library)?;
@@ -50,7 +50,7 @@ fn library(version: &CStr, expected: u32) -> Result<HMODULE, Missing> {
     }
 }
 
-fn export(library: HMODULE, name: &CStr) -> Option<Export> {
+pub fn export(library: HMODULE, name: &CStr) -> Option<Export> {
     // SAFETY: a loaded library, and a name that ends in a zero byte.
     unsafe { GetProcAddress(library, PCSTR(name.as_ptr().cast())) }
 }

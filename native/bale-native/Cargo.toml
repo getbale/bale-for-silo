@@ -28,7 +28,20 @@ windows-numerics = "0.3.1"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
-features = ["Foundation", "System", "UI_Composition", "Win32_Foundation", "Win32_System_LibraryLoader"]
+features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Media",
+    "Media_Core",
+    "Media_MediaProperties",
+    "Media_Playback",
+    "Storage_Streams",
+    "System",
+    "UI_Composition",
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Performance",
+]
 
 [dev-dependencies]
 ui = { package = "bale-ui", path = "../bale-ui" }
