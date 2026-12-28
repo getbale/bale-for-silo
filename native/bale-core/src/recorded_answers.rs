@@ -20,6 +20,7 @@ use crate::sign_in::Headers;
 use crate::test_http::{Reply, Request, TestServer};
 
 mod account;
+mod calendar;
 mod pages;
 mod settings;
 mod titles;
