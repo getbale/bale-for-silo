@@ -18,7 +18,6 @@
 
   <!-- Colors (Color.kt). Monochrome white-at-opacity; the page tint comes from the focused art. -->
   <!-- ui-tokens.md §2.2, Page background (LayoutColors.PageBackground). -->
-  <SolidColorBrush x:Key="SkylinePageBackground" Color="#FF0C0D10" />
   <SolidColorBrush x:Key="SkylineBackground" Color="#FF000000" />
   <SolidColorBrush x:Key="SkylineSurfaceElevated" Color="#FF15171C" />
   <SolidColorBrush x:Key="SkylinePrimary" Color="#FFEDEDED" />

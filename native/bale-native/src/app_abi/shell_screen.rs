@@ -1,4 +1,4 @@
-//! How the shell is drawn over the page on screen (`ui::win::shell`), and what the host tells of Back.
+//! How the shell is drawn over the page on screen (`ui::win::shell`).
 
 use std::path::PathBuf;
 
@@ -8,7 +8,6 @@ use ui::win::shell::{self, ShellView};
 use windows_core::Result;
 
 use super::super::{Host, Kind};
-use super::run;
 use super::screens::{Says, Screen, View};
 
 impl Screen for Shell {
@@ -58,14 +57,6 @@ impl View for ShellView {
     }
 }
 
-/// Back, for the shell that stands over the page on screen. 1: it took it. The host asks twice: first of all, where an open
-/// menu closes, and once the page under the bar had no use for it (`is_first` 0). `has_focus`: that page has the
-/// host's focus.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_back(app: u64, is_first: i32, has_focus: i32) -> i32 {
-    i32::from(run::back(app, is_first != 0, has_focus != 0))
-}
-
 /// The debug server's `rust-shell`: whether there is a bar, what it and its menus show, and what they take. `app`: the shell.
 /// Give the text back to `bale_ui_free`.
 ///
@@ -78,7 +69,7 @@ pub unsafe extern "C" fn bale_app_shell_stats(
     stats: *mut *mut u8,
     length: *mut usize,
 ) -> i32 {
-    let keys = run::with(app, |page| page.description()).unwrap_or_default();
+    let keys = super::run::with(app, |page| page.description()).unwrap_or_default();
     let keys = keys.lines().next().unwrap_or_default();
     // SAFETY: the caller's promise.
     unsafe { super::give(stats, length, || Some(ui::win::shell_stats::stats(keys))) }

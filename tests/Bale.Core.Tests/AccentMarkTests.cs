@@ -45,8 +45,4 @@ public class AccentMarkTests
         Assert.Equal(0xFFFFFFFFu, AccentMark.TextFromServerColor("#fff"));
         Assert.Equal(AccentMark.TextFromServerColor(null), AccentMark.TextFromServerColor("invalid"));
     }
-
-    [Fact]
-    public void TheGradientCentreIsFortyPercentBackdropOverThePage() =>
-        Assert.Equal(0xFF1B3A48u, AccentMark.GradientCentre(0xFF317E9Du));
 }

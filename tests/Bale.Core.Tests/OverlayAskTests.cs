@@ -15,7 +15,6 @@ public class OverlayAskTests
         [
             OverlayAsk.Window(960, 540, 2),
             OverlayAsk.Accent(0xFF4CAF50),
-            OverlayAsk.Power(isOn: false),
             OverlayAsk.Toast("Request sent", "Soon", isDone: true),
             OverlayAsk.Toast("Playback ended", null, isDone: false),
             OverlayAsk.IsShowing(3),
@@ -23,9 +22,6 @@ public class OverlayAskTests
             OverlayAsk.Leave(),
             OverlayAsk.SignOut("Sign out of viewer?", "You can sign in again.", "Sign out"),
             OverlayAsk.CloseQuestion(4),
-            OverlayAsk.IsOpen(),
-            OverlayAsk.Back(),
-            OverlayAsk.HasFocus(true),
             OverlayAsk.Code(4, "<svg/>"),
             OverlayAsk.Code(4, null),
             OverlayAsk.LinkOpened(4, isOpened: true),

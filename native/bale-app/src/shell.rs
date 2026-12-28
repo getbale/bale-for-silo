@@ -19,7 +19,6 @@ pub mod tabs;
 use std::time::Duration;
 
 use bale_core::catalog::address::Address;
-use serde::Deserialize;
 use ui::input::Action as Press;
 pub use ui::shell_content::Event as Drawn;
 
@@ -48,8 +47,8 @@ const FOLLOW_AFTER: Duration = Duration::from_millis(150);
 const FADE: u8 = 3;
 const FADE_AFTER: Duration = Duration::from_millis(300);
 
-/// Whose shell it is, from the host's JSON.
-#[derive(Clone, Debug, Default, Deserialize)]
+/// Whose shell it is.
+#[derive(Clone, Debug, Default)]
 pub struct Start {
     /// The open profile's id.
     pub profile: Option<String>,

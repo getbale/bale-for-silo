@@ -14,7 +14,7 @@ use windows::UI::Composition::CompositionScopedBatch;
 
 use super::{ask, focus, ground, happen, is_failure, later, now, screens, way, with};
 use crate::abi::app_abi::{tell, timers::Waiting};
-use crate::abi::{S_FALSE, bale_ui_artwork_pending};
+use crate::abi::is_artwork_pending;
 
 /// How long what comes back may wait for its pictures, in milliseconds, and how often they are looked at.
 const PICTURES: u64 = 500;
@@ -162,7 +162,7 @@ fn see(is_under_bar: bool, number: u64, since: Option<u64>) {
 
 fn has_pending_pictures() -> bool {
     let page = with(|window| window.stage.page()?.handle).flatten();
-    page.is_some_and(|page| bale_ui_artwork_pending(page) == S_FALSE)
+    page.is_some_and(is_artwork_pending)
 }
 
 /// The player that was opened can be seen: what the host draws it in fades with the rest.

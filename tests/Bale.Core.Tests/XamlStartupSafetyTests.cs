@@ -277,24 +277,8 @@ public sealed class XamlStartupSafetyTests
         foreach (var file in Directory.GetFiles(XboxXamlRoot, "*Page.xaml").Where(file => Path.GetFileName(file) != "PlayerPage.xaml"))
         {
             var background = (string?)XDocument.Load(file).Root!.Attribute("Background");
-            Assert.True(background is null or "{StaticResource SkylinePageBackground}", $"{Path.GetFileName(file)}: {background}");
+            Assert.True(background is null, $"{Path.GetFileName(file)}: {background}");
         }
-    }
-
-    [Fact]
-    public void DitheredWashParticipatesInUiResidencyAndDetachesVisualsBeforeReleasingSurfaces()
-    {
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DitheredGradient.cs"));
-        Assert.Contains("UiResidency.Register(host, this);", source);
-        Assert.Contains("host.Unloaded += OnUnloaded;", source);
-        var release = ExtractMethodBody(source, "public UiResourceCounts Release()");
-        Assert.Contains("_pending?.Cancel();", release);
-        var detachAt = release.IndexOf("ElementCompositionPreview.SetElementChildVisual(_host, null);", StringComparison.Ordinal);
-        var releaseAt = release.IndexOf("Remove(_outgoing);", StringComparison.Ordinal);
-        Assert.True(detachAt >= 0 && releaseAt > detachAt);
-        Assert.Contains("Remove(_current);", release);
-        Assert.Contains("_showFallback?.Invoke(true);", release);
-        Assert.DoesNotMatch(@"(?:Visual|_root)\.(?:Dispose|Close)\(", source);
     }
 
     [Fact]

@@ -71,7 +71,7 @@ mod subtitles_abi;
 mod app_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 85;
+const ABI_VERSION: u32 = 86;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -906,23 +906,9 @@ pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
     })
 }
 
-/// Which visible slot (landing) or resting line (grid) holds the focused card.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_return_slot(handle: u64) -> i32 {
-    page(handle, "return slot", |open| {
-        let slot = match open.kind {
-            Kind::Landing => landing::with("return slot", |v| Ok(v.return_slot())),
-            Kind::Grid => grid::with("return slot", |v| Ok(v.return_slot())),
-            _ => None,
-        };
-        slot.unwrap_or_default() as i32
-    })
-}
-
-/// S_FALSE while disk hits in the returning viewport are still being decoded or uploaded.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
-    page(handle, "return artwork", |open| {
+/// Pictures from the disk that a returning page shows are still being decoded or uploaded.
+fn is_artwork_pending(handle: u64) -> bool {
+    let code = page(handle, "return artwork", |open| {
         let pending = match open.kind {
             Kind::Landing => landing::with("return artwork", |v| Ok(v.artwork_pending())),
             Kind::Grid => grid::with("return artwork", |v| Ok(v.artwork_pending())),
@@ -935,7 +921,8 @@ pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
             log::write(&format!("{:?} restore artwork ready", open.kind));
             OK
         }
-    })
+    });
+    code == S_FALSE
 }
 
 /// Runs `work` on `handle`'s Detail page.

@@ -73,7 +73,9 @@ impl Visit {
             pages: pages.iter().copied().map(Some).collect(),
             total: None,
         };
-        let start = serde_json::from_value(json!({ "person_id": "7" })).unwrap();
+        let start = Start {
+            person_id: "7".into(),
+        };
         Self::of(PersonPage::new(start), library)
     }
 

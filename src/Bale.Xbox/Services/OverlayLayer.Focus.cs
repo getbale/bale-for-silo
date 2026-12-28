@@ -17,9 +17,6 @@ internal static unsafe partial class OverlayLayer
     /// <summary>Something over the pages has the focus.</summary>
     internal static bool HoldsFocus { get; private set; }
 
-    /// <summary>Something over the page has the keys, or is about to.</summary>
-    internal static bool IsOpen => Ask(OverlayAsk.IsOpen()) != 0;
-
     /// <summary>The window gives its element the focus, once this has said whose it is.</summary>
     private static void TakeFocus(string name)
     {

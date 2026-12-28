@@ -110,7 +110,6 @@ internal static class UiResidency
             if (reference.TryGetTarget(out var page)) CaptureSources(page);
         VisitPopups(visibleOnly: false);
         var counts = State.Release(reason);
-        AmbientTint.ReleaseMemory();
         UpdateDescription();
         Log.Info($"ui resources: {(reason == UiResidencyReason.Playback ? "playback" : "suspend")} released {counts} samples_cancelled=true");
     }

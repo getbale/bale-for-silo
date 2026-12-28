@@ -2,7 +2,6 @@
   "asks": [
     { "ask": "window", "width": 960, "height": 540, "scale": 2 },
     { "ask": "accent", "accent": 4283215696 },
-    { "ask": "power", "is_on": false },
     { "ask": "toast", "title": "Request sent", "detail": "Soon", "kind": "done" },
     { "ask": "toast", "title": "Playback ended", "detail": null, "kind": "info" },
     { "ask": "is_showing", "toast": 3 },
@@ -10,9 +9,6 @@
     { "ask": "leave" },
     { "ask": "sign_out", "title": "Sign out of viewer?", "text": "You can sign in again.", "confirm": "Sign out" },
     { "ask": "close_question", "number": 4 },
-    { "ask": "is_open" },
-    { "ask": "back" },
-    { "ask": "has_focus", "has_focus": true },
     { "ask": "code", "number": 4, "svg": "<svg/>" },
     { "ask": "code", "number": 4, "svg": null },
     { "ask": "link_opened", "number": 4, "is_opened": true },

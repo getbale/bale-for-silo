@@ -5,14 +5,15 @@
 //!
 //! The C ABI of the pages, declared again in `src/Bale.Xbox/Services/RustUi.cs`:
 //!
-//! - Every call but `bale_ui_abi_version`, `bale_ui_free` and `bale_app_free` comes from the XAML UI thread, which owns the pages.
+//! - Every call but `bale_ui_abi_version` and `bale_ui_free` comes from the XAML UI thread, which owns the pages.
 //! - A handle is a number, not a pointer. It goes stale when its page closes, and calls with a stale or foreign one
 //!   change nothing: closing twice is safe.
 //! - Results are HRESULTs, negative on failure; `bale_ui_key`'s is one of [`Reply`] when not negative.
 //! - The two WinRT pointers are borrowed for the call. The page holds its own references, and drops them, its visuals,
 //!   its graphics device and its threads' work when it closes.
 //! - Panics stop at the boundary, and end the page alone (`E_UNEXPECTED`).
-//! - One page at a time: Home (`bale_ui_open`) or a page of bale-app (`bale_app_open`), and the shell over it (ABI 81);
+//! - The pages of bale-app are in one window (ABI 84), which the player's controls and the debug server's Home
+//!   (`bale_ui_open`) are beside;
 //!   ABI 19 adds the player controls
 //!   (`bale_ui_player_open`, `_set`, `_show`, `_progress`, `_focus`), ABI 20 its track menus (`bale_ui_player_menu`);
 //!   `bale_ui_key`, `bale_ui_focus`, `bale_ui_resize`, `bale_ui_suspend`, `bale_ui_resume`, `bale_ui_stats` and
@@ -101,8 +102,7 @@
 //! the bar and after it. `bale_ui_bar_*`, `bale_ui_menu_*` and `bale_ui_pieces_*` are gone with the host's own bar.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
-//! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or
-//! grid line. bale_ui_artwork_pending returns 1 for visible disk decodes still pending.
+//! on the outgoing host until XAML unloads it when transition is nonzero.
 //!
 //! ABI 37: the library-panel look of ABI 36 is gone (no `eyebrow`, `header_divider`, `mark`, `trail`, `row_radius`,
 //! `row_gap`, `mark_w`, `row_pad`, `focus_bold`, `chrome` or text sizes): the grid pages' Sort and Filter are plain menus.
@@ -128,8 +128,11 @@
 //! the host to close it and open it. `bale_app_fail_opens` (debug server) makes it so.
 //!
 //! ABI 84 adds the one window that all of it is in, with the way between the pages (`app_abi/window/abi.rs`):
-//! `bale_app_window_*`. A host that has it makes, opens and closes no pages itself. `bale_ui_close` leaves the last frame of
-//! any page but the player's.
+//! `bale_app_window_*`. `bale_ui_close` leaves the last frame of any page but the player's.
+//!
+//! ABI 85: that window is all there is, and the host makes, opens and closes no pages itself. ABI 86: `bale_app_create`,
+//! `_open`, `_over_shell`, `_back`, `_free`, `bale_app_overlays_key`, `bale_ui_return_slot` and `bale_ui_artwork_pending` are
+//! gone. What ABI 63 to 83 say of them is how it was.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

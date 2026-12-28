@@ -1,20 +1,12 @@
-//! The pages whose logic is Rust (native/bale-app; docs/rust-app-plan.md). The host makes an app page when it goes
-//! somewhere, opens it in a container when it comes on screen, and frees it when there is no way back to it. Keys, focus,
-//! resizing and closing go through the drawn page's handle, as for every page.
+//! The pages whose logic is Rust (native/bale-app; docs/rust-app-plan.md), in the one window of the app (`window.rs`), which
+//! makes them, opens them in their places and ends them. The host has a page's number from what the window asks of it:
 //!
-//! - `bale_app_create(session, json, length, &app)`: `json` is `Start`; a null session for a page before anyone is signed in.
-//! - `bale_app_open(app, compositor, container, width, height, scale, assets, assets_length, json, length, requests,
-//!   &handle)`: `json` is `Attach`. `requests(text, length)` gets what the host is to do while the page is on screen,
-//!   `Request`'s JSON: on the UI thread, never inside a call to the DLL.
 //! - `bale_app_tell(app, json, length)`: `json` is `Told`.
-//! - `bale_app_over_shell(app, container, width, height, scale)`: where the page draws what lies over the shell, after it
-//!   asked for it (`Request::OverShell`); a null container takes the place back.
 //! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::OpenPlayer`), as a page
 //!   handle of bale-core; null when it has no such title.
-//! - `bale_app_back(app, is_first, has_focus)`: Back, for the shell over the page on screen (`shell_screen.rs`).
-//! - `bale_app_free(app)`: from any thread.
 //!
-//! One page is on screen at a time, and the shell over it: that is a page too, in a container of its own.
+//! The window's own calls are `bale_app_window_*` (`window/abi.rs`), those of the layer over the pages `bale_app_overlays_*`
+//! (`overlays_abi.rs`).
 
 mod above;
 mod fields;
@@ -32,7 +24,6 @@ mod window;
 
 #[cfg(feature = "debug-probes")]
 use std::cell::Cell;
-use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
@@ -58,15 +49,16 @@ use bale_core::abi_api::ApiSession;
 use bale_core::catalog::Page;
 use ui::log;
 use ui::win::over_page as drawn_over_page;
-use windows::UI::Composition::ContainerVisual;
-use windows_core::{HRESULT, IInspectable, Interface};
+use windows_core::HRESULT;
 
-use self::run::{Common, Hears, Requests, Running};
+use self::run::{Common, Running};
 use self::screens::OverShell;
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Ground, Host, Kind, OK, Place, S_FALSE, STATE,
-    close, guard, guard_at, open_on, open_page, pixels, text, to_host_units, uninstall_page,
+    E_HANDLE, E_INVALIDARG, E_UNEXPECTED, Ground, Host, Kind, OK, Place, STATE, close, guard_at,
+    open_on, text, uninstall_page,
 };
+#[cfg(feature = "debug-probes")]
+use super::{E_POINTER, S_FALSE, guard};
 
 pub use self::above::{go_above, key_of_back};
 #[cfg(feature = "debug-probes")]
@@ -78,44 +70,6 @@ pub use self::overlays::key_of_page;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
-
-/// Makes a page. It shows nothing before `bale_app_open`.
-///
-/// # Safety
-/// `session` is null or an open `bale_core_api_open` session, `json` points to `length` bytes and `app` is writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_create(
-    session: *const ApiSession,
-    json: *const u8,
-    length: usize,
-    app: *mut u64,
-) -> i32 {
-    if app.is_null() {
-        return E_POINTER;
-    }
-    guard("app create", || {
-        // SAFETY: the caller's promise.
-        let json = unsafe { text(json, length) };
-        let Some(Ok(start)) = json.map(serde_json::from_str::<Start>) else {
-            return E_INVALIDARG;
-        };
-        let session = if session.is_null() {
-            Arc::new(ApiSession::of_nobody())
-        } else {
-            // SAFETY: the session is open, so this takes one more reference to it.
-            unsafe {
-                Arc::increment_strong_count(session);
-                Arc::from_raw(session)
-            }
-        };
-        match create(session, start) {
-            // SAFETY: checked non-null; writable as the caller promises.
-            Ok(created) => unsafe { app.write(created) },
-            Err(error) => return error.code().0,
-        }
-        OK
-    })
-}
 
 /// A page that starts with this, and nothing on screen yet.
 fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
@@ -152,86 +106,15 @@ fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
     })
 }
 
-/// Ends a page for good. A stale number does nothing. From any thread.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_free(app: u64) {
-    run::free(app);
-}
-
-/// Opens an app page in `container`, as `bale_ui_open` the Home page. Close it with `bale_ui_close`. S_FALSE: the page couldn't
-/// be drawn, and what is open says so with a Retry (`Request::OpenAgain`).
-///
-/// # Safety
-/// As `bale_ui_open`; `json` points to `length` bytes, and `requests` stays callable until the page is closed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_open(
-    app: u64,
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    json: *const u8,
-    length: usize,
-    requests: Option<Requests>,
-    handle: *mut u64,
-) -> i32 {
-    let Some(requests) = requests else {
-        return E_POINTER;
-    };
-    // SAFETY: the caller's promise.
-    let attach = unsafe { text(json, length) }.map(serde_json::from_str::<Attach>);
-    let Some(Ok(attach)) = attach else {
-        return E_INVALIDARG;
-    };
-    let Some(kind) = run::with(app, Running::kind) else {
-        return E_HANDLE;
-    };
-    let place = kind.place();
-    let mut is_failed = false;
-    // SAFETY: the caller's promises, passed on.
-    let opened = unsafe {
-        open_page(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-            handle,
-            place,
-            |host| draw(app, host, &mut is_failed),
-        )
-    };
-    if opened != OK {
-        return opened;
-    }
-    guard_at(place, "app open", || {
-        let Some(window) = pixels(width, height, scale) else {
-            return E_UNEXPECTED;
-        };
-        let hears = Hears::Host(requests);
-        match begin(app, place, window, Box::new(attach), hears, is_failed) {
-            Ok(()) if is_failed => S_FALSE,
-            Ok(()) => OK,
-            Err(error) => error.code().0,
-        }
-    })
-}
-
 /// Opens an app page on this ground, and gives its handle and whether it couldn't be drawn: then what is open says so with a
 /// Retry (`Request::OpenAgain`). An error: there is nothing to see.
-fn open(
-    app: u64,
-    ground: &Ground,
-    attach: Box<Attach>,
-    hears: Hears,
-) -> windows_core::Result<(u64, bool)> {
+fn open(app: u64, ground: &Ground, attach: Box<Attach>) -> windows_core::Result<(u64, bool)> {
     let kind = run::with(app, Running::kind).ok_or(HRESULT(E_HANDLE))?;
     let (place, mut is_failed, mut opened) = (kind.place(), false, None);
     let code = guard_at(place, "app open", || {
         let begun =
             open_on(ground, place, |host| draw(app, host, &mut is_failed)).and_then(|handle| {
-                begin(app, place, ground.size, attach, hears, is_failed)?;
+                begin(app, place, ground.size, attach, is_failed)?;
                 Ok(handle)
             });
         match begun {
@@ -268,7 +151,6 @@ fn begin(
     place: Place,
     window: (f32, f32),
     mut attach: Box<Attach>,
-    hears: Hears,
     is_failed: bool,
 ) -> windows_core::Result<()> {
     let open = STATE.with_borrow_mut(|state| {
@@ -286,7 +168,7 @@ fn begin(
             return Err(error);
         }
     }
-    run::on_screen(app, place, handle, hears, is_failed);
+    run::on_screen(app, place, handle, is_failed);
     run::complete(app, &mut attach);
     if place == Place::Page {
         above::give_bar(app, &attach, &bar, window, &assets.join("Fonts"));
@@ -354,41 +236,6 @@ fn tell(app: u64, mut told: Told) {
         }
         run::tell(app, Common::Told(told));
     });
-}
-
-/// Gives an app page on screen a container over the shell, `width` by `height` of the host's units, or another size of it;
-/// null takes it back. An error when the page draws nothing there.
-///
-/// # Safety
-/// `container` is null or points to a live Composition `ContainerVisual`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_over_shell(
-    app: u64,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-) -> i32 {
-    guard("app over the shell", || {
-        // SAFETY: the caller's promise; borrowed for the call.
-        let place = match unsafe { IInspectable::from_raw_borrowed(&container) } {
-            None => None,
-            Some(container) => {
-                let Some(size) = pixels(width, height, scale) else {
-                    return E_INVALIDARG;
-                };
-                let root = container.cast::<ContainerVisual>();
-                match root.and_then(|root| to_host_units(&root, scale).map(|()| root)) {
-                    Ok(root) => Some((root, size)),
-                    Err(error) => return error.code().0,
-                }
-            }
-        };
-        match draw_over_shell(app, place) {
-            Ok(()) => OK,
-            Err(error) => error.code().0,
-        }
-    })
 }
 
 /// None: the page has its place over the shell no more.

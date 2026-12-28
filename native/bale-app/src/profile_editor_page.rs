@@ -16,7 +16,6 @@ use bale_core::household::{
     ProfileForm, UpdateArguments,
 };
 use bale_core::session_memory::Memory;
-use serde::Deserialize;
 use ui::input::Action;
 use ui::settings_content::ChoiceData;
 use ui::signin_content::{self, Content};
@@ -42,12 +41,11 @@ const TYPING: u8 = 0;
 /// The picture can depend on the name (Initials): it is loaded once typing pauses, not for each letter.
 const TYPING_PAUSE: Duration = Duration::from_millis(500);
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Start {
     /// The id of the profile to change; None: a new one.
     pub profile: Option<String>,
     /// Of a made-up household, of which nothing is sent or kept (debug server).
-    #[serde(default, rename = "sample")]
     pub is_sample: bool,
 }
 

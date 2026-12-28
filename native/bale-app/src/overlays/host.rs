@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::dialogs::Answer;
 use crate::host::ToastKind;
 
-/// What the host asks of the layer, or tells it.
+/// What the host asks of the layer, or tells it; what has no form as JSON comes from the window (`window/`).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "ask", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Ask {
@@ -15,6 +15,7 @@ pub enum Ask {
     /// The viewer's accent, as ARGB.
     Accent { accent: u32 },
     /// The app is suspended, or it is back.
+    #[serde(skip_deserializing)]
     Power { is_on: bool },
     /// Say something that needs no answer. The number that comes back is the toast's.
     Toast {
@@ -37,10 +38,13 @@ pub enum Ask {
     /// The page that this question was for is gone: it closes without an answer.
     CloseQuestion { number: u64 },
     /// 1 while something over the page has the keys.
+    #[serde(skip_deserializing)]
     IsOpen,
     /// Back that came without a key, such as a TV remote's. 1: what is open took it.
+    #[serde(skip_deserializing)]
     Back,
     /// The host's focus came to the layer or left it.
+    #[serde(skip_deserializing)]
     HasFocus { has_focus: bool },
     /// The answer to [`Tell::MakeCode`]; without one there can be none of that address.
     Code { number: u64, svg: Option<String> },

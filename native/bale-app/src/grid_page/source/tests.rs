@@ -1,4 +1,4 @@
-//! The pages as the host names them, and what they ask the server for.
+//! What a page lists, and what it asks the server for.
 
 use bale_core::catalog::collections::CollectionTarget;
 use serde_json::{Value, json};
@@ -121,18 +121,4 @@ fn a_row_shares_homes_pictures_and_the_others_have_their_own() {
     let list =
         json!({ "kind": "collections", "library_id": "7", "title": "", "media_scope": null });
     assert_eq!(width(&source(list)), None);
-}
-
-/// The host writes and reads these (GridSource.cs); its test reads the same file.
-#[test]
-fn the_host_names_the_pages_as_here() {
-    let samples: Vec<Value> =
-        serde_json::from_str(include_str!("../../../tests/data/grid-sources.json")).unwrap();
-    assert_eq!(samples.len(), 9);
-    for sample in samples {
-        assert_eq!(
-            serde_json::to_value(source(sample.clone())).unwrap(),
-            sample
-        );
-    }
 }

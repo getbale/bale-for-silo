@@ -33,8 +33,7 @@ use crate::{
 };
 
 /// Which page to make, and what it starts with.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "page", rename_all = "snake_case")]
+#[derive(Debug)]
 pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
@@ -386,13 +385,15 @@ pub struct ReadyServer {
     pub can_go_back: bool,
 }
 
-/// What the host does for a page, or the layer over it ([`crate::overlays::Asked`]).
+/// What a page wants done: by the host, by the way between the pages ([`crate::navigation::Navigation::takes`]) or by the layer
+/// over it ([`crate::overlays::Asked`]). Only the host's has a form as JSON.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "request", rename_all = "snake_case")]
 pub enum Request {
     /// The page's name for a screen reader.
     Page { title: String },
     /// Open a title's page.
+    #[serde(skip_serializing)]
     Title {
         content_id: String,
         /// Its type, by which the page is laid out while it loads; None: not known.
@@ -402,11 +403,13 @@ pub enum Request {
     },
     /// Open the page of a title chosen among the similar ones of this page. However long a chain of them gets, Back leads to
     /// the page it started from (behavior-spec PM-Movie-4).
+    #[serde(skip_serializing)]
     SimilarTitle {
         content_id: String,
         kind: Option<String>,
     },
     /// Open a series' page on this season, and on this episode of it.
+    #[serde(skip_serializing)]
     Episode {
         series_id: String,
         season: i64,
@@ -414,10 +417,12 @@ pub enum Request {
         library: Option<String>,
     },
     /// The page shows this title now: the one it was opened with, or the series of that.
+    #[serde(skip_serializing)]
     Shows { content_id: String },
     /// The viewer asked for the player: what it needs from the server can start while the page still reads the title.
     PreparePlayer,
     /// Open the player.
+    #[serde(skip_serializing)]
     OpenPlayer(Play),
     /// The player will probably need the decoder for this file: warm it up. The host takes the title from the page
     /// ([`Page::handed_title`](crate::page::Page::handed_title)).
@@ -428,14 +433,13 @@ pub enum Request {
     /// Give a link to the app that opens it, and answer with [`Told::Link`]. It is not for the log.
     Link { url: String },
     /// Open a person's page.
+    #[serde(skip_serializing)]
     Person { person_id: String },
     /// Open the page of a title that can be requested.
-    RequestTitle {
-        #[serde(rename = "type")]
-        media_type: String,
-        tmdb_id: i64,
-    },
+    #[serde(skip_serializing)]
+    RequestTitle { media_type: String, tmdb_id: i64 },
     /// Open a grid page.
+    #[serde(skip_serializing)]
     Grid { source: Source },
     /// Show a menu, or another one in its place.
     #[serde(skip_serializing)]
@@ -504,6 +508,7 @@ pub enum Request {
     #[serde(skip_serializing)]
     MenuStatus { text: Cow<'static, str> },
     /// Play a title without its page, where it was left. The host says so when it can't.
+    #[serde(skip_serializing)]
     Play {
         content_id: String,
         /// The library it opens in.
@@ -517,6 +522,7 @@ pub enum Request {
         can_reach: bool,
     },
     /// For You has nothing to recommend: the viewer's Watchlist can take its place.
+    #[serde(skip_serializing)]
     OfferWatchlist,
     /// Say something that needs no answer. The layer over the pages does it ([`crate::overlays`]).
     #[serde(skip_serializing)]
@@ -584,45 +590,58 @@ pub enum Request {
         decline: &'static str,
     },
     /// Open Bale as this viewer. `proof`: of the profile's PIN.
+    #[serde(skip_serializing)]
     OpenProfile {
-        #[serde(flatten)]
         profile: Viewer,
         proof: Option<Text>,
     },
     /// Fill in this profile, or a new one.
+    #[serde(skip_serializing)]
     EditProfile { profile: Option<String> },
     /// Open the pictures that the profile which is filled in can have.
+    #[serde(skip_serializing)]
     ChoosePicture,
     /// This profile was changed or made. The host has its name and picture if it is the open one.
     ProfileSaved { profile: Viewer },
     /// This profile is gone: nobody is to open it again.
     ProfileDeleted { id: String },
     /// Go back to the page that this one was opened from.
+    #[serde(skip_serializing)]
     GoBack,
     /// Ask whether to sign out, and do it ([`Told::SigningOut`]). Focus comes back when the viewer doesn't.
+    #[serde(skip_serializing)]
     SignOut,
     /// Open the choice of another account.
+    #[serde(skip_serializing)]
     ChangeAccount,
     /// Back from Who's watching: to the profile that was open before it, or out of Bale. [`Told::Stays`] when the viewer
     /// stays.
+    #[serde(skip_serializing)]
     LeaveProfiles,
     /// Open Settings' page of accounts and servers.
+    #[serde(skip_serializing)]
     Accounts,
     /// Open this account, and ask who is watching. Like the next four it ends with another page on screen, or with
     /// [`Told::AccountsChanged`].
+    #[serde(skip_serializing)]
     OpenAccount { account: String },
     /// Sign in to another account on this server.
+    #[serde(skip_serializing)]
     AddAccount { server: String },
     /// Open this account, whose login is over, with its sign-in.
+    #[serde(skip_serializing)]
     SignInAgain { account: String },
     /// Sign out of this account and forget it, with its server if that has no other.
+    #[serde(skip_serializing)]
     SignOutAccount {
         account: String,
         removes_server: bool,
     },
     /// Forget this server, and sign out of its accounts.
+    #[serde(skip_serializing)]
     RemoveServer { server: String },
     /// Sign in to a server that isn't saved yet. What is open stays open until then.
+    #[serde(skip_serializing)]
     AddServer,
     /// Read how many profiles each account on this Xbox has, and keep it: [`Told::Saved`] when a number is another one. A
     /// server that can't be reached keeps the last one, and no account is asked to sign in for it.
@@ -631,10 +650,13 @@ pub enum Request {
     #[serde(skip_serializing)]
     Notice { text: &'static str },
     /// Ask whether to leave Bale: there is no page behind this one. Focus comes back when the viewer stays.
+    #[serde(skip_serializing)]
     LeaveApp,
     /// Choose another profile.
+    #[serde(skip_serializing)]
     SwitchProfile,
     /// Open Customize Home.
+    #[serde(skip_serializing)]
     HomeSections,
     /// Show an address, and the same as a code for a phone. Focus comes back when it closes.
     #[serde(skip_serializing)]
@@ -668,6 +690,7 @@ pub enum Request {
     },
     /// This server is the open one from now on: [`Told::ServerReady`] or [`Told::ServerRefused`], or the next page when
     /// somebody is signed in to it already.
+    #[serde(skip_serializing)]
     UseServer {
         address: String,
         /// It isn't one of the saved ones yet, or is to be known by what this says; None: it is.
@@ -689,14 +712,19 @@ pub enum Request {
     QrCode { ticket: u64, text: Text },
     /// Somebody signed in. Keep the login that waits for whoever has this ticket (bale_core::app_session::handover), and open
     /// Bale with it: [`Told::SignInKept`]. The page has it no more, and the host never sees it.
+    #[serde(skip_serializing)]
     SignedIn { ticket: u64 },
     /// Show this page under the shell's bar, in the place of the one that is there.
+    #[serde(skip_serializing)]
     ShowRoot { root: Root },
     /// The page under the shell's bar takes the focus.
+    #[serde(skip_serializing)]
     EnterRoot { entry: RootEntry },
     /// Open a page over the shell.
+    #[serde(skip_serializing)]
     OpenOver { page: Over },
     /// The open profile was deleted: ask who is watching.
+    #[serde(skip_serializing)]
     ProfileGone { id: String },
     /// What a screen reader finds in the shell's bar. `focused`: the place of the item with focus.
     BarItems {

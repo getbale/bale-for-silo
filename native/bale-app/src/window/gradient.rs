@@ -37,7 +37,6 @@ mod tests {
 
     #[test]
     fn the_centre_is_the_backdrop_over_the_page() {
-        // AccentMarkTests has the same.
         assert_eq!(centre_color(color::PAGE), color::PAGE);
         assert_eq!(centre_color(0xFF31_7E9D), 0xFF1B_3A48);
     }

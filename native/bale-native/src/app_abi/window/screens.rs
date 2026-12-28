@@ -11,7 +11,7 @@ use windows::UI::Composition::ContainerVisual;
 
 use super::stage::{PagePlace, ScreenPlace, ShellPlace, Size};
 use super::{answer, ask, fades, focus, ground, happen, is_failure, session, way, with};
-use crate::abi::app_abi::run::{self, Hears};
+use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
 use crate::abi::{Ground, bale_ui_close, bale_ui_resize, bale_ui_set_accent, to_host_units};
 
@@ -238,7 +238,7 @@ fn try_open_in(app: u64, container: &ContainerVisual) -> Option<(u64, bool)> {
         scale: size.scale,
         assets: &assets,
     };
-    let opened = open(app, &ground, attach, Hears::Window)
+    let opened = open(app, &ground, attach)
         .inspect_err(|error| log::write(&format!("the window: nothing drawn: {error}")))
         .ok()?;
     if let Some(argb) = with(|window| window.highlight).flatten() {

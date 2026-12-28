@@ -18,8 +18,6 @@ public static class OverlayAsk
 
     public static byte[] Accent(uint accent) => Json("accent", json => json.WriteNumber("accent", accent));
 
-    public static byte[] Power(bool isOn) => Json("power", json => json.WriteBoolean("is_on", isOn));
-
     public static byte[] Toast(string title, string? detail, bool isDone) => Json("toast", json =>
     {
         json.WriteString("title", title);
@@ -41,12 +39,6 @@ public static class OverlayAsk
     });
 
     public static byte[] CloseQuestion(long question) => Json("close_question", json => json.WriteNumber("number", question));
-
-    public static byte[] IsOpen() => Json("is_open", _ => { });
-
-    public static byte[] Back() => Json("back", _ => { });
-
-    public static byte[] HasFocus(bool hasFocus) => Json("has_focus", json => json.WriteBoolean("has_focus", hasFocus));
 
     /// <param name="svg">Null: there can be no code of that address.</param>
     public static byte[] Code(long question, string? svg) => Json("code", json =>

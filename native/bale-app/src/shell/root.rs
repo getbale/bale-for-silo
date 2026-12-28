@@ -1,15 +1,13 @@
 //! The pages that the shell shows under its bar, and those that open over the shell.
 
 use bale_core::grid_calls::PersonalList;
-use serde::Serialize;
 
 use super::library_menu::Section;
 use super::tabs::{Library, LibraryTab};
 use crate::grid_page::source::Source;
 
 /// The page under the bar.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "root", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Root {
     Home,
     /// A library's Recommended.
@@ -99,8 +97,7 @@ impl Root {
 }
 
 /// A page that covers the shell. The shell comes back when the viewer leaves it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "over", rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Over {
     History,
     Settings,
@@ -112,8 +109,7 @@ pub enum Over {
 }
 
 /// How focus comes to the page under the bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Entry {
     /// The viewer comes down to it.
     Down,

@@ -80,7 +80,7 @@
 #   scripts/bale-debug.sh buffering [stall [ms]]   buffering-quality state; stall = inject a network stall (default 8000 ms; >= 6000 lowers on Auto)
 #   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is a page of native/bale-app in RustAppPage, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is a page of native/bale-app, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (a page of native/bale-app, its field without a XAML text box; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
@@ -88,11 +88,11 @@
 #   scripts/bale-debug.sh rust-dialogs [stats|fail-on|fail-off]  every dialog (confirmations, Leave Bale?, readers, link dialog, PIN pad) is the layer's over every page (native/bale-app/src/overlays); stats (default): forced failure, last open failure and the open dialog's JSON; fail-on: every dialog open fails and takes its safe answer with the "This couldn't open" toast (ST-6a) until fail-off
 #   scripts/bale-debug.sh rust-home-sections [stats]  Customize Home drawn by native/bale-ui (no switch; panels and the reset prompt over it): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh toast {requests|exit|version|buffering|card|card-status|sample}  show a toast as its caller does (requests on Requests, version/buffering in the player, the rest anywhere; sample: two lines; card-status: the card menu's failed-action line, not a toast); rust-ui stats prints its state
-#   scripts/bale-debug.sh rust-requests [stats]  Requests (the shared Rust landing) and Request detail (the Rust Detail page) drawn by native/bale-ui (no switch; RustAppPage shows their toasts and questions): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-requests [stats]  Requests (the shared Rust landing) and Request detail (the Rust Detail page) drawn by native/bale-ui (no switch; the layer over the pages shows their toasts and questions): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-player [fail-on|fail-off|stats]  force player layer opens to fail or report status
-#   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture, pages of native/bale-app in RustAppPage; stats: as rust-search
+#   scripts/bale-debug.sh rust-profile-editor [stats]  New/Edit profile and Choose a picture, pages of native/bale-app; stats: as rust-search
 #   scripts/bale-debug.sh rust-signin [stats]  the sign-in pages are always drawn by native/bale-ui; stats: as rust-search
-#   scripts/bale-debug.sh rust-profiles [stats]  Who's watching, a page of native/bale-app in RustAppPage (no switch): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-profiles [stats]  Who's watching, a page of native/bale-app (no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-settings [stats]  Settings, Accounts and Change account drawn by native/bale-ui (no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-ui trueline [out.json]  the open Rust landing, grid or Detail page at rest as Trueline screen JSON
 #                                                   (epx; stdout, or saved to out.json). For Trueline's "picture", take

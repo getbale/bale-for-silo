@@ -10,7 +10,6 @@ use bale_core::request_calls::{
     CardFocus, ListFocus, LoadedTitle, Outcome, RequestCard, RequestList, TitleArguments,
     ViewerArguments,
 };
-use serde::Deserialize;
 use ui::card_press::CardPress;
 use ui::landing_content::{self, State};
 
@@ -25,13 +24,12 @@ pub use self::calls::{Answer, Call};
 pub type Event = page::Event<landing_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
 
-/// What a page starts with, from the host's JSON.
-#[derive(Debug, Deserialize)]
+/// What a page starts with.
+#[derive(Debug)]
 pub struct Start {
     /// Whose requests: the host counts the viewers, and every call says whose it is.
     pub viewer: u64,
     /// Built-in rows, of which nothing is sent (debug server).
-    #[serde(default, rename = "sample")]
     pub is_sample: bool,
 }
 

@@ -40,17 +40,6 @@ use super::screens::{OverShell, Screen, View};
 use super::timers::Waiting;
 use super::window;
 
-/// What the host is to do for the page on screen, as JSON.
-pub type Requests = extern "C" fn(json: *const u8, length: usize);
-
-/// Who hears what a page asks for.
-#[derive(Clone, Copy)]
-pub enum Hears {
-    Host(Requests),
-    /// The window that the page is in (`window.rs`).
-    Window,
-}
-
 /// The thread the pages are on.
 static UI: OnceLock<UiThread> = OnceLock::new();
 
@@ -107,7 +96,6 @@ pub(super) struct Shown {
     /// The host's part of the look, and which of the session's the page has with it.
     pub(super) colours: Look,
     look: u64,
-    hears: Hears,
     /// Ends the visit's calls when it leaves.
     stop: Arc<Stop>,
     /// The same for the calls of each group ([`Call::group`]), which can end earlier.
@@ -328,7 +316,7 @@ pub fn with<T>(app: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<T> {
 }
 
 /// The page is drawn, as `handle`; or only that it couldn't be (`is_failed`).
-pub fn on_screen(app: u64, place: Place, handle: u64, hears: Hears, is_failed: bool) {
+pub fn on_screen(app: u64, place: Place, handle: u64, is_failed: bool) {
     let over = if is_failed {
         OverPage::of_failure()
     } else if with(app, Running::starts_covered) == Some(true) {
@@ -347,7 +335,6 @@ pub fn on_screen(app: u64, place: Place, handle: u64, hears: Hears, is_failed: b
             said: None,
             colours: Look::default(),
             look: 0,
-            hears,
             stop: Arc::default(),
             groups: HashMap::new(),
             timers: HashMap::new(),
@@ -1127,21 +1114,8 @@ pub fn repeat_focus(app: u64) {
 }
 
 fn send(app: u64, handle: u64, request: Arc<Request>) {
-    let (Some(ui), Some(hears)) = (UI.get(), shown(app, |shown| shown.hears)) else {
-        return;
-    };
-    ui.post(move || match hears {
+    if let Some(ui) = UI.get() {
         // What a page wanted as it was left is still to be done, if it is about more than the page.
-        Hears::Window => window::asked(app, handle, request),
-        Hears::Host(requests) if handle_is_open(handle) => {
-            if let Ok(json) = serde_json::to_vec(&*request) {
-                requests(json.as_ptr(), json.len());
-            }
-        }
-        Hears::Host(_) => {}
-    });
-}
-
-fn handle_is_open(handle: u64) -> bool {
-    app_of(handle).is_some()
+        ui.post(move || window::asked(app, handle, request));
+    }
 }

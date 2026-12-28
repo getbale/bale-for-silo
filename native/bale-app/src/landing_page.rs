@@ -19,7 +19,6 @@ use bale_core::catalog::landing::{Landing, Position, Target};
 use bale_core::catalog::rows::Row;
 use bale_core::landing_calls::{ForYouArguments, LandingAnswer, LibraryArguments};
 use bale_core::page_calls::Widths;
-use serde::Deserialize;
 use ui::landing_content::{self, State};
 
 use crate::card_menu::hold::{CardHold, HOLD_TIMER};
@@ -37,9 +36,8 @@ use self::home::Home;
 pub type Event = page::Event<landing_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
 
-/// Whose rows the page shows, from the host's JSON.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(tag = "feed", rename_all = "snake_case")]
+/// Whose rows the page shows.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Feed {
     Home {
         /// The profile whose watch state it follows; None: it has none, and nothing to follow.
