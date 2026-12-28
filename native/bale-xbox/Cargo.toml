@@ -1,0 +1,60 @@
+[package]
+name = "bale-xbox"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "Bale as a program in Rust: the window, the keys and the system around what bale-native does, without XAML or .NET"
+publish = false
+
+[[bin]]
+name = "bale"
+path = "src/main.rs"
+
+[features]
+# As in native/bale-native; the release build has none of it.
+debug-probes = ["bale-app/debug-probes", "bale-core/debug-probes", "bale-native/debug-probes", "ui/debug-probes"]
+
+[target.'cfg(windows)'.dependencies]
+bale-app = { path = "../bale-app" }
+bale-core = { path = "../bale-core" }
+bale-native = { path = "../bale-native" }
+ui = { package = "bale-ui", path = "../bale-ui" }
+windows-core = "0.62.2"
+windows-future = "0.3.2"
+windows-numerics = "0.3.1"
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62.2"
+features = [
+    "ApplicationModel",
+    "ApplicationModel_Activation",
+    "ApplicationModel_Core",
+    "Foundation",
+    "Foundation_Collections",
+    "Graphics_Display",
+    "Storage",
+    "System",
+    "System_Profile",
+    "UI_Composition",
+    "UI_Core",
+    "UI_Popups",
+    "UI_ViewManagement",
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_System_WinRT",
+]
+
+# As native/bale-native, which it holds: a panic in there ends there, so it must unwind.
+[profile.release]
+panic = "unwind"
+codegen-units = 1
+
+[profile.release.package.bale-ui]
+codegen-units = 8
+
+[profile.release.package.bale-core]
+codegen-units = 16
+
+[lints.clippy]
+# Every unsafe block states why it holds (// SAFETY: ...); the pre-push hook lints with -D warnings.
+undocumented_unsafe_blocks = "warn"
