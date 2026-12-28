@@ -1,6 +1,6 @@
 """Tests of the package's scripts on small made-up files, without the network (../README.md):
 
-uv run python -m unittest discover -s native/bale-xbox/package
+uv run --no-project python -m unittest discover -s native/bale-xbox/package
 """
 
 import io
