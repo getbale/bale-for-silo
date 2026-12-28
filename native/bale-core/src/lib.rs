@@ -84,6 +84,7 @@ mod http_tcp;
 pub mod iec61937;
 // Only Windows browses the network; elsewhere nothing but the tests uses it.
 #[cfg_attr(not(windows), allow(dead_code))]
+pub mod known_artwork;
 pub mod lan_search;
 pub mod landing_calls;
 pub mod language;
@@ -141,9 +142,11 @@ pub mod smoothness;
 pub mod software_decode;
 mod speed_test;
 pub mod start_budget;
+pub mod stored_address;
 pub mod subtitle_appearance;
 pub mod subtitle_stage;
 pub mod subtitles;
+pub mod system_captions;
 #[cfg(any(test, feature = "test-server"))]
 pub mod test_http;
 pub mod throughput;
@@ -154,6 +157,7 @@ pub mod title_page;
 pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;
+pub mod viewer_accent;
 pub mod viewer_settings;
 pub mod winrt_stream;
 

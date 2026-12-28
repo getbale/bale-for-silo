@@ -7,6 +7,7 @@ use crate::calendar_calls::ArtMemory;
 use crate::early_answer::Early;
 use crate::home_layout::HomePreviews;
 use crate::household::Household;
+use crate::known_artwork::KnownArtwork;
 use crate::landing_calls::{HomeRead, KnownItemLimit};
 use crate::look::LookMemory;
 use crate::request_calls::RequestsMemory;
@@ -16,6 +17,7 @@ use crate::viewer_settings::ViewerSettings;
 #[derive(Default)]
 pub struct Memory {
     pub settings_contract: KnownContract,
+    pub artwork: KnownArtwork,
     pub item_limit: KnownItemLimit,
     pub calendar_art: ArtMemory,
     pub requests: RequestsMemory,

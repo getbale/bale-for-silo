@@ -66,6 +66,26 @@ fn the_white_is_a_whole_number_and_the_default_is_no_value() {
 }
 
 #[test]
+fn a_row_of_the_picker_is_a_white_by_its_number() {
+    for nits in SDR_WHITES {
+        assert_eq!(white_of_row(Some(&nits.to_string())), nits);
+    }
+    for (id, nits) in [
+        (Some("0150"), 150),
+        (None, 100),
+        (Some(""), 100),
+        (Some("+150"), 100),
+        (Some(" 150"), 100),
+        (Some("150.0"), 100),
+        (Some("175"), 100),
+        (Some("99999999999"), 100),
+        (Some("default"), 100),
+    ] {
+        assert_eq!(white_of_row(id), nits, "{id:?}");
+    }
+}
+
+#[test]
 fn the_hardware_decodes_all_it_can_unless_only_4k_is_stored() {
     let (stores, settings, _) = new_device();
     for (stored, meant) in [

@@ -66,6 +66,13 @@ pub fn set_sdr_white_nits(stores: &Stores, nits: i32) -> Result<(), StoreError> 
     }
 }
 
+/// The white of a picker's row, whose id is its number. Anything else is the default.
+pub fn white_of_row(id: Option<&str>) -> i32 {
+    let digits = id.filter(|id| id.bytes().all(|digit| digit.is_ascii_digit()));
+    let nits = digits.and_then(|digits| digits.parse().ok());
+    nits.map_or(SDR_WHITES[0], known_white)
+}
+
 fn known_white(nits: i32) -> i32 {
     if SDR_WHITES.contains(&nits) {
         nits

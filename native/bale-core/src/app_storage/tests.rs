@@ -42,7 +42,7 @@ impl Settings for Broken {
     }
 }
 
-fn broken_device() -> Stores {
+pub(crate) fn broken_device() -> Stores {
     Stores {
         settings: Box::new(Broken),
         ..memory::open()
