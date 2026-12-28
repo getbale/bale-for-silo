@@ -157,7 +157,7 @@ impl Navigation {
         }
     }
 
-    fn accounts_changed(&mut self, page: u64, is_done: bool, is_sample: bool) {
+    pub(super) fn accounts_changed(&mut self, page: u64, is_done: bool, is_sample: bool) {
         self.call_later(Call::AccountsChanged {
             page,
             is_done,

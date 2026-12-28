@@ -1,5 +1,5 @@
-//! What the window asks the host for, as JSON. An [`Ask::Call`], [`Ask::Facts`], [`Ask::Attach`] or [`Ask::PlayerBack`] is
-//! answered before the host returns; the others have no answer.
+//! What the window asks the host for, as JSON. An [`Ask::Call`], [`Ask::Device`], [`Ask::Facts`], [`Ask::Attach`] or
+//! [`Ask::PlayerBack`] is answered before the host returns; the others have no answer.
 
 use serde::Serialize;
 
@@ -11,8 +11,14 @@ use crate::navigation::target::{Needs, Target};
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum Ask<'a> {
-    /// Do something with the session: [`Answer`](crate::navigation::host::Answer).
+    /// Do something for the way between the pages: [`Answer`](crate::navigation::host::Answer).
     Call(Call),
+    /// What a server gets to know of this Xbox: [`SignInDevice`](crate::host::SignInDevice). Asked once, before anything goes to
+    /// a server.
+    Device,
+    /// The open login or its profile is another one, or there is none any more. The host has it from the session, and its player
+    /// goes by it from now on.
+    Session,
     /// What a new page starts with: [`Facts`](crate::navigation::target::Facts).
     Facts(Needs),
     /// A page comes on screen: [`Attach`](crate::host::Attach). Before it answers, the host says which colours count now.
@@ -57,17 +63,13 @@ pub enum Holder {
     Layer,
 }
 
-/// What a page is to get as it comes on screen, beside what every page gets.
+/// What a page is to get of the host as it comes on screen, beside what every page gets.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Wanted {
     pub page: u64,
     /// Which page, for the host's log.
     pub kind: String,
     pub parts: Vec<Part>,
-    /// The servers and accounts, or the profiles, are the debug server's made-up ones: nothing of them is kept.
-    pub is_sample: bool,
-    /// The profile that a switch has just closed, for [`Part::LastViewer`].
-    pub closed_profile: Option<String>,
     /// The library that the page shows, for [`Request::SaveFilter`] and [`Request::Preserve`], which don't name it.
     pub library: Option<Needs>,
 }
@@ -83,10 +85,6 @@ pub enum Part {
     Playback,
     Tomorrow,
     OnThisXbox,
-    LastViewer,
-    Saved,
-    SignIn,
-    Viewer,
 }
 
 impl Wanted {
@@ -98,30 +96,16 @@ impl Wanted {
         if target.reads_art() {
             parts.push(Part::Artwork);
         }
-        let mut closed_profile = None;
         parts.extend_from_slice(match target {
-            Target::Shell => &[Part::Viewer],
             Target::Calendar => &[Part::LocalTime],
             Target::Title(_) => &[Part::Playback, Part::Tomorrow],
             Target::Settings => &[Part::OnThisXbox],
-            Target::Profiles {
-                is_sample: false,
-                opened,
-                ..
-            } => {
-                closed_profile.clone_from(opened);
-                &[Part::LastViewer]
-            }
-            Target::Accounts { .. } | Target::ChangeAccount { .. } => &[Part::Saved],
-            Target::SignIn { .. } => &[Part::Saved, Part::SignIn],
             _ => &[],
         });
         Self {
             page,
             kind: target.kind().into_owned(),
             parts,
-            is_sample: target.is_sample(),
-            closed_profile,
             library: target
                 .needs()
                 .filter(|needs| matches!(needs, Needs::Library { .. })),
@@ -159,6 +143,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::host::SignInDevice;
     use crate::navigation::target::Title;
     use crate::sign_in_page::Opens;
 
@@ -183,37 +168,13 @@ mod tests {
             parts(Target::Calendar),
             [Part::AccentText, Part::Artwork, Part::LocalTime]
         );
-        assert_eq!(parts(Target::Shell), [Part::AccentText, Part::Viewer]);
         assert_eq!(
             parts(Target::Settings),
             [Part::AccentText, Part::OnThisXbox]
         );
         // Whoever is signed in can change under these.
-        assert_eq!(
-            parts(Target::ChangeAccount { is_sample: false }),
-            [Part::Saved]
-        );
-        assert_eq!(
-            parts(Target::sign_in(Opens::Address, false)),
-            [Part::Saved, Part::SignIn]
-        );
-    }
-
-    #[test]
-    fn who_used_bale_last_is_only_asked_for_real_profiles() {
-        let opened = Some("sam".to_owned());
-        let wanted = Wanted::of(7, &Target::who_is_watching(false, opened.clone()));
-        assert_eq!(wanted.parts, [Part::AccentText, Part::LastViewer]);
-        assert_eq!((wanted.page, wanted.closed_profile), (7, opened));
-        let sample = Target::Profiles {
-            adds: false,
-            opened: None,
-            is_sample: true,
-            opens_pad: false,
-        };
-        let wanted = Wanted::of(7, &sample);
-        assert_eq!(wanted.parts, [Part::AccentText]);
-        assert!(wanted.is_sample, "nothing of them is kept");
+        assert_eq!(parts(Target::ChangeAccount { is_sample: false }), []);
+        assert_eq!(parts(Target::sign_in(Opens::Address, false)), []);
     }
 
     #[test]
@@ -275,21 +236,25 @@ mod tests {
             time: "2026-11-02T03:00:00Z".into(),
         };
         let asks = [
-            Ask::Call(Call::OpenPage),
-            Ask::Call(Call::KeepLogin { ticket: 7 }),
-            Ask::Facts(Needs::Shell),
+            Ask::Call(Call::ShellComes),
+            Ask::Call(Call::LoadPlay {
+                page: 4,
+                content_id: "film".into(),
+                library: None,
+            }),
             Ask::Facts(Needs::Library {
                 library_id: "7".into(),
                 media_type: None,
             }),
             Ask::Facts(Needs::Calendar),
-            Ask::Facts(Needs::Requests),
             Ask::Attach(Wanted::of(4, &Target::Title(Title::default()))),
             Ask::Attach(Wanted::of(
                 5,
                 &Target::who_is_watching(false, Some("sam".into())),
             )),
             Ask::Attach(Wanted::of(6, &Target::sign_in(Opens::Address, false))),
+            Ask::Device,
+            Ask::Session,
             Ask::Request {
                 page: 4,
                 is_on_screen: true,
@@ -307,6 +272,12 @@ mod tests {
             Ask::Settled,
         ];
         assert_eq!(json!(asks), samples["asks"]);
+        let device: SignInDevice = serde_json::from_value(samples["device"].clone()).unwrap();
+        let texts = (device.name.as_str(), device.platform.as_str());
+        assert_eq!(texts, ("Living Room", "xbox"));
+        assert_eq!(device.headers.len(), 10);
+        let header = ("X-Silo-Client".to_owned(), "Bale".to_owned());
+        assert_eq!(device.headers[5], header);
     }
 
     #[test]

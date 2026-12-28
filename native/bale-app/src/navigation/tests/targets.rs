@@ -106,12 +106,8 @@ fn some_pages_differ() {
 #[test]
 fn some_need_what_only_the_host_knows() {
     let needs: Vec<_> = every_page().iter().filter_map(Target::needs).collect();
-    let requests = || Needs::Requests;
-    let wanted = [Needs::Shell, Needs::Calendar, requests(), requests()];
-    assert_eq!(needs, wanted);
-    let names: Vec<_> = needs.iter().map(|needs| json!(needs)).collect();
-    let of = |of: &str| json!({ "of": of });
-    assert_eq!(names[..3], [of("shell"), of("calendar"), of("requests")]);
+    assert_eq!(needs, [Needs::Calendar]);
+    assert_eq!(json!(needs[0]), json!({ "of": "calendar" }));
 }
 
 #[test]

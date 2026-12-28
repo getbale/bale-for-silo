@@ -1,14 +1,14 @@
 {
   "asks": [
-    { "ask": "call", "call": "open_page" },
-    { "ask": "call", "call": "keep_login", "ticket": 7 },
-    { "ask": "facts", "of": "shell" },
+    { "ask": "call", "call": "shell_comes" },
+    { "ask": "call", "call": "load_play", "page": 4, "content_id": "film", "library": null },
     { "ask": "facts", "of": "library", "library_id": "7", "media_type": null },
     { "ask": "facts", "of": "calendar" },
-    { "ask": "facts", "of": "requests" },
-    { "ask": "attach", "page": 4, "kind": "title", "parts": ["accent_text", "artwork", "playback", "tomorrow"], "is_sample": false, "closed_profile": null, "library": null },
-    { "ask": "attach", "page": 5, "kind": "profiles", "parts": ["accent_text", "last_viewer"], "is_sample": false, "closed_profile": "sam", "library": null },
-    { "ask": "attach", "page": 6, "kind": "sign-in", "parts": ["saved", "sign_in"], "is_sample": false, "closed_profile": null, "library": null },
+    { "ask": "attach", "page": 4, "kind": "title", "parts": ["accent_text", "artwork", "playback", "tomorrow"], "library": null },
+    { "ask": "attach", "page": 5, "kind": "profiles", "parts": ["accent_text"], "library": null },
+    { "ask": "attach", "page": 6, "kind": "sign-in", "parts": [], "library": null },
+    { "ask": "device" },
+    { "ask": "session" },
     { "ask": "request", "page": 4, "is_on_screen": true, "is_current": false, "request": { "request": "day", "time": "2026-11-02T03:00:00Z" } },
     { "ask": "closed", "page": 4 },
     { "ask": "take_focus" },
@@ -19,5 +19,10 @@
     { "ask": "player_back" },
     { "ask": "cannot_draw", "page": 4 },
     { "ask": "settled" }
-  ]
+  ],
+  "device": { "name": "Living Room", "platform": "xbox", "headers": [
+    ["User-Agent", "Bale/0.1.0 (Test Xbox; dev)"], ["X-Silo-Device-Id", "device"], ["X-Device-ID", "device"],
+    ["X-Silo-Device-Name", "Living Room"], ["X-Silo-Device-Platform", "xbox"], ["X-Silo-Client", "Bale"],
+    ["X-Silo-Client-Version", "0.1.0"], ["X-Silo-Client-Build", "1"], ["X-Silo-Client-Channel", "dev"],
+    ["X-Silo-Client-Family", "tv"]] }
 }

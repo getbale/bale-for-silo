@@ -2,8 +2,8 @@
 //! somebody signs in, out, or over to another profile, account or server.
 //!
 //! It is a state with one function, like a page: [`Navigation::step`]. What a page asks for that leads somewhere comes in as
-//! an event, and which page is to be shown how comes out. The session is the host's ([`host::Host`]): a rule asks it in the
-//! middle of a step, because what it says decides how the step goes on.
+//! an event, and which page is to be shown how comes out. The session is somebody else's ([`host::Host`]): a rule asks
+//! it in the middle of a step, because what it says decides how the step goes on.
 
 mod accounts;
 mod back;
@@ -48,11 +48,13 @@ pub enum Event {
     /// A fade is over: the whole screen's, or that of the page under the shell's bar.
     #[serde(skip)]
     Faded { is_under_bar: bool },
-    /// The server ended the open login. The host has made sure that it was the open one, and that this comes once.
+    /// The server ended the open login. The session has made sure that it was the open one, and that this comes once.
+    #[serde(skip)]
     LoginOver,
     /// Bale isn't in the foreground any more: a switch of the profile can't be called off after that.
     LeftForeground,
     /// The answer to [`Call::CheckClosedProfile`].
+    #[serde(skip)]
     ClosedProfileChecked { is_valid: bool },
     /// The answer to [`Call::AskToLeave`] when the viewer stays.
     LeaveDeclined,
@@ -60,8 +62,10 @@ pub enum Event {
     /// server too.
     SignOutAnswered { removes_server: Option<bool> },
     /// [`Call::SignOut`] is over.
+    #[serde(skip)]
     SignedOut,
     /// [`Call::SignOutAccount`] is over.
+    #[serde(skip)]
     AccountSignedOut { is_done: bool, was_open: bool },
     /// [`Call::LoadPlay`] found something to play, and the player is ready to open with it.
     PlayReady { page: u64 },
@@ -85,6 +89,9 @@ pub enum Event {
     /// The debug server opens a page with made-up content.
     #[cfg(any(test, feature = "debug-probes"))]
     DebugPreview { preview: Preview },
+    /// The debug server wants Change account to hear that another account couldn't be opened.
+    #[cfg(any(test, feature = "debug-probes"))]
+    DebugFailAccountChange,
     /// The debug server leaves all of those.
     #[cfg(any(test, feature = "debug-probes"))]
     DebugClosePreviews,

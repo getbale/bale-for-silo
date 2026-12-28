@@ -140,6 +140,21 @@ fn made_up_accounts_change_only_themselves() {
 }
 
 #[test]
+fn change_account_can_be_told_that_it_went_wrong() {
+    let mut app = App::at_home();
+    app.tell(Event::DebugFailAccountChange);
+    assert!(app.called().is_empty(), "nobody asked for another account");
+    preview(&mut app, Preview::ChangeAccount);
+    app.tell(Event::DebugFailAccountChange);
+    let told = Call::AccountsChanged {
+        page: app.page(),
+        is_done: false,
+        is_sample: true,
+    };
+    assert!(app.has_called(&told));
+}
+
+#[test]
 fn the_shell_shows_made_up_requests() {
     let mut app = App::at_home();
     let shell = app.shell();

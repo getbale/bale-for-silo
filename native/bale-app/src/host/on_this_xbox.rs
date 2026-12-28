@@ -7,13 +7,19 @@ use serde::Deserialize;
 /// For the page that shows it, as it goes on screen.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct OnThisXbox {
-    /// The server's own name, or that of its address.
+    /// The server's own name, or that of its address. Not from the host, like the others that the session knows
+    /// ([`crate::in_session::household::attach`]).
+    #[serde(skip)]
     pub server_name: String,
+    #[serde(skip)]
     pub server_address: String,
     pub app_version: String,
+    #[serde(skip)]
     pub profile_name: Option<String>,
     /// The account's name as the server last gave it, and as it was saved.
+    #[serde(skip)]
     pub username: Option<String>,
+    #[serde(skip)]
     pub saved_username: Option<String>,
     /// Bale starts with the last profile.
     pub opens_last_profile: bool,

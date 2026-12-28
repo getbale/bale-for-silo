@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use bale_core::server_probe::Branding;
 use ui::icon::Icon;
 use ui::signin_content::{Code, Gap};
 
@@ -180,9 +181,15 @@ fn the_server_names_itself() {
     let base = visit.server.base.clone();
     let mut kept = visit.asked.iter();
     let kept = kept.find(|request| matches!(request, Request::KeepBranding { .. }));
-    let expected = json!({ "request": "keep_branding", "address": base, "server_name": "Cinema",
-        "mark_url": format!("{base}/mark.svg"), "accent_color": "#123456" });
-    assert_eq!(serde_json::to_value(kept).unwrap(), expected);
+    let expected = Request::KeepBranding {
+        address: base.clone(),
+        branding: Branding {
+            server_name: Some("Cinema".into()),
+            mark_url: Some(format!("{base}/mark.svg")),
+            accent_color: Some("#123456".into()),
+        },
+    };
+    assert_eq!(kept, Some(&expected));
 }
 
 #[test]
