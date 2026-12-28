@@ -40,7 +40,8 @@ internal static partial class PagesWindow
         {
             Content = PageOpenFailure.RetryLabel,
             FontFamily = LayoutV2.Inter,
-            Style = (Style)Application.Current.Resources["SkylineHomeStateActionStyle"],
+            // Not a C# cast: nothing else names this class, and what the resources give then comes as a plain object.
+            Style = WinRT.CastExtensions.As<Style>(Application.Current.Resources["SkylineHomeStateActionStyle"]),
         };
         retry.Click += (_, _) => OpenAgain();
         var panel = _failure = new Grid();
