@@ -1,6 +1,7 @@
 //! Why a mount of a film didn't open. None of it holds an address or a text from outside.
 
 use crate::range_stream::StreamError;
+use crate::sign_in::NoLogin;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -80,6 +81,18 @@ impl Failure {
             StreamError::RangeRefused | StreamError::HlsUnsupported => {
                 Self::refused(INVALID_OPERATION)
             }
+        }
+    }
+
+    /// Of the login that the film's requests carry. Another viewer has no use for this one's film.
+    pub fn of_login(error: NoLogin) -> Self {
+        match error {
+            NoLogin::Stopped | NoLogin::OtherViewer => Self::Cancelled,
+            NoLogin::Over | NoLogin::Failed(_) => Self::Refused {
+                hresult: EXCEPTION,
+                is_network: true,
+            },
+            NoLogin::Empty => Self::refused(INVALID_DATA),
         }
     }
 

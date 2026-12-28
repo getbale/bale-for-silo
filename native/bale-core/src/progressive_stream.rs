@@ -329,6 +329,25 @@ impl ProgressiveStream {
         Self::start(Box::new(OneBody(Some(Box::new(body)))), None)
     }
 
+    /// An HLS film from the segment that contains `start_seconds`, and where that segment begins on the playlist's clock.
+    pub fn open_hls(
+        url: &str,
+        server: &str,
+        headers: Vec<(String, String)>,
+        start_seconds: f64,
+    ) -> Result<(Self, f64), StreamError> {
+        use crate::hls::{HlsSource, OpenError};
+        let client = Arc::new(crate::auth_client::AuthClient::new(headers));
+        let opened = HlsSource::open(client.clone(), server, url, start_seconds);
+        let (source, start) = opened.map_err(|error| match error {
+            OpenError::Stream(error) => error,
+            OpenError::Playlist(_) => StreamError::HlsUnsupported,
+        })?;
+        client.expect_refresher();
+        let stream = Self::start(Box::new(source), Some(client))?;
+        Ok((stream, start))
+    }
+
     /// Starts the pump over `source`. `client` is the HLS stream's authenticated client: its headers
     /// can be replaced and `close` ends its waits.
     pub fn start(

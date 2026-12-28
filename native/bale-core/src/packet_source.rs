@@ -173,6 +173,17 @@ pub struct PacketSource {
     lifecycle: Mutex<Lifecycle>,
 }
 
+// SAFETY: the library takes its source's calls from any thread, a cancel also during another one; everything else in here
+// is Rust's own and locked.
+unsafe impl Send for PacketSource {}
+// SAFETY: as above.
+unsafe impl Sync for PacketSource {}
+
+/// The library couldn't make sense of what the server gave it, or of itself. Another reader may.
+pub(crate) fn is_content_failure(status: i32) -> bool {
+    matches!(status, -2 | -3 | INTERNAL)
+}
+
 impl PacketSource {
     pub(crate) fn create(
         api: Api,

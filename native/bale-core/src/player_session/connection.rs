@@ -8,7 +8,9 @@ use std::time::Instant;
 use super::error::SessionError;
 use crate::abi_api::ApiSession;
 use crate::api::{Api, ApiError, Stop};
-use crate::sign_in::{ActingAs, Asking, MayRefuseLogin, Renewal, SignIn, Unanswered, Viewer};
+use crate::sign_in::{
+    ActingAs, Asking, Headers, MayRefuseLogin, NoLogin, Renewal, SignIn, Unanswered, Viewer,
+};
 
 pub struct Connection {
     session: Arc<ApiSession>,
@@ -58,6 +60,12 @@ impl Connection {
         let answer = answered.map_err(|why| why.for_player())?;
         self.check()?;
         Ok(answer)
+    }
+
+    /// What the viewer's requests carry now, for a reader that sends them itself. `rejected`: the token the server has just
+    /// refused, which is renewed first.
+    pub fn headers(&self, stop: &Stop, rejected: Option<&str>) -> Result<Headers, NoLogin> {
+        self.sign_in.headers(&self.viewer, stop, rejected)
     }
 
     /// Without a slash at its end.

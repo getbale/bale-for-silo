@@ -59,6 +59,7 @@ pub mod engine_output;
 mod events_socket;
 mod events_ticket;
 pub mod evidence;
+pub mod film_media;
 pub mod film_network;
 pub mod film_opening;
 pub mod film_order;
