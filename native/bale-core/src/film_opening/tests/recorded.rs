@@ -42,7 +42,7 @@ impl Recorded {
 }
 
 /// Without what is unset, as the answers are recorded.
-fn set_only(value: &Value) -> Value {
+pub(super) fn set_only(value: &Value) -> Value {
     match value {
         Value::Object(fields) => fields
             .iter()

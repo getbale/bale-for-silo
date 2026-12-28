@@ -1,5 +1,6 @@
 mod recorded;
 mod rules;
+mod settings_cases;
 
 use serde_json::{Value, json};
 

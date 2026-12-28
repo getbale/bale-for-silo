@@ -55,6 +55,7 @@ pub struct DecideArgs {
 
 /// `PlaybackRouteDecision`.
 #[derive(Serialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(Default, Deserialize), serde(default))]
 pub struct RouteDecision {
     pub use_ffmpeg: bool,
     pub software_video: bool,

@@ -174,6 +174,7 @@ pub struct RouteArgs {
 
 /// What a mount sets for rav1g. `rav1g` false means dav1d CPU decode/grain on D3D11.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(Default, Deserialize), serde(default))]
 pub struct RouteDecision {
     pub rav1g: bool,
     /// MSS BufferTime for this mount, or `None` for the software-video default.

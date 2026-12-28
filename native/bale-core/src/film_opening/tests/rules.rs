@@ -39,6 +39,89 @@ fn the_player_seeks_itself_to_a_paused_start_and_never_in_a_forward_only_film() 
     }
 }
 
+/// The place, the first and the last keyframe that will do, and the mode.
+fn start_of(
+    changes: &[(&str, serde_json::Value)],
+    way: Option<&str>,
+) -> ([Option<String>; 4], bool) {
+    let mut question = changed(changes);
+    question["overrides"] = json!({"open_at": way});
+    let opening = open(question, &film(2));
+    let keys = [
+        "bale_start_ms",
+        "bale_start_from_ms",
+        "bale_start_to_ms",
+        "bale_start_mode",
+    ];
+    let set = keys.map(|key| option(&opening, key));
+    (
+        set,
+        opening.source.is_some_and(|source| source.opens_at_start),
+    )
+}
+
+#[test]
+fn the_wrapper_gets_the_place_and_its_window_in_whole_milliseconds() {
+    let set = |options: [&str; 3]| {
+        let [place, from, to] = options.map(|option| Some(option.to_owned()));
+        ([place, from, to, None], true)
+    };
+    let resume = |codec: &str| {
+        let codec = ("/plan/source/video_codec", json!(codec));
+        start_of(
+            &[("/place", json!(600.0)), ("/resumes", json!(true)), codec],
+            None,
+        )
+    };
+    assert_eq!(resume("h264"), set(["600000", "595000", "603000"]));
+    assert_eq!(resume("hevc"), set(["600000", "595000", "603000"]));
+    // Software video lands on a keyframe wherever it goes: any before the place will do.
+    assert_eq!(resume("av1"), set(["600000", "1", "603000"]));
+    let exact = start_of(&[("/place", json!(1493.0004))], None);
+    assert_eq!(exact, set(["1493000"; 3]));
+}
+
+#[test]
+fn the_debug_ways_either_open_there_or_leave_it_to_the_engine() {
+    let ways = [
+        (Some("window"), true, None, true),
+        (Some("exact"), true, None, true),
+        (Some("seek"), false, Some("1"), true),
+        (Some("off"), false, None, false),
+    ];
+    for (way, opens_there, mode, asked) in ways {
+        let (options, opens) = start_of(&[("/place", json!(600.0))], way);
+        assert_eq!(opens, opens_there, "{way:?}");
+        assert_eq!(options[3].as_deref(), mode, "{way:?}");
+        assert!(
+            options[..3].iter().all(|option| option.is_some() == asked),
+            "{way:?}"
+        );
+    }
+}
+
+/// An HDR10 film at 4K on a television in SDR, which the console's stage maps and makes smaller.
+#[test]
+fn the_stage_is_asked_for_8_bits_only_where_it_is_set_up_and_can_dither() {
+    let depth = |changes: &[(&str, serde_json::Value)], overrides: Option<serde_json::Value>| {
+        let hdr = json!({"media_file_id": "film", "video_codec": "hevc", "width": 3840, "height": 2160, "bit_depth": 10, "dynamic_range": "hdr10"});
+        let mut question = changed(&[&[("/plan/source", hdr)], changes].concat());
+        if let Some(overrides) = overrides {
+            question["overrides"] = overrides;
+        }
+        option(&open(question, &film(2)), "bale_tonemap_output_depth")
+    };
+    assert_eq!(depth(&[], None).as_deref(), Some("8"));
+    // Unset, not 10: the wrapper keeps the stage's own depth.
+    assert_eq!(
+        depth(&[("/console/stage_dithered_nv12", json!(false))], None),
+        None
+    );
+    assert_eq!(depth(&[("/display/bits_per_pixel", json!(30))], None), None);
+    let system = json!({"decoder": "system"});
+    assert_eq!(depth(&[], Some(system)), None);
+}
+
 #[test]
 fn a_forward_only_film_lasts_from_its_beginning_to_the_end_of_the_title() {
     assert_eq!(rest_of(Some(5400.0), 1800.0), Some(3600.0));

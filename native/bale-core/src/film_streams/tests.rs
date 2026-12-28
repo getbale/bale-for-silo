@@ -1,4 +1,5 @@
 use super::*;
+use crate::film_opening::OwnDecoders;
 use crate::film_order::Failure;
 use crate::models::AudioTrack;
 
@@ -260,4 +261,73 @@ fn the_engines_codecs_have_the_catalogs_names() {
     let written = "{a7fb87af-2d02-42fb-a4d4-05cd93843b00}";
     assert_eq!(EngineTrack::codec_of(other).as_deref(), Some(written));
     assert_eq!(EngineTrack::codec_of([0; 16]), None);
+}
+
+#[test]
+fn the_statistics_name_who_decodes_the_picture() {
+    assert_eq!(DecodedBy::System.name(false), "System Decoder");
+    assert_eq!(DecodedBy::Software.name(true), "FFmpeg software");
+    assert_eq!(DecodedBy::D3d11.name(false), "FFmpeg D3D11");
+    // The wrapper reports rav1g as its D3D11 engine.
+    assert_eq!(DecodedBy::D3d11.name(true), "rav1g");
+}
+
+/// A name, the codecs that have it, and the decoder that has to be on.
+type NamedDecoder = (&'static str, &'static [&'static str], fn(&mut OwnDecoders));
+
+#[test]
+fn the_statistics_name_bales_own_sound_decoders() {
+    let named = |codec: &str, choose: fn(&mut OwnDecoders)| {
+        let mut own = OwnDecoders::default();
+        choose(&mut own);
+        DecodedBy::Software.audio_name(Some(codec), own)
+    };
+    let cases: [NamedDecoder; 7] = [
+        ("MLP (Rust)", &["truehd", "TrueHD"], |own| own.truehd = true),
+        ("FLAC (Rust)", &["flac"], |own| own.flac = true),
+        ("Opus (Rust)", &["opus"], |own| own.opus = true),
+        ("Vorbis (Rust)", &["vorbis"], |own| own.vorbis = true),
+        ("ALAC (Rust)", &["alac"], |own| own.alac = true),
+        ("MPEG audio (Rust)", &["mp2", "mp2float", "mp1"], |own| {
+            own.mp2 = true
+        }),
+        (
+            "PCM (Rust)",
+            &["pcm_s16le", "pcm_bluray", "pcm_dvd"],
+            |own| own.pcm = true,
+        ),
+    ];
+    let every: Vec<&str> = cases
+        .iter()
+        .flat_map(|(_, codecs, _)| codecs.iter().copied())
+        .collect();
+    for (name, codecs, choose) in cases {
+        for codec in &every {
+            let expected = if codecs.contains(codec) {
+                name
+            } else {
+                "FFmpeg software"
+            };
+            assert_eq!(named(codec, choose), expected, "{codec}");
+        }
+    }
+    assert!(
+        every
+            .iter()
+            .all(|codec| named(codec, |_| ()) == "FFmpeg software")
+    );
+    let own = OwnDecoders {
+        truehd: true,
+        flac: true,
+        ..OwnDecoders::default()
+    };
+    assert_eq!(DecodedBy::Software.audio_name(None, own), "FFmpeg software");
+    assert_eq!(
+        DecodedBy::System.audio_name(Some("ac3"), own),
+        "System Decoder"
+    );
+    assert_eq!(
+        DecodedBy::System.audio_name(Some("flac"), own),
+        "System Decoder"
+    );
 }
