@@ -96,6 +96,11 @@ impl Viewer {
         ServedPlay::new(self.server.clone(), self.plays.clone(), attempt)
     }
 
+    /// The viewer's way to the server, for the films they play.
+    pub fn connection(&self) -> Arc<Connection> {
+        self.server.clone()
+    }
+
     /// What the play that got this number plays now, and what it asked for. None once it is over.
     pub fn playing(&self, attempt: u64) -> Option<(PlaybackPlan, Asked)> {
         self.plays.playing(attempt)

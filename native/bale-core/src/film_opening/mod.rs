@@ -16,7 +16,7 @@ pub use overrides::Overrides;
 pub use picture::{EngineTarget, Guard, StageGuard};
 pub use settings::{DecoderMode, MediaOptions, ReadAhead, Settings};
 pub use sound::{DolbyRoute, OwnDecoders, is_dolby, reopens_for_dolby};
-pub use start::StartWindow;
+pub use start::{StartWindow, rest_of};
 
 use crate::models::{DecodeClaim, FileVersion, PlaybackPlan};
 use crate::route::{self, RouteDecision};

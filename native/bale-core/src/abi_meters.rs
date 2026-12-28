@@ -7,7 +7,7 @@
 //! `bale_core_free`.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[cfg(feature = "debug-probes")]
 use crate::frames::{
@@ -499,16 +499,35 @@ pub unsafe extern "C" fn bale_core_speed_window_kbps(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_core_smoothness_create() -> *mut Mutex<SmoothnessMeter> {
-    create(SmoothnessMeter::new())
+    // Shared, because a film that closes may still count when the page has dropped its meter.
+    Arc::into_raw(Arc::new(Mutex::new(SmoothnessMeter::new()))).cast_mut()
+}
+
+/// The meter of a handle, for a film to count with.
+///
+/// # Safety
+/// `handle` is null or a live handle from `bale_core_smoothness_create`.
+pub unsafe fn smoothness_of(
+    handle: *const Mutex<SmoothnessMeter>,
+) -> Option<Arc<Mutex<SmoothnessMeter>>> {
+    if handle.is_null() {
+        return None;
+    }
+    // SAFETY: a live handle holds a reference of its own, and this takes one more.
+    unsafe {
+        Arc::increment_strong_count(handle);
+        Some(Arc::from_raw(handle))
+    }
 }
 
 /// # Safety
 /// A handle from `bale_core_smoothness_create`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_smoothness_destroy(handle: *mut Mutex<SmoothnessMeter>) {
-    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
-    // destroy() ignores null.
-    unsafe { destroy(handle) }
+    if !handle.is_null() {
+        // SAFETY: the caller passes a handle from the matching create call and releases it exactly once.
+        drop(unsafe { Arc::from_raw(handle) });
+    }
 }
 
 /// # Safety

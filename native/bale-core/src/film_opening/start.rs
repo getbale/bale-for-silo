@@ -33,6 +33,13 @@ impl StartWindow {
     }
 }
 
+/// How long the engine is told that a forward-only film lasts: from where it begins to the end of the title. The engine
+/// ends where it was told to when it loaded, and FFmpeg only guesses from what it has read by then.
+pub fn rest_of(title: Option<f64>, begins: f64) -> Option<f64> {
+    let title = title.filter(|seconds| *seconds > 0.0)?;
+    Some((title - begins).max(1.0))
+}
+
 impl Question {
     pub(super) fn window(&self) -> StartWindow {
         let open_at = self.overrides.as_ref().and_then(|debug| debug.open_at);

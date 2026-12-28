@@ -1,7 +1,9 @@
 use serde_json::json;
 
 use super::{changed, film, open, question};
-use crate::film_opening::{DolbyRoute, MediaOptions, StartWindow, is_dolby, reopens_for_dolby};
+use crate::film_opening::{
+    DolbyRoute, MediaOptions, StartWindow, is_dolby, reopens_for_dolby, rest_of,
+};
 
 fn option(opening: &super::Opening, key: &str) -> Option<String> {
     let source = opening.source.as_ref().expect("FFmpeg opens it");
@@ -35,6 +37,15 @@ fn the_player_seeks_itself_to_a_paused_start_and_never_in_a_forward_only_film() 
         assert_eq!(option(&opening, "bale_start_ms"), None);
         assert!(!opening.source.expect("FFmpeg opens it").opens_at_start);
     }
+}
+
+#[test]
+fn a_forward_only_film_lasts_from_its_beginning_to_the_end_of_the_title() {
+    assert_eq!(rest_of(Some(5400.0), 1800.0), Some(3600.0));
+    // The title's length is only what the server says.
+    assert_eq!(rest_of(Some(5400.0), 6000.0), Some(1.0));
+    assert_eq!(rest_of(Some(0.0), 0.0), None);
+    assert_eq!(rest_of(None, 10.0), None);
 }
 
 #[test]

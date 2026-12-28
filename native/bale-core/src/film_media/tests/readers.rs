@@ -1,6 +1,6 @@
 //! Readers against a server on this machine: whose login they send, and what they do when it is refused.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -136,7 +136,7 @@ fn a_cancel_ends_the_reads_and_a_dropped_reader_is_closed() {
     let viewer = Arc::new(Viewer::default());
     let reader = open(&begin(&server, "server_remux_progressive", ROUTE, &viewer)).unwrap();
     let cancel = Cancel::default();
-    reader.stop_with(&cancel);
+    reader.stop_with(&cancel, Arc::new(AtomicBool::new(true)));
     let stream = reader.forward().unwrap().clone();
     let reads = std::thread::spawn(move || {
         let mut bytes = [0; 64];
@@ -149,6 +149,18 @@ fn a_cancel_ends_the_reads_and_a_dropped_reader_is_closed() {
     let stream = reader.forward().unwrap().clone();
     drop(reader);
     assert_eq!(stream.stats().faulted, 1);
+}
+
+#[test]
+fn a_cancel_leaves_the_bytes_of_an_open_film_to_its_close() {
+    let server = TestServer::start(|_| Reply::ok(vec![7; 64]));
+    let viewer = Arc::new(Viewer::default());
+    let reader = open(&begin(&server, "server_remux_progressive", ROUTE, &viewer)).unwrap();
+    let (cancel, opens) = (Cancel::default(), Arc::new(AtomicBool::new(true)));
+    reader.stop_with(&cancel, opens.clone());
+    opens.store(false, Ordering::Release);
+    cancel.cancel();
+    assert_eq!(reader.forward().unwrap().read(&mut [0; 64]), 64);
 }
 
 fn hls_server(token: Arc<AtomicUsize>) -> TestServer {

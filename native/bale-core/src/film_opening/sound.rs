@@ -97,8 +97,7 @@ impl Question {
         settings: &mut Settings,
         lines: &mut Vec<String>,
     ) {
-        let tracks = self.plan.selected_tracks.as_ref();
-        let planned = tracks.and_then(|tracks| tracks.audio.as_ref()?.index);
+        let planned = self.planned_audio();
         let in_catalog = |ordinal: &i64| {
             catalog_count
                 .is_some_and(|count| usize::try_from(*ordinal).is_ok_and(|ordinal| ordinal < count))
@@ -186,7 +185,14 @@ impl Question {
         (in_place, own)
     }
 
-    fn is_original(&self) -> bool {
+    /// The audio track the plan is for, by its place in the catalog.
+    pub fn planned_audio(&self) -> Option<i64> {
+        let tracks = self.plan.selected_tracks.as_ref()?;
+        tracks.audio.as_ref()?.index
+    }
+
+    /// The film is the file itself, with every track of it.
+    pub fn is_original(&self) -> bool {
         self.plan.delivery.as_deref() == Some("original_http")
     }
 }

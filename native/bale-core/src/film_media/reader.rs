@@ -1,6 +1,7 @@
 //! Who reads a film's bytes, and what it says about them.
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -138,10 +139,15 @@ impl MediaReader {
         self.reads.stop();
     }
 
-    /// The same for a cancel, which must not keep the reader alive.
-    pub fn stop_with(&self, cancel: &Cancel) {
+    /// The same for a cancel that comes while the film opens. Later nothing waits for its bytes but the engine, which
+    /// closes first. `opens` says whether it still does.
+    pub fn stop_with(&self, cancel: &Cancel, opens: Arc<AtomicBool>) {
         let reads = self.reads.clone();
-        cancel.when_cancelled(move || reads.stop());
+        cancel.when_cancelled(move || {
+            if opens.load(Ordering::Acquire) {
+                reads.stop();
+            }
+        });
     }
 
     /// The film ended without picture or sound after its place.
