@@ -230,7 +230,7 @@ impl Parts {
 
 /// One spelling for every escaped text: letters, digits and `-._~` never escaped, what isn't allowed in an address
 /// always, and other escapes as they came.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     // Almost every address is already in that form.
     if !text.contains('%') && text.bytes().all(is_plain) {
         return text.to_owned();

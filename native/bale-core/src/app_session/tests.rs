@@ -5,15 +5,14 @@ use std::time::{Duration, Instant};
 
 use super::saved_list::{InMemory, Place};
 use super::*;
-use crate::api_session::ApiSession;
 use crate::app_storage::memory::{MemorySecrets, MemorySettings};
 use crate::app_storage::{Secrets, Value, names};
-use crate::sign_in::{Owner, Renewed};
 use crate::test_http::{Reply, Request, TestServer};
 
 mod client;
 mod counts;
 mod leaving;
+mod profile;
 mod renewed;
 mod start;
 
@@ -87,21 +86,19 @@ impl App {
     }
 
     /// Opens a saved account as the pages do: its login comes from the vault.
-    fn open(&self, account: &SavedAccount) -> ApiSession {
+    fn open(&self, account: &SavedAccount) -> Arc<ApiSession> {
         let id = Some(account.id.clone());
         (self.session)
-            .switch_account(&account.server_id, id, &Shown::default())
+            .switch_account(&account.server_id, id)
             .unwrap();
         self.client()
     }
 
     /// A client for the open account.
-    fn client(&self) -> ApiSession {
+    fn client(&self) -> Arc<ApiSession> {
         let server = active(&self.session.list.state()).unwrap().url.clone();
         self.session.open_saved(&server).unwrap();
-        let client = ApiSession::of_viewer(server.clone(), Vec::new());
-        self.session.connect(&server, sign_in(&client)).unwrap();
-        client
+        self.session.connect(&server).unwrap()
     }
 
     /// Access token, refresh token and proof in the vault.
@@ -117,6 +114,30 @@ impl App {
 
 fn sign_in(client: &ApiSession) -> &Arc<SignIn> {
     client.sign_in().unwrap()
+}
+
+/// Notes what it hears.
+#[derive(Clone, Default)]
+struct Hears {
+    news: Arc<Mutex<Vec<News>>>,
+    over: Arc<Mutex<Vec<Arc<SignIn>>>>,
+}
+
+impl Listener for Hears {
+    fn heard(&self, news: News) {
+        lock(&self.news).push(news);
+    }
+
+    fn login_over(&self, sign_in: &Arc<SignIn>) {
+        lock(&self.over).push(sign_in.clone());
+    }
+}
+
+fn shown(name: &str) -> Shown {
+    Shown {
+        name: some(name),
+        picture: some("https://example.com/picture.png"),
+    }
 }
 
 fn some(text: &str) -> Option<String> {

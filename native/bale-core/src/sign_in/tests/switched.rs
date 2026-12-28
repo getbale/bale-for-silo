@@ -1,9 +1,92 @@
+use std::sync::OnceLock;
+
 use super::*;
 
 fn viewer() -> Arc<SignIn> {
     let sign_in = login(is_never_asked);
     sign_in.use_profile(Some("viewer".into()), Some("proof".into()));
     sign_in
+}
+
+/// Asks a server that takes only the bearer "new" whether the closed profile may be opened again. The one the login has is
+/// refused: while it is renewed, `meanwhile` happens.
+fn asked_while_renewed(
+    meanwhile: fn(&SignIn),
+    answer: fn() -> Answered,
+) -> (Arc<SignIn>, Viewer, Vec<Request>) {
+    let server = TestServer::start(|request| match asks_as(request).0.as_deref() {
+        Some("Bearer new") => Reply::Full {
+            status: 200,
+            headers: vec![("Content-Type".into(), "application/json".into())],
+            body: br#"{"items":[]}"#.to_vec(),
+        },
+        _ => Reply::status(401),
+    });
+    let itself = Arc::<OnceLock<std::sync::Weak<SignIn>>>::default();
+    let renewed = itself.clone();
+    let session = signed_in(&server.base, move |_| {
+        meanwhile(&renewed.get().unwrap().upgrade().unwrap());
+        answer()
+    });
+    let sign_in = session.sign_in().unwrap().clone();
+    itself.set(Arc::downgrade(&sign_in)).unwrap();
+    sign_in.use_profile(Some("viewer".into()), Some("proof".into()));
+    let (since, _) = sign_in.close_profile().unwrap();
+    let may = session.may_reopen(since, &Stop::default());
+    assert_eq!(may.unwrap_or_default(), sign_in.reopen(since));
+    (sign_in, since, server.requests())
+}
+
+/// Bearer, profile and proof.
+fn asks_as(request: &Request) -> (Option<String>, Option<String>, Option<String>) {
+    let header = |name: &str| {
+        let mut headers = request.headers.iter();
+        let found = headers.find(|(header, _)| header.eq_ignore_ascii_case(name));
+        found.map(|(_, value)| value.clone())
+    };
+    (
+        header("Authorization"),
+        header("X-Profile-Id"),
+        header("X-Profile-Token"),
+    )
+}
+
+#[test]
+fn the_question_about_a_closed_profile_is_asked_again_with_a_renewed_login() {
+    let (sign_in, since, requests) = asked_while_renewed(|_| (), || tokens("new"));
+    let asked = |bearer: &str| {
+        let some = |text: &str| Some(text.to_owned());
+        (some(bearer), some("viewer"), some("proof"))
+    };
+    let requests: Vec<_> = requests.iter().map(asks_as).collect();
+    assert_eq!(requests, [asked("Bearer old"), asked("Bearer new")]);
+    assert_eq!(sign_in.known().profile.as_deref(), Some("viewer"));
+    assert!(!sign_in.reopen(since));
+}
+
+#[test]
+fn whoever_acts_after_a_renewal_keeps_the_closed_profile_shut() {
+    let changes: [fn(&SignIn); 4] = [
+        |login| login.use_profile(Some("child".into()), None),
+        |login| login.use_profile(None, None),
+        |login| login.restore(saved()),
+        SignIn::forget,
+    ];
+    let answers: [fn() -> Answered; 3] = [|| tokens("new"), || refused(401), || refused(500)];
+    for change in changes {
+        for answer in answers {
+            let (sign_in, since, requests) = asked_while_renewed(change, answer);
+            // The question isn't asked again for somebody else.
+            assert_eq!(requests.len(), 1);
+            assert!(!sign_in.reopen(since));
+            assert_ne!(sign_in.known().profile.as_deref(), Some("viewer"));
+        }
+    }
+    // Nor does anybody act when the login couldn't be renewed.
+    for answer in [answers[1], answers[2]] {
+        let (sign_in, ..) = asked_while_renewed(|_| (), answer);
+        assert_eq!(sign_in.known().profile, None);
+    }
 }
 
 /// What the server said to the one question about the closed profile.

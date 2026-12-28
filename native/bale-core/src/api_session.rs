@@ -1,11 +1,16 @@
 //! One Silo server as one client uses it: the login its calls carry, and what they remember for each other.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::account_calls::session::{Account, account};
 use crate::api::{Api, ApiError, Stop};
+use crate::server_host::for_requests;
 use crate::session_memory::Memory;
-use crate::sign_in::{ActingAs, Asking, Headers, Renewal, SignIn};
+use crate::sign_in::{
+    ActingAs, Asking, Headers, Renewal, SignIn, Unanswered, Viewer, may_be_opened,
+};
 
 /// What a session's calls say of who asks.
 #[derive(Clone)]
@@ -18,8 +23,10 @@ pub enum Login {
 }
 
 pub struct ApiSession {
-    /// Its address without a slash at its end.
+    /// Its address without a slash at its end, as a request needs it.
     pub server: String,
+    /// The same as the viewer sees it and Bale saves it.
+    shown_address: String,
     pub login: Login,
     /// Tells sessions apart as long as the program runs.
     id: u64,
@@ -27,10 +34,11 @@ pub struct ApiSession {
 }
 
 impl ApiSession {
-    fn new(server: String, login: Login, memory: Arc<Memory>) -> Self {
+    fn new(address: String, login: Login, memory: Arc<Memory>) -> Self {
         static OPENED: AtomicU64 = AtomicU64::new(1);
         Self {
-            server,
+            server: for_requests(&address),
+            shown_address: address,
             login,
             id: OPENED.fetch_add(1, Ordering::Relaxed),
             memory,
@@ -40,7 +48,7 @@ impl ApiSession {
     /// For somebody who signs in, or whose login is restored. `device`: what every request says of the app and the device.
     pub fn of_viewer(server: String, device: Headers) -> Self {
         let memory = Arc::<Memory>::default();
-        let sign_in = SignIn::new(server.clone(), device, memory.clone());
+        let sign_in = SignIn::new(for_requests(&server), device, memory.clone());
         Self::new(server, Login::SignedIn(sign_in), memory)
     }
 
@@ -57,6 +65,10 @@ impl ApiSession {
     #[cfg(test)]
     pub(crate) fn with_sign_in(server: String, sign_in: Arc<SignIn>, memory: Arc<Memory>) -> Self {
         Self::new(server, Login::SignedIn(sign_in), memory)
+    }
+
+    pub fn shown_address(&self) -> &str {
+        &self.shown_address
     }
 
     pub fn id(&self) -> u64 {
@@ -104,5 +116,38 @@ impl ApiSession {
             renewal: Renewal::Once,
         };
         sign_in.ask(asking, call).map_err(|why| why.for_page())
+    }
+
+    /// Whose account it is, as the server says it, which the login remembers. None: it doesn't say, or nobody signs in here.
+    pub fn read_account(&self, asking: Asking) -> Result<Option<Account>, Unanswered<ApiError>> {
+        let Some(sign_in) = self.sign_in() else {
+            return Ok(None);
+        };
+        // Somebody else may sign in while a refused login is renewed: the answer is about whoever the last request was sent
+        // for.
+        let asked = Cell::default();
+        let ask = |api: Api| {
+            asked.set(sign_in.known().viewer);
+            account(api)
+        };
+        let account = sign_in.ask(asking, ask)?;
+        sign_in.learn_account(asked.get(), account.clone());
+        Ok(account)
+    }
+
+    /// Asks the server, once, whether the profile that was closed may be opened again: it may be deleted, or its PIN another
+    /// one.
+    pub fn may_reopen(&self, since: Viewer, stop: &Stop) -> Result<bool, ApiError> {
+        let Some(sign_in) = self.sign_in().filter(|it| it.try_closed(since)) else {
+            return Ok(false);
+        };
+        let asking = Asking {
+            server: &self.server,
+            acting: &ActingAs::Closed(since),
+            stop,
+            renewal: Renewal::Once,
+        };
+        let is_open = sign_in.ask(asking, may_be_opened);
+        Ok(is_open.map_err(|why| why.for_page())? && sign_in.has_verified(since))
     }
 }

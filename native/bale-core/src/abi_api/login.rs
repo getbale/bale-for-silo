@@ -1,24 +1,19 @@
 //! The part of the C ABI about a session's login (sign_in.rs): what C# changes of it, what it may know of it, and what it
 //! hears of it.
 
-use std::cell::Cell;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Answer, ApiSession, Failed, Start, arguments, asking, plain};
 use crate::abi::{bytes, hand_out};
-use crate::account_calls::session;
-use crate::api::{Api, Stop};
-use crate::app_session::{self, AppSession, SessionError};
-use crate::sign_in::{
-    ActingAs, Fresh, Owner, Renewed, Saved, SignIn, Viewer, is_without_login, may_be_opened,
-};
+use crate::api::Stop;
+use crate::sign_in::{Fresh, Owner, Renewed, Saved, SignIn, is_without_login};
 
 /// The calls that change the login by what the server says, and the one for its headers. None: it is another call.
 pub(super) fn run(
@@ -31,8 +26,7 @@ pub(super) fn run(
         "login.headers" => headers(sign_in, start, stop),
         "login.resume" => resume(sign_in, start),
         "login.resume_from_file" => resume_from_file(sign_in, start),
-        "login.verify_closed" => verify_closed(session, sign_in, start, stop),
-        "account.me" => account(session, sign_in, start, stop),
+        "account.me" => account(session, start, stop),
         _ => return None,
     })
 }
@@ -75,44 +69,8 @@ fn resume_from_file(sign_in: &SignIn, start: &Start) -> Result<Answer, Failed> {
     plain(&sign_in.resume_from_file(&path)?)
 }
 
-#[derive(Deserialize)]
-struct ClosedArguments {
-    since: Viewer,
-}
-
-fn verify_closed(
-    session: &ApiSession,
-    sign_in: &Arc<SignIn>,
-    start: &Start,
-    stop: &Stop,
-) -> Result<Answer, Failed> {
-    let ClosedArguments { since } = arguments(start)?;
-    if !sign_in.try_closed(since) {
-        return plain(&false);
-    }
-    let acting = ActingAs::Closed(since);
-    let mut asking = asking(session, start, stop);
-    asking.acting = &acting;
-    let is_open = sign_in.ask(asking, may_be_opened)?;
-    plain(&(is_open && sign_in.has_verified(since)))
-}
-
-fn account(
-    session: &ApiSession,
-    sign_in: &Arc<SignIn>,
-    start: &Start,
-    stop: &Stop,
-) -> Result<Answer, Failed> {
-    // Somebody else may sign in while a refused login is renewed: the answer is about whoever the last request was sent for.
-    let asked = Cell::default();
-    let ask = |api: Api| {
-        asked.set(sign_in.known().viewer);
-        session::account(api)
-    };
-    let account = sign_in.ask(asking(session, start, stop), ask)?;
-    let answer = plain(&account);
-    sign_in.learn_account(asked.get(), account);
-    answer
+fn account(session: &ApiSession, start: &Start, stop: &Stop) -> Result<Answer, Failed> {
+    plain(&session.read_account(asking(session, start, stop))?)
 }
 
 /// A change that needs no server.
@@ -125,20 +83,6 @@ enum Change {
     UseProfile {
         profile: Option<String>,
         proof: Option<String>,
-    },
-    /// Answers with [`Closed`], or null when there is no way back.
-    CloseProfile,
-    /// Answers whether it is open again.
-    Reopen {
-        since: Viewer,
-    },
-    /// The app works with this server from now on (app_session.rs), and saves what the login becomes. Answers whether it does.
-    BecomeOpen,
-    /// The server ended the session. Answers whether the sign-in page has to open; null when that couldn't be saved.
-    Expire,
-    /// How many profiles the account has.
-    ProfileCount {
-        count: i32,
     },
     /// Keeps the login in this file, and what it becomes, for the command-line tool. Answers whether there is one.
     KeepInFile {
@@ -153,38 +97,13 @@ enum Change {
     },
 }
 
-#[derive(Serialize)]
-struct Closed {
-    since: Viewer,
-    profile: String,
-}
-
 /// Text that says why something failed is for the log, and says nothing of the login.
 fn change(session: &ApiSession, sign_in: &Arc<SignIn>, change: Change) -> Result<Value, String> {
-    let app = |work: &dyn Fn(&AppSession) -> Result<Value, SessionError>| match app_session::here()
-    {
-        Some(app) => work(app).map_err(|error| error.to_string()),
-        None => Err("The app has no session.".to_owned()),
-    };
     match change {
         Change::Restore(saved) => sign_in.restore(saved),
         Change::SignIn(fresh) => sign_in.sign_in(fresh),
         Change::Forget => sign_in.forget(),
         Change::UseProfile { profile, proof } => sign_in.use_profile(profile, proof),
-        Change::CloseProfile => {
-            let closed = sign_in.close_profile();
-            return Ok(json!(
-                closed.map(|(since, profile)| Closed { since, profile })
-            ));
-        }
-        Change::Reopen { since } => return Ok(json!(sign_in.reopen(since))),
-        Change::BecomeOpen => {
-            return app(&|app| Ok(json!(app.connect(&session.server, sign_in)?)));
-        }
-        Change::Expire => return app(&|app| Ok(json!(app.expire(sign_in)?))),
-        Change::ProfileCount { count } => {
-            return app(&|app| Ok(json!(app.record_profile_count(sign_in, count)?)));
-        }
         Change::KeepInFile { path } => {
             let kept = sign_in.keep_in_file(path, session.server.clone());
             let kept = kept.map_err(|_| "The login could not be written.".to_owned())?;
@@ -339,17 +258,4 @@ pub unsafe extern "C" fn bale_core_login_end_shown(ended: *const EndShown) {
         let EndShown(shown) = *unsafe { Box::from_raw(ended.cast_mut()) };
         let _ = shown.send(());
     }
-}
-
-/// What C# hears of the app's session (app_session.rs's `News`), from any thread.
-type HearNews = extern "C" fn(news: i32);
-
-/// Says who hears what changes in the app's session. Once, after `app.open`. 0 on success.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_app_listen(hear: Option<HearNews>) -> i32 {
-    let (Some(app), Some(hear)) = (app_session::here(), hear) else {
-        return -1;
-    };
-    app.listen(Box::new(move |news| hear(news as i32)));
-    0
 }

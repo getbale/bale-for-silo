@@ -1,18 +1,14 @@
-//! What the host asks of the session, by name: the calls `app.…` and `saved_list.…` of abi.rs.
-//!
-//! No error text says what was asked for: that can be an address, a name or an id.
+//! The one session of the app, and what the host reads of it: the calls `app.…` and `saved_list.…` of abi.rs.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use super::client::Shown;
 use super::saved_list::{Before, InFile, ListError, SavedList};
 use super::start::Opens;
-use super::{AppSession, SessionError, lock};
-use crate::api::Stop;
+use super::{AppSession, SessionError};
 use crate::app_storage::legacy::{self, LegacySession};
 use crate::app_storage::{Stores, files, here as stores, names, sign_ins};
 use crate::saved_servers::SavedServerState;
@@ -52,19 +48,23 @@ fn file(stores: &Stores, name: &str) -> Result<std::path::PathBuf, ListError> {
     Ok(folder.join(name))
 }
 
-#[derive(Deserialize)]
-struct StartArguments {
-    /// What every request says of this app and this device.
-    device: Headers,
+/// What was read at the start, for the log.
+#[derive(Clone, Copy, Debug)]
+pub struct Opened {
+    pub servers: usize,
+    pub accounts: usize,
+    /// Servers without an account that went.
+    pub pruned: i32,
 }
 
-/// For the log.
-#[derive(Clone, Copy, Serialize)]
-struct Opened {
-    servers: usize,
-    accounts: usize,
-    /// Servers without an account that went.
-    pruned: i32,
+/// Where the saved servers and accounts lead to.
+#[derive(Debug)]
+pub struct Opening {
+    /// The app has just started.
+    pub is_start: bool,
+    /// The list was read for this.
+    pub read: Option<Opened>,
+    pub opens: Opens,
 }
 
 /// Opens the session, once: a list that can't be read isn't read again until the next start.
@@ -89,8 +89,8 @@ fn open(device: Headers) -> Result<Opened, ListError> {
 
 /// Everything between the app's start and its first page: what is saved is read, taken over from older versions and cleared
 /// of servers without an account, and a saved login is prepared for its client. Later it says what to open whenever the open
-/// account is another one.
-fn open_page(device: Headers) -> Result<Opening, String> {
+/// account is another one. `device`: what every request says of this app and this device.
+pub fn open_page(device: Headers) -> Result<Opening, SessionError> {
     #[cfg(windows)]
     crate::film_network::start(|| {
         if let Some(session) = here() {
@@ -98,10 +98,10 @@ fn open_page(device: Headers) -> Result<Opening, String> {
         }
     });
     let is_first = APP.get().is_none();
-    let opened = open(device).map_err(|error| error.to_string())?;
-    let session = here().ok_or_else(|| ListError::Unreadable.to_string())?;
+    let opened = open(device)?;
+    let session = here().ok_or(ListError::Unreadable)?;
     let is_start = !session.open().has_started;
-    let opens = session.open_page().map_err(|error| error.to_string())?;
+    let opens = session.open_page()?;
     Ok(Opening {
         is_start,
         read: is_first.then_some(opened),
@@ -109,23 +109,17 @@ fn open_page(device: Headers) -> Result<Opening, String> {
     })
 }
 
-/// The lists that the pages work with: number 0 is the app's own, the others are made up.
-fn with_list<T>(list: u64, work: impl FnOnce(&SavedList) -> T) -> Result<T, String> {
-    if list == 0 {
-        let session = here().ok_or_else(|| ListError::Unreadable.to_string())?;
-        return Ok(work(&session.list));
+/// The app comes on screen, or leaves it. It may do so before its list was read.
+pub fn set_on_screen(is_on_screen: bool) {
+    IS_OFF_SCREEN.store(!is_on_screen, Ordering::Relaxed);
+    if let Some(session) = here() {
+        session.set_on_screen(is_on_screen);
     }
-    #[cfg(feature = "debug-probes")]
-    if let Some(list) = super::preview::list(list) {
-        return Ok(work(&list));
-    }
-    Err("there is no such list".to_owned())
 }
 
 #[derive(Deserialize)]
 struct KnownArguments {
-    list: u64,
-    /// The one the caller has.
+    /// The version that the caller has.
     version: u64,
 }
 
@@ -136,265 +130,27 @@ struct KnownList<'a> {
 }
 
 fn known_list(arguments: &KnownArguments) -> Result<Vec<u8>, String> {
-    with_list(arguments.list, |list| {
-        // The version first: a change in between is seen the next time.
-        let version = list.version();
-        if version == arguments.version {
-            return answer(());
-        }
-        let state = &*list.state();
-        answer(KnownList { version, state })
-    })?
-}
-
-/// A change of a list that has nothing to do with whoever is signed in.
-#[derive(Deserialize)]
-struct ListChange {
-    list: u64,
-    #[serde(flatten)]
-    what: Change,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "do", rename_all = "snake_case")]
-enum Change {
-    ApproveHttp {
-        server: String,
-    },
-    LearnName {
-        server: String,
-        name: String,
-    },
-    RemoveServer {
-        id: String,
-    },
-    // The app's own list changes together with the session.
-    #[cfg(feature = "debug-probes")]
-    AddServer {
-        server: String,
-        name: Option<String>,
-        verified_id: Option<String>,
-    },
-    #[cfg(feature = "debug-probes")]
-    OpenAccount {
-        server_id: String,
-        account_id: Option<String>,
-    },
-    #[cfg(feature = "debug-probes")]
-    RemoveAccount {
-        id: String,
-        removes_server: bool,
-    },
-}
-
-fn change(list: &SavedList, what: Change) -> Result<(), ListError> {
-    match what {
-        Change::ApproveHttp { server } => list.approve_http(&server),
-        Change::LearnName { server, name } => list.learn_name(&server, &name),
-        Change::RemoveServer { id } => list.remove_server(&id).map(drop),
-        #[cfg(feature = "debug-probes")]
-        Change::AddServer {
-            server,
-            name,
-            verified_id,
-        } => list.add_and_activate(&server, name, verified_id),
-        #[cfg(feature = "debug-probes")]
-        Change::OpenAccount {
-            server_id,
-            account_id,
-        } => list.activate_account(&server_id, account_id),
-        #[cfg(feature = "debug-probes")]
-        Change::RemoveAccount { id, removes_server } => {
-            list.remove_account(&id, removes_server).map(drop)
-        }
+    let session = here().ok_or_else(|| ListError::Unreadable.to_string())?;
+    // The version first: a change in between is seen the next time.
+    let version = session.list.version();
+    if version == arguments.version {
+        return answer(());
     }
-}
-
-#[derive(Deserialize)]
-struct ServerOfList {
-    list: u64,
-    server: String,
-}
-
-#[derive(Deserialize)]
-struct NewServer {
-    server: String,
-    name: Option<String>,
-    verified_id: Option<String>,
-    shown: Shown,
-}
-
-#[derive(Deserialize)]
-struct OtherAccount {
-    server_id: String,
-    account_id: Option<String>,
-    shown: Shown,
-}
-
-#[derive(Deserialize)]
-struct Leaving {
-    /// Of the account; empty for the open one.
-    #[serde(default)]
-    id: String,
-    removes_server: bool,
-}
-
-/// For the host, which also logs whether the app is starting.
-#[derive(Serialize)]
-struct Opening {
-    is_start: bool,
-    /// The list was read for this.
-    read: Option<Opened>,
-    #[serde(flatten)]
-    opens: Opens,
-}
-
-/// The questions that the host can still end, by the number it gave them.
-static ASKED: Mutex<Vec<(u64, Arc<Stop>)>> = Mutex::new(Vec::new());
-
-#[derive(Deserialize)]
-struct CountsArguments {
-    list: u64,
-    ticket: u64,
-}
-
-/// The end of this question. It can come before the question itself, which then asks nothing.
-fn asked(ticket: u64) -> Arc<Stop> {
-    let mut all = lock(&ASKED);
-    if let Some((_, stop)) = all.iter().find(|(asked, _)| *asked == ticket) {
-        return stop.clone();
-    }
-    let stop = Arc::<Stop>::default();
-    all.push((ticket, stop.clone()));
-    stop
-}
-
-/// Waits for every server, so it is not for the UI thread.
-fn read_counts(arguments: &CountsArguments) -> Result<usize, String> {
-    let CountsArguments { list, ticket } = *arguments;
-    let stop = asked(ticket);
-    let changed = if list == 0 {
-        Ok(here().map_or(0, |session| session.read_profile_counts(&stop)))
-    } else {
-        made_up_counts(list, &stop)
-    };
-    lock(&ASKED).retain(|(asked, _)| *asked != ticket);
-    changed
-}
-
-#[cfg(feature = "debug-probes")]
-fn made_up_counts(list: u64, stop: &Stop) -> Result<usize, String> {
-    with_list(list, |list| super::preview::read_counts(list, stop))
-}
-
-#[cfg(not(feature = "debug-probes"))]
-fn made_up_counts(_: u64, _: &Stop) -> Result<usize, String> {
-    Ok(0)
+    let state = &*session.list.state();
+    answer(KnownList { version, state })
 }
 
 pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     match name {
         "saved_list.known" => known_list(&argument(name, input)?),
-        "saved_list.change" => {
-            let ListChange { list, what } = argument(name, input)?;
-            let changed = with_list(list, |list| change(list, what))?;
-            answer(changed.map_err(|error| error.to_string())?)
-        }
-        "saved_list.requires_http_approval" => {
-            let ServerOfList { list, server } = argument(name, input)?;
-            answer(with_list(list, |list| {
-                list.requires_http_approval(&server)
-            })?)
-        }
-        #[cfg(feature = "debug-probes")]
-        "saved_list.preview" => answer(super::preview::open()),
-        "app.open_page" => {
-            let StartArguments { device } = argument(name, input)?;
-            answer(open_page(device)?)
-        }
-        "app.read_profile_counts" => answer(read_counts(&argument(name, input)?)?),
-        "app.stop_profile_counts" => {
-            let ticket: u64 = argument(name, input)?;
-            asked(ticket).stop();
-            answer(())
-        }
-        // Without a list the app has no session, and nobody misses what follows from these.
+        // Without a list the app has no session, and nobody misses what it would say.
         "app.known" => answer(here().map(|session| session.known())),
         "app.set_on_screen" => {
-            let is_on_screen: bool = argument(name, input)?;
-            IS_OFF_SCREEN.store(!is_on_screen, Ordering::Relaxed);
-            if let Some(session) = here() {
-                session.set_on_screen(is_on_screen);
-            }
+            set_on_screen(argument(name, input)?);
             answer(())
         }
-        "app.retry" => {
-            if let Some(session) = here() {
-                session.retry();
-            }
-            answer(())
-        }
-        _ => {
-            let session = here().ok_or_else(|| ListError::Unreadable.to_string())?;
-            of_session(session, name, input)
-        }
-    }
-}
-
-fn of_session(session: &AppSession, name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-    match name {
-        "app.open_saved" => {
-            let server: String = argument(name, input)?;
-            done(session.open_saved(&server))
-        }
-        "app.persist" => done(session.persist(&argument(name, input)?)),
-        "app.keep_sign_in" => done(session.keep_sign_in(argument(name, input)?)),
-        "app.activate_server" => {
-            let NewServer {
-                server,
-                name,
-                verified_id,
-                shown,
-            } = argument(name, input)?;
-            done(session.activate_server(&server, name, verified_id, &shown))
-        }
-        "app.switch_account" => {
-            let OtherAccount {
-                server_id,
-                account_id,
-                shown,
-            } = argument(name, input)?;
-            done(session.switch_account(&server_id, account_id, &shown))
-        }
-        "app.clear_profile" => done(session.clear_profile()),
-        "app.forget_profile" => {
-            let profile: String = argument(name, input)?;
-            done(session.forget_profile(Some(&profile)))
-        }
-        "app.learn_username" => {
-            let username: Option<String> = argument(name, input)?;
-            done(session.learn_username(username.as_deref()))
-        }
-        "app.remove_server" => {
-            let id: String = argument(name, input)?;
-            done(session.remove_server(&id))
-        }
-        "app.sign_out_account" => {
-            let Leaving { id, removes_server } = argument(name, input)?;
-            done(session.sign_out_account(&id, removes_server))
-        }
-        "app.sign_out" => {
-            let Leaving { removes_server, .. } = argument(name, input)?;
-            done(session.sign_out(removes_server))
-        }
-        // Waits for the servers, so it is not for the UI thread.
-        "app.revoke" => answer(session.revoke(argument(name, input)?)),
         _ => Err(format!("unknown function {name}")),
     }
-}
-
-fn done(result: Result<impl Serialize, SessionError>) -> Result<Vec<u8>, String> {
-    answer(result.map_err(|error| error.to_string())?)
 }
 
 fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {

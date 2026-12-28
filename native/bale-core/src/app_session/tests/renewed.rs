@@ -1,5 +1,7 @@
 //! Where a renewed login is saved: for the account that asked, or nowhere.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::*;
 use crate::account_calls::profiles;
 use crate::api::Stop;
@@ -37,7 +39,7 @@ fn late() -> Late {
 
 impl Late {
     /// The server renews alex's login, and `meanwhile` happens before its answer arrives.
-    fn renews(&self, meanwhile: impl FnOnce(&App)) -> ApiSession {
+    fn renews(&self, meanwhile: impl FnOnce(&App)) -> Arc<ApiSession> {
         let ends = |account: &mut SavedAccount| {
             account.access_token_expires_at = moment::text(1_000_000_000_000);
         };
@@ -124,7 +126,7 @@ fn a_renewal_that_returns_after_another_account_opened_is_saved_for_its_own() {
 fn a_sign_out_that_overtakes_the_renewal_leaves_nothing_behind() {
     let late = late();
     late.renews(|app| {
-        app.session.sign_out(false).unwrap();
+        let _ = app.session.sign_out(false).unwrap();
     });
     assert_eq!(late.app.stored(&late.alex), [None, None, None]);
     assert_eq!(late.app.account(&late.alex.id), None);
@@ -135,7 +137,7 @@ fn a_sign_out_from_another_account_overtakes_it_as_well() {
     let late = late();
     late.renews(|app| {
         app.open(&late.sam);
-        app.session.sign_out_account(&late.alex.id, false).unwrap();
+        let _ = app.session.sign_out_account(&late.alex.id, false).unwrap();
     });
     assert_eq!(late.app.stored(&late.alex), [None, None, None]);
 }
@@ -172,33 +174,53 @@ fn the_same_account_opened_again_goes_on_with_the_new_login() {
     assert_eq!(late.app.stored(&late.alex), new_login_of("alex"));
 }
 
-/// Hears what the host hears.
-#[derive(Default)]
-struct Host(Mutex<Vec<&'static str>>);
+/// Shows the sign-in page, which takes a moment, and notes whether the request had failed by then.
+struct SignInPage {
+    session: Weak<AppSession>,
+    has_failed: Arc<AtomicBool>,
+    noted: Arc<Mutex<Vec<Noted>>>,
+}
 
-impl Owner for Host {
-    fn renewed(&self, _renewed: &Renewed) {
-        lock(&self.0).push("renewed");
-    }
+/// Whether the request had failed by then, and what came of the login.
+type Noted = (bool, Result<bool, SessionError>);
 
-    fn ended(&self) {
-        lock(&self.0).push("ended");
+impl Listener for SignInPage {
+    fn heard(&self, _news: News) {}
+
+    fn login_over(&self, sign_in: &Arc<SignIn>) {
+        std::thread::sleep(Duration::from_millis(50));
+        let has_failed = self.has_failed.load(Ordering::Acquire);
+        let expired = self.session.upgrade().unwrap().expire(sign_in);
+        lock(&self.noted).push((has_failed, expired));
     }
 }
 
 #[test]
-fn the_host_still_hears_of_its_own_client() {
+fn a_login_that_is_over_is_shown_before_the_request_fails_and_the_account_stays_saved() {
     let app = app();
     let server = TestServer::start(|_| Reply::status(401));
     app.uses(&server);
-    app.add("alex");
-    let address = active(&app.session.list.state()).unwrap().url.clone();
-    app.session.open_saved(&address).unwrap();
-    let client = ApiSession::of_viewer(address.clone(), Vec::new());
-    let host = Arc::<Host>::default();
-    sign_in(&client).belongs_to(host.clone());
-    app.session.connect(&address, sign_in(&client)).unwrap();
-    assert!(client.with_login(&Stop::default(), profiles::list).is_err());
-    assert_eq!(*lock(&host.0), ["ended"]);
-    assert_eq!(app.session.expire(sign_in(&client)), Ok(true));
+    let alex = app.add("alex");
+    let (has_failed, noted) = <(Arc<AtomicBool>, Arc<Mutex<Vec<_>>>)>::default();
+    app.session.listen(Box::new(SignInPage {
+        session: Arc::downgrade(&app.session),
+        has_failed: has_failed.clone(),
+        noted: noted.clone(),
+    }));
+    let client = app.client();
+    std::thread::scope(|threads| {
+        for _ in 0..2 {
+            threads.spawn(|| {
+                assert!(client.with_login(&Stop::default(), profiles::list).is_err());
+                has_failed.store(true, Ordering::Release);
+            });
+        }
+    });
+    // Once, however many requests waited.
+    assert_eq!(*lock(&noted), [(false, Ok(true))]);
+    let saved = app.account(&alex.id).unwrap();
+    assert!(saved.needs_sign_in);
+    assert_eq!(app.stored(&alex), [None, None, None]);
+    // Whoever signs in again does so with the client that is still there.
+    assert!(Arc::ptr_eq(&app.session.client().unwrap(), &client));
 }

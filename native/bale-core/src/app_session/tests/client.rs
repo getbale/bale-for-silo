@@ -4,13 +4,6 @@ use super::*;
 use crate::account_calls::session::{Account, Tokens};
 use crate::app_session::handover::{self, Login};
 
-fn shown(name: &str) -> Shown {
-    Shown {
-        name: some(name),
-        picture: some("https://example.com/picture.png"),
-    }
-}
-
 fn silent() -> TestServer {
     TestServer::start(|_| Reply::status(503))
 }
@@ -18,8 +11,7 @@ fn silent() -> TestServer {
 #[test]
 fn no_client_is_made_for_http_before_the_viewer_agreed() {
     let app = app();
-    let client = ApiSession::of_viewer("http://192.0.2.1".into(), Vec::new());
-    let refused = app.session.connect("http://192.0.2.1", sign_in(&client));
+    let refused = app.session.connect("http://192.0.2.1");
     assert!(matches!(refused, Err(SessionError::List(_))));
     assert!(app.session.sign_in().is_none());
 }
@@ -48,8 +40,9 @@ fn a_profile_that_is_opened_is_saved_with_its_proof() {
     app.uses(&server);
     let alex = app.add("alex");
     let client = app.client();
-    sign_in(&client).use_profile(some("p1"), some("proof"));
-    app.session.persist(&shown("One")).unwrap();
+    (app.session)
+        .open_profile("p1", some("proof"), shown("One"))
+        .unwrap();
     let saved = app.account(&alex.id).unwrap();
     assert_eq!(saved.profile_id, some("p1"));
     assert_eq!(saved.profile_name, some("One"));
@@ -63,7 +56,7 @@ fn a_profile_that_is_opened_is_saved_with_its_proof() {
 
     // Who's watching has no profile: the last pick stays, but its proof doesn't.
     sign_in(&client).use_profile(None, None);
-    app.session.persist(&Shown::default()).unwrap();
+    app.session.persist().unwrap();
     assert_eq!(app.account(&alex.id).unwrap().profile_name, some("One"));
     assert_eq!(app.stored(&alex)[2], None);
 }
@@ -73,9 +66,10 @@ fn who_switches_the_profile_leaves_no_pick_and_no_proof() {
     let (app, server) = (app(), silent());
     app.uses(&server);
     let alex = app.add("alex");
-    let client = app.client();
-    sign_in(&client).use_profile(some("p1"), some("proof"));
-    app.session.persist(&shown("One")).unwrap();
+    app.client();
+    (app.session)
+        .open_profile("p1", some("proof"), shown("One"))
+        .unwrap();
     app.session.clear_profile().unwrap();
     let saved = app.account(&alex.id).unwrap();
     let pick = (saved.profile_id, saved.profile_name, saved.profile_avatar);
@@ -89,9 +83,10 @@ fn only_the_deleted_profile_is_forgotten() {
     let (app, server) = (app(), silent());
     app.uses(&server);
     let alex = app.add("alex");
-    let client = app.client();
-    sign_in(&client).use_profile(some("p1"), None);
-    app.session.persist(&shown("One")).unwrap();
+    app.client();
+    (app.session)
+        .open_profile("p1", None, shown("One"))
+        .unwrap();
     app.session.forget_profile(Some("p2")).unwrap();
     assert_eq!(app.account(&alex.id).unwrap().profile_id, some("p1"));
     app.session.forget_profile(Some("p1")).unwrap();
@@ -107,20 +102,33 @@ fn another_account_opens_after_the_one_before_was_saved() {
     let client = app.client();
     sign_in(&client).use_profile(some("p1"), some("proof"));
     let id = Some(sam.id.clone());
-    app.session
-        .switch_account(&sam.server_id, id, &shown("One"))
-        .unwrap();
+    app.session.switch_account(&sam.server_id, id).unwrap();
     assert_eq!(app.account(&alex.id).unwrap().profile_id, some("p1"));
     assert_eq!(app.stored(&alex)[2], some("proof"));
     assert!(app.session.sign_in().is_none());
     // From here on the old client's login is nobody's: nothing of it is saved for the one that is open now.
-    app.session.persist(&shown("Two")).unwrap();
+    sign_in(&client).use_profile(some("p2"), None);
+    app.session.persist().unwrap();
+    assert_eq!(app.account(&alex.id).unwrap().profile_id, some("p1"));
     let next = app.client();
     assert_eq!(
         held(&next),
         Some((some("sam access"), "sam refresh".into()))
     );
     assert_eq!(app.account(&sam.id).unwrap().profile_id, None);
+}
+
+#[test]
+fn a_client_that_is_let_go_forgets_its_accounts_profiles() {
+    let (app, server) = (app(), silent());
+    app.uses(&server);
+    app.add("alex");
+    let client = app.client();
+    let household = &client.memory.household;
+    household.become_sample();
+    assert!(!household.members().all.is_empty() && household.is_managed());
+    app.session.disconnect();
+    assert!(household.members().all.is_empty() && !household.is_managed());
 }
 
 #[test]
@@ -132,7 +140,7 @@ fn a_new_server_is_opened_by_nobody_yet() {
     let other = "https://other.example.com";
     let is_open = app
         .session
-        .activate_server(other, some("Other"), some("srv"), &Shown::default());
+        .activate_server(other, some("Other"), some("srv"));
     assert_eq!(is_open, Ok(false));
     assert!(app.session.sign_in().is_none());
     let state = app.session.list.state();
@@ -141,9 +149,7 @@ fn a_new_server_is_opened_by_nobody_yet() {
         Some(other)
     );
     let known = to_base_url(&server.base);
-    let is_open = app
-        .session
-        .activate_server(&known, None, None, &Shown::default());
+    let is_open = app.session.activate_server(&known, None, None);
     assert_eq!(is_open, Ok(true));
 }
 
@@ -231,22 +237,31 @@ fn the_accounts_name_is_learnt_once_and_never_lost() {
     assert_eq!(app.session.list.version(), version);
 }
 
+/// Counts the accounts at every change of the list.
+struct Accounts(Arc<Mutex<Vec<usize>>>, Weak<AppSession>);
+
+impl Listener for Accounts {
+    fn heard(&self, news: News) {
+        if news == News::List {
+            let state = self.1.upgrade().unwrap().list.state();
+            lock(&self.0).push(state.accounts.len());
+        }
+    }
+
+    fn login_over(&self, _sign_in: &Arc<SignIn>) {}
+}
+
 #[test]
-fn the_host_hears_of_every_change_of_the_list_once_it_can_be_read() {
+fn every_change_of_the_list_is_told_once_it_can_be_read() {
     let (app, server) = (app(), silent());
     app.uses(&server);
     let seen = Arc::<Mutex<Vec<usize>>>::default();
-    let (heard, session) = (seen.clone(), Arc::downgrade(&app.session));
-    app.session.listen(Box::new(move |news| {
-        if news == News::List {
-            let state = session.upgrade().unwrap().list.state();
-            lock(&heard).push(state.accounts.len());
-        }
-    }));
+    let accounts = Accounts(seen.clone(), Arc::downgrade(&app.session));
+    app.session.listen(Box::new(accounts));
     let sam = (app.session.list)
         .adopt_sign_in(some("u-sam"), some("sam"))
         .unwrap();
-    app.session.sign_out_account(&sam.id, false).unwrap();
+    let _ = app.session.sign_out_account(&sam.id, false).unwrap();
     assert_eq!(*lock(&seen), [1, 0]);
 }
 
@@ -274,20 +289,21 @@ fn the_server_is_looked_at_only_while_the_app_is_on_screen() {
     let server = TestServer::start(|_| json(INFO));
     app.uses(&server);
     app.add("alex");
-    let told = Arc::<Mutex<Vec<News>>>::default();
-    let heard = told.clone();
-    (app.session).listen(Box::new(move |news| lock(&heard).push(news)));
+    let hears = Hears::default();
+    app.session.listen(Box::new(hears.clone()));
     app.client();
     let version = || app.session.known().server_version;
     wait_until("the version", || version().is_some());
     assert_eq!(version(), some("abc123+dirty"));
-    let told_version = || lock(&told).contains(&News::ServerVersion);
+    let told_version = || lock(&hears.news).contains(&News::ServerVersion);
     wait_until("the news of the version", told_version);
     assert_eq!(server.requests().len(), 1);
     app.session.retry();
     app.session.set_on_screen(true);
     wait_until("the question", || server.requests().len() == 2);
-    wait_until("the news", || lock(&told).contains(&News::Reachability));
+    wait_until("the news", || {
+        lock(&hears.news).contains(&News::Reachability)
+    });
     assert!(!app.session.known().is_unreachable);
     for request in server.requests() {
         assert_eq!(request.path(), "/api/v2/system/info");
@@ -306,9 +322,7 @@ fn a_server_that_is_gone_is_shown_until_another_one_is_opened() {
     app.client();
     app.session.set_on_screen(true);
     wait_until("no answer", || app.session.known().is_unreachable);
-    app.session
-        .switch_account(&alex.server_id, None, &Shown::default())
-        .unwrap();
+    app.session.switch_account(&alex.server_id, None).unwrap();
     assert!(!app.session.known().is_unreachable);
     app.session.set_on_screen(false);
 }

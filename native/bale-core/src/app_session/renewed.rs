@@ -9,12 +9,10 @@ use super::{AppSession, moment};
 use crate::saved_servers::SavedAccount;
 use crate::sign_in::{Owner, Renewed, SignIn};
 
-/// Saves what the login of a client becomes, and passes on what it hears.
+/// Saves what the login of a client becomes, and says when it is over.
 pub(super) struct Keeper {
     session: Weak<AppSession>,
     sign_in: Weak<SignIn>,
-    /// Shows the way to sign in again.
-    host: Option<Arc<dyn Owner>>,
 }
 
 impl Keeper {
@@ -22,7 +20,6 @@ impl Keeper {
         Arc::new(Keeper {
             session: session.myself.clone(),
             sign_in: Arc::downgrade(sign_in),
-            host: sign_in.owner(),
         })
     }
 }
@@ -32,14 +29,14 @@ impl Owner for Keeper {
         if let (Some(session), Some(sign_in)) = (self.session.upgrade(), self.sign_in.upgrade()) {
             session.keep_renewed(&sign_in, renewed);
         }
-        if let Some(host) = &self.host {
-            host.renewed(renewed);
-        }
     }
 
     fn ended(&self) {
-        if let Some(host) = &self.host {
-            host.ended();
+        let both = (self.session.upgrade(), self.sign_in.upgrade());
+        if let (Some(session), Some(sign_in)) = both
+            && let Some(listener) = session.listener.get()
+        {
+            listener.login_over(&sign_in);
         }
     }
 }

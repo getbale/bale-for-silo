@@ -228,7 +228,7 @@ impl SignIn {
         *self.owner.lock().unwrap_or_else(PoisonError::into_inner) = Some(owner);
     }
 
-    pub(crate) fn owner(&self) -> Option<Arc<dyn Owner>> {
+    fn owner(&self) -> Option<Arc<dyn Owner>> {
         (self.owner.lock().unwrap_or_else(PoisonError::into_inner)).clone()
     }
 

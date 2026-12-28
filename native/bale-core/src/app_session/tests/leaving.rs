@@ -4,7 +4,6 @@ use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
-use crate::app_session::leaving::Left;
 
 /// What happened, in its order, and whether the app still had a client by then.
 #[derive(Clone, Default)]
@@ -78,7 +77,7 @@ struct Home {
     server: TestServer,
     sam: SavedAccount,
     alex: SavedAccount,
-    client: ApiSession,
+    client: Arc<ApiSession>,
 }
 
 /// Sam and alex are saved, and alex is open.
@@ -130,11 +129,11 @@ fn an_account_that_is_not_open_leaves_the_list_then_the_vault_then_the_server() 
     let session = &home.app.session;
     let left = session.sign_out_account(&home.sam.id, false).unwrap();
     assert_eq!(
-        (left.accounts, left.was_active, left.ends_client),
+        (left.accounts, left.was_active, left.ends_client()),
         (1, false, false)
     );
     assert_eq!(asked(&home.server), []);
-    assert_eq!(session.revoke(left.ticket), 0);
+    assert_eq!(session.tell_servers(left), 0);
     let order = [
         ("the list is written", true),
         ("a login is forgotten", true),
@@ -146,32 +145,57 @@ fn an_account_that_is_not_open_leaves_the_list_then_the_vault_then_the_server() 
     // Whoever is open notices nothing.
     assert!(sign_in(&home.client).known().is_signed_in);
     assert_eq!(home.app.stored(&home.alex)[1], some("alex refresh"));
-    // Told once.
-    assert_eq!(session.revoke(left.ticket), 0);
-    assert_eq!(asked(&home.server).len(), 2);
 }
 
 #[test]
-fn the_open_account_is_let_go_after_the_list_and_before_its_secrets() {
+fn the_open_account_leaves_the_list_then_its_client_then_the_vault_then_the_server() {
     let home = home();
-    let left = home.app.session.sign_out(false).unwrap();
-    let expected = Left {
-        accounts: 1,
-        was_active: false,
-        ends_client: true,
-        ticket: 0,
-    };
-    assert_eq!(left, expected);
+    let session = &home.app.session;
+    let left = session.sign_out(false).unwrap();
+    assert_eq!(
+        (left.accounts, left.was_active, left.ends_client()),
+        (1, false, true)
+    );
     let order = [
         ("the list is written", true),
         ("a login is forgotten", false),
     ];
     assert_eq!(home.diary.take(), order);
-    // The host stops the film first, and ends the session on the server with the client that it still has.
+    assert!(session.client().is_none());
     assert_eq!(asked(&home.server), []);
-    assert!(sign_in(&home.client).known().is_signed_in);
     assert_eq!(home.app.stored(&home.alex), NOTHING);
     assert_eq!(home.app.stored(&home.sam)[1], some("sam refresh"));
+    // Its own client ends its session on the server, and then knows nobody any more.
+    assert_eq!(session.tell_servers(left), 0);
+    assert_eq!(home.diary.take(), [("the server hears of it", false)]);
+    let logout = ("auth/logout".to_owned(), some("alex access"));
+    assert_eq!(asked(&home.server), [logout]);
+    assert!(!sign_in(&home.client).known().is_signed_in);
+}
+
+#[test]
+fn a_session_that_the_server_does_not_end_is_over_here_all_the_same() {
+    let (app, server) = (app(), TestServer::start(|_| Reply::Drop));
+    app.uses(&server);
+    app.add("alex");
+    let client = app.client();
+    let left = app.session.sign_out(false).unwrap();
+    // Only the others are counted: the open one is not somebody whom the log has to tell of.
+    assert_eq!(app.session.tell_servers(left), 0);
+    assert!(!sign_in(&client).known().is_signed_in);
+}
+
+#[test]
+fn whoever_is_not_signed_in_ends_nothing_on_the_server() {
+    let home = home();
+    let server = home.sam.server_id.clone();
+    home.app.session.switch_account(&server, None).unwrap();
+    let client = home.app.client();
+    let left = home.app.session.sign_out(true).unwrap();
+    assert!(left.ends_client() && left.was_active);
+    home.app.session.tell_servers(left);
+    assert_eq!(asked(&home.server), []);
+    assert!(!sign_in(&client).known().is_signed_in);
 }
 
 #[test]
@@ -180,18 +204,26 @@ fn a_server_goes_with_all_its_accounts_and_the_open_client_ends_its_own_session(
     let session = &home.app.session;
     let left = session.remove_server(&home.alex.server_id).unwrap();
     assert_eq!(
-        (left.accounts, left.was_active, left.ends_client),
+        (left.accounts, left.was_active, left.ends_client()),
         (2, true, true)
     );
-    assert_eq!(session.revoke(left.ticket), 0);
+    assert_eq!(asked(&home.server), []);
+    assert_eq!(session.tell_servers(left), 0);
     let order = [
         ("the list is written", true),
         ("a login is forgotten", false),
         ("a login is forgotten", false),
         ("the server hears of it", false),
+        ("the server hears of it", false),
     ];
     assert_eq!(home.diary.take(), order);
-    assert_eq!(asked(&home.server), ended_session());
+    // Both at once, so that nobody waits for the other.
+    let mut ended = asked(&home.server);
+    ended.sort();
+    let mut expected = ended_session().to_vec();
+    expected.push(("auth/logout".into(), some("alex access")));
+    expected.sort();
+    assert_eq!(ended, expected);
     let state = session.list.state();
     assert!(state.entries.is_empty() && state.accounts.is_empty());
     assert_eq!(home.app.stored(&home.sam), NOTHING);
@@ -204,15 +236,14 @@ fn a_list_that_cannot_be_written_leaves_every_session_usable() {
     let session = &home.app.session;
     home.diary.is_full.store(true, Ordering::Relaxed);
     let not_written = SessionError::List(ListError::NotWritten);
-    assert_eq!(
-        session.remove_server(&home.alex.server_id),
-        Err(not_written)
-    );
-    assert_eq!(
-        session.sign_out_account(&home.sam.id, true),
-        Err(not_written)
-    );
-    assert_eq!(session.sign_out(true), Err(not_written));
+    let refused = [
+        session.remove_server(&home.alex.server_id).err(),
+        session.sign_out_account(&home.sam.id, true).err(),
+        session.sign_out(true).err(),
+        session.switch_account(&home.sam.server_id, None).err(),
+        (session.activate_server("https://other.example.com", None, None)).err(),
+    ];
+    assert_eq!(refused, [Some(not_written); 5]);
     assert_eq!(home.diary.take(), []);
     assert_eq!(asked(&home.server), []);
     assert!(session.sign_in().is_some());
@@ -224,11 +255,11 @@ fn a_list_that_cannot_be_written_leaves_every_session_usable() {
 #[test]
 fn nothing_is_saved_for_an_account_that_is_gone() {
     let home = home();
-    home.app.session.sign_out(false).unwrap();
+    let _ = home.app.session.sign_out(false).unwrap();
     home.diary.take();
     sign_in(&home.client).use_profile(some("p1"), some("proof"));
     let session = &home.app.session;
-    session.persist(&Shown::default()).unwrap();
+    session.persist().unwrap();
     session
         .record_profile_count(sign_in(&home.client), 4)
         .unwrap();
@@ -243,7 +274,7 @@ fn nothing_is_saved_for_an_account_that_is_gone() {
 fn an_account_takes_its_server_with_it_when_the_viewer_wants_that() {
     let home = home();
     let session = &home.app.session;
-    session.sign_out(false).unwrap();
+    let _ = session.sign_out(false).unwrap();
     assert_eq!(session.list.state().entries.len(), 1);
     let left = session.sign_out_account(&home.sam.id, true).unwrap();
     assert!(left.was_active);
@@ -255,9 +286,9 @@ fn a_server_without_an_account_can_be_left_too() {
     let (app, server) = (app(), TestServer::start(|_| Reply::status(503)));
     app.uses(&server);
     let left = app.session.sign_out(false).unwrap();
-    assert_eq!((left.accounts, left.ends_client), (0, false));
+    assert_eq!((left.accounts, left.ends_client()), (0, false));
     assert_eq!(app.session.list.state().entries.len(), 1);
-    app.session.sign_out(true).unwrap();
+    let _ = app.session.sign_out(true).unwrap();
     assert!(app.session.list.state().entries.is_empty());
 }
 
@@ -269,7 +300,7 @@ fn a_login_that_is_worth_nothing_or_may_not_be_sent_is_not_revoked() {
     let robin = home.app.add("robin");
     session.list.mark_needs_sign_in(&robin.id).unwrap();
     let left = session.sign_out_account(&robin.id, false).unwrap();
-    session.revoke(left.ticket);
+    session.tell_servers(left);
     assert_eq!(asked(&home.server), []);
     // The viewer agreed to one address without encryption, not to every one.
     session
@@ -279,7 +310,7 @@ fn a_login_that_is_worth_nothing_or_may_not_be_sent_is_not_revoked() {
     let kim = home.app.add("kim");
     assert_ne!(&kim.server_id, server);
     let left = session.sign_out_account(&kim.id, true).unwrap();
-    assert_eq!(session.revoke(left.ticket), 0);
+    assert_eq!(session.tell_servers(left), 0);
 }
 
 #[test]
@@ -289,7 +320,7 @@ fn who_can_not_be_told_is_counted() {
     app.uses(&server);
     let sam = app.add("sam");
     let left = app.session.sign_out_account(&sam.id, false).unwrap();
-    assert_eq!(app.session.revoke(left.ticket), 1);
+    assert_eq!(app.session.tell_servers(left), 1);
     assert_eq!(app.stored(&sam), NOTHING);
 }
 
@@ -303,7 +334,7 @@ fn an_unknown_account_or_server_is_refused() {
 }
 
 /// A server that ended every session.
-fn ended() -> (App, TestServer, SavedAccount, ApiSession) {
+fn ended() -> (App, TestServer, SavedAccount, Arc<ApiSession>) {
     let app = app();
     let server = TestServer::start(|_| Reply::status(401));
     app.uses(&server);
@@ -326,6 +357,19 @@ fn a_session_that_the_server_ended_asks_once_to_sign_in_again() {
     assert_eq!(saved.username, some("alex"));
     assert_eq!(app.stored(&alex), NOTHING);
     assert_eq!(open_account(&app.session.list.state()).unwrap().id, alex.id);
+}
+
+#[test]
+fn nobody_acts_once_the_login_is_over_and_nothing_leads_back() {
+    let (app, _server, _, client) = ended();
+    let session = &app.session;
+    session.open_profile("p1", None, shown("Alex")).unwrap();
+    session.close_profile().unwrap();
+    session.open_profile("p2", None, shown("Kim")).unwrap();
+    sign_in(&client).forget();
+    assert_eq!(session.expire(sign_in(&client)), Ok(true));
+    assert_eq!(session.shown(), Shown::default());
+    assert!(session.check_closed_profile().is_none());
 }
 
 #[test]

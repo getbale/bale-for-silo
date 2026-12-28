@@ -122,6 +122,7 @@ pub mod saved_servers;
 pub mod seek_watchdog;
 pub mod segment_media;
 pub mod server_address;
+pub mod server_host;
 pub mod server_probe;
 pub mod session_memory;
 mod setting_value;

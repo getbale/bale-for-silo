@@ -1,5 +1,5 @@
 //! The app's session: the saved servers and accounts, the server that the app works with, and whoever is signed in there.
-//! It says what changed and which page has to open; the pages themselves are the host's.
+//! It says what changed and which page has to open; the pages themselves are native/bale-app's.
 //!
 //! What ends for an account ends in one order, so that a failure in between leaves nothing half done: first the list without
 //! it is written, then its client is let go, then its secrets are forgotten, and only then the server hears of it.
@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use serde::Serialize;
 
+use crate::api_session::ApiSession;
 use crate::app_storage::{StoreError, Stores};
 use crate::saved_servers::{SavedAccount, SavedServerState, to_base_url};
 use crate::sign_in::{Headers, SignIn};
@@ -21,39 +22,48 @@ pub mod handover;
 mod leaving;
 pub mod moment;
 #[cfg(feature = "debug-probes")]
-mod preview;
+pub mod preview;
+mod profile;
 mod reachability;
 mod renewed;
 pub mod saved_list;
 mod saved_logins;
 mod start;
 
-pub use calls::{call, here};
+pub use calls::{Opened, Opening, call, here, open_page};
 pub use client::Shown;
+pub use leaving::Left;
+pub use profile::ClosedCheck;
 pub use reachability::Reached;
 
 use client::Client;
-use leaving::Revocations;
 use saved_list::{ListError, SavedList, active, open_account};
 use saved_logins::SavedLogins;
+pub use start::Opens;
 use start::Prepared;
 
-/// Something that the host has to look at again.
+/// Something that a page has to look at again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(i32)]
 pub enum News {
     /// The saved servers and accounts.
-    List = 1,
+    List,
     /// Whether the server can be reached.
-    Reachability = 2,
+    Reachability,
     /// The server said which version it is, or that nobody knows.
-    ServerVersion = 3,
+    ServerVersion,
     /// The device joined another network.
-    Network = 4,
+    Network,
 }
 
-/// Runs on any thread, and only passes it on.
-pub type Hear = Box<dyn Fn(News) + Send + Sync>;
+/// Whoever shows the session. Both are called on any thread.
+pub trait Listener: Send + Sync {
+    /// It only passes it on.
+    fn heard(&self, news: News);
+
+    /// The server ended the session of this login, which is forgotten already: [`AppSession::expire`] says what follows. It
+    /// returns once the sign-in page is open, because every request that waits fails then, and no page may show that first.
+    fn login_over(&self, sign_in: &Arc<SignIn>);
+}
 
 /// Why a change of the session didn't happen, or not wholly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,9 +104,8 @@ pub struct AppSession {
     device: Headers,
     /// Never held while a store or the server is asked: the UI thread waits for it.
     open: Mutex<Open>,
-    revocations: Mutex<Revocations>,
-    hear: OnceLock<Hear>,
-    /// For the questions that no page of the host waits for.
+    listener: OnceLock<Box<dyn Listener>>,
+    /// For the questions that no page waits for.
     myself: std::sync::Weak<AppSession>,
 }
 
@@ -121,13 +130,15 @@ impl Default for Open {
     }
 }
 
-/// What the host shows of it.
+/// What everybody may know of the open server.
 #[derive(Serialize)]
 pub struct Known {
     /// The server doesn't answer.
     pub is_unreachable: bool,
     /// What the server says it runs, for logs only.
     pub server_version: Option<String>,
+    /// The open server's address, without a slash at its end.
+    pub server: Option<String>,
 }
 
 impl AppSession {
@@ -145,26 +156,40 @@ impl AppSession {
                 logins: SavedLogins::new(stores),
                 device,
                 open: Mutex::default(),
-                revocations: Mutex::default(),
-                hear: OnceLock::new(),
+                listener: OnceLock::new(),
                 myself: myself.clone(),
             }
         })
     }
 
-    /// Who hears of what changed. Once: the host lives as long as the app.
-    pub fn listen(&self, hear: Hear) {
-        let _ = self.hear.set(hear);
+    /// What this device keeps.
+    pub fn stores(&self) -> &'static Stores {
+        self.stores
+    }
+
+    /// Who hears of what changed. Once: it lives as long as the app.
+    pub fn listen(&self, listener: Box<dyn Listener>) {
+        let _ = self.listener.set(listener);
     }
 
     fn tell(&self, news: News) {
-        if let Some(hear) = self.hear.get() {
-            hear(news);
+        if let Some(listener) = self.listener.get() {
+            listener.heard(news);
         }
     }
 
     fn open(&self) -> MutexGuard<'_, Open> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Something of the open client; None: there is none. No store and no server is asked in `work`.
+    fn with_client<T>(&self, work: impl FnOnce(&mut Client) -> T) -> Option<T> {
+        self.open().client.as_mut().map(work)
+    }
+
+    /// The session that every page reads with. None: the app works with no server.
+    pub fn client(&self) -> Option<Arc<ApiSession>> {
+        self.with_client(|client| client.session.clone())
     }
 
     pub fn known(&self) -> Known {
@@ -173,6 +198,7 @@ impl AppSession {
         Known {
             is_unreachable: client.is_some_and(|c| c.reachability.reached() == Reached::No),
             server_version: client.and_then(|client| client.server_version.clone()),
+            server: client.map(|client| client.session.shown_address().to_owned()),
         }
     }
 
@@ -208,7 +234,10 @@ impl AppSession {
         let (server, account) = {
             let open = self.open();
             let client = open.client.as_ref().filter(|c| c.is(sign_in))?;
-            (client.server.clone(), client.account.clone()?)
+            (
+                client.session.shown_address().to_owned(),
+                client.account.clone()?,
+            )
         };
         let state = self.list.state();
         let is_its_server = active(&state).is_some_and(|active| active.url == server);
@@ -218,7 +247,7 @@ impl AppSession {
 
     /// The open client's login; None: there is no client.
     fn sign_in(&self) -> Option<Arc<SignIn>> {
-        self.open().client.as_ref().map(|c| c.sign_in.clone())
+        self.with_client(|client| client.sign_in.clone())
     }
 
     /// Nobody acts any more, and nobody is remembered to: Who's watching asks again.
@@ -277,6 +306,7 @@ fn is_active(state: &SavedServerState, server: &str) -> bool {
     active(state).is_some_and(|active| active.url == to_base_url(server))
 }
 
+#[cfg(any(test, feature = "debug-probes"))]
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
