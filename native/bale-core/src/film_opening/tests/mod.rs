@@ -1,4 +1,5 @@
 mod recorded;
+mod rule_cases;
 mod rules;
 mod settings_cases;
 
