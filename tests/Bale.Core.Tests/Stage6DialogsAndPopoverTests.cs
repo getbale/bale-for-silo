@@ -43,33 +43,34 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.DoesNotContain("SkylineDialog", File.ReadAllText(Path.Combine(XboxXamlRoot, "Themes", "Skyline.xaml")), StringComparison.Ordinal);
     }
 
-    /// <summary>Hidden first, XAML would hand the focus to the shell's bar.</summary>
+    /// <summary>What had the focus in the player gets it back, and what is drawn doesn't need it: its element has it already.</summary>
     [Fact]
-    public void TheLayerGivesFocusBackWhileItStillHasIt()
+    public void TheLayerGivesFocusBack()
     {
         var layer = Source("Services", "OverlayLayer.Focus.cs");
-        InOrder(Method(layer, "private static void GiveFocusBack()"), "LetFocusGo();", "ReturnFocus();");
-        Assert.DoesNotContain("Collapsed", Method(layer, "private static void GiveFocusBack()"), StringComparison.Ordinal);
-        InOrder(Method(layer, "private static void LeaveFocusPlace()"), "ReturnFocus();", "host.Visibility = Visibility.Collapsed;");
-        InOrder(Method(layer, "private static void TakeFocus("), "_heldRoot.GettingFocus += KeepFocus;", "host.Focus(FocusState.Programmatic)");
-        InOrder(Method(layer, "private static void KeepFocus("), "args.TrySetNewFocusedElement(_host)", "args.Cancel = true;");
+        InOrder(Method(layer, "private static void TakeFocus("), "if (HoldsFocus) return;", "_hadFocus = ", "HoldsFocus = true;");
+        InOrder(Method(layer, "private static void GiveFocusBack()"), "if (!HoldsFocus) return;", "HoldsFocus = false;", "_hadFocus?.Focus(FocusState.Programmatic);");
+        InOrder(Method(layer, "private static void LeaveFocus()"), "GiveFocusBack();", "_hadFocus = null;", "Layer.Reset();");
+        InOrder(Method(Source("Services", "PagesWindow.Focus.cs"), "private static void GuardFocus("), "MayHaveFocus(args.NewFocusedElement)",
+            "args.TrySetNewFocusedElement(_element)", "args.Cancel = true;");
     }
 
-    /// <summary>What App.xaml.cs does with every key of a page: its handlers never see one in the layer's popup.</summary>
+    /// <summary>Before the player, which would otherwise pause or seek behind a dialog.</summary>
     [Fact]
-    public void KeysInTheLayerFollowTheWindowsRules()
+    public void KeysGoToTheLayerFirst()
     {
-        var keys = Method(Source("Services", "OverlayLayer.Focus.cs"), "private static void OnKey(");
-        InOrder(keys, "UiCollection.NoteInput();", "PageFrame.IsTransitioning", "bale_app_overlays_key((int)e.OriginalKey", "NeverPages(e.Key)", "e.Handled = true;");
+        InOrder(Method(Source("App.xaml.cs"), "private static void OnPreviewKeyDown("), "UiCollection.NoteInput();", "PagesWindow.DropsKey(", "OverlayLayer.OnKey(e, isDown: true);",
+            "transport.HandlePlayerKey(");
+        InOrder(Method(Source("Services", "OverlayLayer.Focus.cs"), "internal static void OnKey("), "PagesWindow.Key(e, isDown) || NeverPages(e.Key)", "e.Handled = true;");
     }
 
+    /// <summary>Who has a use for Back, and in which order, is native/bale-app/src/navigation/tests's.</summary>
     [Fact]
-    public void BackAsksTheLayerBeforeThePage()
+    public void EveryBackGoesTheSameWay()
     {
         var app = Source("App.xaml.cs");
-        InOrder(Method(app, "internal static bool GoBack(Frame frame)"), "PageFrame.IsTransitioning", "OverlayLayer.TakesBack()", "page.OnBack()", "frame.GoBack();");
-        Assert.Contains("frame.Content is ShellPage shell && OverlayLayer.AskToLeave(shell, shell.CaptureBarFocus());", app, StringComparison.Ordinal);
-        Assert.Equal(2, app.Split("args.Handled = GoBack(frame) || AskToLeave(frame);").Length - 1);
+        Assert.Equal(2, app.Split("args.Handled = PagesWindow.GoBack();").Length - 1);
+        Assert.Contains("_isOpen && bale_app_window_back() != 0;", Source("Services", "PagesWindow.cs"));
     }
 
     [Fact]
@@ -78,14 +79,7 @@ public sealed class Stage6DialogsAndPopoverTests
         var questions = Source("Services", "OverlayLayer.Questions.cs");
         InOrder(Method(questions, "internal static void AskToSignOut("), "AccountsSettings.SignOutTitle(account)",
             "OverlayAsk.SignOut(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut)",
-            "if (isConfirmed) signOut(RemovesServer);", "else stays();");
-    }
-
-    [Fact]
-    public void AQuestionOfThePageGoesWithIt()
-    {
-        foreach (var page in new[] { "ShellPage.xaml.cs", "RustAppPage.xaml.cs" })
-            Assert.Contains("OverlayLayer.LeaveQuestion(this);", Method(Source(page), "protected override void OnNavigatedFrom("), StringComparison.Ordinal);
+            "WindowEvent.SignOutAnswered(isConfirmed ? RemovesServer : null)");
     }
 
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));

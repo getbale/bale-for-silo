@@ -5,7 +5,7 @@ use bale_core::title_choice::Launch;
 use super::*;
 use crate::host::Play;
 
-fn auto() -> Launch {
+pub(super) fn auto() -> Launch {
     Launch {
         file_id: None,
         edition_id: None,

@@ -21,7 +21,7 @@ public sealed class PlayerAwayWiringTests
     public void AReturnToTheAppClosesThePlayer()
     {
         var back = Method(Source("PlayerPage.xaml.cs"), "Task RestoreAfterBackgroundAsync()");
-        Assert.Contains("frame.GoBack();", back);
+        Assert.Contains("PagesWindow.LeavePlayer(this);", back);
         Assert.DoesNotContain("ShowErrorAsync", back);
         Assert.DoesNotContain("StartAttemptAsync", back);
     }
@@ -39,6 +39,6 @@ public sealed class PlayerAwayWiringTests
     {
         var next = Method(Source("PlayerPage.UpNext.cs"), "Task AdvanceToNextAsync()");
         var stop = next.IndexOf("if (_suspended) return;", StringComparison.Ordinal);
-        Assert.True(stop > 0 && stop < next.IndexOf("frame.Navigate(typeof(PlayerPage)", StringComparison.Ordinal));
+        Assert.True(stop > 0 && stop < next.IndexOf("PagesWindow.OpenNext(", StringComparison.Ordinal));
     }
 }

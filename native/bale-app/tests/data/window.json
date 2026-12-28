@@ -6,9 +6,9 @@
     { "ask": "facts", "of": "library", "library_id": "7", "media_type": null },
     { "ask": "facts", "of": "calendar" },
     { "ask": "facts", "of": "requests" },
-    { "ask": "attach", "page": 4, "parts": ["accent_text", "artwork", "playback", "tomorrow"], "is_sample": false, "closed_profile": null },
-    { "ask": "attach", "page": 5, "parts": ["accent_text", "last_viewer"], "is_sample": false, "closed_profile": "sam" },
-    { "ask": "attach", "page": 6, "parts": ["saved", "sign_in"], "is_sample": false, "closed_profile": null },
+    { "ask": "attach", "page": 4, "kind": "title", "parts": ["accent_text", "artwork", "playback", "tomorrow"], "is_sample": false, "closed_profile": null, "library": null },
+    { "ask": "attach", "page": 5, "kind": "profiles", "parts": ["accent_text", "last_viewer"], "is_sample": false, "closed_profile": "sam", "library": null },
+    { "ask": "attach", "page": 6, "kind": "sign-in", "parts": ["saved", "sign_in"], "is_sample": false, "closed_profile": null, "library": null },
     { "ask": "request", "page": 4, "is_on_screen": true, "is_current": false, "request": { "request": "day", "time": "2026-11-02T03:00:00Z" } },
     { "ask": "closed", "page": 4 },
     { "ask": "take_focus" },
@@ -17,7 +17,7 @@
     { "ask": "player_leaves" },
     { "ask": "player_is_gone" },
     { "ask": "player_back" },
-    { "ask": "cannot_draw" },
+    { "ask": "cannot_draw", "page": 4 },
     { "ask": "settled" }
   ]
 }

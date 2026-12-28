@@ -13,7 +13,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Drop decoded artwork. For retained trees, empty bitmaps stay bound so recycled rail containers,
-/// focus and scroll memories keep their identity. PlaybackMenus separately drops heavy playback-covered trees. Only visible sources
+/// focus and scroll memories keep their identity. Only visible sources
 /// are decoded again; a later layout/navigation/scroll reveals the rest through the same gate.
 /// </summary>
 internal static class UiResidency
@@ -58,14 +58,16 @@ internal static class UiResidency
         QueueRevealed();
     }
 
-    internal static void NavigationChanged(PageFrame frame, object content)
+    /// <summary>The player opens over the pages.</summary>
+    internal static void PlayerComes(FrameworkElement page)
     {
-        if (content is FrameworkElement page) TrackPage(page);
-        if (ReferenceEquals(frame, _root))
-        {
-            PlaybackMenus.NavigationChanged(content is PlayerPage);
-            if (content is not PlayerPage) Resume(UiResidencyReason.Playback);
-        }
+        TrackPage(page);
+    }
+
+    /// <summary>It was left, and no other took its place.</summary>
+    internal static void PlayerLeft()
+    {
+        Resume(UiResidencyReason.Playback);
     }
 
     internal static void Register(IUiResource resource)
@@ -90,9 +92,6 @@ internal static class UiResidency
     internal static void EnterPlayback()
     {
         if (State.IsPlayback) return; // pause/retry/replan keep the same hidden-UI lifetime
-        // Drop containers first, then rescan the retained trees for art recipes. Otherwise the
-        // old SourceOwners lists themselves would keep the dropped cards' empty bitmaps alive.
-        PlaybackMenus.TakeOver();
         Release(UiResidencyReason.Playback);
         _ = PlaybackMemoryRelease.Shared.Schedule();
     }
@@ -103,16 +102,15 @@ internal static class UiResidency
         // A start waits for the outgoing fade while holding the player's lifecycle lock. A
         // hidden compositor may stop completing animations: settle that fade now so suspend
         // shutdown can acquire the lock, rather than waiting on an offscreen animation forever.
-        if (reason == UiResidencyReason.Background && _root is PageFrame frame) frame.FinishForBackground();
+        if (reason == UiResidencyReason.Background) PagesWindow.TellForeground(isOn: false);
         // Discover XAML/package ImageBrushes as well as Artwork's registered model bitmaps. The
-        // weak page list includes unloaded Frame cache pages and both PageFrame fade slots.
+        // weak page list includes a player that still fades out.
         if (_root is not null) CaptureSources(_root);
         foreach (var reference in Pages.ToArray())
             if (reference.TryGetTarget(out var page)) CaptureSources(page);
         VisitPopups(visibleOnly: false);
         var counts = State.Release(reason);
         AmbientTint.ReleaseMemory();
-        AccentGradient.ReleaseMemory();
         UpdateDescription();
         Log.Info($"ui resources: {(reason == UiResidencyReason.Playback ? "playback" : "suspend")} released {counts} samples_cancelled=true");
     }
@@ -215,12 +213,6 @@ internal static class UiResidency
 #if DEBUG_SERVER
         if (_hasReleased)
         {
-            // Re-entry ablation "residency" (RestoreVisible).
-            if (root is PageFrame { Content: ShellPage { DebugIsReentry: true } } && !DebugReentry.Switches.Enabled("residency"))
-            {
-                UpdateDescription();
-                return;
-            }
             DebugUiMemory.State.Count(DebugUiCounter.ResidencyScan);
         }
 #endif
@@ -250,13 +242,6 @@ internal static class UiResidency
     {
         if (_root is null || IsSuppressed) return;
 #if DEBUG_SERVER
-        // Re-entry ablation "residency" (docs/ui-memory.md): no visible-art restore scan while the returning shell is
-        // shown. Scans run only once a background or playback release has happened.
-        if (_root is PageFrame { Content: ShellPage { DebugIsReentry: true } } && !DebugReentry.Switches.Enabled("residency"))
-        {
-            UpdateDescription();
-            return;
-        }
         DebugUiMemory.State.Count(DebugUiCounter.ResidencyScan);
 #endif
         try
@@ -361,7 +346,7 @@ internal static class UiResidency
     private static bool IsVisible(FrameworkElement element, Rect bounds)
     {
         // Opacity deliberately isn't tested: a logo waits at opacity zero for ImageOpened, and
-        // an incoming PageFrame fade starts at zero while its visible artwork is prepared.
+        // an incoming player starts at zero while its visible artwork is prepared.
         if (!element.IsLoaded || element.Visibility != Visibility.Visible) return false;
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return true;
         try

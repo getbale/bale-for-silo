@@ -15,7 +15,7 @@ internal static class AppSettings
         ?? throw new InvalidOperationException("Playback needs a saved account.");
 
     /// <summary>
-    /// <see cref="StartPage"/> has it read at the app's start. When the list can't be read its reads throw, until the next start.
+    /// Read when the window asks for the accounts, at the app's start. When the list can't be read its reads throw, until the next start.
     /// </summary>
     public static SavedServerRegistry Servers => AppSession.Servers;
 

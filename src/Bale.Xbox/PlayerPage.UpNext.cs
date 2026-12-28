@@ -1,4 +1,5 @@
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
@@ -32,9 +33,9 @@ public sealed partial class PlayerPage
             var detail = _attempt?.Request.Detail ?? _request?.Detail;
             var finished = _upNext.Finished
                 || _attempt is { } attempt && SeriesPlaybackReturn.ReachesWatched(SourcePosition(attempt), _duration);
-            SeriesReturn.Record(detail?.Type == "episode"
+            PagesWindow.Tell(WindowEvent.Played(detail?.Type == "episode"
                 ? SeriesPlaybackReturn.For(detail.SeriesId, detail.ContentId, detail.SeasonNumber, finished, _nextEpisode, detail.EpisodeNumber)
-                : null);
+                : null));
         }
         catch (Exception ex) { LogFailure("series return", ex); }
     }
@@ -197,7 +198,6 @@ public sealed partial class PlayerPage
     {
         if (_advancing || _nextEpisode is not { } next || _attempt is not { } attempt) return;
         _advancing = true;
-        var frame = Frame;
         try
         {
             Log.Info("player: up next advance");
@@ -216,14 +216,12 @@ public sealed partial class PlayerPage
             _leaving = true;
             HideUpNext();
             await ShutdownAsync();
-            if (!ReferenceEquals(frame?.Content, this)) return;
-            if (frame.Navigate(typeof(PlayerPage), new PlayerRequest(detail, selection) { HeadStart = headStart }) && frame.BackStack.Count > 0)
-                frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+            if (ReferenceEquals(PagesWindow.Player, this)) PagesWindow.OpenNext(new PlayerRequest(detail, selection) { HeadStart = headStart });
         }
         catch (Exception ex)
         {
             LogFailure("up next advance", ex);
-            if (ReferenceEquals(frame?.Content, this) && frame.CanGoBack) frame.GoBack();
+            PagesWindow.LeavePlayer(this);
         }
     }
 }

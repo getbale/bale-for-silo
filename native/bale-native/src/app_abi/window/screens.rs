@@ -40,7 +40,7 @@ pub fn show(screen: Screen, is_back: bool, is_at_once: bool) {
         window.stage.put(place, is_seen)
     });
     if put.is_none_or(|put| is_failure("no place for a screen", put)) {
-        ask(&Ask::CannotDraw);
+        ask(&Ask::CannotDraw { page: None });
         return;
     }
     let holder = match screen {
@@ -105,15 +105,21 @@ pub fn show_under_bar(app: u64) {
 fn leave_screen() {
     let screen = with(|window| {
         let is_player = window.stage.has_player();
-        let shell = window.stage.shell().map(|shell| shell.app);
+        let shell = window.stage.shell();
+        let shell = shell.map(|shell| (shell.app, shell.handle.is_some()));
         let page = window.stage.page().map(|page| (page.app, page.handle));
         (is_player, shell, page)
     });
     let Some((is_player, shell, page)) = screen else {
         return;
     };
-    if let Some(app) = shell.or(page.map(|(app, _)| app)) {
+    let shell_app = shell.map(|(app, _)| app);
+    if let Some(app) = shell_app.or(page.map(|(app, _)| app)) {
         run::left(app);
+    }
+    if let Some((app, false)) = shell {
+        // A bar that is drawn is closed when it has faded out.
+        ask(&Ask::Closed { page: app });
     }
     if let Some((app, handle)) = page {
         close_page(app, handle);
@@ -178,7 +184,7 @@ fn open_page(app: u64) {
         },
         Some(Err(error)) => {
             log::write(&format!("the window: no place for a page: {error}"));
-            ask(&Ask::CannotDraw);
+            ask(&Ask::CannotDraw { page: Some(app) });
             return;
         }
         None => return,
@@ -213,7 +219,7 @@ fn open_shell(app: u64) {
 fn open_in(app: u64, container: &ContainerVisual) -> Option<(u64, bool)> {
     let opened = try_open_in(app, container);
     if opened.is_none() {
-        ask(&Ask::CannotDraw);
+        ask(&Ask::CannotDraw { page: Some(app) });
     }
     opened
 }

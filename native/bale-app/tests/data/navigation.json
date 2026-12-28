@@ -14,7 +14,19 @@
     { "event": "played", "series": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 } },
     { "event": "tracks_saved", "tracks": { "owner_id": "series", "audio": true, "subtitle": false } },
     { "event": "player_left" },
-    { "event": "next_episode" }
+    { "event": "next_episode" },
+    { "event": "debug_title", "id": "film" },
+    { "event": "debug_player" },
+    { "event": "debug_home" },
+    { "event": "debug_preview", "preview": { "of": "profiles", "opens_pad": true } },
+    { "event": "debug_preview", "preview": { "of": "new_profile" } },
+    { "event": "debug_preview", "preview": { "of": "edit_profile" } },
+    { "event": "debug_preview", "preview": { "of": "profile_picture" } },
+    { "event": "debug_preview", "preview": { "of": "accounts" } },
+    { "event": "debug_preview", "preview": { "of": "change_account" } },
+    { "event": "debug_preview", "preview": { "of": "sign_in", "sample": "nearby" } },
+    { "event": "debug_preview", "preview": { "of": "requests" } },
+    { "event": "debug_close_previews" }
   ],
   "answers": [
     { "is_done": true },
@@ -44,6 +56,17 @@
     { "call": "server_ready", "page": 4, "address": "https://home", "can_go_back": true, "is_sample": false },
     { "call": "keep_login", "ticket": 7 },
     { "call": "sign_out", "removes_server": true },
-    { "call": "load_play", "page": 4, "content_id": "film", "library": null }
+    { "call": "load_play", "page": 4, "content_id": "film", "library": null },
+    { "call": "make_player", "page": 4, "play": { "content_id": "film", "library": null, "tracks": { "file_id": null, "edition_id": null, "audio_index": null, "subtitle_index": 1, "starts_over": false }, "start": 12.5, "is_exact": true, "episode_number_end": null } },
+    { "call": "automatic_profile" },
+    { "call": "close_profile" },
+    { "call": "check_closed_profile" },
+    { "call": "forget_closed_profile" },
+    { "call": "reopen_profile" },
+    { "call": "leave_profile" },
+    { "call": "shell_comes" },
+    { "call": "ask_to_leave" },
+    { "call": "ask_to_sign_out" },
+    { "call": "close_question" }
   ]
 }

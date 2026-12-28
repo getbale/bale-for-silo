@@ -34,6 +34,8 @@ use super::{
 };
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::give;
+#[cfg(feature = "debug-probes")]
+use crate::abi::app_abi::run;
 use crate::abi::app_abi::{overlays, tell};
 use crate::abi::{
     E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, bale_ui_resume, bale_ui_set_accent, bale_ui_suspend,
@@ -335,6 +337,7 @@ impl Window {
                 "app": page.app,
                 "handle": page.handle,
                 "kind": kind(page.app).flatten(),
+                "is_failed": run::is_failed(page.app),
             })),
             "depth": way(|way| way.depth()),
             "is_fading": way(|way| way.is_fading()),

@@ -16,11 +16,11 @@ internal sealed partial class DebugServer
         {
             // The media-safe dispatcher: never format native or media exception messages.
             if (action is null)
-                return await OnFfmpegUiAsync(() => CurrentPage(out _) is PlayerPage player
+                return await OnFfmpegUiAsync(() => PagesWindow.Player is { } player
                     ? ("200 OK", "Captions: " + player.DebugCaptions + "\n")
                     : ("409 Conflict", "no active player page\n"));
             Log.Info($"Debug captions: {action}");
-            var pick = await OnFfmpegUiAsync(() => CurrentPage(out _) is PlayerPage player
+            var pick = await OnFfmpegUiAsync(() => PagesWindow.Player is { } player
                 ? player.DebugPickCaptionsAsync(action)
                 : Task.FromResult((Status: "409 Conflict", Body: "no active player page\n")));
             return await pick;

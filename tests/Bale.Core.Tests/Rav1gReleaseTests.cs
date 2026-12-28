@@ -231,9 +231,9 @@ public sealed class Rav1gReleaseTests
     {
         // The page names the version it shows, once a visit and only when it is an AV1 one (native/bale-app/src/title_page/tests/
         // plays.rs), and the host hands it to the prewarm, outside DEBUG_SERVER.
-        Assert.Contains("case \"warm_decoder\":\n                WarmDecoder(entry, Text(request, \"content_id\")!, Text(request, \"file\"));", Release("xbox-src/RustAppPage.xaml.cs"));
-        Assert.Contains("if (!Rav1gPrewarm.Requested && entry.Page.Title(contentId, library: null) is { } title) Rav1gPrewarm.ForDetail(title.Files, file);",
-            Release("xbox-src/RustAppPage.Player.cs"));
+        Assert.Contains("case \"warm_decoder\":\n                WarmDecoder(Text(request, \"content_id\")!, Text(request, \"file\"));", Release("xbox-src/Services/HostedPage.cs"));
+        Assert.Contains("if (!Rav1gPrewarm.Requested && Page.Title(contentId, library: null) is { } title) Rav1gPrewarm.ForDetail(title.Files, file);",
+            Release("xbox-src/Services/HostedPage.Titles.cs"));
         // Release code with the release decoder and claim; the debug trigger and switches are gated.
         var prewarm = Release("Rav1gPrewarm.cs.txt");
         Assert.Contains("private const string Decoder = \"rav1g\";", prewarm);
@@ -274,12 +274,12 @@ public sealed class Rav1gReleaseTests
     {
         // Home asks once its rows have been on screen, and no button pressed, for two seconds (owner, 2026-12-22): the two
         // seconds and the title are bale-app's (landing_page/tests/home.rs), the last press is known here.
-        var rest = Release("xbox-src/RustAppPage.Rest.cs");
-        Assert.Contains("if (Rav1gPrewarm.Requested && !ToneMapPrepare.Wanted) return;\n        _restSince = Environment.TickCount64;", rest);
+        var rest = Release("xbox-src/Services/HostedPage.Titles.cs");
+        Assert.Contains("if (_wasLeft || (Rav1gPrewarm.Requested && !ToneMapPrepare.Wanted)) return;\n        _restSince = Environment.TickCount64;", rest);
         Assert.Contains("if (Environment.TickCount64 - Math.Max(_restSince, UiCollection.LastInput) < _restMs) return;\n        _rest?.Stop();\n        Rav1gPrewarm.ForHome(_restAv1);", rest);
         // A Home that is left does not ask any more.
-        var page = Release("xbox-src/RustAppPage.xaml.cs");
-        var close = page[page.IndexOf("private void Close()", StringComparison.Ordinal)..];
+        var page = Release("xbox-src/Services/HostedPage.cs");
+        var close = page[page.IndexOf("internal void Close()", StringComparison.Ordinal)..];
         Assert.Contains("_rest?.Stop();", close[..close.IndexOf("\n    }\n", StringComparison.Ordinal)]);
         // The app's key hook notes every press, the top bar's too.
         Assert.Contains("UiCollection.NoteInput();", Release("App.cs.txt"));
@@ -312,7 +312,7 @@ public sealed class Rav1gReleaseTests
         Assert.True(files.Length >= 200, $"only {files.Length} Xbox sources found");
         var calls = files.SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"\bRav1gPrewarm\.(\w+)\(")
             .Select(call => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}: {call.Groups[1].Value}")).Order().ToArray();
-        Assert.Equal(new[] { "RustAppPage.Player.cs: ForDetail", "RustAppPage.Rest.cs: ForHome", "Services/DebugServer.cs: Start" }, calls);
+        Assert.Equal(new[] { "Services/DebugServer.cs: Start", "Services/HostedPage.Titles.cs: ForDetail", "Services/HostedPage.Titles.cs: ForHome" }, calls);
         // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the pages' calls alone.
         Assert.StartsWith("#if DEBUG_SERVER", Read("DebugServer.cs.txt"));
     }

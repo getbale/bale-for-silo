@@ -135,18 +135,16 @@ public class DebugNavigationTests
     public void NavigationUsesNormalPlayAndShutdownAndCannotPickAProfileOrInjectInput()
     {
         var server = Read("DebugServer.Navigation.cs.txt");
-        var page = Read("xbox-src/RustAppPage.DebugNavigation.cs");
+        var page = Read("xbox-src/Services/PagesWindow.Debug.cs");
         var title = Read("xbox-src/Services/DebugTitleNavigation.cs");
         var player = Read("PlayerPage.DebugNavigation.cs.txt");
         foreach (var source in new[] { server, page, title, player }) Assert.StartsWith("#if DEBUG_SERVER", source);
         Assert.Contains("no profile selected", server);
         Assert.Contains("SameProfile()", server);
-        Assert.Contains("frame.BackStack.Clear()", server);
-        Assert.Contains("frame.ForwardStack.Clear()", server);
-        Assert.Contains("shell?.DebugHomeReady == true", server);
-        Assert.Contains("_debugRoot == \"home\" && ContentPage is RustAppPage { DebugHomeLoaded: true }", Read("ShellPage.Debug.cs.txt"));
-        Assert.Contains("_debugRoot = null", Read("ShellPage.cs.txt"));
-        Assert.Contains("!PageFrame.IsTransitioning", server);
+        // Which page is left behind is native/bale-app/src/navigation/debug.rs's. Home counts once it is there and read.
+        Assert.Contains("PagesWindow.Tell(WindowEvent.DebugHome());", server);
+        Assert.Contains("if (PagesWindow.DebugHomeReady && !PagesWindow.IsFading", server);
+        Assert.Contains("DebugShellValue(\"root=\", null) == \"home\" && DebugDrawnPage is { Kind: \"home\" }", page);
         Assert.Contains("DebugStopForNavigationAsync().WaitAsync(cancellation)", server);
         Assert.Contains("DebugStopForNavigationAsync() => ShutdownAsync()", player);
         Assert.Contains("await title.OpenPlayerAsync(request, cancellation)", server);
@@ -158,8 +156,7 @@ public class DebugNavigationTests
         Assert.Contains("_debugNavigationFailure = null", lifecycle); // Retry cannot retain a prior refusal.
         Assert.Contains("DebugNavigationRequest.PlaybackFailure(decision)", player);
         // The page starts what its Play starts (native/bale-app/src/title_page/tests/told.rs).
-        Assert.Contains("SuppressResumeRewind: request.GetProperty(\"is_exact\").GetBoolean())", Read("xbox-src/RustAppPage.Player.cs"));
-        Assert.Contains("DebugServer.RecordNavigation(e)", Read("PageFrame.cs.txt"));
+        Assert.Contains("SuppressResumeRewind: Is(play, \"is_exact\"))", Read("xbox-src/Services/HostedPage.Titles.cs"));
         Assert.Contains("DebugNavigationHistory.PlayerEvent(message)", Read("Log.cs.txt"));
         Assert.DoesNotContain("ex.Message", server + page + title + player);
         foreach (var forbidden in new[] { "UseProfile(", "ContinueToHome(", "InjectKeyboard", "Playback.StartAsync(" })

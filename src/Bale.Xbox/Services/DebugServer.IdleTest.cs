@@ -25,7 +25,7 @@ internal sealed partial class DebugServer
     /// <summary>The player's own media session while one is mounted, else the view's.</summary>
     private static SystemMediaTransportControls IdleTestControls(out string owner)
     {
-        if (CurrentPage(out _) is PlayerPage page && page.DebugMediaPlayer is { } player)
+        if (PagesWindow.Player is { } page && page.DebugMediaPlayer is { } player)
         {
             owner = "player (command manager " + (player.CommandManager.IsEnabled ? "on" : "off") + ")";
             return player.SystemMediaTransportControls;

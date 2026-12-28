@@ -99,10 +99,6 @@ internal static partial class AmbientTint
         if (UiResidency.IsSuppressed) return null;
         var cancellation = _sampling.Token;
         var key = ArtworkIdentity.Of(image);
-#if DEBUG_SERVER
-        // "art-reuse=off" keys by the full signed URL again, as before, for a console A/B (docs/ui-memory.md).
-        if (!DebugReentry.Switches.Enabled("art-reuse")) key = image.OriginalString;
-#endif
         if (Cache.TryGetValue(key, out var cached))
         {
             return cached;

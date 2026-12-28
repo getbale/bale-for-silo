@@ -40,8 +40,9 @@ pub enum Ask<'a> {
     PlayerIsGone,
     /// Back, for the player: [`Answer::is_done`](crate::navigation::host::Answer) when it took it.
     PlayerBack,
-    /// Nothing of the pages can be drawn: the host has to say so, with a Retry.
-    CannotDraw,
+    /// Nothing of this page can be drawn, not even that it can't: the host has to say so, with a Retry, until the page is
+    /// closed. None: it isn't about one page.
+    CannotDraw { page: Option<u64> },
     /// The fade that was going on is over.
     Settled,
 }
@@ -60,11 +61,15 @@ pub enum Holder {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Wanted {
     pub page: u64,
+    /// Which page, for the host's log.
+    pub kind: String,
     pub parts: Vec<Part>,
-    /// The servers and accounts are the debug server's made-up ones.
+    /// The servers and accounts, or the profiles, are the debug server's made-up ones: nothing of them is kept.
     pub is_sample: bool,
     /// The profile that a switch has just closed, for [`Part::LastViewer`].
     pub closed_profile: Option<String>,
+    /// The library that the page shows, for [`Request::SaveFilter`] and [`Request::Preserve`], which don't name it.
+    pub library: Option<Needs>,
 }
 
 /// A part of [`Attach`](crate::host::Attach), by its name there.
@@ -113,9 +118,13 @@ impl Wanted {
         });
         Self {
             page,
+            kind: target.kind().into_owned(),
             parts,
-            is_sample: target.is_sample_connection(),
+            is_sample: target.is_sample(),
             closed_profile,
+            library: target
+                .needs()
+                .filter(|needs| matches!(needs, Needs::Library { .. })),
         }
     }
 }
@@ -202,7 +211,35 @@ mod tests {
             is_sample: true,
             opens_pad: false,
         };
-        assert_eq!(parts(sample), [Part::AccentText]);
+        let wanted = Wanted::of(7, &sample);
+        assert_eq!(wanted.parts, [Part::AccentText]);
+        assert!(wanted.is_sample, "nothing of them is kept");
+    }
+
+    #[test]
+    fn a_librarys_page_says_whose_choices_it_keeps() {
+        let source = crate::grid_page::source::Source::Library {
+            library_id: "films".into(),
+            title: "Films".into(),
+            media_type: Some("movie".into()),
+        };
+        let library = |keeps_choices| {
+            let source = source.clone();
+            Wanted::of(
+                1,
+                &Target::Grid {
+                    source,
+                    keeps_choices,
+                },
+            )
+            .library
+        };
+        let kept = Needs::Library {
+            library_id: "films".into(),
+            media_type: Some("movie".into()),
+        };
+        assert_eq!((library(true), library(false)), (Some(kept), None));
+        assert_eq!(Wanted::of(1, &Target::Calendar).library, None);
     }
 
     #[test]
@@ -266,7 +303,7 @@ mod tests {
             Ask::PlayerLeaves,
             Ask::PlayerIsGone,
             Ask::PlayerBack,
-            Ask::CannotDraw,
+            Ask::CannotDraw { page: Some(4) },
             Ask::Settled,
         ];
         assert_eq!(json!(asks), samples["asks"]);

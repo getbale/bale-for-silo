@@ -15,7 +15,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustGridStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var page = await OnUiAsync(RustUi.DescribeApp);
+        var page = await OnUiAsync(PagesWindow.DebugDescribePage);
         return (status, "rust-grid: every grid page is RustAppPage (no switch)\n" + (page.Length == 0 ? page : page + "\n") + body);
     }
 
@@ -39,22 +39,22 @@ internal sealed partial class DebugServer
     /// <summary>`toast {requests|exit|version|buffering|card|sample}`: each caller's toast where it shows on its own.</summary>
     private static string PreviewToast(string kind)
     {
-        switch (kind, CurrentPage(out _))
+        switch (kind, PagesWindow.DebugPageName)
         {
-            case ("requests", RustAppPage { ShowsRequests: true }):
+            case ("requests", PagesWindow.DebugPage) when PagesWindow.DebugDrawnPage?.Kind.StartsWith("requests", StringComparison.Ordinal) == true:
                 Toasts.Show("Request removed", kind: ToastKind.Done);
                 break;
-            case ("version", PlayerPage player):
+            case ("version", not null) when PagesWindow.Player is { } player:
                 player.DebugShowVersionNotice();
                 break;
-            case ("buffering", PlayerPage player):
+            case ("buffering", not null) when PagesWindow.Player is { } player:
                 player.DebugShowBufferingNotice();
                 break;
             case ("card", not null):
                 // A card's Play whose playback details didn't load (CardPlayback).
                 Toasts.Show(CardPlayback.LoadFailed);
                 break;
-            case ("card-status", RustAppPage):
+            case ("card-status", PagesWindow.DebugPage):
                 // Not a toast: the card menu's failed-action line (ui-pages B.2 item 4).
                 OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.CardStatus("Couldn't update that. Try again."));
                 break;
@@ -95,7 +95,7 @@ internal sealed partial class DebugServer
         var (status, body) = await RustHomeStatsAsync();
         var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
         // The page of a requested title: its state, action row, focus and what is in flight.
-        var detail = await OnUiAsync(RustUi.DescribeApp);
+        var detail = await OnUiAsync(PagesWindow.DebugDescribePage);
         detail = detail.StartsWith("Request detail:", StringComparison.Ordinal) ? detail + "\n" : string.Empty;
         return (status, "rust-requests: Requests and Request detail are drawn by native/bale-ui (no switch)\n" + failure + detail + body);
     }
@@ -208,12 +208,9 @@ internal sealed partial class DebugServer
         string memory;
         try { memory = (MemoryManager.AppMemoryUsage / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MiB"; }
         catch (Exception) { memory = "unavailable"; }
-        var overlays = await OnFfmpegUiAsync(() => OverlayLayer.DebugLines() + (CurrentPage(out _) switch
-        {
-            PlayerPage player => player.DebugRustError + player.DebugRustStatsPane,
-            RustAppPage => OverPageLines(stats),
-            _ => string.Empty,
-        }));
+        var overlays = await OnFfmpegUiAsync(() => OverlayLayer.DebugLines()
+            + (PagesWindow.Player is { } player ? player.DebugRustError + player.DebugRustStatsPane
+                : PagesWindow.DebugDrawnPage is not null ? OverPageLines(stats) : string.Empty));
         return ("200 OK", stats + overlays + "\nApp memory: " + memory
             + "\nHandles: " + (DebugProcessCpu.HandleCount()?.ToString(CultureInfo.InvariantCulture) ?? "unavailable") + "\n");
     }
@@ -241,22 +238,21 @@ internal sealed partial class DebugServer
 
     private static async Task<(string Status, string Body)?> RustHomeOnUiAsync(bool open, CancellationToken cancellation)
     {
-        if (Window.Current.Content is not Frame frame) return ("409 Conflict", "no navigation frame\n");
-        if (PageFrame.IsTransitioning) return ("409 Conflict", "a page is still opening\n");
+        if (PagesWindow.IsFading) return ("409 Conflict", "a page is still opening\n");
         if (OpenPopups().Count > 0) return ("409 Conflict", "dismiss the open overlay first\n");
         if (!open)
         {
-            if (frame.Content is not RustHomePage || !frame.CanGoBack) return ("409 Conflict", "rust-home is not open\n");
-            frame.GoBack();
+            if (PagesWindow.InPlayersPlace is not RustHomePage) return ("409 Conflict", "rust-home is not open\n");
+            PagesWindow.DebugCloseRustHome();
         }
-        else if (frame.Content is RustHomePage) return ("409 Conflict", "rust-home is already open\n");
-        else if (frame.Content is PlayerPage) return ("409 Conflict", "leave the player first\n");
-        else if (!frame.Navigate(typeof(RustHomePage))) return ("500 Internal Server Error", "navigation failed\n");
+        else if (PagesWindow.InPlayersPlace is RustHomePage) return ("409 Conflict", "rust-home is already open\n");
+        else if (PagesWindow.Player is not null) return ("409 Conflict", "leave the player first\n");
+        else PagesWindow.DebugOpenRustHome();
 
-        while (PageFrame.IsTransitioning || frame.Content is RustHomePage { IsLoaded: false })
+        while (PagesWindow.IsFading || PagesWindow.InPlayersPlace is RustHomePage { IsLoaded: false })
             await Task.Delay(50, cancellation);
         if (!open) return null;
-        if (frame.Content is not RustHomePage page) return ("409 Conflict", "navigation was superseded\n");
+        if (PagesWindow.InPlayersPlace is not RustHomePage page) return ("409 Conflict", "navigation was superseded\n");
         return page.DebugIsOpen ? null : ("500 Internal Server Error", "bale_ui opened no page (see /log)\n");
     }
 }

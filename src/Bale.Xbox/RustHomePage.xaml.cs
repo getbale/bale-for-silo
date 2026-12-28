@@ -15,16 +15,15 @@ namespace Bale.Xbox;
 /// Bale's Home page drawn by native/bale-ui inside a XAML page, with invented content: the debug command `rust-home`
 /// (docs/debug-tools.md). One focusable element fills the page; Rust gets its keys and draws in its child visual.
 /// </summary>
-public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, IRustSurface
+public sealed partial class RustHomePage : Page, IBackHandler
 {
     /// <summary>A system Back this soon after the page used a Back key is the same press.</summary>
     private const long SamePressMs = 500;
 
     private ContainerVisual? _container;
 
-    private RustPageLayer? _layer;
-
-    RustPageLayer? IRustSurface.RustLayer => _layer;
+    // The page fades as one picture: on its own, each visual would take the frame's opacity for itself.
+    private LayerVisual? _layer;
     private RustUi? _rust;
     private long _usedBackAt = -SamePressMs;
     private bool _leaving;
@@ -43,7 +42,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
 
     internal bool DebugIsOpen => _rust is not null;
 
-    public void RestoreFocus() => Host.Focus(FocusState.Programmatic);
+    private void RestoreFocus() => Host.Focus(FocusState.Programmatic);
 
     public bool OnBack()
     {
@@ -61,7 +60,10 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
         var compositor = Window.Current.Compositor;
         _container = compositor.CreateContainerVisual();
         _rust = RustUi.Open(compositor, _container, (float)Host.ActualWidth, (float)Host.ActualHeight, PixelScale);
-        _layer = RustPageLayer.Attach(Host, _container);
+        _layer = compositor.CreateLayerVisual();
+        _layer.RelativeSizeAdjustment = System.Numerics.Vector2.One;
+        _layer.Children.InsertAtTop(_container);
+        ElementCompositionPreview.SetElementChildVisual(Host, _layer);
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
         RestoreFocus();
@@ -71,7 +73,8 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
-        _layer?.Detach();
+        ElementCompositionPreview.SetElementChildVisual(Host, null);
+        _layer?.Dispose();
         _layer = null;
         _rust?.Dispose();
         _rust = null;
@@ -97,7 +100,7 @@ public sealed partial class RustHomePage : Page, IBackHandler, IRestoresFocus, I
                 e.Handled = true;
                 break;
             case RustUi.KeyReply.LeaveBack:
-                // Unhandled: Bale's own Back takes it (App.GoBack), by way of OnBack.
+                // Unhandled: Bale's own Back takes it (PagesWindow.GoBack), by way of OnBack.
                 _leaving = true;
                 break;
         }

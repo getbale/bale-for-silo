@@ -392,7 +392,7 @@ public sealed partial class PlayerPage
     /// <summary>
     /// A plan now plays (a mount opened, a subtitle answer was adopted in place, or the original switched audio locally):
     /// the waiting picks it plays become the series' or movie's track preference (PlayerTrackPreferences), and the Detail
-    /// page underneath reads its choices again on return (TrackChoiceReturn). Never fails playback.
+    /// page underneath reads its choices again on return (PagesWindow.TracksSaved). Never fails playback.
     /// </summary>
     private void SaveTrackPicks(Attempt attempt)
     {
@@ -408,7 +408,7 @@ public sealed partial class PlayerPage
                     Log.Info($"player: {kind} pick plays; no series, movie or catalog track to remember it for");
                     continue;
                 }
-                TrackChoiceReturn.Record(write);
+                PagesWindow.TracksSaved(write);
                 _ = SaveTrackPreferenceAsync(attempt.Client.Detail, write, kind);
             }
         }

@@ -3,19 +3,9 @@ using Bale.Core.Connection;
 
 namespace Bale.Core.Native;
 
-/// <summary>What the pages about the servers and accounts on this Xbox start with and are told (native/bale-app's host.rs).</summary>
+/// <summary>What the pages about the servers and accounts on this Xbox get and are told (native/bale-app's host.rs).</summary>
 public sealed partial class AppPage
 {
-    internal static byte[] AccountsStart() => Json(json => json.WriteString("page", "accounts"));
-
-    /// <summary>Makes Settings › Accounts.</summary>
-    public static AppPage Accounts() => BaleCoreApi.CreatePageOfNobody(AccountsStart());
-
-    internal static byte[] ChangeAccountStart() => Json(json => json.WriteString("page", "change_account"));
-
-    /// <summary>Makes Change account.</summary>
-    public static AppPage ChangeAccount() => BaleCoreApi.CreatePageOfNobody(ChangeAccountStart());
-
     private static void WriteSaved(Utf8JsonWriter json, SavedServerState saved)
     {
         json.WriteStartObject("saved");

@@ -63,7 +63,7 @@ fn a_page_that_cant_be_made_leaves_everything_as_it_was() {
     assert_eq!(app.way.screen(), Some(screen));
 }
 
-/// The host answers with these (AppPageTests holds it to them).
+/// The host answers with these (AppWindowTests holds it to them).
 #[test]
 fn what_the_host_says_is_understood() {
     #[derive(Deserialize)]
@@ -75,7 +75,7 @@ fn what_the_host_says_is_understood() {
     }
     let samples = include_str!("../../../tests/data/navigation.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 15);
+    assert_eq!(samples.events.len(), 27);
     assert!(matches!(
         &samples.events[3],
         Event::SignOutAnswered {
@@ -100,7 +100,7 @@ fn json(call: &Call) -> serde_json::Value {
     serde_json::to_value(call).unwrap()
 }
 
-/// One of each kind that carries something.
+/// One of each kind.
 fn every_call() -> Vec<Call> {
     let (address, account) = ("https://home".to_owned(), "one".to_owned());
     vec![
@@ -163,5 +163,26 @@ fn every_call() -> Vec<Call> {
             content_id: "film".to_owned(),
             library: None,
         },
+        Call::MakePlayer {
+            page: 4,
+            play: crate::host::Play {
+                content_id: "film".to_owned(),
+                library: None,
+                tracks: super::player::auto(),
+                start: Some(12.5),
+                is_exact: true,
+                episode_number_end: None,
+            },
+        },
+        Call::AutomaticProfile,
+        Call::CloseProfile,
+        Call::CheckClosedProfile,
+        Call::ForgetClosedProfile,
+        Call::ReopenProfile,
+        Call::LeaveProfile,
+        Call::ShellComes,
+        Call::AskToLeave,
+        Call::AskToSignOut,
+        Call::CloseQuestion,
     ]
 }

@@ -275,17 +275,6 @@ public class PlaybackUpNextTests
     public void PM_Series_5_AStopPastTheServersWatchedLimitFinishesTheEpisode(double position, double? duration, bool finished) =>
         Assert.Equal(finished, SeriesPlaybackReturn.ReachesWatched(position, duration));
 
-    [Fact]
-    public void TheSeriesReturnIsTakenOnce()
-    {
-        var played = new SeriesPlaybackReturn("show", "e1-2", 1);
-        SeriesReturn.Record(played);
-        // The next title's page takes it, whichever that is (RustTitleEntryTests), and leaves one of another series aside
-        // (native/bale-app/src/title_page/tests/returns.rs).
-        Assert.Equal(played, SeriesReturn.Take());
-        Assert.Null(SeriesReturn.Take());
-    }
-
     private static EpisodeCard Episode(long season, long episode) =>
         new($"e{season}-{episode}", season, episode, $"Episode {episode}", null, null, null, null, null, false);
 

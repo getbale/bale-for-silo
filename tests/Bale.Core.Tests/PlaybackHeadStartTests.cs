@@ -296,17 +296,17 @@ public sealed class PlaybackHeadStartTests
 
         // Whoever opens the player asks before it reads the title.
         // A title's page says so when Play is pressed (native/bale-app/src/title_page/tests/plays.rs).
-        InOrder(Source("RustAppPage.xaml.cs"), "case \"prepare_player\" when CanOpen(entry):", "_headStart = PlayerRequest.BeginStart(entry.Client);",
-            "case \"open_player\" when CanOpen(entry):");
-        InOrder(Section(Source("RustAppPage.Player.cs"), "private void OpenPlayer(", "private static double? Number("),
-            "var headStart = _headStart;", "_headStart = null;", "Frame.Navigate(typeof(PlayerPage),", "{ HeadStart = headStart }");
+        var titles = Source("Services/HostedPage.Titles.cs");
+        InOrder(titles, "case \"prepare_player\":", "_headStart = PlayerRequest.BeginStart(_client!);");
+        InOrder(Section(titles, "internal bool MakePlayer(", "private static double? Number("),
+            "var headStart = _headStart;", "_headStart = null;", "PagesWindow.Prepare(new PlayerRequest(title,", "{ HeadStart = headStart }");
         InOrder(Source("Services/CardPlayback.cs"), "PlayerRequest.BeginStart(client);", "await client.Detail.GetAsync(target, library);", "{ HeadStart = headStart };");
         InOrder(Section(Source("PlayerPage.UpNext.cs"), "private async Task AdvanceToNextAsync()", "catch (Exception ex)"),
             "PlayerRequest.BeginStart(attempt.Client);", "await attempt.Client.Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", "{ HeadStart = headStart }");
 
         // Only what needs the menus' room waits for the page's fade: a mount, and the error screen.
         InOrder(Section(headStart, "private async Task MakeRoomAsync()", "private PlaybackHeadStart? BeginHeadStart()"),
-            "await pageFrame.WhenTransitionSettledAsync();", "if (!_active || _leaving || _suspended) return;", "UiResidency.EnterPlayback();",
+            "await PagesWindow.WhenSettledAsync();", "if (!_active || _leaving || _suspended) return;", "UiResidency.EnterPlayback();",
             "PlaybackMemoryRelease.Shared.WaitAsync(");
         var media = Source("PlayerPage.Media.cs");
         InOrder(Section(media, "private async Task MountPlanAsync(", "private async Task OpenMountAsync("),
@@ -344,10 +344,10 @@ public sealed class PlaybackHeadStartTests
     public void BackReachesAPlayerThatStillFadesIn()
     {
         var app = Source("App.xaml.cs");
-        Assert.Contains("PageFrame.IsTransitioning && !(IsBack(key) && sender is Frame { Content: PlayerPage });", app);
-        InOrder(Section(app, "private static void OnPreviewKeyDown(", "private static void OnPreviewKeyUp("), "if (DropsInput(sender, e.Key))", "e.Handled = true;");
-        InOrder(Section(app, "private static void OnPreviewKeyUp(", "private static VirtualKey PlayerTransportKey("), "if (DropsInput(sender, e.Key)) e.Handled = true;");
-        InOrder(Section(app, "internal static bool GoBack(Frame frame)", "OverlayLayer.TakesBack()"),
-            "if (PageFrame.IsTransitioning && frame.Content is not PlayerPage)", "return true;");
+        InOrder(Section(app, "private static void OnPreviewKeyDown(", "private static void OnPreviewKeyUp("), "if (PagesWindow.DropsKey(IsBack(e.Key)))", "e.Handled = true;",
+            "PagesWindow.IsForLayer(e.OriginalSource)", "transport.HandlePlayerKey(");
+        InOrder(Section(app, "private static void OnPreviewKeyUp(", "private static VirtualKey PlayerTransportKey("), "if (PagesWindow.DropsKey(IsBack(e.Key))) e.Handled = true;");
+        // When it is dropped is Rust's (native/bale-app/src/window/keys.rs).
+        Assert.Contains("bale_app_window_drops_key(isBack ? 1 : 0) != 0;", Source("Services/PagesWindow.Focus.cs"));
     }
 }

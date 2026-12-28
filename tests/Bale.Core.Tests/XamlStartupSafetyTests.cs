@@ -67,7 +67,7 @@ public sealed class XamlStartupSafetyTests
 
         var onLaunched = appSource[onLaunchedStart..];
         var applyAt = onLaunched.IndexOf("DebugLayoutPreview.ApplySaved(() => Resources);", StringComparison.Ordinal);
-        var navigateAt = onLaunched.IndexOf("StartPage.Open(frame);", StringComparison.Ordinal);
+        var navigateAt = onLaunched.IndexOf("PagesWindow.Start();", StringComparison.Ordinal);
         Assert.True(applyAt >= 0, "OnLaunched must apply saved layout previews via a lazy Resources getter.");
         Assert.True(navigateAt > applyAt, "Layout previews must apply before the first page opens.");
 
@@ -269,16 +269,6 @@ public sealed class XamlStartupSafetyTests
         Assert.Contains("_root = null;", release);
         // Closing any handed-in visual races UWP's hit-test walk. The detached DropShadow can close.
         Assert.DoesNotMatch(@"\.(Dispose|Close)\s*\(", release.Replace("shadow.Dispose();", string.Empty, StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void PagesWithoutArtworkShowTheAccentGradient()
-    {
-        // ui-tokens.md §2.2, Accent gradient.
-        Assert.Contains("AccentGradient.Attach(Root);", File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs")));
-        var gradient = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "AccentGradient.cs"));
-        Assert.Contains("showFallback: visible => host.Fill = visible ? LayoutV2.Surface : null", gradient);
-        Assert.Contains("ProfileAccent.Changed -= Show;", gradient);
     }
 
     [Fact]

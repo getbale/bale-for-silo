@@ -57,10 +57,6 @@ internal static partial class UiShadow
 
         public UiResourceCounts Restore()
         {
-#if DEBUG_SERVER
-            // Re-entry ablation "shadows" (docs/ui-memory.md): hosts in the returning shell recreate no drop shadows.
-            if (DebugReentryVisuals.Disabled(_host, "shadows")) return default;
-#endif
             if (_root is not null || UiResidency.IsSuppressed || !_host.IsLoaded) return default;
             var compositor = ElementCompositionPreview.GetElementVisual(_host).Compositor;
             _root = compositor.CreateContainerVisual();

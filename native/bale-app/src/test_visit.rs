@@ -108,9 +108,9 @@ pub struct Visit<P: Page, S, L> {
 }
 
 pub fn attach() -> Attach {
-    let said =
-        json!({ "current": true, "today": "2026-12-26", "local_time": null, "artwork": null });
+    let said = json!({ "today": "2026-12-26", "local_time": null, "artwork": null });
     let mut attach: Attach = serde_json::from_value(said).unwrap();
+    attach.current = true;
     attach.look.ratings = vec!["imdb".into()];
     attach.audiobooks = true;
     attach

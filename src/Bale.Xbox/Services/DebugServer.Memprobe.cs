@@ -18,7 +18,7 @@ internal sealed partial class DebugServer
             var inPlayer = false;
             await OnUiAsync(() =>
             {
-                inPlayer = CurrentPage(out _) is PlayerPage;
+                inPlayer = PagesWindow.Player is not null;
                 return string.Empty;
             });
             if (inPlayer) return ("409 Conflict", "leave the player first\n");

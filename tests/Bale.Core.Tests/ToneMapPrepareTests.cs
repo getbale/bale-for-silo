@@ -21,9 +21,9 @@ public sealed class ToneMapPrepareTests
         var callers = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(file => File.ReadAllText(file).Contains("ToneMapPrepare.ForHome();", StringComparison.Ordinal))
             .Select(Path.GetFileName);
-        Assert.Equal(new[] { "RustAppPage.Rest.cs" }, callers);
+        Assert.Equal(new[] { "HostedPage.Titles.cs" }, callers);
 
-        var rest = File.ReadAllText(Path.Combine(root, "RustAppPage.Rest.cs"));
+        var rest = File.ReadAllText(Path.Combine(root, "Services", "HostedPage.Titles.cs"));
         Assert.Contains("        _rest?.Stop();\n        Rav1gPrewarm.ForHome(_restAv1);\n        ToneMapPrepare.ForHome();\n", rest);
 
         var prepare = File.ReadAllText(Path.Combine(root, "Services", "ToneMapPrepare.cs"));

@@ -24,11 +24,11 @@ internal sealed partial class DebugServer
         try
         {
             if (ordinal is not { } wanted)
-                return await OnFfmpegUiAsync(() => CurrentPage(out _) is PlayerPage player && player.DebugAudioTracks is { } list
+                return await OnFfmpegUiAsync(() => PagesWindow.Player is { } player && player.DebugAudioTracks is { } list
                     ? ("200 OK", list)
                     : ("409 Conflict", "no active player\n"));
             Log.Info($"Debug audio-track: ordinal={wanted}");
-            var pick = await OnFfmpegUiAsync(() => CurrentPage(out _) is PlayerPage player
+            var pick = await OnFfmpegUiAsync(() => PagesWindow.Player is { } player
                 ? player.DebugPickAudioAsync(wanted)
                 : Task.FromResult((Status: "409 Conflict", Body: "no active player\n")));
             var result = await pick;
