@@ -16,9 +16,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `8041c26c4137` | 2026-12-27 |
-| silo-apple | `aa47fe50908d` | 2026-12-27 |
-| silo-server | `f515befee314` | 2026-12-27 |
+| silo-android | `3e549e2c1e3b` | 2026-12-28 |
+| silo-apple | `8c755682b95e` | 2026-12-28 |
+| silo-server | `eed1fe42edc3` | 2026-12-28 |
 | silo-roku | `8e1370f4c94f` | 2026-12-25 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -442,6 +442,63 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-28
+
+No act items. Most of the upstream work is Live TV on tvOS and the server, and Silo Direct's slow path on both TV
+apps (both held). Two Android playback fixes are worth a console check on Bale: Dolby Vision in MPEG-TS, and laced
+ALAC in Matroska. Also: a check of the library collection page on return from a title, admin-only contract changes,
+and the server dropping its English "Episode N" placeholder title on web.
+
+#### silo-android (`8041c26c4137..3e549e2c1e3b`, 6 commits, 0 act, 3 later, 0 consider, 3 none)
+
+- `9e22e6cc8` later (check): Media3's TS extractor skips Dolby Vision video in private PES while the audio plays on,
+  so no decoder-error fallback runs. Android withdraws the TS containers from its claim for a Dolby Vision TS file, and
+  the server repackages it for HLS. Bale claims `ts`/`mpegts`/`m2ts` (`evidence.rs`). Check that a Dolby Vision MPEG-TS
+  shows its picture on Bale's direct route (passed through or base layer only, per `decoder-policy.md`).
+- `26da2ea4b` later (check): ALAC in Matroska without DefaultDuration: Media3 stamped every laced packet at the block
+  time, so the audio clock jumped back and video dropped frames; Android spaces them by the ALAC frame length. Check
+  such a file on Bale's FFmpeg route.
+- `3e549e2c1` later (held): Silo Direct's `udp_slow` replan waits while 15 s or more (or the rest of the title) is
+  buffered, and a replan meanwhile takes the order's transport and HTTP/1.1. Extends the Silo Direct line.
+- None for Bale: the decoder-recovery subtitle fix (`4fbc10adc`) is a Media3 selection window; Bale's failure replan
+  keeps the plan's tracks (`player_session/replan_body.rs`). Phone remote: VPN address fallback and series poster (2).
+
+#### silo-apple (`aa47fe50908d..8c755682b95e`, 9 commits, 0 act, 7 later, 0 deviation, 2 none)
+
+- `44c5b97f` later (check, held): a library collection keeps the pages already loaded when a title closes (an explicit
+  refresh re-reads all of them, a server that keeps refusing cursors ends the read). Check Bale's collection page on
+  return from a title. Pin to Home moves into the three-dot menu: extends the held collection pinning line. Consider:
+  collection pages open on the detail hero with description and artwork.
+- `0d89b9fd`, `d145899f` later (held): a stalling Direct play moves to the regular path once (before lowering quality,
+  remembered per network for a day), and a `udp_slow` verdict plays on from the buffer until less than 15 s remain, as
+  Android. Extends the Silo Direct line.
+- `14e9931d`, `b54178b4`, `753c7e03`, `8c755682` later (held): Live TV: scheduled channels play a version the device
+  can play (position follows the version; the card names the next program), a virtual channel's logo over its picture
+  (60% in HDR, a device setting, the switch saved per profile), logo tiles without initials behind them, and Back from
+  the channel list to the small player. Extends the held Live TV line.
+- None for Bale: the iPhone remote's series poster and a macOS Debug build setting.
+
+#### silo-server (`f515befee314..eed1fe42edc3`, 56 commits, 0 act, 9 later, 1 consider, 46 none)
+
+- `44e2fde25`, `d4e301550` later (held): Live TV: a schedule rule may skip 4K-only programs or play only those with 4K
+  (`versions` on `AdminTVScheduleRule`, contract), and guide refreshes cut expired programs. Extends the held Live TV
+  line.
+- `8bce1d639`, `d5b08d2bc` later (held): Watch Companion: recaps from subtitles in languages that translate well when
+  English is missing (description change on `getWatchDialogueLines`), and invalid questions and recap times refused.
+  Extends the held Watch Companion line.
+- `a51d6e6f5`, `286540aae`, `289515eda`, `6d2bbd785` later (contract, admin): `failure_reason` on a storage migration
+  result, `max_runtime_ms` and `stop_reason` on task executions, `lock_changes`/`lock_fields`/`unlock_fields` on
+  metadata edits (stated reason: two editors' lock changes overwrote each other), and a 409 on deleting an access group
+  that a live invitation uses (stated reason: accepting the invitation then created the account in the default group).
+  Bale calls none of them. Regenerate and check.
+- `f123f695e` later (held): the server stores "Episode N" as the title of an episode its provider left untitled; web now
+  shows the episode code instead. Neither TV app does this yet; Bale shows the stored title.
+- `631f5b11c` consider: web shows long default Home row titles in full in its row editor.
+- None for Bale: web fixes, database, catalog and scanner performance, edition tags in file names (Bale reads
+  the server's edition key and name), the Recently Added series poster (Bale already reads `poster_is_episode_still`),
+  Trending by completed plays, rescheduled air dates, WMV3 frame rates, subtitle storage, telemetry, docs, tests and
+  translations.
 
 ### 2026-12-27
 
