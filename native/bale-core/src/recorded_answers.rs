@@ -23,6 +23,7 @@ mod account;
 mod calendar;
 mod films;
 mod looks;
+mod opened;
 mod pages;
 mod playback;
 mod settings;
