@@ -29,6 +29,8 @@ pub mod dts_probe;
 mod engine;
 pub mod engine_events;
 #[cfg(any(windows, test))]
+mod engine_fit;
+#[cfg(any(windows, test))]
 mod engine_open;
 #[cfg(windows)]
 mod engine_session;
