@@ -118,6 +118,8 @@ pub mod range_stream;
 mod rating_sources;
 pub mod reanchor;
 #[cfg(test)]
+mod recorded_rules;
+#[cfg(test)]
 mod recorded_scripts;
 pub mod request_calls;
 pub mod request_detail;

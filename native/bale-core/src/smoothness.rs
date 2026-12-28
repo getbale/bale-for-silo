@@ -360,4 +360,18 @@ mod tests {
         assert_eq!(snap.has_missed_frames, 1);
         assert!((snap.missed_frames - 34.0).abs() < 1e-9);
     }
+
+    #[test]
+    fn a_new_meter_has_counted_nothing() {
+        let read = SmoothnessMeter::new().read(103.0, Some(60.0));
+        assert_eq!((read.dropped_frames, read.stalls), (0, 0));
+        assert_eq!((read.has_missed_frames, read.missed_frames), (1, 0.0));
+        assert_eq!((read.has_missed_percent, read.missed_percent), (1, 0.0));
+    }
+
+    #[test]
+    fn without_a_frame_rate_nobody_knows_what_was_missed() {
+        let read = SmoothnessMeter::new().read(2.0, None);
+        assert_eq!((read.has_missed_frames, read.has_missed_percent), (0, 0));
+    }
 }

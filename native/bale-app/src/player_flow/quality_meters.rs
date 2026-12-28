@@ -63,3 +63,27 @@ impl Meters {
         self.last_data_at.is_some_and(|last| now - last >= limit)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_film_without_new_bytes_is_silent_after_its_ways_limit() {
+        let mut meters = Meters::default();
+        meters.begin_plan(0);
+        assert!(meters.hear_data(1, 10, 100));
+        assert!(!meters.hear_data(1, 10, 3_000));
+        for (now, in_segments, is_silent) in [
+            (4_099, false, false),
+            (4_100, false, true),
+            (15_099, true, false),
+            (15_100, true, true),
+        ] {
+            assert_eq!(meters.is_silent(now, in_segments), is_silent, "{now}");
+        }
+        // Another film's counters begin at zero: its first bytes are news.
+        assert!(meters.hear_data(2, 5, 16_000));
+        assert!(!meters.is_silent(16_500, false));
+    }
+}

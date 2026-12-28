@@ -9,10 +9,10 @@ use bale_core::buffering::{
 };
 use bale_core::dotnet::is_blank;
 use bale_core::film_opening::StreamKind;
+use bale_core::playback_plan::PlaybackPlan;
 use bale_core::player_session::replan_body::QualityStep;
 use bale_core::throughput::{plan_kbps, segment_kbps};
 
-use super::attempt::Play;
 use super::beside::Beside;
 use super::order::{PlanSummary, Question};
 use super::quality_meters::Meters;
@@ -249,7 +249,10 @@ impl PlayerFlow {
             network_changes: turn.world.network_changes(),
             is_segmented: false,
         };
-        let plan = quality_plan(play, id.clone(), estimate_kbps);
+        let asked = play.asked.quality_preference.as_str();
+        let mut plan = quality_plan(&play.plan, asked, &play.server_features);
+        plan.id.clone_from(&id);
+        plan.requested_bandwidth_estimate_kbps = estimate_kbps.filter(|kbps| *kbps > 0);
         self.quality.plans.insert(id, record);
         // The summary of the plan before goes out in this, by the meter it played under.
         self.decide(turn, |controller| {
@@ -448,8 +451,12 @@ fn is_paced(kbps: i32, summary: &Summary) -> bool {
 }
 
 /// What the controller reads of a plan (silo-android's BufferingQualityPlanMapping.kt).
-fn quality_plan(play: &Play, id: String, estimate_kbps: Option<i32>) -> buffering::Plan {
-    let plan = &play.plan;
+/// Its own id and the estimate it was asked with are its taker's.
+pub(super) fn quality_plan(
+    plan: &PlaybackPlan,
+    asked: &str,
+    features: &[String],
+) -> buffering::Plan {
     let recipe = plan.effective_recipe.as_ref().and_then(|r| r.bitrate_kbps);
     let source = plan.source.as_ref().and_then(|s| s.bitrate_kbps);
     let rungs = plan.available_qualities.iter().flatten();
@@ -459,21 +466,20 @@ fn quality_plan(play: &Play, id: String, estimate_kbps: Option<i32>) -> bufferin
             bitrate_kbps: rate(rung.bitrate_kbps)?,
         })
     });
-    let asked = play.asked.quality_preference.as_str();
     let is_auto = is_blank(Some(asked)) || asked == "original";
     let mut warnings = plan.degradation_warnings.iter().flatten();
     // Only a server that reports it means it.
-    let reports_quality = play.server_features.iter().any(|f| f == ACTIVE_QUALITY);
+    let reports_quality = features.iter().any(|f| f == ACTIVE_QUALITY);
     let active_quality = plan.active_quality.clone();
     buffering::Plan {
-        id,
+        id: String::new(),
         delivered_kbps: rate(recipe).or_else(|| rate(source)),
         quality: if is_auto { AUTO_QUALITY } else { asked }.to_owned(),
         available_qualities: available_qualities.collect(),
         quality_reduction_unavailable: warnings
             .any(|warning| warning.code.as_deref() == Some(REDUCTION_UNAVAILABLE)),
         active_quality: active_quality.filter(|q| reports_quality && !is_blank(Some(q))),
-        requested_bandwidth_estimate_kbps: estimate_kbps.filter(|kbps| *kbps > 0),
+        requested_bandwidth_estimate_kbps: None,
     }
 }
 

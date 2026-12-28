@@ -11,6 +11,7 @@ use crate::player_flow::debug::Command;
 use crate::player_flow::errors::Trouble;
 use crate::player_flow::films::FilmNews;
 use crate::player_flow::order::{Event, Question};
+use crate::player_flow::quality::quality_plan;
 
 fn offline() -> Trouble {
     Trouble {
@@ -391,4 +392,38 @@ fn a_plan_taken_in_place_is_none_for_the_controller_as_it_was() {
         matches!(**question, Question::Summary(_))
     };
     assert!(!bench.world.due.iter().any(is_summary));
+}
+
+#[test]
+fn the_controller_reads_a_plans_rate_its_rungs_and_its_warning() {
+    let reads = |plan: serde_json::Value, asked: &str, features: &[&str]| {
+        let plan = serde_json::from_value(plan).unwrap();
+        let features: Vec<String> = features.iter().map(|&f| f.to_owned()).collect();
+        quality_plan(&plan, asked, &features)
+    };
+    let full = json!({ "source": { "bitrate_kbps": 63_000 }, "effective_recipe": { "bitrate_kbps": 9_800 },
+        "active_quality": "1080p-high",
+        "available_qualities": [
+            { "label": "original", "bitrate_kbps": 63_000 }, { "label": "1080p-high", "bitrate_kbps": 10_000 },
+            { "label": "broken" }, { "label": "720p-high", "bitrate_kbps": 4_000 }],
+        "degradation_warnings": [{ "code": "quality_reduction_unavailable" }] });
+    let plan = reads(full, "auto", &["plan_active_quality_v1"]);
+    assert_eq!(plan.delivered_kbps, Some(9_800));
+    assert!(plan.is_auto() && plan.quality_reduction_unavailable);
+    let rungs: Vec<&str> = (plan.available_qualities.iter())
+        .map(|rung| rung.label.as_str())
+        .collect();
+    assert_eq!(rungs, ["original", "1080p-high", "720p-high"]);
+    assert_eq!(plan.active_quality.as_deref(), Some("1080p-high"));
+
+    // A server that doesn't report its quality means nothing by the field. The original plays where nothing is made of it.
+    let bare = json!({ "source": { "bitrate_kbps": 63_000 }, "active_quality": "x" });
+    let plan = reads(bare, "", &[]);
+    assert_eq!(
+        (plan.active_quality, plan.delivered_kbps),
+        (None, Some(63_000))
+    );
+    assert_eq!(plan.quality, "auto");
+    assert!(plan.available_qualities.is_empty());
+    assert_eq!(reads(json!({}), "auto", &[]).delivered_kbps, None);
 }

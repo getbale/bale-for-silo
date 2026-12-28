@@ -1,6 +1,5 @@
 //! Throughput evidence for buffering quality: [`PlanThroughputState`] and [`SegmentThroughputState`].
 //!
-//! Ported from `src/Bale.Core/Playback/PlanThroughput.cs` and `SegmentThroughput.cs`.
 //! Follows silo-apple's `UpstreamReadMeter.swift` and `RelayPlanThroughput` (silo-server
 //! buffering-quality design, "Playback samples" and "Slow-link evidence").
 
@@ -234,5 +233,118 @@ mod tests {
         assert_eq!(s.bytes, 500_000);
         assert_eq!(s.us, 1_000_000);
         assert_eq!(segment_kbps(&s), Some(4_000));
+    }
+
+    /// Reads every 100 ms, the bytes from `bytes_at`.
+    fn read(s: &mut PlanThroughputState, from: i64, until: i64, bytes_at: impl Fn(i64) -> i64) {
+        for now in (from..=until).step_by(100) {
+            plan_observe(s, true, bytes_at(now), now);
+        }
+    }
+
+    #[test]
+    fn a_reader_that_never_waits_shows_its_rate() {
+        let mut s = PlanThroughputState::default();
+        read(&mut s, 0, 900, |t| t * 1_250);
+        assert_eq!(plan_kbps(&s), None);
+        read(&mut s, 1_000, 3_000, |t| t * 1_250);
+        assert_eq!((plan_kbps(&s), s.bytes), (Some(10_000), 3_750_000));
+    }
+
+    #[test]
+    fn a_reader_with_a_full_buffer_reads_low_and_not_at_its_bursts_rate() {
+        // A block comes within 100 ms every two seconds: about 84 Mbit/s for that moment.
+        const BLOCK: i64 = 1_048_576;
+        let mut s = PlanThroughputState::default();
+        read(&mut s, 0, 10_000, |t| (t + 1_900) / 2_000 * BLOCK);
+        assert_eq!((plan_kbps(&s), s.bytes), (Some(8_388), 5 * BLOCK));
+    }
+
+    #[test]
+    fn a_window_counts_whole_however_late_it_closes() {
+        let mut s = PlanThroughputState::default();
+        plan_observe(&mut s, true, 0, 0);
+        plan_observe(&mut s, true, 1_000_000, 700);
+        plan_observe(&mut s, true, 1_000_000, 1_400);
+        assert_eq!(plan_kbps(&s), Some(5_714));
+    }
+
+    #[test]
+    fn after_a_window_that_was_too_long_the_next_one_counts_again() {
+        let mut s = PlanThroughputState::default();
+        read(&mut s, 0, 1_000, |t| t * 1_250);
+        plan_observe(&mut s, true, 51_250_000, 5_000);
+        assert_eq!((plan_kbps(&s), s.bytes), (Some(10_000), 1_250_000));
+        read(&mut s, 5_100, 6_000, |t| 51_250_000 + (t - 5_000) * 2_500);
+        assert_eq!(plan_kbps(&s), Some(15_000));
+    }
+
+    #[test]
+    fn time_without_bytes_and_a_window_that_is_still_open_count_nothing() {
+        let mut s = PlanThroughputState::default();
+        read(&mut s, 0, 2_000, |_| 0);
+        read(&mut s, 2_100, 2_900, |t| (t - 2_000) * 10_000);
+        assert_eq!((plan_kbps(&s), s.bytes), (None, 0));
+    }
+
+    #[test]
+    fn a_plan_counts_from_its_first_reading_and_another_film_from_zero() {
+        let mut s = PlanThroughputState::default();
+        plan_observe(&mut s, false, 5_000_000, 0);
+        plan_observe(&mut s, true, 5_500_000, 500);
+        plan_observe(&mut s, false, 750_000, 1_000);
+        assert_eq!((plan_kbps(&s), s.bytes), (Some(10_000), 1_250_000));
+        plan_reset(&mut s);
+        assert_eq!((plan_kbps(&s), s.bytes), (None, 0));
+        plan_observe(&mut s, true, 9_000_000, 2_000);
+        plan_observe(&mut s, true, 9_000_000, 3_000);
+        assert_eq!(s.bytes, 0);
+    }
+
+    #[test]
+    fn counters_that_go_back_begin_anew() {
+        let mut s = PlanThroughputState::default();
+        plan_observe(&mut s, true, 0, 0);
+        plan_observe(&mut s, true, 500_000, 400);
+        plan_observe(&mut s, true, 100_000, 600);
+        plan_observe(&mut s, true, 850_000, 1_000);
+        assert_eq!((plan_kbps(&s), s.bytes), (Some(10_000), 1_250_000));
+    }
+
+    #[test]
+    fn a_rate_that_the_server_refuses_is_none_or_the_highest() {
+        for (bytes, kbps) in [(10, None), (1_000_000_000, Some(1_000_000))] {
+            let mut s = PlanThroughputState::default();
+            plan_observe(&mut s, true, 0, 0);
+            plan_observe(&mut s, true, bytes, 1_000);
+            assert_eq!(plan_kbps(&s), kbps);
+        }
+        let cases = [
+            (1_000_000, 999, None),
+            (10_000, 1_000, None),
+            (1_000_000_000, 1_000, Some(1_000_000)),
+        ];
+        for (bytes, ms, kbps) in cases {
+            let mut s = SegmentThroughputState::default();
+            segment_observe(&mut s, false, bytes, ms * 1_000 * TICKS_PER_MICROSECOND);
+            assert_eq!(segment_kbps(&s), kbps);
+        }
+    }
+
+    #[test]
+    fn segments_count_their_bytes_over_their_time() {
+        let mut s = SegmentThroughputState::default();
+        let mut hear = |same, bytes, ms: i64| {
+            segment_observe(&mut s, same, bytes, ms * 1_000 * TICKS_PER_MICROSECOND);
+            (segment_kbps(&s), s.bytes)
+        };
+        assert_eq!(hear(false, 0, 0), (None, 0));
+        assert_eq!(hear(true, 1_250_000, 2_000), (Some(5_000), 1_250_000));
+        assert_eq!(hear(true, 2_500_000, 3_000), (Some(6_666), 2_500_000));
+        // Another film's totals are all its own.
+        assert_eq!(hear(false, 500_000, 1_000), (Some(6_000), 3_000_000));
+        // Totals that go back begin anew from there.
+        assert_eq!(hear(true, 100, 10), (Some(6_000), 3_000_000));
+        assert_eq!(hear(true, 250_100, 1_010), (Some(5_200), 3_250_000));
     }
 }

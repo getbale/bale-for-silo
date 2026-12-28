@@ -22,5 +22,6 @@ mod seeking;
 mod start_budget;
 mod starting;
 mod tick;
+mod timeline;
 mod tracks;
 mod words;
