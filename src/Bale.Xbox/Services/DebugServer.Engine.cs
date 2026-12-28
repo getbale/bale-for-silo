@@ -22,7 +22,7 @@ internal sealed partial class DebugServer
             return ("400 Bad Request", "target must be bgra, fp16 or rgb10\n");
         if (target is not null && mode != "rust")
             return ("400 Bad Request", "target is only for mode=rust\n");
-        if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)
+        if (!DebugProbeGate.TryBegin())
             return ("409 Conflict", "a playtest is already running\n");
         var releaseGate = true;
         try
@@ -75,7 +75,7 @@ internal sealed partial class DebugServer
         }
         finally
         {
-            if (releaseGate) Interlocked.Exchange(ref _playtestBusy, 0);
+            if (releaseGate) DebugProbeGate.End();
         }
     }
 

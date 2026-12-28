@@ -70,7 +70,7 @@ public sealed partial class StorePackageCheckTests
         var script = Read("check-production-package.ps1.txt");
         var markers = MarkerPattern().Matches(script).Select(match => (File: match.Groups[1].Value, Encoding: match.Groups[2].Value,
             Text: match.Groups[3].Value)).ToArray();
-        Assert.Equal(13, markers.Length);
+        Assert.Equal(12, markers.Length);
         foreach (var (file, encoding, text) in markers)
         {
             if (file == "Bale.exe")

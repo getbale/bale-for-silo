@@ -183,6 +183,8 @@
 //! ABI 125: the debug server has the switches of a film's decoders and picture, and reads FFmpeg's log: `bale_player_debug_settings`
 //! only has the host's three left, the console has no call for the AV1 decoder (`HostCalls`) and no questions about rav1g.dll, and the
 //! page isn't told of rav1g or of a film's smoothness.
+//! ABI 126: the debug server measures memory, threads and the window's delay: `bale_debug_server_probe` lets the host's probes share its
+//! gate, `bale_core_debug_heap_bytes` and the console's question `is_rav1g_warm` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -203,6 +205,8 @@ mod film;
 mod gpu_layer;
 #[cfg(windows)]
 mod gpu_library;
+#[cfg(any(feature = "debug-probes", all(test, not(windows))))]
+mod gpu_probes;
 #[cfg(windows)]
 pub use abi::program;
 

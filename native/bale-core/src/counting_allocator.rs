@@ -73,10 +73,9 @@ unsafe impl<A: GlobalAlloc> GlobalAlloc for CountingAllocator<A> {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator<System> = CountingAllocator::new(System);
 
-/// Current live Rust-requested heap bytes for this DLL (all allocations counted; debug read-out only).
+/// What this library's heap holds now, everything counted. Only the debug server reads it.
 #[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_debug_heap_bytes() -> u64 {
+pub fn heap_bytes() -> u64 {
     ALLOCATOR.bytes() as u64
 }
 

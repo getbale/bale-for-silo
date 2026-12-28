@@ -81,4 +81,4 @@ impl Default for EngineStream {
 
 #[cfg(test)]
 #[path = "gpu_tests.rs"]
-mod tests;
+pub mod tests;

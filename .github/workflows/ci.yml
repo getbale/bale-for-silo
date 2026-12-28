@@ -749,7 +749,6 @@ jobs:
               'bale_core_player_close')
             # Frame delivery is debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
-              'bale_core_debug_heap_bytes',
               'bale_core_frames_create', 'bale_core_frames_destroy', 'bale_core_frames_add_snapshot',
               'bale_core_frames_snapshot_for', 'bale_core_frames_process', 'bale_core_frames_read',
               'bale_core_frames_describe', 'bale_core_frames_reset_trace')

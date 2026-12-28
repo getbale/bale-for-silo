@@ -18,7 +18,7 @@ internal sealed partial class DebugServer
         if (!DebugAudioOutOptions.TryParse(query, out var options))
             return ("400 Bad Request", DebugAudioOutOptions.Usage);
         // Share the media-probe gate: never alongside a playtest or memory probe, which hold players of their own.
-        if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)
+        if (!DebugProbeGate.TryBegin())
             return ("409 Conflict", "a probe is already running\n");
         ElementSoundPlayerState? restore = null;
         try
@@ -59,7 +59,7 @@ internal sealed partial class DebugServer
                         return string.Empty;
                     });
             }
-            finally { Interlocked.Exchange(ref _playtestBusy, 0); }
+            finally { DebugProbeGate.End(); }
         }
     }
 }

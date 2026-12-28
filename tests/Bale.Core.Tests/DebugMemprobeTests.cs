@@ -97,12 +97,15 @@ public class DebugMemprobeTests
         Assert.Contains("return await MemprobeAsync(query);", routes);
         var route = Read("DebugServer.Memprobe.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", route);
-        Assert.Contains("Interlocked.CompareExchange(ref _playtestBusy, 1, 0)", route);
+        Assert.Contains("!DebugProbeGate.TryBegin()", route);
         Assert.Contains("\"409 Conflict\"", route);
+        // It would measure what mem-pressure holds too, and its readings would move when that lets go.
+        Assert.True(route.IndexOf("DebugProbeGate.HoldsPressure", StringComparison.Ordinal) is >= 0 and var held
+            && held < route.IndexOf("DebugProbeGate.TryBegin()", StringComparison.Ordinal));
         Assert.Contains("PagesWindow.Player is not null", route);
         Assert.True(route.IndexOf("if (inPlayer)", StringComparison.Ordinal) < route.IndexOf("Task.Factory.StartNew", StringComparison.Ordinal));
         Assert.Contains("TaskCreationOptions.LongRunning, TaskScheduler.Default", route);
-        Assert.Contains("finally { Interlocked.Exchange(ref _playtestBusy, 0); }", route);
+        Assert.Contains("finally { DebugProbeGate.End(); }", route);
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

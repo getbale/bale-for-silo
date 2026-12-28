@@ -63,6 +63,7 @@ DEBUG_ONLY = frozenset("""
     bale_debug_server_measure
     bale_debug_server_note
     bale_debug_server_note_back
+    bale_debug_server_probe
     bale_debug_server_start
     bale_film_clock
     bale_film_figures

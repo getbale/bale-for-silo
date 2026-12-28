@@ -99,8 +99,6 @@ const HOSTS: &[&str] = &[
     "/gpu-timing",
     "/language-names",
     "/layout",
-    "/mem",
-    "/mem-pressure",
     "/memprobe",
     "/playtest",
     "/playtest-engine",
@@ -113,12 +111,10 @@ const HOSTS: &[&str] = &[
     "/stats-rows",
     "/suboverlay",
     "/subtest",
-    "/threads",
     "/tonemap-bench",
     "/tonemap-churn",
     "/tonemap-debug",
     "/tonemap-size",
-    "/ui-delay",
     "/webview-test",
 ];
 

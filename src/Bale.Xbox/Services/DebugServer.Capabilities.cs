@@ -22,13 +22,12 @@ namespace Bale.Xbox.Services;
 
 internal sealed partial class DebugServer
 {
-    private static int _playtestBusy;
 
     private static async Task<(string Status, string Body)> PlaytestAsync(string? url, string? seconds)
     {
         if (!DebugPlaytest.TryParse(url, seconds, out var uri, out var duration, out var error))
             return ("400 Bad Request", error + "\n");
-        if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)
+        if (!DebugProbeGate.TryBegin())
             return ("409 Conflict", "a playtest is already running\n");
 
         var builder = new StringBuilder();
@@ -178,7 +177,7 @@ internal sealed partial class DebugServer
         finally
         {
             Log.Info("Debug playtest: done");
-            Interlocked.Exchange(ref _playtestBusy, 0);
+            DebugProbeGate.End();
         }
 
         var reasons = failures.ToArray();

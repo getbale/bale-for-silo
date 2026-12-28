@@ -78,7 +78,7 @@ public class DebugPlaytestTests
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.Capabilities.cs.txt"));
         var probe = source[..source.IndexOf("// only=video", StringComparison.Ordinal)];
         Assert.StartsWith("#if DEBUG_SERVER", probe);
-        Assert.Contains("Interlocked.CompareExchange(ref _playtestBusy, 1, 0)", probe);
+        Assert.Contains("!DebugProbeGate.TryBegin()", probe);
         Assert.Contains("409 Conflict", probe);
         Assert.Contains("using var source = MediaSource.CreateFromUri(uri);", probe);
         Assert.Contains("new MediaPlayer { IsMuted = true, AutoPlay = false }", probe);

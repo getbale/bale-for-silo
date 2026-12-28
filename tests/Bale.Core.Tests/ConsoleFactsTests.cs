@@ -26,7 +26,6 @@ public sealed class ConsoleFactsTests
     public void WhatTheConsoleIsAndDoesIsRead()
     {
         Assert.True(Answer("software_video", ConsoleAnswer.YesOrNo));
-        Assert.False(Answer("is_rav1g_warm", ConsoleAnswer.YesOrNo));
         Assert.StartsWith("GPU (D3D11", Answer("decoders_text", ConsoleAnswer.Text));
     }
 

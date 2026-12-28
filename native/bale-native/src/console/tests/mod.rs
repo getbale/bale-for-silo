@@ -596,7 +596,7 @@ fn the_answers_are_those_of_the_samples() {
         let answer = console.answer(&json!({ "ask": name })).unwrap();
         assert_eq!(&answer, sample, "{name}");
     }
-    assert_eq!(samples.len(), 6);
+    assert_eq!(samples.len(), 5);
 }
 
 #[test]

@@ -5,12 +5,15 @@ mod going;
 pub mod host;
 mod injector;
 mod listener;
+pub mod machine;
 pub mod media;
+mod memory;
 pub mod notes;
 mod packet_library;
 mod playing;
 pub mod screen;
 pub mod stage;
+mod threads;
 mod ui_thread;
 
 use std::sync::Arc;
@@ -86,6 +89,7 @@ pub fn start(host: Option<Host>) -> windows_core::Result<()> {
     let ui = UiThread::current()?;
     // From here on, so that rav1g's lines are there even when it is made ready before any film.
     ffmpeg_log::begin();
+    machine::watch_events();
     ui.post(injector::set_up);
     listener::start(Arc::new(Server { host, ui }));
     Ok(())

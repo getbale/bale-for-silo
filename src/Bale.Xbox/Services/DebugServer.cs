@@ -50,12 +50,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /layout          active and saved layout previews
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
-///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
-///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
-///   GET  /mem-pressure    what the pressure tool holds, App memory and its level, MemoryManager events (docs/ui-memory.md, "Memory pressure")
-///   POST /mem-pressure?cpu=512  hold that much more native memory (MiB 1-4096; 64 MiB blocks, committed and touched) until released;
-///                         gpu=512: D3D11 textures (bale_gpu memprobe device; the first request includes its 128 MiB timing pair);
-///                         action=release frees it all. Refused (409) past AppMemoryUsageLimit - 200 MiB; memory only
 ///   GET  /memprobe?mode=cpu|d3d11|d3d12|mixed&step=100&max=3400&cpu=1000  idle-only memory limit probe (MiB; cpu=mixed only)
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
@@ -74,8 +68,6 @@ internal sealed partial class DebugServer
 {
     internal void Start()
     {
-        // MemoryManager's level and limit events in the log from launch (docs/ui-memory.md, "Memory pressure").
-        DebugMemoryPressure.WatchPlatform();
         Listen();
     }
 
@@ -198,32 +190,13 @@ internal sealed partial class DebugServer
             case ("POST", "/layout"):
                 return ("200 OK", $"layout: {NoXamlMenus}\n");
 
+            // Not a command: the debug server in Rust asks it for its `mem`.
+            case ("GET", "/managed-memory"):
+                return await ManagedMemoryAsync(query.ContainsKey("gc"));
+
             case ("GET", "/reentry"):
             case ("POST", "/reentry"):
                 return ("200 OK", NoReentry + "\n");
-
-            case ("GET", "/mem"):
-                if (query.Count > 1 || (query.Count == 1 && query.GetValueOrDefault("gc") is not "1"))
-                    return ("400 Bad Request", "only gc=1 is accepted\n");
-                return await MemoryAsync(query.Count == 1);
-
-            case ("POST", "/mem"):
-                if (query.Count != 1 || query.GetValueOrDefault("action") is not "peaks-reset")
-                    return ("400 Bad Request", "usage: POST /mem?action=peaks-reset\n");
-                return ("200 OK", DebugGpuMemory.ResetPeaks() ? "GPU ledger: peaks reset to current bytes\n" : "GPU ledger: unavailable\n");
-
-            case ("GET" or "POST", "/mem-pressure"):
-                return await MemoryPressureAsync(method, query);
-
-            case ("GET", "/threads"):
-                if (query.Count > 1 || (query.Count == 1 && !query.ContainsKey("seconds")))
-                    return ("400 Bad Request", DebugThreadCpu.Usage);
-                return await DebugThreadCpu.MeasureAsync(query.GetValueOrDefault("seconds"));
-
-            case ("GET", "/ui-delay"):
-                if (query.Count > 1 || (query.Count == 1 && !query.ContainsKey("seconds")))
-                    return ("400 Bad Request", DebugUiDelay.Usage);
-                return await DebugUiDelay.MeasureAsync(query.GetValueOrDefault("seconds"));
 
             case ("GET", "/rust-home"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeUsage);

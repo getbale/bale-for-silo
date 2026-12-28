@@ -8,6 +8,8 @@
 //! media titles.
 
 mod counting_allocator;
+#[cfg(feature = "debug-probes")]
+pub use counting_allocator::heap_bytes;
 
 pub mod abi;
 pub mod abi_api;

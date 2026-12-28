@@ -292,19 +292,19 @@ public class DebugAudioOutTests
         var handler = Read("DebugServer.AudioOut.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", handler);
         var parse = handler.IndexOf("if (!DebugAudioOutOptions.TryParse(query, out var options))", StringComparison.Ordinal);
-        var gate = handler.IndexOf("if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)", StringComparison.Ordinal);
+        var gate = handler.IndexOf("if (!DebugProbeGate.TryBegin())", StringComparison.Ordinal);
         var player = handler.IndexOf("inPlayer = PagesWindow.Player is not null;", StringComparison.Ordinal);
         var refuse = handler.IndexOf("if (inPlayer) return (\"409 Conflict\",", StringComparison.Ordinal);
         var run = handler.IndexOf("() => options.Variants ? DebugAudioOutTest.RunVariants() : DebugAudioOutTest.Run(options),", StringComparison.Ordinal);
         Assert.True(parse >= 0 && gate > parse && player > gate && refuse > player && run > refuse);
         Assert.Contains("TaskCreationOptions.LongRunning", handler);
-        Assert.Contains("finally { Interlocked.Exchange(ref _playtestBusy, 0); }", handler);
+        Assert.Contains("finally { DebugProbeGate.End(); }", handler);
         // UI sounds: reported always, switched off only on request and only outside the player, restored in finally.
         Assert.Contains("sounds = ElementSoundPlayer.State.ToString();", handler);
         var off = handler.IndexOf("if (!inPlayer && options.UiSoundsOff)", StringComparison.Ordinal);
         var set = handler.IndexOf("ElementSoundPlayer.State = ElementSoundPlayerState.Off;", StringComparison.Ordinal);
         var restoreAt = handler.IndexOf("if (restore is { } state)", StringComparison.Ordinal);
-        var gateAt = handler.LastIndexOf("finally { Interlocked.Exchange(ref _playtestBusy, 0); }", StringComparison.Ordinal);
+        var gateAt = handler.LastIndexOf("finally { DebugProbeGate.End(); }", StringComparison.Ordinal);
         Assert.True(off >= 0 && set > off && restoreAt > set && gateAt > restoreAt);
         Assert.Contains("report = DebugAudioOutReport.UiSounds(sounds, restore is not null) + report;", handler);
         Assert.Contains("var label = options.Variants ? \"Debug audio-out-test variants: \" : \"Debug audio-out-test: \";", handler);

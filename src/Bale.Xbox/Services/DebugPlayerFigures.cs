@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Bale.Core.Native;
 
 namespace Bale.Xbox.Services;
 

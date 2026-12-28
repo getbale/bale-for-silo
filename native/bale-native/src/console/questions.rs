@@ -17,8 +17,6 @@ impl Console {
             "display_mode_text" => json!(self.display_mode_text()),
             #[cfg(feature = "debug-probes")]
             "decoders_text" => json!(self.decoders_text()),
-            #[cfg(any(test, feature = "debug-probes"))]
-            "is_rav1g_warm" => json!(self.is_rav1g_warm()),
             _ => return Err(E_INVALIDARG),
         })
     }

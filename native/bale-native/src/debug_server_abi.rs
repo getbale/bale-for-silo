@@ -3,6 +3,8 @@
 //! - `bale_debug_server_start(host)`: it listens from now on. `host` answers what isn't answered in Rust; null: nobody does.
 //! - `bale_debug_server_answer(number, status, length, type, length, body, length)`: the host's answer to a question, from any
 //!   thread. A 404 without a body says that the host doesn't know the command.
+//! - `bale_debug_server_probe(what)`: the host's probes ask here, since only one runs at a time. 0: one begins (1: it may, 0:
+//!   another runs). 1: it has ended. 2: whether `mem-pressure` holds anything. From any thread.
 //! - `bale_debug_server_note_back(how, length)`: the viewer goes back, for `navlog`. UI thread.
 //! - `bale_debug_server_note(kind, length, detail, length)`: an entry for `navlog`. From any thread.
 //! - `bale_debug_server_measure(text, length)`: what is measured of what Rust draws, for the host's `rust-home`. UI thread.
@@ -16,6 +18,8 @@ use bale_core::app_log::Level;
 
 use super::app_abi::give;
 use super::text;
+use crate::abi::debug_server::machine::PRESSURE;
+use crate::abi::debug_server::media::PROBES;
 use crate::abi::debug_server::stage::OnScreen;
 use crate::abi::debug_server::{self, host};
 use crate::app_log;
@@ -90,6 +94,19 @@ pub unsafe extern "C" fn bale_debug_server_note_back(how: *const u8, length: usi
     // SAFETY: the caller's promise.
     if let Some(how) = unsafe { text(how, length) } {
         _ = catch_unwind(|| debug_server::notes::back(how));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_debug_server_probe(what: u32) -> u32 {
+    match what {
+        0 => u32::from(PROBES.take()),
+        1 => {
+            PROBES.release();
+            0
+        }
+        2 => u32::from(PRESSURE.held_bytes() > 0),
+        _ => 0,
     }
 }
 

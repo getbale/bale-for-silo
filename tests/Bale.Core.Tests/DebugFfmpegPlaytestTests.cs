@@ -488,7 +488,7 @@ public class DebugFfmpegPlaytestTests
         Assert.StartsWith("#if DEBUG_SERVER", source);
         string[] required =
         [
-            "Interlocked.CompareExchange(ref _playtestBusy, 1, 0)", "409 Conflict",
+            "!DebugProbeGate.TryBegin()", "409 Conflict",
             "FFmpegMediaSource.CreateFromUriAsync(uri.AbsoluteUri, config).AsTask()",
             "using var source = await creation", "var player = await OnFfmpegUiAsync(() => new MediaPlayer { IsMuted = true, AutoPlay = false })",
             "Attempt(\"dispose player\", player.Dispose)",

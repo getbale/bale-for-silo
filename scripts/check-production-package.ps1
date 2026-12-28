@@ -31,7 +31,6 @@ $DebugMarkers = @(
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_engine_present' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = '/ffmpeg-tune' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'query keys must appear at most once' }
-    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_debug_heap_bytes' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_frames_create' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'artwork-loads: no page loads' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'artwork-loads: cache cleared' }

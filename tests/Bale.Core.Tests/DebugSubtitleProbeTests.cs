@@ -11,7 +11,7 @@ public class DebugSubtitleProbeTests
         // Only the opt-in show mode lets Windows draw a track.
         Assert.Contains("i == showTrack\n                        ? TimedMetadataTrackPresentationMode.PlatformPresented", source.ReplaceLineEndings("\n"));
         // Shares the playtest gate so two isolated players never run at once.
-        Assert.Contains("Interlocked.CompareExchange(ref _playtestBusy, 1, 0)", source);
+        Assert.Contains("!DebugProbeGate.TryBegin()", source);
         Assert.Contains("DisposeLateFfmpegSourceAsync(creation)", source);
         Assert.DoesNotContain("ex.Message", source);
         Assert.DoesNotContain("Log.Error", source);

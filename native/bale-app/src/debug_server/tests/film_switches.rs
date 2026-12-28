@@ -13,7 +13,7 @@ fn log(around: &Fake) -> Vec<String> {
 /// As an attempt that begins now has them.
 fn settings(around: &Fake) -> Settings {
     let mut settings = Settings::default();
-    around.films.put_into(&mut settings);
+    around.media.films.put_into(&mut settings);
     settings
 }
 
@@ -228,7 +228,10 @@ fn ffmpeg_is_tuned_without_a_line_in_the_log() {
     assert_eq!(ask(&around, "GET /ffmpeg-tune?x=1"), told(expected));
     assert!(log(&around).is_empty());
     let old = Fake {
-        wrapper: Some("2.1.0-bale.24"),
+        media: FakeMedia {
+            wrapper: Some("2.1.0-bale.24"),
+            ..FakeMedia::default()
+        },
         ..Fake::default()
     };
     let (status, text) = ask(&old, "POST /ffmpeg-tune?decoder=auto&tonemap=off");
@@ -334,10 +337,13 @@ fn a_slip_in_rav1gs_words_is_named() {
 #[test]
 fn who_decodes_av1_is_said_with_what_became_of_the_library() {
     let around = Fake {
-        rav1g: Rav1gFound {
-            is_packaged: true,
-            is_usable: true,
-            detail: "rav1g.dll usable (interface 4)".to_owned(),
+        media: FakeMedia {
+            rav1g: Rav1gFound {
+                is_packaged: true,
+                is_usable: true,
+                detail: "rav1g.dll usable (interface 4)".to_owned(),
+            },
+            ..FakeMedia::default()
         },
         ..Fake::default()
     };
@@ -352,11 +358,14 @@ fn who_decodes_av1_is_said_with_what_became_of_the_library() {
     let set = ask(&around, "POST /av1-decoder?mode=dav1d");
     assert_eq!(set, told("dav1d", "not loaded yet"));
     // Only for rav1g is there something to make ready.
-    assert!(around.done.borrow().is_empty());
-    around.decoders.hears("Bale rav1g: loaded rav1g 0.9.0\n");
+    assert!(around.media.done.borrow().is_empty());
+    around
+        .media
+        .decoders
+        .hears("Bale rav1g: loaded rav1g 0.9.0\n");
     let set = ask(&around, "POST /av1-decoder?mode=rav1g");
     assert_eq!(set, told("rav1g", "loaded rav1g 0.9.0"));
-    assert_eq!(*around.done.borrow(), ["warm rav1g"]);
+    assert_eq!(*around.media.done.borrow(), ["warm rav1g"]);
     let line = |mode| format!("Debug AV1 decoder: {mode}; applies to the next playback attempt");
     assert_eq!(log(&around), [line("dav1d"), line("rav1g")]);
 
@@ -370,9 +379,12 @@ fn who_decodes_av1_is_said_with_what_became_of_the_library() {
     assert_eq!(answer, said(BAD_REQUEST, usage));
 
     let without = Fake {
-        rav1g: Rav1gFound {
-            detail: "rav1g.dll not packaged".to_owned(),
-            ..Rav1gFound::default()
+        media: FakeMedia {
+            rav1g: Rav1gFound {
+                detail: "rav1g.dll not packaged".to_owned(),
+                ..Rav1gFound::default()
+            },
+            ..FakeMedia::default()
         },
         ..Fake::default()
     };

@@ -13,7 +13,6 @@
   "video_decode": []
  },
  "display_mode_text": "1920x1080@59.94Hz · SDR",
- "is_rav1g_warm": false,
  "software_video": true,
  "decoders_text": "GPU (D3D11 hardware video decode; independent of installed decoders):\n  Feature level: 0xB000\n  Decoder profiles: 2\n  H264_VLD_NOFGT: NV12 1080p 4K\n  HEVC_VLD_MAIN10: P010 1080p 4K\n"
 }

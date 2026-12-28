@@ -16,6 +16,9 @@ debug-probes = [
     "dep:windows-collections",
     "windows/Gaming_Input",
     "windows/UI_Input_Preview_Injection",
+    # And tells which threads are busy.
+    "windows/Wdk_System_Threading",
+    "windows/Win32_System_Diagnostics_ToolHelp",
 ]
 
 # bale_native.dll on the Xbox, libbale_native.so for the .NET tests (without the UI, which is Windows code); and a library of

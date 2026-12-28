@@ -4,11 +4,9 @@ use std::sync::{Arc, Mutex};
 use bale_core::app_log::Moment;
 use bale_core::catalog::title::Title;
 
+use self::media::FakeMedia;
 use self::stage::FakeStage;
 use super::answer::{BAD_REQUEST, FAILED, OK, TIMEOUT};
-use super::av1::Rav1gFound;
-use super::decoder_log::DecoderLog;
-use super::film_switches::FilmSwitches;
 use super::going::{Act, NoTitle, Scene};
 use super::keys::{Button, Key};
 use super::playing::{Reads, Said};
@@ -20,6 +18,8 @@ use crate::player_flow::debug::Command;
 mod badges;
 mod drawn;
 mod film_switches;
+mod media;
+mod memory;
 mod player;
 mod samples;
 mod stage;
@@ -49,11 +49,7 @@ struct Fake {
     rows_read: Cell<u32>,
     log: RefCell<Vec<String>>,
     switches: PlayerSwitches,
-    films: FilmSwitches,
-    decoders: DecoderLog,
-    /// None: a new one.
-    wrapper: Option<&'static str>,
-    rav1g: Rav1gFound,
+    media: FakeMedia,
     /// What the player on screen says of itself. None: there is no player.
     player: Option<Said>,
     /// What it answers to a command.
@@ -117,28 +113,6 @@ impl Staged for Fake {
             return Answer::text(UNAVAILABLE, "busy\n");
         }
         work(&mut *self.stage.borrow_mut())
-    }
-}
-
-impl Media for Fake {
-    fn film_switches(&self) -> &FilmSwitches {
-        &self.films
-    }
-
-    fn decoder_log(&self) -> &DecoderLog {
-        &self.decoders
-    }
-
-    fn wrapper(&self) -> String {
-        self.wrapper.unwrap_or("2.1.0-bale.148").to_owned()
-    }
-
-    fn rav1g(&self) -> Rav1gFound {
-        self.rav1g.clone()
-    }
-
-    fn warm_rav1g(&self) {
-        self.did("warm rav1g");
     }
 }
 
@@ -225,7 +199,7 @@ impl Around for Fake {
     }
 
     fn media(&self) -> &dyn Media {
-        self
+        &self.media
     }
 
     fn ask_host(&self, request: &Request) -> Option<Answer> {

@@ -246,6 +246,8 @@ pub mod player {
 /// What the player's films leave in bale_gpu.dll.
 pub mod films {
     use std::sync::OnceLock;
+    #[cfg(feature = "debug-probes")]
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     use crate::gpu_layer::Export;
     use crate::gpu_library::{export, library};
@@ -265,6 +267,20 @@ pub mod films {
         });
         // SAFETY: a function of a library that stays loaded; it may be called at any time.
         found.map_or(E_NOINTERFACE, |trim| unsafe { trim() })
+    }
+
+    #[cfg(feature = "debug-probes")]
+    static IDLE_RELEASES: AtomicU32 = AtomicU32::new(0);
+
+    /// The program gave back what no film uses.
+    #[cfg(feature = "debug-probes")]
+    pub fn note_idle_release() {
+        IDLE_RELEASES.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[cfg(feature = "debug-probes")]
+    pub fn idle_releases() -> u32 {
+        IDLE_RELEASES.load(Ordering::Relaxed)
     }
 
     /// How often devices were trimmed so far, and how many of Bale's own there are.

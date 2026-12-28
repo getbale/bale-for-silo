@@ -2,18 +2,27 @@
 
 use std::sync::LazyLock;
 
+use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::av1::Rav1gFound;
 use bale_app::debug_server::decoder_log::DecoderLog;
 use bale_app::debug_server::film_switches::FilmSwitches;
 use bale_app::debug_server::media::Media;
+use bale_app::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
+use bale_app::debug_server::memory_pressure::{Machine, Pressure};
+use bale_app::debug_server::probe_gate::ProbeGate;
+use bale_app::debug_server::threads::Thread;
+use bale_app::debug_server::ui_delay::Delay;
 use bale_app::player_host::debug::Settings;
 
-use super::Server;
+use super::machine::{Here, PRESSURE};
+use super::{Server, memory, threads};
 use crate::console;
 use crate::console::system::Av1Switches;
 
 static FILMS: LazyLock<FilmSwitches> = LazyLock::new(FilmSwitches::default);
 static DECODERS: DecoderLog = DecoderLog::new();
+/// The host has probes too, which ask here.
+pub static PROBES: ProbeGate = ProbeGate::new();
 
 /// What is set here for an attempt that begins.
 pub fn put_into(settings: &mut Settings) {
@@ -67,5 +76,49 @@ impl Media for Server {
         if let Some(console) = console::here() {
             console.warm_rav1g_now();
         }
+    }
+
+    fn probes(&self) -> &ProbeGate {
+        &PROBES
+    }
+
+    fn machine(&self) -> &dyn Machine {
+        &Here
+    }
+
+    fn pressure(&self) -> &Pressure {
+        &PRESSURE
+    }
+
+    fn managed_memory(&self, collects: bool) -> Result<Option<Managed>, Answer> {
+        memory::managed(self.host, collects)
+    }
+
+    fn xbox_memory(&self) -> Result<XboxMemory, i32> {
+        memory::xbox()
+    }
+
+    fn memory_counts(&self) -> Counts {
+        memory::counts()
+    }
+
+    fn gpu_ledger(&self) -> Option<Vec<Entry>> {
+        memory::gpu_ledger()
+    }
+
+    fn reset_gpu_peaks(&self) -> bool {
+        memory::reset_gpu_peaks()
+    }
+
+    fn threads(&self) -> Result<Vec<Thread>, String> {
+        threads::threads()
+    }
+
+    fn process_ticks(&self) -> Option<u64> {
+        threads::process_ticks()
+    }
+
+    fn ui_delays(&self, seconds: u64) -> Vec<Delay> {
+        threads::ui_delays(&self.ui, seconds)
     }
 }

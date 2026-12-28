@@ -41,9 +41,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugMemprobeGpu.cs" Link="DebugMemprobeGpu.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Memprobe.cs" Link="DebugServer.Memprobe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- `mem pressure`: request forms and limit arithmetic; the UWP side is read from xbox-src. -->
-    <Compile Include="../../src/Bale.Xbox/Services/DebugMemoryPressurePlan.cs" Link="DebugMemoryPressurePlan.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugMemorySplit.cs" Link="DebugMemorySplit.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugRustMemory.cs" Link="DebugRustMemory.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Stats.cs" Link="DebugServer.Stats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Gc.cs" Link="DebugServer.Gc.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationHistory.cs" Link="DebugNavigationHistory.cs" />

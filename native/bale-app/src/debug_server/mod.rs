@@ -18,11 +18,15 @@ pub mod ids;
 pub mod keys;
 mod look;
 pub mod media;
+pub mod memory;
+pub mod memory_pressure;
+mod memory_split;
 pub mod network_limits;
 pub mod notes;
 pub mod player_switches;
 pub mod playing;
 mod press;
+pub mod probe_gate;
 mod rav1g_tune;
 mod readings;
 pub mod request;
@@ -32,6 +36,8 @@ pub mod screen;
 pub mod stage;
 #[cfg(test)]
 mod tests;
+pub mod threads;
+pub mod ui_delay;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -145,6 +151,10 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET" | "POST", "/frame-log") => film_switches::frame_log(request, around),
         ("GET" | "POST", "/engine-target") => film_switches::engine_target(request, around),
         ("GET" | "POST", "/output-depth") => film_switches::output_depth(request, around),
+        ("GET" | "POST", "/mem") => memory::answer(request, around),
+        ("GET" | "POST", "/mem-pressure") => memory_pressure::answer(request, around),
+        ("GET", "/threads") => threads::answer(&request.query, around),
+        ("GET", "/ui-delay") => ui_delay::answer(&request.query, around),
         ("POST", "/seek") => playing::seek(&request.query, around),
         ("POST", "/playback") => playing::playback(&request.query, around),
         ("GET" | "POST", "/captions") => playing::captions(request, around),
