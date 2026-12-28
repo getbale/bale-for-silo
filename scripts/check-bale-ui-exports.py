@@ -65,6 +65,7 @@ DEBUG_ONLY = frozenset("""
     bale_app_shell_fail
     bale_app_shell_stats
     bale_app_window_describe
+    bale_app_window_describe_connection
     bale_app_window_test_connection
     bale_film_clock
     bale_film_figures
