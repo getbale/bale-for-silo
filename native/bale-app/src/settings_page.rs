@@ -10,7 +10,7 @@ mod facts;
 mod languages;
 mod lines;
 mod rows;
-mod subtitle_look;
+pub mod subtitle_look;
 
 use std::time::Duration;
 
