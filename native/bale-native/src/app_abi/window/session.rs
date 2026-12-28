@@ -16,13 +16,14 @@ use bale_core::abi_api::ApiSession;
 use bale_core::app_session::{self, Listener, News};
 use bale_core::app_storage;
 use bale_core::connection_speed::Why;
-use bale_core::sign_in::{self, SignIn};
+use bale_core::sign_in::SignIn;
+#[cfg(feature = "debug-probes")]
+use bale_core::sign_in::Viewer as WhoActs;
 use ui::log;
 use ui::win::UiThread;
 
 use super::{
-    answer, ask, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way,
-    with,
+    answer, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way, with,
 };
 use crate::abi::app_abi::{calls, create, tell};
 use crate::abi::player;
@@ -32,7 +33,7 @@ pub struct Session;
 
 /// The login that is open and who acts with it, by their numbers. Another viewer has others.
 #[cfg(feature = "debug-probes")]
-pub type Whose = Option<(u64, Option<sign_in::Viewer>)>;
+pub type Whose = Option<(u64, Option<WhoActs>)>;
 
 /// Everything that is signed in, or made up.
 pub fn sessions() -> Sessions {
@@ -224,7 +225,7 @@ fn follow() {
         (session.id(), viewer)
     });
     if with(|window| window.told.replace(whose) != Some(whose)) == Some(true) {
-        ask(&Ask::Session);
+        super::ask(&Ask::Session);
     }
 }
 

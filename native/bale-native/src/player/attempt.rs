@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
-#[cfg(feature = "debug-probes")]
 use bale_app::in_session::kept::Keeper;
+#[cfg(feature = "debug-probes")]
 use bale_app::player_host::Ask;
 #[cfg(feature = "debug-probes")]
 use bale_app::player_host::debug::Settings;
