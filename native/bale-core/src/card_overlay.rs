@@ -1257,6 +1257,13 @@ mod tests {
     }
 
     #[test]
+    fn badges_are_authored_for_the_specs_reference_width() {
+        let spec = crate::layout_tokens::test_spec::spec("xbox");
+        let width = spec["tokens"]["badge_reference_width"].as_f64();
+        assert_eq!(width, Some(REFERENCE_WIDTH));
+    }
+
+    #[test]
     fn classic_metrics_at_reference_width() {
         let m =
             CardOverlayMetrics::measure(CardOverlayPreset::Classic, None, 185.0, false, 92.5, 1.0);

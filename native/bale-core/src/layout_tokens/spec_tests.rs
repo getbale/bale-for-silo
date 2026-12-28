@@ -387,6 +387,15 @@ fn table_in_the_spec(table: LayoutTokensTable) -> Expected {
     expected
 }
 
+#[test]
+fn an_empty_pages_message_starts_where_the_spec_has_it() {
+    for (name, platform) in PLATFORMS {
+        let tokens = compute(platform).unwrap();
+        let top = tokens.empty_centre_y - tokens.empty_message_height / 2.0;
+        assert_eq!(top, at(&spec(name), "/pages/empty/top"), "{name}");
+    }
+}
+
 fn at(spec: &Value, path: &str) -> f64 {
     let value = spec.pointer(path);
     number(value.unwrap_or_else(|| panic!("the spec has no {path}")))

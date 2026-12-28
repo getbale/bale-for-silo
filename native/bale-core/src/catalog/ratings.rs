@@ -224,4 +224,39 @@ mod tests {
         let other = &boxes(&[("kinopoisk", "K", "7.9")])[0];
         assert_eq!((other.outline, other.sample), (0x59FF_FFFF, None));
     }
+
+    /// Every source that the spec has colours for has them here; every other source has those of `other`.
+    #[test]
+    fn each_sources_colours_are_the_specs() {
+        use crate::layout_tokens::test_spec::{argb, number, spec};
+        let spec = spec("xbox");
+        let sources = spec["colors"]["rating"].as_object().unwrap();
+        assert!(sources.contains_key("other"));
+        assert!(Colors::of("other").is_none() && Colors::of("not_a_source").is_none());
+        for (source, expected) in sources {
+            let own = Colors::of(source);
+            assert_eq!(own.is_some(), source != "other", "{source}");
+            let colors = own.unwrap_or(Colors::OTHER);
+            assert_eq!(colors.fill, argb(&expected["fill"]), "{source}");
+            assert_eq!(colors.ink, argb(&expected["ink"]), "{source}");
+            // A plain ink and an opaque outline are left out of the spec.
+            let ink_to = expected.get("ink_to").unwrap_or(&expected["ink"]);
+            assert_eq!(colors.ink_to, argb(ink_to), "{source}");
+            assert_eq!(colors.outline, argb(&expected["outline"]), "{source}");
+            let opacity = expected.get("outline_alpha").map_or(1.0, number);
+            assert_eq!(colors.outline_opacity, opacity, "{source}");
+        }
+        // No source that the spec doesn't know.
+        let known = [
+            "imdb",
+            "tmdb",
+            "rt_critic",
+            "rt_audience",
+            "metacritic",
+            "letterboxd",
+            "trakt",
+        ];
+        assert_eq!(sources.len(), known.len() + 1);
+        assert!(known.iter().all(|&source| sources.contains_key(source)));
+    }
 }

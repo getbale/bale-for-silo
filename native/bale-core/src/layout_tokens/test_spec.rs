@@ -57,3 +57,32 @@ pub(crate) fn number(value: &Value) -> f64 {
 pub(crate) fn numbers(value: &Value) -> Vec<f64> {
     value.as_array().unwrap().iter().map(number).collect()
 }
+
+/// A colour of the spec, `#RRGGBB`, as an opaque ARGB value.
+pub(crate) fn argb(value: &Value) -> u32 {
+    let hex = value.as_str().and_then(|text| text.strip_prefix('#'));
+    let rgb = hex.filter(|hex| hex.len() == 6);
+    let rgb = rgb.and_then(|hex| u32::from_str_radix(hex, 16).ok());
+    0xFF00_0000 | rgb.unwrap_or_else(|| panic!("no colour: {value}"))
+}
+
+/// The number that follows `marker` in a text of the spec. Where the marker stands more than once, each place has to say
+/// the same number.
+pub(crate) fn number_after(text: &str, marker: &str) -> f64 {
+    let number = |(start, _): (usize, &str)| {
+        let digits = text[start + marker.len()..]
+            .chars()
+            .take_while(|&letter| letter.is_ascii_digit() || letter == '.')
+            .collect::<String>();
+        digits.parse::<f64>().ok()
+    };
+    let found: Vec<f64> = text.match_indices(marker).filter_map(number).collect();
+    let [first, others @ ..] = &found[..] else {
+        panic!("the spec no longer has a number after {marker:?}");
+    };
+    assert!(
+        others.iter().all(|other| other == first),
+        "{marker:?}: {found:?}"
+    );
+    *first
+}

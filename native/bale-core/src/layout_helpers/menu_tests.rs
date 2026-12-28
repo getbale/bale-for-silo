@@ -61,6 +61,22 @@ fn a_cards_menu_is_where_the_spec_has_it() {
     }
 }
 
+/// A capped list ends with half of the row it cuts.
+#[test]
+fn a_cut_row_shows_as_much_as_the_spec_has_it() {
+    for (name, platform) in PLATFORMS {
+        let tokens = compute(platform).unwrap();
+        let menu = &spec(name)["pages"]["menu"];
+        for (row_height, member) in [
+            (tokens.menu_row_height, "one_line_hint"),
+            (tokens.menu_detail_row_height, "two_line_hint"),
+        ] {
+            let hint = menu_hint(row_height, platform.step);
+            assert_eq!(hint, number(&menu[member]), "{name} {member}");
+        }
+    }
+}
+
 #[test]
 fn a_dialogs_buttons_are_as_wide_as_the_spec_has_them() {
     for (name, platform) in PLATFORMS {
