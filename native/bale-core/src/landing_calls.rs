@@ -158,7 +158,10 @@ pub fn home_for_a_page(
 ) -> Result<LandingAnswer, ApiError> {
     let viewer = memory.settings.viewer();
     let (contract, limit) = (&memory.settings_contract, &memory.item_limit);
-    let read = match memory.early_home.take(api.stop) {
+    let early = memory.early_home.take(api.stop);
+    // A failure from before Home was there may be old: an Xbox that wakes up can take a moment to be connected.
+    let early = early.filter(|early| early.was_awaited || early.answer.is_ok());
+    let read = match early {
         Some(early) => early.answer,
         None => read_home(api, contract, limit, &arguments.widths),
     };

@@ -8,9 +8,9 @@ use crate::api_session::ApiSession;
 use crate::page_calls::Widths;
 use crate::sign_in::{ActingAs, Asking, Renewal};
 
-/// From now on Home's next read takes the answer to this one, or waits for it; a failure too. It is made by calling the
-/// result, on a thread, and for this profile only: whoever acts after it asks again (`Memory::forget_viewer`). None: nobody
-/// acts.
+/// From now on Home's next read takes the answer to this one, or waits for it. A failure that it waited for is its own; one
+/// from before it came is asked again. It is made by calling the result, on a thread, and for this profile only: whoever acts
+/// after it asks again (`Memory::forget_viewer`). None: nobody acts.
 pub fn read_home_early(
     session: Arc<ApiSession>,
     widths: Widths,

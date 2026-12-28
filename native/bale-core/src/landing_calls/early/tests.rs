@@ -153,26 +153,47 @@ fn home_waits_for_an_answer_that_is_on_its_way() {
     assert_eq!(paths(&server), HOME);
 }
 
-#[test]
-fn home_shows_its_failure_and_a_retry_asks_again() {
-    let refuses = Arc::new(Mutex::new(true));
-    let server = {
-        let refuses = refuses.clone();
-        TestServer::start(move |request| {
-            let is_refused = request.path() == "/api/v2/home/sections" && *refuses.lock().unwrap();
-            if is_refused {
+/// A server that refuses Home's sections the first time, once the sender says so.
+fn refusing_once() -> (TestServer, Sender<()>) {
+    let (go, wait) = channel();
+    let first = Mutex::new(Some(wait));
+    let server = TestServer::start(move |request| {
+        let is_sections = request.path() == "/api/v2/home/sections";
+        match is_sections.then(|| first.lock().unwrap().take()).flatten() {
+            Some(wait) => {
+                _ = wait.recv_timeout(Duration::from_secs(5));
                 Reply::status(500)
-            } else {
-                usual(request)
             }
-        })
+            None => usual(request),
+        }
+    });
+    (server, go)
+}
+
+#[test]
+fn home_shows_a_failure_that_it_waited_for_and_a_retry_asks_again() {
+    let (server, go) = refusing_once();
+    let session = session(&server);
+    let early = thread::spawn(read_home_early(session.clone(), Widths::TV).unwrap());
+    let home = {
+        let session = session.clone();
+        thread::spawn(move || read(&session))
     };
+    thread::sleep(Duration::from_millis(100));
+    go.send(()).unwrap();
+    let failure = home.join().unwrap().unwrap_err();
+    assert!(matches!(failure, ApiError::Refused(refusal) if refusal.status == 500));
+    early.join().unwrap().unwrap_err();
+    assert_eq!(server.requests().len(), 4);
+    assert!(read(&session).unwrap().page.is_some());
+}
+
+#[test]
+fn home_asks_again_after_a_failure_from_before_it_came() {
+    let (server, go) = refusing_once();
+    go.send(()).unwrap();
     let session = session(&server);
     asks_early(&session).unwrap_err();
-    *refuses.lock().unwrap() = false;
-    let failure = read(&session).unwrap_err();
-    assert!(matches!(failure, ApiError::Refused(refusal) if refusal.status == 500));
-    assert_eq!(server.requests().len(), 4);
     assert!(read(&session).unwrap().page.is_some());
 }
 
