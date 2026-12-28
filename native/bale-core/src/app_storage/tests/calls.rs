@@ -1,111 +1,88 @@
 use serde_json::{Value as Json, json};
 
 use super::*;
+use crate::app_storage::{device, profile, server};
 
 fn ask(stores: &Stores, name: &str, input: Json) -> Result<Json, String> {
     let answer = call(stores, name, input.to_string().as_bytes())?;
     Ok(serde_json::from_slice(&answer).unwrap())
 }
 
-/// Each setting as StoredSettings.cs asks for it: what is read before anything is stored, and a value that is kept.
+/// As StoredSettings.cs asks for it.
 #[test]
-fn every_setting_can_be_read_and_written_by_what_it_is() {
+fn what_the_player_remembers_is_read_and_written_by_what_it_is() {
     let (stores, settings, _) = new_device();
-    let library = json!({ "server": "https://tv.example/", "profile_scope": "p", "library": "l", "media_type": null });
-    let of = |name: &str, whose: Json| {
-        let mut setting = whose;
-        setting["setting"] = json!(name);
-        setting
-    };
-    let server = json!({ "server": "https://tv.example" });
-    for (setting, unset, value) in [
-        (
-            of("opens_last_profile", json!({})),
-            json!(false),
-            json!(true),
-        ),
-        (
-            of("remember_offer_answered", json!({})),
-            json!(false),
-            json!(true),
-        ),
-        (of("sdr_white_nits", json!({})), json!(100), json!(150)),
-        (of("calendar_filter", json!({})), json!(null), json!("all")),
-        (of("server_accent", server), json!(null), json!("#102030")),
-        (
-            of("profile_accent", json!({ "profile_scope": "p" })),
-            json!(null),
-            json!("#102030"),
-        ),
-        (
-            of(
-                "audiobooks",
-                json!({ "server": "https://tv.example", "profile_scope": "p" }),
-            ),
-            json!(false),
-            json!(true),
-        ),
-        (
-            of("library_filter", library.clone()),
-            json!(null),
-            json!("{}"),
-        ),
-        (
-            of("library_filter_kept", library),
-            json!(true),
-            json!(false),
-        ),
-        (
-            of("remembered", json!({ "what": "title_art", "viewer": "v" })),
-            json!(null),
-            json!("False"),
-        ),
-    ] {
-        assert_eq!(
-            ask(&stores, "storage.read_setting", setting.clone()),
-            Ok(unset),
-            "{setting}"
-        );
-        let mut write = setting.clone();
-        write["value"] = value.clone();
-        assert_eq!(
-            ask(&stores, "storage.write_setting", write),
-            Ok(json!(null)),
-            "{setting}"
-        );
-        assert_eq!(
-            ask(&stores, "storage.read_setting", setting.clone()),
-            Ok(value),
-            "{setting}"
-        );
+    let names = [
+        "buffering_mode",
+        "title_art",
+        "episode_images",
+        "subtitles_match_device",
+    ];
+    for what in names {
+        let of = json!({ "setting": "remembered", "what": what, "viewer": "v" });
+        let read = || ask(&stores, "storage.read_setting", of.clone());
+        assert_eq!(read(), Ok(json!(null)), "{what}");
+        let mut write = of.clone();
+        write["value"] = json!(what);
+        let written = ask(&stores, "storage.write_setting", write);
+        assert_eq!(written, Ok(json!(null)), "{what}");
+        assert_eq!(read(), Ok(json!(what)));
     }
-    let all = settings.all().unwrap();
-    assert_eq!(all.len(), 10);
-    assert!(
-        all.iter()
-            .all(|(name, _)| names::of_setting(name).is_some())
-    );
+    assert_eq!(settings.all().unwrap().len(), names.len());
 }
 
 #[test]
 fn what_rust_keeps_itself_is_only_read() {
     let (stores, settings, _) = new_device();
-    let of = json!({ "setting": "hardware_decoding" });
-    assert_eq!(ask(&stores, "storage.read_setting", of), Ok(json!("on")));
-    let write = json!({ "setting": "hardware_decoding", "value": "above_1080p" });
-    assert!(ask(&stores, "storage.write_setting", write).is_err());
+    for (setting, unset, value) in [
+        ("hardware_decoding", json!("on"), json!("above_1080p")),
+        ("sdr_white_nits", json!(100), json!(150)),
+    ] {
+        let of = json!({ "setting": setting });
+        assert_eq!(ask(&stores, "storage.read_setting", of), Ok(unset));
+        let write = json!({ "setting": setting, "value": value });
+        assert!(ask(&stores, "storage.write_setting", write).is_err());
+    }
     assert!(settings.all().unwrap().is_empty());
+    let login = json!({ "setting": "playback_login", "account_scope": "a" });
+    let made = ask(&stores, "storage.read_setting", login.clone()).unwrap();
+    assert!(made.is_string());
+    assert_eq!(ask(&stores, "storage.read_setting", login), Ok(made));
+}
+
+/// The debug server's list says what each one is by its name.
+#[test]
+fn every_setting_that_is_written_has_a_known_name() {
+    let (stores, settings, _) = new_device();
+    device::set_opens_last_profile(&stores, true).unwrap();
+    device::set_remember_offer_answered(&stores, true).unwrap();
+    device::set_sdr_white_nits(&stores, 150).unwrap();
+    device::set_calendar_filter(&stores, Some("all")).unwrap();
+    let server = "https://tv.example";
+    server::keep_accent(&stores, server, Some("#102030")).unwrap();
+    profile::keep_accent(&stores, "p", Some("#102030")).unwrap();
+    profile::set_shows_audiobooks(&stores, server, "p", true).unwrap();
+    let library = profile::LibraryBrowse::of("https://tv.example/", Some("p"), "l", None);
+    library.keep_filter(&stores, "{}").unwrap();
+    library.set_kept(&stores, false).unwrap();
+    let remembered = profile::Remembered::TitleArt;
+    remembered.keep(&stores, "v", "False").unwrap();
+    let all = settings.all().unwrap();
+    assert_eq!(all.len(), 10);
+    let mut names = all.iter().map(|(name, _)| name);
+    assert!(names.all(|name| names::of_setting(name).is_some()));
 }
 
 #[test]
 fn a_failure_says_nothing_of_what_was_asked() {
     let (stores, _, _) = new_device();
-    let of_secret = json!({ "setting": "server_accent", "server": "secret", "value": 7 });
-    let accent = json!({ "setting": "profile_accent", "profile_scope": "secret", "value": 7 });
+    let of_secret =
+        json!({ "setting": "remembered", "what": "title_art", "viewer": "secret", "value": 7 });
+    let login = json!({ "setting": "playback_login", "account_scope": "secret", "value": 7 });
     let nothing = json!({ "setting": "secret" });
     for (stores, name, input) in [
         (&stores, "storage.write_setting", &of_secret),
-        (&stores, "storage.write_setting", &accent),
+        (&stores, "storage.write_setting", &login),
         (&stores, "storage.read_setting", &nothing),
         (&broken_device(), "storage.read_setting", &of_secret),
         (&broken_device(), "storage.journal_path", &nothing),

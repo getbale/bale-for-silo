@@ -18,45 +18,10 @@ public sealed class SdrBrightnessTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace Controls = "using:Bale.Xbox.Controls";
 
+    /// <summary>The fork rejects more than 400 and treats 1-79 as 80. The choices are native/bale-core/src/app_storage/device.rs's.</summary>
     [Fact]
-    public void ChoicesAreDefaultThenDimmerToBrighterInsideTheForkRange()
-    {
-        Assert.Equal(100, SdrBrightness.DefaultNits);
-        Assert.Equal(new[] { 100, 80, 120, 150, 200, 250, 300 }, SdrBrightness.Choices);
-        Assert.Equal((80, 400), (SdrBrightness.MinimumNits, SdrBrightness.MaximumNits));
-        Assert.All(SdrBrightness.Choices, nits => Assert.InRange(nits, SdrBrightness.MinimumNits, SdrBrightness.MaximumNits));
-        Assert.Equal(SdrBrightness.Choices.Count, SdrBrightness.Choices.Distinct().Count());
-        // The memory-only debug override keeps its own copy of the fork's range (that file never names Settings).
-        Assert.Equal(SdrBrightness.MinimumNits, DebugFfmpegInputTuning.MinimumSdrWhiteNits);
-        Assert.Equal(SdrBrightness.MaximumNits, DebugFfmpegInputTuning.MaximumSdrWhiteNits);
-    }
-
-    [Theory]
-    [InlineData(null, 100)]
-    [InlineData(100, 100)]
-    [InlineData(80, 80)]
-    [InlineData(150, 150)]
-    [InlineData(300, 300)]
-    [InlineData(175, 100)]
-    [InlineData(79, 100)]
-    [InlineData(400, 100)]
-    [InlineData(0, 100)]
-    [InlineData(-150, 100)]
-    public void StoredValuesOutsideTheChoicesReadAsDefault(int? stored, int expected) =>
-        Assert.Equal(expected, SdrBrightness.FromStored(stored));
-
-    /// <summary>How it is stored: native/bale-core/src/app_storage/tests/device.rs.</summary>
-    [Fact]
-    public void TheStoredWhiteIsOneOfTheChoicesAndDefaultAgainForAnyOther()
-    {
-        foreach (var nits in SdrBrightness.Choices.Reverse())
-        {
-            StoredSettings.SdrWhiteNits = nits;
-            Assert.Equal(nits, StoredSettings.SdrWhiteNits);
-        }
-        StoredSettings.SdrWhiteNits = 175;
-        Assert.Equal(SdrBrightness.DefaultNits, StoredSettings.SdrWhiteNits);
-    }
+    public void TheDebugOverrideStaysInTheForksRange() =>
+        Assert.Equal((80, 400), (DebugFfmpegInputTuning.MinimumSdrWhiteNits, DebugFfmpegInputTuning.MaximumSdrWhiteNits));
 
     [Fact]
     public void PlayerCapturesTheSettingOncePerAttemptAndBothBuildsSendIt()
@@ -78,15 +43,6 @@ public sealed class SdrBrightnessTests
         Assert.DoesNotContain("StoredSettings.SdrWhiteNits", media);
         Assert.DoesNotContain("bale_tonemap_white_nits", media);
         // Release builds set the key too; only the override is debug-only.
-    }
-
-    [Fact]
-    public void AChosenIdIsStoredAsItsChoice()
-    {
-        // A chosen id is stored as its choice; anything else reads as Default.
-        Assert.Equal(250, SdrBrightness.FromId("250"));
-        Assert.Equal(80, SdrBrightness.FromId(SdrBrightness.Id(80)));
-        foreach (var id in new[] { null, "", "999", "-80", "1e2", "profile" }) Assert.Equal(SdrBrightness.DefaultNits, SdrBrightness.FromId(id));
     }
 
     private static XElement Named(XDocument page, string name) =>

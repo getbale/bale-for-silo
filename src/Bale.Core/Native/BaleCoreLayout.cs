@@ -317,37 +317,6 @@ internal static unsafe class BaleCoreLayout
 
     internal static double Snap(double value, double step) => bale_core_layout_snap(value, step);
 
-    internal static uint? AccentParse(string? value)
-    {
-        if (value is null) return null;
-        uint argb = 0;
-        fixed (char* ptr = value)
-        {
-            return bale_core_layout_accent_parse(ptr, value.Length, &argb) != 0 ? argb : null;
-        }
-    }
-
-    internal static uint AccentFromServerColor(string? value)
-    {
-        if (value is null) return bale_core_layout_accent_from_server_color(null, -1);
-        fixed (char* ptr = value)
-            return bale_core_layout_accent_from_server_color(ptr, value.Length);
-    }
-
-    internal static uint AccentTextFromServerColor(string? value)
-    {
-        if (value is null) return bale_core_layout_accent_text_from_server_color(null, -1);
-        fixed (char* ptr = value)
-            return bale_core_layout_accent_text_from_server_color(ptr, value.Length);
-    }
-
-    internal static uint AccentBackdropFromServerColor(string? value)
-    {
-        if (value is null) return bale_core_layout_accent_backdrop_from_server_color(null, -1);
-        fixed (char* ptr = value)
-            return bale_core_layout_accent_backdrop_from_server_color(ptr, value.Length);
-    }
-
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern uint bale_core_layout_abi_version();
 
@@ -359,17 +328,4 @@ internal static unsafe class BaleCoreLayout
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern double bale_core_layout_snap(double value, double step);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern byte bale_core_layout_accent_parse(char* chars, int length, uint* outArgb);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern uint bale_core_layout_accent_from_server_color(char* chars, int length);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern uint bale_core_layout_accent_text_from_server_color(char* chars, int length);
-
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-    private static extern uint bale_core_layout_accent_backdrop_from_server_color(char* chars, int length);
-
 }
