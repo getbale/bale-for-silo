@@ -24,7 +24,7 @@ pub mod session;
 mod stage;
 mod this_xbox;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -46,6 +46,7 @@ use self::ground::Gradient;
 use self::session::Session;
 use self::stage::{Size, Stage};
 use super::run;
+use crate::busy::Steps;
 use crate::console;
 
 pub use self::colours::{highlight, mark};
@@ -86,7 +87,7 @@ thread_local! {
     /// Beside the window, because its rules ask the host in the middle of a step.
     static WAY: RefCell<Navigation> = RefCell::default();
     static HAPPENED: RefCell<VecDeque<Event>> = RefCell::default();
-    static IS_BUSY: Cell<bool> = const { Cell::new(false) };
+    static STEPS: Steps = Steps::default();
 }
 
 /// Something of the window; None before there is one. Nothing that calls the host or a page belongs in `work`.
@@ -168,7 +169,7 @@ pub fn happen(event: Event) {
 }
 
 fn carry_on() {
-    let Some(_busy) = Busy::begin() else {
+    let Some(_step) = STEPS.with(Steps::begin) else {
         return;
     };
     while let Some(event) = HAPPENED.with_borrow_mut(VecDeque::pop_front) {
@@ -180,7 +181,7 @@ fn carry_on() {
 /// Back, wherever it comes from. False: nothing had a use for it.
 fn back() -> bool {
     let is_taken = {
-        let Some(_busy) = Busy::begin() else {
+        let Some(_step) = STEPS.with(Steps::begin) else {
             return true;
         };
         let step = || WAY.with_borrow_mut(|way| way.back(&mut Session));
@@ -190,21 +191,6 @@ fn back() -> bool {
     };
     carry_on();
     is_taken
-}
-
-/// While this lives, what happens waits.
-struct Busy;
-
-impl Busy {
-    fn begin() -> Option<Self> {
-        (!IS_BUSY.replace(true)).then_some(Self)
-    }
-}
-
-impl Drop for Busy {
-    fn drop(&mut self) {
-        IS_BUSY.set(false);
-    }
 }
 
 fn all(steps: Vec<Step>) {

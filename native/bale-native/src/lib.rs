@@ -169,6 +169,8 @@ use bale_core as _;
 #[cfg(windows)]
 mod abi;
 #[cfg(any(windows, test))]
+mod busy;
+#[cfg(any(windows, test))]
 mod console;
 #[cfg(any(windows, test))]
 mod film;

@@ -29,6 +29,7 @@ use super::stats::Statistics;
 use super::subtitles::Subtitles;
 use super::world::Hands;
 use super::{forget, guarded, happen, is_on_screen};
+use crate::busy::Steps;
 use crate::console::{self, Console};
 use crate::film;
 
@@ -56,7 +57,7 @@ pub struct Visit {
     pub request: PlayRequest,
     flow: RefCell<PlayerFlow>,
     happened: RefCell<VecDeque<Happened>>,
-    is_busy: Cell<bool>,
+    steps: Steps,
     /// What the page said before the step at hand.
     facts: Cell<HostFacts>,
     wake: RefCell<Wake>,
@@ -107,7 +108,7 @@ impl Visit {
             request: begins.request,
             flow: RefCell::new(flow),
             happened: RefCell::default(),
-            is_busy: Cell::default(),
+            steps: Steps::default(),
             facts: Cell::default(),
             wake: RefCell::default(),
             clock: RefCell::default(),
@@ -140,7 +141,7 @@ impl Visit {
     }
 
     pub fn carry_on(self: &Rc<Self>) {
-        let Some(busy) = Busy::begin(&self.is_busy) else {
+        let Some(step) = self.steps.begin() else {
             return;
         };
         loop {
@@ -151,7 +152,7 @@ impl Visit {
             guarded(|| self.hear(next));
         }
         guarded(|| self.wait());
-        drop(busy);
+        drop(step);
         if self.is_over() {
             forget(self.number);
             self.host.ask(&Ask::Over);
@@ -181,10 +182,10 @@ impl Visit {
 
     /// A question that has to be answered before this returns. None: a step is under way, and nothing can be asked.
     pub fn at_once<T>(self: &Rc<Self>, work: impl FnOnce(&Rc<Self>) -> T) -> Option<T> {
-        let busy = Busy::begin(&self.is_busy)?;
+        let step = self.steps.begin()?;
         self.facts.set(self.host.facts());
         let answer = guarded(|| work(self));
-        drop(busy);
+        drop(step);
         self.carry_on();
         answer
     }
@@ -297,20 +298,5 @@ impl Drop for Clock {
         if let Err(error) = self.0.Stop() {
             log::write(&format!("the player's clock doesn't stop: {error}"));
         }
-    }
-}
-
-/// While this lives, what happens waits.
-struct Busy<'a>(&'a Cell<bool>);
-
-impl<'a> Busy<'a> {
-    fn begin(is_busy: &'a Cell<bool>) -> Option<Self> {
-        (!is_busy.replace(true)).then_some(Self(is_busy))
-    }
-}
-
-impl Drop for Busy<'_> {
-    fn drop(&mut self) {
-        self.0.set(false);
     }
 }
