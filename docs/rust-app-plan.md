@@ -278,6 +278,13 @@ quality. On the Xbox: the buffering quality changed, kept over a restart and use
 player, the speed test, leaving Bale for Edge. Readings: the bar after 0.14 to 0.17 s in four starts of six (0.47 in the other two), the last
 picture after 0.78 to 0.82 s; the tour 132 → 575 → 159 MiB; four films without a missed frame or a stall. The app has 400 lines of C# less.
 
+The first part of 8 (0.2.9032.454) moved the app's log, the debug server's listener and all commands that stay in any case. Its answers on
+Home, a title page and in a film are those of 0.2.9032.450, apart from what was meant to change: `tree` and `goto`, which walked through
+XAML, are gone, `where` names what lies over the page, and a window that is busy says so after 4 s. Two `open` at once give one page and
+one refusal. Pages, dialogs and the player were made to fail and showed their messages. Bale left for Edge and brought back answers again.
+An outage of 20 s in a film passed without a stall. Found on the way: a search field lost the focus's name when its results came, which
+Narrator would have noticed in the Rust program; fixed, with a test. The app has 3,600 lines of C# less.
+
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
 XAML it fades them as one, so step 9 ends it.
