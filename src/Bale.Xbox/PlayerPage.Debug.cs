@@ -30,7 +30,7 @@ public sealed partial class PlayerPage
             case "smoothness": DebugPlayerFigures.LogSmoothness(ask); break;
             case "figures":
                 var hasChanged = _figures.Take(ask);
-                _player?.DebugCompleteRows(_figures.Rows);
+                if (_player?.DebugCompleteRows(_figures.Rows) is < 0 and var hr) Log.Info($"player: the figures' rows were refused hr=0x{hr:X8}");
                 if (hasChanged && DebugStatsVisible) FillPane();
                 break;
         }

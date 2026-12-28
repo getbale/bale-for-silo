@@ -1,7 +1,7 @@
 //! `where`, `focus`, `targets` and `wait`: what is on screen.
 
 use super::Around;
-use super::answer::{Answer, NOT_FOUND, TIMEOUT};
+use super::answer::{Answer, NOT_FOUND, TIMEOUT, UNAVAILABLE};
 use super::request::Query;
 use super::screen::{Screen, contains};
 
@@ -44,23 +44,26 @@ pub fn wait(query: &Query, around: &impl Around) -> Answer {
         Err(error) => return Answer::bad(format!("{error}\n")),
     };
     let since = around.now_ms();
+    let waited = || around.now_ms().saturating_sub(since);
     loop {
-        let waited = around.now_ms().saturating_sub(since);
+        let begun = waited();
         let is_there = match around.screen(false) {
             Ok(screen) => wait.condition.is_met(&screen),
+            // The window is busy, as while a film opens: a later look may find what is waited for.
+            Err(refused) if refused.status == UNAVAILABLE && waited() < wait.limit_ms => false,
             Err(refused) => return refused,
         };
         if is_there {
             return describe(around);
         }
-        if waited >= wait.limit_ms {
+        if begun >= wait.limit_ms {
             let mut answer = describe(around);
             if answer.is_ok() {
                 answer.status = TIMEOUT.into();
             }
             return answer;
         }
-        around.sleep((wait.limit_ms - waited).min(PAUSE_MS));
+        around.sleep((wait.limit_ms - begun).min(PAUSE_MS));
     }
 }
 

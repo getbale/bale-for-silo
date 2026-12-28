@@ -44,11 +44,11 @@ public sealed unsafe partial class PlayerHost
         fixed (byte* text = json) bale_player_debug_pane(Id, text, (nuint)json.Length);
     }
 
-    /// <summary>The rows of the figures with what only .NET knows, from inside the question for them.</summary>
-    public void DebugCompleteRows(IReadOnlyList<(string Label, string Value)> rows)
+    /// <summary>The rows of the figures with what only .NET knows, from inside the question for them. An HRESULT.</summary>
+    public int DebugCompleteRows(IReadOnlyList<(string Label, string Value)> rows)
     {
         var json = Rows(rows);
-        fixed (byte* text = json) bale_player_debug_rows(Id, text, (nuint)json.Length);
+        fixed (byte* text = json) return bale_player_debug_rows(Id, text, (nuint)json.Length);
     }
 
     private static byte[] Rows(IReadOnlyList<(string Label, string Value)> rows)

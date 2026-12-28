@@ -334,6 +334,8 @@ mod debug {
             let switch = self
                 .attempts
                 .with(|attempt| attempt.settings.claims.asks_rav1g());
+            // Not within the question: the host calls `take_rows` before it returns.
+            let was_withdrawn = self.statistics.0.borrow().was_rav1g_withdrawn;
             self.host.ask(&Ask::Figures(DebugFigures {
                 rows,
                 film: read.number.unwrap_or(0),
@@ -357,7 +359,7 @@ mod debug {
                     library: unusable.map(console::Console::rav1g_detail),
                     gpu_engine: gpu_engine.or_else(|| is_active().filter(|_| decided.is_rav1g)),
                     verdict: read.figures.as_ref().and_then(|figures| figures.verdict),
-                    was_withdrawn: self.statistics.0.borrow().was_rav1g_withdrawn,
+                    was_withdrawn,
                 },
             }));
         }

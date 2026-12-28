@@ -38,6 +38,8 @@ struct Fake {
     cannot_press: bool,
     /// The window's thread never answers.
     is_busy: bool,
+    /// Nor before this time.
+    busy_until: u64,
     clock: Cell<u64>,
     /// How often the player's rows were read.
     rows_read: Cell<u32>,
@@ -128,7 +130,7 @@ impl Around for Fake {
     }
 
     fn screen(&self, with_rows: bool) -> Result<Screen, Answer> {
-        if self.is_busy {
+        if self.is_busy || self.clock.get() < self.busy_until {
             return Err(Answer::text(UNAVAILABLE, "busy\n"));
         }
         self.rows_read
@@ -438,6 +440,22 @@ fn a_program_that_cannot_press_says_so() {
     assert_eq!(ask(&around, "POST /type?text=a"), then);
     let focus = said(OK, &format!("{ELEMENT}\n"));
     assert_eq!(ask(&around, "POST /press/a"), focus);
+}
+
+#[test]
+fn a_wait_outlasts_a_busy_window() {
+    let around = |busy_until| Fake {
+        busy_until,
+        ..Fake::default()
+    };
+    let opens = around(5000);
+    assert_eq!(ask(&opens, "GET /wait?for=loaded&timeout=15000").0, OK);
+    assert_eq!(opens.clock.get(), 5000);
+    // Until its own limit.
+    let never = around(20_000);
+    let refused = ask(&never, "GET /wait?for=loaded&timeout=15000");
+    assert_eq!(refused, said(UNAVAILABLE, "busy\n"));
+    assert_eq!(never.clock.get(), 15_000);
 }
 
 #[test]
