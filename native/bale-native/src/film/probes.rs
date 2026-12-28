@@ -360,7 +360,7 @@ fn observe(film: &Shared, samples: *mut c_void) -> Option<FrameObserver> {
     if answer < 0 {
         unavailable(film, answer);
     }
-    (!observer.is_null()).then_some(FrameObserver {
+    (!observer.is_null()).then(|| FrameObserver {
         observer,
         functions,
     })

@@ -232,7 +232,7 @@ impl DrawingLayer for GpuLayer {
                     &mut window,
                 )
             };
-            (result >= 0 && !window.is_null()).then_some(GpuWindow { window, functions })
+            (result >= 0 && !window.is_null()).then(|| GpuWindow { window, functions })
         })
     }
 }

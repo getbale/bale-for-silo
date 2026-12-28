@@ -38,7 +38,7 @@ fn hold(film: &Shared, source: &MediaStreamSource) -> Option<RendererDevice> {
     if answer < 0 {
         film.log(&format!("player: hold renderer device hr=0x{answer:08X}"));
     }
-    (!device.is_null()).then_some(RendererDevice { device, functions })
+    (!device.is_null()).then(|| RendererDevice { device, functions })
 }
 
 #[derive(Default)]

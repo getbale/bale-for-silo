@@ -31,7 +31,7 @@ impl Key {
         let mut key = HKEY::default();
         // SAFETY: `parent` is open, and the name has its end.
         let opened = unsafe { RegOpenKeyExW(parent, name, None, KEY_READ, &mut key) };
-        (opened == ERROR_SUCCESS).then_some(Self(key))
+        (opened == ERROR_SUCCESS).then(|| Self(key))
     }
 
     /// The bytes of a value, if it is one of the kind asked for and no longer than `to`.

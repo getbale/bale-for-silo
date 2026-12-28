@@ -373,7 +373,7 @@ impl Session {
                 ptr::null(),
             )
         };
-        (!raw.is_null()).then_some(Track {
+        (!raw.is_null()).then(|| Track {
             raw,
             _session: PhantomData,
         })
