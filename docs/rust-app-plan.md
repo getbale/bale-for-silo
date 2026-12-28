@@ -1,7 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 5, the bar (6a) and the player's first two parts (7a, 7b) are done; 6b and 7c are
-under way. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every
+Status: approved by the owner on 2026-12-26. Steps 0 to 5, the bar (6a) and the player's first three parts (7a to 7c) are done; 6b and 7d
+are under way. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every
 port follows; they apply here too.
 
 ## Where Bale stands
@@ -85,7 +85,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 |---|---|---|
 | 7a (done 2026-12-27) | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
 | 7b (done 2026-12-27) | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
-| 7c | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
+| 7c (done 2026-12-27) | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
 | 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
 
@@ -178,6 +178,16 @@ those by a shade. Tested on the Xbox: every menu and its sections, choosing anot
 "Leave Bale?", History, Settings and back to the avatar, quick moves along the tabs, the offline pill, a toast beside the avatar, the bar
 failing and coming back; the chosen library is kept over a restart; Edge in front with a menu open, and the menu stands there as before.
 The app has 3,700 lines of C# and XAML less.
+
+Part 7c (0.2.9032.421) reads the same: Home at 139 to 140 MiB in three fresh starts, 0.08 and 0.28 s for the page's first and last
+picture, half the keys under 1.02 ms and at most 6.50, the tour at 155, 600 and 191 MiB, no missed frame and no stall in the four films.
+A film starts as quickly as before (medians of five: H.264 0.83 s, HEVC 0.89 to 0.99 s). Sixty pictures of the player, taken before and
+after with the same keys, differ only in the time of day, live figures and running countdowns. Tested on the Xbox: every control, scrub
+and cancel, the triggers tapped and held, the bumpers, A and B of a real controller; every tab of Options; another audio track and other
+subtitles, which the title's page shows afterwards; closed captions; Skip Intro and Skip Credits, asked and automatic, credits that run
+to the end; the Up Next card counting down, hidden, and with Bale left meanwhile; Bale left while a trigger is held; the pill after
+buffering and "Restore quality"; the start screen; an error with Retry; the drawing failing and coming back. The app has 3,700 lines of
+C# and XAML less.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
