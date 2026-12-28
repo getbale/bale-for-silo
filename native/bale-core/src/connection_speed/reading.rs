@@ -68,7 +68,7 @@ impl Schedule {
     }
 
     /// The probe's address with an answer of this many bytes.
-    pub(super) fn address(&self, bytes: i64) -> String {
+    pub fn address(&self, bytes: i64) -> String {
         let (path, query) = self.probe.split_once('?').unwrap_or((&self.probe, ""));
         let parts = query.split('&');
         let kept = parts.filter(|part| !part.is_empty() && !part.starts_with("size="));

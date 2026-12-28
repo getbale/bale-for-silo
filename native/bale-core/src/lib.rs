@@ -131,7 +131,7 @@ pub mod server_host;
 pub mod server_probe;
 pub mod session_memory;
 mod setting_value;
-mod settings_calls;
+pub mod settings_calls;
 pub mod sign_in;
 pub mod skip_markers;
 pub mod smoothness;

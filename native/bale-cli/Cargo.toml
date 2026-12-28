@@ -1,0 +1,23 @@
+[package]
+name = "bale-cli"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "Developer tool: runs Bale's requests and rules against a real Silo server from a computer, without an Xbox"
+publish = false
+
+[dependencies]
+bale-app = { path = "../bale-app" }
+bale-core = { path = "../bale-core" }
+# Ends a call or a play the usual way: a play's stop still reaches the server.
+ctrlc = "3.5"
+# This computer's time zone, for the calendar's times.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+bale-core = { path = "../bale-core", features = ["test-server"] }
+
+[lints.rust]
+unsafe_code = "forbid"

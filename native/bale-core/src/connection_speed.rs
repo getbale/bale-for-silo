@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-pub use self::reading::{ConnectionState, Schedule, at_start};
+pub use self::reading::{ConnectionState, Schedule, at_start, read};
 use crate::api::{ApiError, Stop};
 use crate::api_session::ApiSession;
 use crate::connection_settings::{ConnectionSpeedNoticeKind, format_rate};

@@ -62,7 +62,7 @@ impl Stop {
     }
 
     /// Waits for `delay`. False once stopped.
-    pub(crate) fn wait(&self, delay: Duration) -> bool {
+    pub fn wait(&self, delay: Duration) -> bool {
         let guard = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let _guard = self
             .changed
