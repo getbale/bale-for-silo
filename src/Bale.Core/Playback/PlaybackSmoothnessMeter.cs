@@ -12,6 +12,9 @@ public sealed unsafe class PlaybackSmoothnessMeter
 {
     private readonly SmoothnessHandle _handle;
 
+    /// <summary>For a film, which feeds the meter itself.</summary>
+    internal SmoothnessHandle Handle => _handle;
+
     public PlaybackSmoothnessMeter()
     {
         BaleCoreMeters.EnsureLoaded();

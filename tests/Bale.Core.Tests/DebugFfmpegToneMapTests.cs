@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -172,17 +173,10 @@ public sealed class DebugFfmpegToneMapTests
         Assert.Equal(FfmpegWrapperVersion.Value, pin.RootElement.GetProperty("version").GetString());
         Assert.Equal(FfmpegWrapperVersion.Value, package);
         var tuning = new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Auto, ToneMap: DebugToneMap.Bt2390);
-        if (DebugFfmpegToneMap.Supported(FfmpegWrapperVersion.Value))
-            Assert.Equal("1", FfmpegSource.Configuration(new(true, false, "hevc", "aac", 0, 1920, 1080), tuning).FFmpegOptions["bale_tonemap"]);
-        else
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(new(true, false, "hevc", "aac", 0, 1920, 1080), tuning));
-        Assert.DoesNotContain("bale_tonemap", FfmpegSource.Configuration(new(true, false, "hevc", "aac", 0, 1920, 1080)).FFmpegOptions.Keys);
-        Assert.Contains("if (route.ConsoleStage)", DebugFfmpegDecoderTests.ProductionSource());
-        var source = Read("FfmpegSource.cs.txt");
-        Assert.Contains("DebugFfmpegToneMap.Apply(config, tuning, FfmpegWrapperVersion.Value)", source);
-        Assert.Contains("FFmpeg tone map override", Read("PlayerPage.Stats.cs.txt"));
-        Assert.Contains("media.FfmpegToneMapOverride = attempt.FfmpegTuning.ToneMapOverride;", Read("PlayerPage.Media.cs.txt"));
-        Assert.Contains("tonemap={media.FfmpegToneMapOverride}", Read("PlayerPage.Media.cs.txt"));
+        Assert.Equal("1", Option(Open(tuning, "hevc 1080p"), "bale_tonemap"));
+        Assert.Null(Option(Open(film: "hevc 1080p"), "bale_tonemap"));
+        Assert.Contains("(\"FFmpeg tone map override\", tuning?.ToneMapOverride ?? \"unavailable\")", Read("PlayerPage.Stats.cs.txt"));
+        Assert.Contains("tuning.DecoderOverride, tuning.ToneMapOverride,", Read("PlayerPage.Media.cs.txt"));
         Assert.Contains("tuningError + \"\\n\"", Read("DebugServer.cs.txt"));
     }
 

@@ -32,19 +32,8 @@ public sealed class SoftwareStageTests
         Assert.True(route.SoftwareVideo && route.SoftwareFallback);
         Assert.True(route.ConsoleDownscale && route.ConsoleStage);
         Assert.False(route.ConsoleToneMap);
-        var config = FfmpegSource.Configuration(route);
         // FFmpeg software (never Automatic, which could pick d3d11va), with the stage's key.
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-        FfmpegSource.ApplyDisplaySize(config, route, Hd720);
-        Assert.Equal("1280", config.FFmpegOptions["bale_tonemap_output_width"]);
-        Assert.Equal("720", config.FFmpegOptions["bale_tonemap_output_height"]);
         // The stage's stream is FFmpeg's software decoder; d3d11va or the system decoder fail the open.
-        FfmpegSource.ValidateVideoDecoders(Stream(codec, DecoderEngine.FFmpegSoftwareDecoder), route);
-        var error = Assert.Throws<InvalidDataException>(() =>
-            FfmpegSource.ValidateVideoDecoders(Stream(codec, DecoderEngine.FFmpegD3D11HardwareDecoder), route));
-        Assert.Equal("The software stage requires FFmpeg software decoding.", error.Message);
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(Stream(codec, DecoderEngine.SystemDecoder), route));
 
         // Without the stage on software frames (an older wrapper), or once this attempt declined the downscale, a 1080p
         // software frame goes to Media Foundation as in phase A: it scales it, as it does a declined hardware stage's.
@@ -56,7 +45,6 @@ public sealed class SoftwareStageTests
         {
             Assert.True(older.SoftwareFallback);
             Assert.False(older.ConsoleStage);
-            Assert.DoesNotContain("bale_tonemap", FfmpegSource.Configuration(older).FFmpegOptions.Keys);
         }
         // A display that fits the video needs no stage.
         Assert.False(SoftwareFallbackTests.Decide(file, display: Hd).ConsoleStage);
@@ -72,11 +60,6 @@ public sealed class SoftwareStageTests
         // A 1080p display: only through the stage's downscale.
         var staged = SoftwareFallbackTests.Decide(file, claims, display: Hd);
         Assert.True(staged.SoftwareVideo && staged.SoftwareFallback && staged.ConsoleDownscale);
-        var config = FfmpegSource.Configuration(staged);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-        FfmpegSource.ApplyDisplaySize(config, staged, Hd);
-        Assert.Equal("1920", config.FFmpegOptions["bale_tonemap_output_width"]);
-        Assert.Equal("1080", config.FFmpegOptions["bale_tonemap_output_height"]);
 
         // Declined (the remount after a declined stage), no stage on software frames, or an unknown display: refused, so the
         // open fails before a decoder exists and the replan withdraws the codec.
@@ -90,14 +73,12 @@ public sealed class SoftwareStageTests
             Assert.True(refused.SoftwareVideo);
             Assert.False(refused.SoftwareFallback);
             Assert.False(refused.ConsoleStage);
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(refused));
         }
 
         // A 4K display shows the frames at their size: no stage, and Media Foundation scales nothing.
         var native = SoftwareFallbackTests.Decide(file, claims, display: Uhd);
         Assert.True(native.SoftwareFallback);
         Assert.False(native.ConsoleStage);
-        Assert.DoesNotContain("bale_tonemap", FfmpegSource.Configuration(native).FFmpegOptions.Keys);
     }
 
     [Theory]
@@ -126,14 +107,9 @@ public sealed class SoftwareStageTests
         Assert.True(route.ConsoleDownscale);
         if (!admitted)
         {
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route));
             return;
         }
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
         // Above 1080p: the software tuning for large frames (8 frames decode-ahead, 500 ms buffer).
-        Assert.Equal("8", config.FFmpegOptions["bale_decode_ahead_frames"]);
         Assert.Equal(500, SoftwareDecodeTuning.BufferTimeMs(route.SoftwareVideo, width: route.VideoWidth, height: route.VideoHeight));
         // A failed decode withdraws H.264 and every software entry on the single replan, so the server transcodes.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, SoftwareFallbackTests.Device,
@@ -234,21 +210,13 @@ public sealed class SoftwareStageTests
         var route = SoftwareFallbackTests.Decide(hdr, sdrOutput: true, display: Hd);
         Assert.True(route.SoftwareVideo && route.SoftwareFallback && route.ConsoleToneMap);
         Assert.False(route.ConsoleDownscale);
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-        FfmpegSource.ValidateVideoDecoders(Stream("hevc", DecoderEngine.FFmpegSoftwareDecoder), route);
         // On a smaller display the tone map writes display-sized output, as on hardware.
         var small = SoftwareFallbackTests.Decide(hdr, sdrOutput: true, display: Hd720);
-        var smallConfig = FfmpegSource.Configuration(small);
-        FfmpegSource.ApplyDisplaySize(smallConfig, small, Hd720);
-        Assert.Equal("1280", smallConfig.FFmpegOptions["bale_tonemap_output_width"]);
 
         // Without the stage on software frames (an older wrapper) the route is refused, as in phase A.
         var older = SoftwareFallbackTests.Decide(hdr, sdrOutput: true, display: Hd, softwareStage: false);
         Assert.True(older.ConsoleToneMap);
         Assert.False(older.SoftwareFallback);
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(older));
         // An HDR TV needs no stage: FFmpeg software with the stream's HDR10 colour.
         var hdrTv = SoftwareFallbackTests.Decide(hdr, sdrOutput: false, display: Hd);
         Assert.True(hdrTv.SoftwareFallback);
@@ -266,17 +234,12 @@ public sealed class SoftwareStageTests
             Assert.True(route.SoftwareVideo);
             Assert.False(route.ConsoleStage);
             Assert.False(route.SoftwareFallback);
-            var config = FfmpegSource.Configuration(route);
-            foreach (var key in new[] { "bale_tonemap", "bale_tonemap_output_width", "bale_tonemap_output_height" })
-                Assert.DoesNotContain(key, config.FFmpegOptions.Keys);
         }
         // HDR AV1 on an SDR TV still wants the tone map only rav1g's own stage gives: refused as before (server tone map).
         var hdrAv1 = SoftwareFallbackTests.File("av1", "main", 10, 1920, 1080, 23.976, "yuv420p10le", range: "hdr10");
         var toneMap = SoftwareFallbackTests.Decide(hdrAv1, sdrOutput: true, display: Hd);
         Assert.True(toneMap.ConsoleToneMap && toneMap.SoftwareVideo);
         Assert.False(toneMap.SoftwareFallback);
-        Assert.Equal("Console tone mapping is unavailable for this source.",
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(toneMap)).Message);
     }
 
     [Fact]
@@ -287,12 +250,8 @@ public sealed class SoftwareStageTests
         var route = SoftwareFallbackTests.Decide(file, display: Hd);
         Assert.True(route.SoftwareVideo && route.ConsoleDownscale);
         Assert.False(route.SoftwareFallback);
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route));
         var fallback = new DebugFfmpegInputTuning(SoftwareFallback: true);
         Assert.True(fallback.SoftwareFallbackAdmits(route));
-        var config = FfmpegSource.Configuration(route, fallback);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
         // The guard holds the stage to its marked output there too (the debug guard follows the route's stage).
         Assert.True(fallback.RequiresToneMapGuard(route));
     }

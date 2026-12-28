@@ -109,7 +109,6 @@ public class DebugPlayUrlTests
         var detail = request.Detail(probe);
         var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: detail.Files);
         var rav1g = Rav1gPolicy.Route("rav1g", route, plan, detail.Files, (1920, 1080), true, false, libraryUsable: true);
-        var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g);
 
         Assert.Equal("original_http", plan.Delivery);
         Assert.Null(plan.Stream!.Headers);
@@ -121,9 +120,6 @@ public class DebugPlayUrlTests
         Assert.Equal(60, rav1g.Source.FrameRate);
         Assert.Equal(21, rav1g.OutputTextures);
         Assert.Equal(250, rav1g.BufferMs);
-        Assert.Equal("1", config.FFmpegOptions["bale_av1_decoder"]);
-        Assert.Equal("1080", config.FFmpegOptions["bale_av1_fallback_max_height"]);
-        Assert.Equal("21", config.FFmpegOptions["bale_gpu_output_textures"]);
         Assert.Equal(23.5, PlaybackTimeline.From(plan.Timeline).PlayerForSource(23.5));
         Assert.Equal("Debug file", detail.Title);
         Assert.DoesNotContain("example.invalid", probe.Describe());
@@ -140,14 +136,10 @@ public class DebugPlayUrlTests
         var files = request.Detail(probe).Files;
         var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: files);
         var rav1g = gpuAv1 ? Rav1gPolicy.Route("rav1g", route, plan, files, (1920, 1080), true, false, libraryUsable: true) : null;
-        var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g);
 
         Assert.True(route.ConsoleToneMap);
         Assert.True(DisplayHdrPolicy.RequiresHdr10(plan));
         Assert.Equal("hdr10", plan.Source!.DynamicRange);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-        Assert.Equal(gpuAv1 ? FFmpegInteropX.VideoDecoderMode.ForceFFmpegSoftwareDecoder : FFmpegInteropX.VideoDecoderMode.Automatic,
-            config.Video.VideoDecoderMode);
         if (gpuAv1) Assert.Equal((uint)15, rav1g!.Source.Transfer);
     }
 
@@ -199,22 +191,12 @@ public class DebugPlayUrlTests
         MountedPlaybackAudioTrack[] mounted = [new(1, "en", "aac", 2, null, true)];
         Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(null, files, file, mounted, ffmpeg: true));
         Assert.Throws<PlaybackAudioSelectionException>(() => PlaybackOriginalAudioSelection.ResolveIndex(null, files, file, mounted, ffmpeg: false));
-        // So a debug-file attempt, in DEBUG_SERVER builds only, keeps the wrapper's default stream before the mapping runs.
+        // So a debug-file attempt, in DEBUG_SERVER builds only, says so, and the film keeps the wrapper's default stream
+        // (native/bale-native/src/film/sound.rs).
         var media = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt")).ReplaceLineEndings("\n");
-        var start = media.IndexOf("private void SelectOriginalAudioTrack(", StringComparison.Ordinal);
-        var end = media.IndexOf("private static MountedPlaybackAudioTrack[] OriginalMountedAudio(", start, StringComparison.Ordinal);
-        Assert.True(start > 0 && end > start);
-        var select = media[start..end];
-        var at = -1;
-        foreach (var part in new[] { "#if DEBUG_SERVER", "if (attempt.DebugUrl is not null && planIndex is null)",
-            "Log.Info(\"player: debug file keeps the default audio stream\");", "return;", "#endif",
-            "PlaybackOriginalAudioSelection.Select(planIndex, attempt.Request.Detail.Files, attempt.PlayingFileId, mounted, ffmpeg is not null," })
-        {
-            var next = select.IndexOf(part, at + 1, StringComparison.Ordinal);
-            Assert.True(next > at, "out of order or missing: " + part);
-            at = next;
-        }
-        Assert.Equal(1, select.Split("#if DEBUG_SERVER").Length - 1);
+        var at = media.IndexOf("return new(attempt.DebugUrl is not null, !tuning.DolbyReopenOff,", StringComparison.Ordinal);
+        Assert.True(at > 0 && media.LastIndexOf("#if DEBUG_SERVER", at, StringComparison.Ordinal)
+            > media.LastIndexOf("#endif", at, StringComparison.Ordinal));
     }
 
     internal static DebugFileProbe Facts(string codec, int width, int height, double fps, string transfer) => new("matroska",

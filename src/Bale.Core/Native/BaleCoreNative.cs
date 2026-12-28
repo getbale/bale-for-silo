@@ -120,6 +120,8 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(Playback.PlaybackRouteDecision))]
 [JsonSerializable(typeof(Playback.EngineOutputDecision))]
 [JsonSerializable(typeof(Playback.FilmOpening))]
+[JsonSerializable(typeof(FilmRequest))]
+[JsonSerializable(typeof(FilmFigures))]
 [JsonSerializable(typeof(Playback.Av1SourceFacts))]
 [JsonSerializable(typeof(Playback.Rav1gRouteDecision))]
 [JsonSerializable(typeof(Playback.Rav1gLogEvent))]

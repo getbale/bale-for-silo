@@ -50,12 +50,6 @@ public sealed class Rav1gReleaseTests
         Assert.True(rav1g.Rav1g);
         Assert.Equal(250, rav1g.BufferMs);
         Assert.Equal((1920, 1080), (rav1g.OutputWidth, rav1g.OutputHeight));
-        // The release configuration of that mount (FfmpegSource's rav1g keys are outside DEBUG_SERVER, see below).
-        var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g);
-        Assert.Equal("1", config.FFmpegOptions["bale_av1_decoder"]);
-        Assert.Equal("1080", config.FFmpegOptions["bale_av1_fallback_max_height"]);
-        Assert.Equal("1", config.FFmpegOptions["bale_rav1g_display"]);
-        Assert.Equal("8", config.FFmpegOptions["bale_decode_ahead_frames"]);
         // Once a rav1g mount failed, the attempt's remount is dav1d's.
         Assert.False(Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(2160, 30_000)), (1920, 1080), true, withdrawn: true,
             libraryUsable: true).Rav1g);
@@ -80,12 +74,6 @@ public sealed class Rav1gReleaseTests
             var route = PlaybackRoutePolicy.Decide(plan, false);
             var decision = Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(1080, 8_000)), (1920, 1080), true, false, status.Usable);
             Assert.False(decision.Rav1g);
-            // dav1d exactly as before rav1g: no fork key, the software defaults (16 ahead at 1080p), GPU grain.
-            var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), decision);
-            Assert.DoesNotContain("bale_av1_decoder", config.FFmpegOptions.Keys);
-            Assert.DoesNotContain("bale_rav1g_display", config.FFmpegOptions.Keys);
-            Assert.Equal("16", config.FFmpegOptions["bale_decode_ahead_frames"]);
-            Assert.Equal("3", config.FFmpegOptions["bale_film_grain_mode"]);
             Assert.Equal(1000, SoftwareDecodeTuning.BufferTimeMs(true, decision.BufferMs, route.VideoWidth, route.VideoHeight));
             // The claim stays dav1d's 1080p60 (PlaybackClaims passes the library's verdict).
             var claims = ConsoleEvidence.ForHardware(Series, status.Usable);
@@ -155,12 +143,11 @@ public sealed class Rav1gReleaseTests
         var media = Release("PlayerPage.Media.cs.txt");
         Assert.Contains("attempt.Av1Decoder, attempt.Rav1gRemounted, attempt.SdrWhiteNits);", media);
         Assert.Contains("ConsoleToneMapRuntime.SupportsDitheredNv12, Rav1gLibrary.Usable, dolbyOutput);", media);
-        Assert.Contains("var rav1gRoute = media.Rav1gRoute = plan.Rav1g;", media);
-        Assert.Contains("var config = FilmSourceSettings.Config(plan.Settings);", media);
         Assert.DoesNotContain("WriteOverrides", media);
-        Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute);", media);
-        Assert.Contains("media.Rav1gActive = media.FfmpegStreams?.Value?.Video?.DecoderEngine == DecoderEngine.FFmpegD3D11HardwareDecoder;", media);
-        Assert.Contains("media.Rav1gCheck = new Rav1gOutputCheck(rav1g.Source, rav1g.SdrDisplay, rav1g.Nv12Only, rav1g.Nv12Requested);", media);
+        // Whether rav1g does decode it, its guard and its output's check: native/bale-native/src/film (source.rs, gpu_tests.rs).
+        var mount = Release("xbox-src/PlayerPage.Mount.cs");
+        Assert.Contains("public bool Rav1gRoute => Opens?.Source?.Rav1g == true;", mount);
+        Assert.Contains("public bool Rav1gActive => Film.Now().IsRav1g;", mount);
         var source = Open(film: "av1 hdr10 4k").Source!;
         Assert.True(source.Rav1g && source.Guard!.Rav1g!.SdrDisplay && source.BufferMs == source.Av1.BufferMs && source.BufferMs == 250);
         Assert.DoesNotContain("DebugRav1gLog", media);
@@ -174,36 +161,23 @@ public sealed class Rav1gReleaseTests
             > player.IndexOf("attempt.SdrDownscaleDeclined = true;", StringComparison.Ordinal));
         Assert.True(player.IndexOf("Rav1gPolicy.RemountOnDav1d(", StringComparison.Ordinal)
             < player.IndexOf("attempt.Replanned = true;", StringComparison.Ordinal));
-        var guard = Release("FfmpegVideoOutputGuard.cs.txt");
-        Assert.Contains("internal sealed class Rav1gOutputCheck(", guard);
-        Assert.Contains("bale_video_output_guard_create(ffmpeg, mss", guard);
-        Assert.DoesNotContain("SampleRequested", guard);
-        // The HUD names rav1g's D3D11 engine.
-        Assert.Contains("VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute),", Read("PlayerPage.HudStats.cs.txt"));
-        Assert.Equal("System Decoder", FfmpegSource.DecoderName(FFmpegInteropX.DecoderEngine.SystemDecoder));
-        Assert.Equal("rav1g", FfmpegSource.DecoderName(FFmpegInteropX.DecoderEngine.FFmpegD3D11HardwareDecoder, rav1g: true));
-        Assert.Equal("FFmpeg software", FfmpegSource.DecoderName(FFmpegInteropX.DecoderEngine.FFmpegSoftwareDecoder, rav1g: true));
+        // The HUD names rav1g's D3D11 engine (native/bale-core/src/film_streams/tests.rs).
+        Assert.Contains("VideoDecoderName = video.Decoder,", Read("PlayerPage.HudStats.cs.txt"));
     }
 
     [Fact]
     public void ReleaseConfigurationAppliesTheRav1gKeysWithoutTheDebugKnobs()
     {
-        var source = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.Contains("internal static MediaSourceConfig Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,", source);
-        Assert.Contains("var rav1gStage = rav1g is { Rav1g: true } && route.SoftwareVideo && route.VideoCodec == \"av1\";", source);
-        Assert.Contains("if (rav1g is { Rav1g: true } && softwareVideo && route.VideoCodec == \"av1\")", source);
-        Assert.Contains("ApplyRav1g(config, rav1g);", source);
-        var apply = source[source.IndexOf("internal static void ApplyRav1g(", StringComparison.Ordinal)..];
-        apply = apply[..apply.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        // Without a tuning, as release builds ask (PlayerPage.Media.cs writes the overrides under DEBUG_SERVER only).
+        var opening = Open(film: "av1 hdr10 4k");
+        var keys = opening.Source!.Settings.Options.Select(option => option[0]).ToArray();
         foreach (var key in new[] { "bale_av1_decoder", "bale_av1_fallback_max_height", "bale_decode_ahead_frames",
-            "bale_gpu_output_textures", "bale_tonemap", "bale_tonemap_output_width", "bale_rav1g_display" })
-            Assert.Contains($"config.FFmpegOptions[\"{key}\"]", apply);
-        Assert.Contains("ApplySoftwareVideo(config);", apply);
-        // The provider knobs, perf logs and zero-copy path stay debug-only.
-        Assert.DoesNotContain("DebugRav1gTuning", source);
-        Assert.DoesNotContain("ApplyDav1dPath", source);
-        Assert.DoesNotContain("bale_rav1g_perf", source);
-        Assert.Contains("internal static void ValidateVideoDecoders(FFmpegMediaSource source, PlaybackRouteDecision route, bool rav1g = false)", source);
+            "bale_gpu_output_textures", "bale_tonemap", "bale_tonemap_output_width", "bale_rav1g_display", "bale_film_grain_mode" })
+            Assert.Contains(key, keys);
+        // The provider's knobs, its log and the zero-copy path stay debug-only.
+        Assert.DoesNotContain("bale_rav1g_perf", keys);
+        Assert.DoesNotContain("bale_zero_copy", keys);
+        Assert.DoesNotContain("bale_d3d11_upload", keys);
     }
 
     [Fact]

@@ -75,89 +75,6 @@ public sealed class SdrBrightnessTests
         Assert.Equal(SdrBrightness.DefaultNits, StoredSettings.SdrWhiteNits);
     }
 
-    [Theory]
-    [InlineData(80)]
-    [InlineData(150)]
-    [InlineData(300)]
-    public void ToneMapMountsSendTheWhiteAndLogItOnce(int nits)
-    {
-        var start = Log.Messages.Count;
-        var config = FfmpegSource.Configuration(ToneMap(), new(), sdrWhiteNits: nits);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-        Assert.Equal(nits.ToString(CultureInfo.InvariantCulture), White(config));
-        Assert.Equal($"player: tone map SDR white={nits} nits", Assert.Single(WhiteLines(start)));
-    }
-
-    [Fact]
-    public void DefaultAndWhitesTheForkWouldRefuseLeaveTheKeyUnset()
-    {
-        var start = Log.Messages.Count;
-        foreach (var nits in new[] { SdrBrightness.DefaultNits, 0, 79, 401, 1000, -100 })
-        {
-            var config = FfmpegSource.Configuration(ToneMap(), new(), sdrWhiteNits: nits);
-            Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-            Assert.Null(White(config));
-        }
-        // Both overloads default to Default: unset key, the fork's 100 nits as before.
-        Assert.Null(White(FfmpegSource.Configuration(ToneMap())));
-        Assert.Null(White(FfmpegSource.Configuration(ToneMap(), new())));
-        Assert.Empty(WhiteLines(start));
-    }
-
-    [Fact]
-    public void Rav1gDisplayPassSdrDownscaleDv7AndHableGetTheWhiteWithTheStageKey()
-    {
-        // rav1g's display pass reads the same key when the route tone-maps (fork bale.77).
-        var rav1g = FfmpegSource.Configuration(Plain("av1", software: true), new(), Rav1g(toneMap: true), sdrWhiteNits: 200);
-        Assert.Equal("1", rav1g.FFmpegOptions["bale_rav1g_display"]);
-        Assert.Equal("1", rav1g.FFmpegOptions["bale_tonemap"]);
-        Assert.Equal("200", White(rav1g));
-        // The SDR downscale shares the stage key; its scale-only pass applies no curve, so the white changes nothing there.
-        var downscale = FfmpegSource.Configuration(new PlaybackRouteDecision(true, false, "vp9", "aac", 0, 3840, 2160,
-            ConsoleDownscale: true), new(), sdrWhiteNits: 200);
-        Assert.Equal("200", White(downscale));
-        // DV7 on an SDR display tone-maps its HDR10 base layer through the same stage.
-        Assert.Equal("200", White(FfmpegSource.Configuration(ToneMap() with { DolbyVision7BaseLayer = true }, new(), sdrWhiteNits: 200)));
-        // A debug Hable curve maps to the same white.
-        var hable = FfmpegSource.Configuration(ToneMap(), new(Decoder: DebugFfmpegDecoder.Auto, ToneMap: DebugToneMap.Hable),
-            sdrWhiteNits: 200);
-        Assert.Equal("2", hable.FFmpegOptions["bale_tonemap"]);
-        Assert.Equal("200", White(hable));
-    }
-
-    [Fact]
-    public void MountsWithoutTheToneMapNeverGetTheKey()
-    {
-        var start = Log.Messages.Count;
-        foreach (var config in new[]
-        {
-            // System-decoded video (SDR, or HDR passed through to an HDR TV).
-            FfmpegSource.Configuration(Plain(), new(), sdrWhiteNits: 150),
-            // dav1d, and rav1g when its output fits the display without a tone map.
-            FfmpegSource.Configuration(Plain("av1", software: true), new(), sdrWhiteNits: 150),
-            FfmpegSource.Configuration(Plain("av1", software: true), new(), Rav1g(toneMap: false), sdrWhiteNits: 150),
-            // Debug decoder overrides that drop the stage.
-            FfmpegSource.Configuration(ToneMap(), new(Decoder: DebugFfmpegDecoder.System), sdrWhiteNits: 150),
-            FfmpegSource.Configuration(ToneMap(), new(Decoder: DebugFfmpegDecoder.Software), sdrWhiteNits: 150),
-            FfmpegSource.Configuration(Plain(), new(SdrWhiteNits: 250), sdrWhiteNits: 150),
-        })
-        {
-            Assert.DoesNotContain("bale_tonemap", config.FFmpegOptions.Keys);
-            Assert.Null(White(config));
-        }
-        Assert.Empty(WhiteLines(start));
-    }
-
-    [Theory]
-    [InlineData(150, null, "150")]
-    [InlineData(150, 200, "200")]
-    [InlineData(100, 250, "250")]
-    [InlineData(150, 100, null)]
-    [InlineData(150, 80, "80")]
-    [InlineData(300, 400, "400")]
-    public void DebugWhiteOverrideWinsOverTheSetting(int setting, int? tune, string? expected) =>
-        Assert.Equal(expected, White(FfmpegSource.Configuration(ToneMap(), new(SdrWhiteNits: tune), sdrWhiteNits: setting)));
-
     [Fact]
     public void PlayerCapturesTheSettingOncePerAttemptAndBothBuildsSendIt()
     {
@@ -178,13 +95,6 @@ public sealed class SdrBrightnessTests
         Assert.DoesNotContain("StoredSettings.SdrWhiteNits", media);
         Assert.DoesNotContain("bale_tonemap_white_nits", media);
         // Release builds set the key too; only the override is debug-only.
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.Contains("int sdrWhiteNits = SdrBrightness.DefaultNits)", production);
-        Assert.Contains("ApplySdrWhite(config, sdrWhiteNits);", production);
-        Assert.Contains("config.FFmpegOptions[\"bale_tonemap_white_nits\"] = nits.ToString(CultureInfo.InvariantCulture);", production);
-        Assert.Contains("|| !config.FFmpegOptions.ContainsKey(\"bale_tonemap\")) return;", production);
-        Assert.DoesNotContain("tuning.SdrWhiteNits", production);
-        Assert.Contains("if (tuning.SdrWhiteNits is { } white) sdrWhiteNits = white;", Read("FfmpegSource.cs.txt"));
     }
 
     [Fact]

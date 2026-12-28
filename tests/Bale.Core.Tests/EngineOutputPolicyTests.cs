@@ -313,16 +313,8 @@ public sealed class EngineOutputPolicyTests
             Assert.Equal(dithers, opening.Source!.Guard?.Stage?.Nv12Requested ?? opening.Source.Guard!.Rav1g!.Nv12Requested);
             Assert.Contains(opening.Engine.Lines, line => line.Contains(dithers ? "frames=nv12" : "frames=p010"));
         }
-        Assert.Contains("nv12Requested: stage.Nv12Requested", media);
         Assert.DoesNotContain("until rav1g is stable", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt")));
-        Assert.True(media.IndexOf("FilmSourceSettings.Config(plan.Settings)", StringComparison.Ordinal)
-            < media.IndexOf("FFmpegMediaSource.CreateFromInputStreamAsync", StringComparison.Ordinal));
-        Assert.Contains("foreach (var line in media.Opens.Engine.Lines) Log.Info(line);", media);
-        Assert.Contains("target: media.Opens.Engine.Code);", media);
-        var engine = Read("EngineBackend.cs.txt");
-        Assert.Contains("bale_gpu_engine_session_open_target(", engine);
-        Assert.DoesNotContain("bale_gpu_engine_session_open(", engine);
-        Assert.Contains("internal const uint ExpectedAbi = 18;", engine);
+        // That the engine gets the target: native/bale-native/src/film (parts.rs, engine.rs).
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

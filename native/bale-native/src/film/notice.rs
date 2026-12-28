@@ -17,7 +17,6 @@ pub enum News {
     /// It has a picture and is paused. `subtitles`: the streams of subtitles whose decoder opened.
     Opened {
         subtitles: Vec<i32>,
-        is_rav1g: bool,
     },
     /// It didn't open. `was_engine`: everything up to the engine did.
     NotOpened {
@@ -90,7 +89,6 @@ const _: () = assert!(size_of::<Notice>() == 56);
 const NETWORK: u32 = 1;
 const DECODER: u32 = 2;
 const WAS_ENGINE: u32 = 4;
-const RAV1G: u32 = 1;
 const FED: u32 = 1;
 
 /// The engine's own word when it fails while it plays says no more.
@@ -114,13 +112,9 @@ impl News {
         let streams: Vec<i32>;
         match self {
             Self::ReaderOpened { starts_at } => notice.value = starts_at,
-            Self::Opened {
-                subtitles,
-                is_rav1g,
-            } => {
+            Self::Opened { subtitles } => {
                 streams = subtitles;
                 (notice.data, notice.count) = (streams.as_ptr().cast(), streams.len());
-                notice.flags = flag(is_rav1g, RAV1G);
             }
             Self::NotOpened {
                 failure,

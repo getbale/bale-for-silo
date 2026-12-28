@@ -24,28 +24,6 @@ public sealed partial class PlayerPage
         return new(SubtitleLayer, () => _ = DispatchAsync(() => _subtitles.Step(SubtitleNow())));
     }
 
-    private void AttachSubtitleSession(PlaybackBackendSession session)
-    {
-        session.NaturalVideoSizeChanged += OnSubtitleVideoSizeChanged;
-        session.PlaybackRateChanged += OnSubtitleRateChanged;
-    }
-
-    private void DetachSubtitleSession(PlaybackBackendSession session)
-    {
-        session.NaturalVideoSizeChanged -= OnSubtitleVideoSizeChanged;
-        session.PlaybackRateChanged -= OnSubtitleRateChanged;
-    }
-
-    private void OnSubtitleVideoSizeChanged(PlaybackBackendSession sender, object? args) => _ = DispatchAsync(() =>
-    {
-        if (ReferenceEquals(_attempt?.Media?.Player?.PlaybackSession, sender)) UpdateSubtitleLayout();
-    });
-
-    private void OnSubtitleRateChanged(PlaybackBackendSession sender, object? args) => _ = DispatchAsync(() =>
-    {
-        if (ReferenceEquals(_attempt?.Media?.Player?.PlaybackSession, sender)) PushSubtitleClock();
-    });
-
     /// <summary>The panel, and the video's size once the pipeline knows it; until then subtitles use the whole panel.</summary>
     private SubtitlePanel CurrentSubtitlePanel()
     {

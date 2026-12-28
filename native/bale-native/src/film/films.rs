@@ -14,7 +14,7 @@ use serde::Deserialize;
 use ui::win::UiThread;
 use windows_core::IInspectable;
 
-use super::controls::Titles;
+use super::controls::{self, Titles};
 use super::figures::Figures;
 use super::parts::{PlayingFile, Reads, Wants};
 use super::picture;
@@ -178,6 +178,10 @@ impl Film {
         } else {
             Command::Pause(asked)
         });
+        if changes {
+            // The engine only confirms it, so no news of it follows.
+            controls::show(&self.shared, self.shared.runs());
+        }
         changes
     }
 

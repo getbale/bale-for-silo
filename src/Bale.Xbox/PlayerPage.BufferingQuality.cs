@@ -168,19 +168,17 @@ public sealed partial class PlayerPage
         if (media is null) return;
         try
         {
-            object source;
-            long bytes;
-            if (media.Stream is { } stream) (source, bytes) = (stream, stream.DownloadedBytes);
-            else if (media.Progressive is { } progressive) (source, bytes) = (progressive, progressive.DownloadedBytes);
-            else return;
+            var reads = media.Film.Reads();
+            if ((reads.File?.DownloadedBytes ?? reads.Forward?.DownloadedBytes) is not { } bytes) return;
+            var source = media.Film;
             // Wall-clock windows, not the transports' DownloadTime: 1 MiB blocks read at burst rate (PlanThroughput).
             _planThroughput.Observe(source, bytes, now);
             if (_mediaSilence.Observe(source, bytes, now)) _bufferingSignals.NoteMediaDataArrived();
-            if (media.Transport.IsHls && media.Progressive is { } segments)
+            if (media.Transport.IsHls && reads.Forward is { } segments)
             {
                 // HLS's slow-link evidence: each segment timed while it arrived, not while the server produced it.
-                var (transferred, time) = segments.BodyTransfer;
-                _segmentThroughput.Observe(segments, transferred, time);
+                var (transferred, time) = segments.Transfer;
+                _segmentThroughput.Observe(source, transferred, time);
                 if (_bufferingPlans.TryGetValue(planId, out var record)) record.Segmented = true;
             }
         }

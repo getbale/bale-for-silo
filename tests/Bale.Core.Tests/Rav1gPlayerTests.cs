@@ -16,40 +16,6 @@ public sealed class Rav1gPlayerTests
         new(true, 200, width, height, toneMap, new Av1SourceFacts(10, 2, 5, 1, null));
 
     [Fact]
-    public void Rav1gRouteCapsTheOpenFallbackAndUsesDav1dCpuOutput()
-    {
-        var config = FfmpegSource.Configuration(Route(), new DebugFfmpegInputTuning(), Decision());
-        Assert.Equal("1", config.FFmpegOptions["bale_av1_decoder"]);
-        // Honoured only if the fork falls back to dav1d at open; ignored for a rav1g stream.
-        Assert.Equal("1080", config.FFmpegOptions["bale_av1_fallback_max_height"]);
-        Assert.Equal("3", config.FFmpegOptions["bale_film_grain_mode"]);
-        Assert.DoesNotContain("bale_zero_copy", config.FFmpegOptions.Keys);
-        Assert.DoesNotContain("bale_d3d11_upload", config.FFmpegOptions.Keys);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
-        Assert.Equal("1920", config.FFmpegOptions["bale_tonemap_output_width"]);
-        Assert.Equal("1080", config.FFmpegOptions["bale_tonemap_output_height"]);
-        Assert.True(config.General.FastSeek);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        var fits = FfmpegSource.Configuration(Route(), new DebugFfmpegInputTuning(), Decision(null, null, false));
-        Assert.False(fits.FFmpegOptions.ContainsKey("bale_tonemap"));
-        Assert.False(fits.FFmpegOptions.ContainsKey("bale_tonemap_output_width"));
-    }
-
-    [Fact]
-    public void Rav1gRouteDecodesAFewFramesAheadAndTheTuneOverrideStillWins()
-    {
-        var decision = Decision() with { DecodeAheadFrames = 3 };
-        Assert.Equal("3", FfmpegSource.Configuration(Route(), new DebugFfmpegInputTuning(), decision)
-            .FFmpegOptions["bale_decode_ahead_frames"]);
-        Assert.Equal("12", FfmpegSource.Configuration(Route(), new DebugFfmpegInputTuning(DecodeAheadFrames: 12), decision)
-            .FFmpegOptions["bale_decode_ahead_frames"]);
-        // dav1d keeps the software default (8 above 1080p), also when the switch decided dav1d.
-        Assert.Equal("8", FfmpegSource.Configuration(Route()).FFmpegOptions["bale_decode_ahead_frames"]);
-        Assert.Equal("8", FfmpegSource.Configuration(Route(), new DebugFfmpegInputTuning(), decision with { Rav1g = false })
-            .FFmpegOptions["bale_decode_ahead_frames"]);
-    }
-
-    [Fact]
     public void SettingTheSwitchToRav1gStillPrewarmsOffTheUiThread()
     {
         var server = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.cs.txt"));
@@ -68,35 +34,6 @@ public sealed class Rav1gPlayerTests
         Assert.Contains("catch (EntryPointNotFoundException)", prewarm);
         // Never at app start: the switch handler, a resting Home and the Detail page call it.
         Assert.DoesNotContain("Rav1gPrewarm", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App.cs.txt")));
-    }
-
-    [Fact]
-    public void Dav1dAndNonAv1RoutesNeverSetTheForkKey()
-    {
-        Assert.False(FfmpegSource.Configuration(Route()).FFmpegOptions.ContainsKey("bale_av1_decoder"));
-        Assert.False(FfmpegSource.Configuration(Route(), new DebugFfmpegInputTuning(), Decision() with { Rav1g = false })
-            .FFmpegOptions.ContainsKey("bale_av1_decoder"));
-        Assert.False(FfmpegSource.Configuration(Route("mpeg4"), new DebugFfmpegInputTuning(), Decision())
-            .FFmpegOptions.ContainsKey("bale_av1_decoder"));
-        // A debug system-decoder override is not a software route: rav1g would otherwise take AV1 before decoder choice.
-        var system = new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.System);
-        Assert.False(FfmpegSource.Configuration(Route(), system, Decision()).FFmpegOptions.ContainsKey("bale_av1_decoder"));
-    }
-
-    [Theory]
-    [InlineData(2, "av1", true)] // FFmpegD3D11HardwareDecoder: rav1g's provider
-    [InlineData(1, "av1", true)] // FFmpegSoftwareDecoder: the open's dav1d fallback
-    [InlineData(0, "av1", false)] // SystemDecoder
-    [InlineData(2, "hevc", false)]
-    public void Rav1gRouteAcceptsRav1gOrItsDav1dFallback(int engine, string codec, bool allowed)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = codec, DecoderEngine = (DecoderEngine)engine });
-        var error = Record.Exception(() => FfmpegSource.ValidateVideoDecoders(source, Route(), new DebugFfmpegInputTuning(), rav1g: true));
-        if (allowed) Assert.Null(error);
-        else Assert.IsType<InvalidDataException>(error);
-        Assert.Throws<InvalidDataException>(() =>
-            FfmpegSource.ValidateVideoDecoders(new FFmpegMediaSource(), Route(), new DebugFfmpegInputTuning(), rav1g: true));
     }
 
     [Fact]

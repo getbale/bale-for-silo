@@ -43,12 +43,10 @@ fn given(news: News) -> Read {
 fn an_opened_film_names_its_subtitles() {
     let news = News::Opened {
         subtitles: vec![4, 9],
-        is_rav1g: true,
     };
-    assert_eq!(given(news), (7, 2, 0, 0, 1, 0.0, vec![4, 9], 2));
+    assert_eq!(given(news), (7, 2, 0, 0, 0, 0.0, vec![4, 9], 2));
     let news = News::Opened {
         subtitles: Vec::new(),
-        is_rav1g: false,
     };
     assert_eq!(given(news), (7, 2, 0, 0, 0, 0.0, vec![], 0));
 }

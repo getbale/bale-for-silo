@@ -20,64 +20,6 @@ public sealed class Dav1dGpuGrainTests
     private static Rav1gRouteDecision? Decision(bool rav1g) => rav1g
         ? new(true, 250, null, null, false, new(null, null, null, null, null)) : null;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SoftwareAv1AlwaysRequestsGpuGrainWithoutZeroCopy(bool rav1g)
-    {
-        var logStart = Log.Messages.Count;
-        var config = FfmpegSource.Configuration(Route(), new(), Decision(rav1g));
-        Assert.Equal("3", config.FFmpegOptions["bale_film_grain_mode"]);
-        AssertNoZeroCopy(config);
-        Assert.DoesNotContain("bale_dav1d_export_film_grain", config.FFmpegOptions.Keys);
-        if (rav1g)
-        {
-            Assert.Equal("1", config.FFmpegOptions["bale_av1_decoder"]);
-            Assert.Equal("1080", config.FFmpegOptions["bale_av1_fallback_max_height"]);
-        }
-        Assert.Equal("player: dav1d grain request=gpu-d3d11", Assert.Single(Log.Messages.Skip(logStart),
-            line => line.StartsWith("player: dav1d grain request=", StringComparison.Ordinal)));
-    }
-
-    [Theory]
-    [InlineData("dav1d", "0", false, "cpu")]
-    [InlineData("on", "0", false, "cpu")]
-    [InlineData("off", "3", true, "off")]
-    [InlineData("d3d11", "3", false, "gpu-d3d11")]
-    [InlineData("default", "3", false, "gpu-d3d11")]
-    public void DebugGrainOverrideWinsForDav1dAndInOpenRav1gFallback(string grain, string expectedMode,
-        bool exportOnly, string request)
-    {
-        Assert.True(DebugFfmpegPlaytest.TryParseGrain(grain, out var selection, out _));
-        foreach (var rav1g in new[] { false, true })
-        {
-            var logStart = Log.Messages.Count;
-            var config = FfmpegSource.Configuration(Route(), new(FilmGrain: selection), Decision(rav1g));
-            Assert.Equal(expectedMode, config.FFmpegOptions["bale_film_grain_mode"]);
-            Assert.Equal(exportOnly, config.FFmpegOptions.ContainsKey("bale_dav1d_export_film_grain"));
-            if (exportOnly) Assert.Equal("1", config.FFmpegOptions["bale_dav1d_export_film_grain"]);
-            AssertNoZeroCopy(config);
-            Assert.Equal(new[] { "player: Dolby route = System (level match off)", $"player: dav1d grain request={request}" },
-                Log.Messages.Skip(logStart));
-        }
-    }
-
-    [Fact]
-    public void OtherCodecsAndSystemVideoGetNoAv1GrainKeys()
-    {
-        foreach (var route in new[] { Route("mpeg4"), Route("hevc", false), Route(null, false) })
-        {
-            var logStart = Log.Messages.Count;
-            var config = FfmpegSource.Configuration(route, new());
-            Assert.DoesNotContain("bale_film_grain_mode", config.FFmpegOptions.Keys);
-            AssertNoZeroCopy(config);
-            Assert.Equal("player: Dolby route = System (level match off)", Assert.Single(Log.Messages.Skip(logStart)));
-        }
-        var system = FfmpegSource.Configuration(Route(), new(Decoder: DebugFfmpegDecoder.System));
-        Assert.DoesNotContain("bale_film_grain_mode", system.FFmpegOptions.Keys);
-        AssertNoZeroCopy(system);
-    }
-
     [Fact]
     public void NoGrainSettingIsLeftInTheAppOrItsPlumbing()
     {
@@ -89,12 +31,6 @@ public sealed class Dav1dGpuGrainTests
         Assert.Equal("3", Option(Open(film: "av1 1080p", change: film => film with { Attempt = film.Attempt with { Av1Decoder = "dav1d" } }),
             "bale_film_grain_mode"));
         Assert.DoesNotContain("GpuFilmGrain", media);
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.Contains("Configuration(PlaybackRouteDecision route, DolbyDecoderRoute dolbyRoute, Rav1gRouteDecision? rav1g = null,\n        int sdrWhiteNits = SdrBrightness.DefaultNits)", production);
-        Assert.Contains("ApplySoftwareVideo(config);", production);
-        Assert.Contains("config.FFmpegOptions[\"bale_film_grain_mode\"] = SoftwareDecodeTuning.FilmGrainMode.ToString(CultureInfo.InvariantCulture);", production);
-        Assert.DoesNotContain("GpuFilmGrain", production);
-        Assert.DoesNotContain("(setting=", production);
     }
 
     private static void AssertNoZeroCopy(FFmpegInteropX.MediaSourceConfig config)

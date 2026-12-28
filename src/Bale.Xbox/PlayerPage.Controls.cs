@@ -38,23 +38,28 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// A command of the system media controls (media remote, the Guide's media tile) for <paramref name="source"/>, the
-    /// mount's player. It takes the same path as the keys: Play/Pause with state reporting, next/previous and
-    /// fast-forward/rewind skip.
+    /// A command of the system media controls (media remote, the Guide's media tile) for the film that plays. It takes the
+    /// same path as the keys: Play/Pause with state reporting, next/previous and fast-forward/rewind skip.
     /// </summary>
-    private void SystemControl(EngineBackend source, PlaybackControlRequest? request, bool? skipForward) => _ = DispatchAsync(() =>
+    private void SystemControl(FilmButton button)
     {
-        if (!_active || _leaving || _attempt?.Media is not { } media
-            || !ReferenceEquals(media.Player, source)) return;
+        if (!_active || _leaving) return;
+        PlaybackControlRequest? request = button switch
+        {
+            FilmButton.Play => PlaybackControlRequest.Play,
+            FilmButton.Pause => PlaybackControlRequest.Pause,
+            _ => null,
+        };
         if (request is { } control)
         {
             Log.Info("player: transport system=" + control);
             if (_face?.AcceptsSystemToggle(Environment.TickCount64) != false) _ = RunPlaybackControlAsync(control, "system");
         }
-        else if (skipForward is { } forward)
+        else
         {
+            var forward = button == FilmButton.Forward;
             Log.Info("player: transport system=" + (forward ? "forward" : "back"));
             _face?.Tell(forward ? PlayerNews.SystemSkipForward : PlayerNews.SystemSkipBack);
         }
-    });
+    }
 }

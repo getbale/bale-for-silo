@@ -11,8 +11,7 @@ namespace Bale.Xbox.Services;
 /// <summary>
 /// Rust releases every sample in its native callback. This thread only sees blittable records and
 /// samples GC/stream counters independently of delivery, without forced collections or managed events.
-/// The player clock at each delivery is IMFMediaEngine's current time (<see cref="AttachEngine"/>), or a debug probe's
-/// MediaPlaybackSession. With the frame log on (<see cref="DebugFrameLog"/>), this thread also writes every
+/// The player clock at each delivery is IMFMediaEngine's current time, or a debug probe's MediaPlaybackSession. With the frame log on (<see cref="DebugFrameLog"/>), this thread also writes every
 /// record as one bale.log line, in batches, never on the sample thread.
 /// </summary>
 internal sealed unsafe partial class NativeFrameDelivery : IDisposable
@@ -22,10 +21,11 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
     /// <summary>Frame-log records drained but not yet written; beyond it records are counted and the count logged.</summary>
     private const int FrameLogBacklog = 16384;
     private const int FailureHResult = unchecked((int)0x80004005);
-    private readonly MediaStreamSource _source;
+    // Kept alive for the observer. A film keeps its own.
+    private readonly MediaStreamSource? _source;
     private readonly MediaPlaybackSession? _session;
     private readonly Func<TimeSpan> _position;
-    private readonly MediaRangeStream? _stream;
+    private readonly Func<(long Waits, TimeSpan Time)?>? _networkWaits;
     private readonly PlaybackFrameRecordProcessor _processor;
     private readonly FrameRecord[] _records = new FrameRecord[DrainCapacity];
     // Frame log: filled under _gate by every drain, written by the drain thread outside it (WriteFrameLog).
@@ -56,8 +56,6 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
     [DllImport("bale_gpu.dll", ExactSpelling = true)]
     private static extern int bale_frame_observer_create(nint source, nint session, nint* observer);
     [DllImport("bale_gpu.dll", ExactSpelling = true)]
-    private static extern int bale_frame_observer_attach_engine(nint observer, nint session);
-    [DllImport("bale_gpu.dll", ExactSpelling = true)]
     private static extern int bale_frame_observer_mark(nint observer, uint kind);
     [DllImport("bale_gpu.dll", ExactSpelling = true)]
     private static extern uint bale_frame_observer_drain(nint observer, FrameRecord* records, uint capacity, ulong* dropped);
@@ -70,37 +68,34 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
 
     /// <summary>A debug probe's MediaPlayer: each delivery records its session's position and state.</summary>
     internal NativeFrameDelivery(FFmpegMediaSource source, MediaPlaybackSession session, bool collectAheadStatistics)
-        : this(source, session, () => session.Position, null, frameLog: false, collectAheadStatistics) { }
+        : this(source.GetMediaStreamSource(), session, collectAheadStatistics) { }
 
-    /// <summary>
-    /// IMFMediaEngine: create before the engine opens, so its preroll is observed too (without a player clock, record
-    /// flag bit 2); <see cref="AttachEngine"/> adds the engine's clock once its session is open.
-    /// </summary>
-    internal NativeFrameDelivery(FFmpegMediaSource source, PlaybackBackendSession engine, MediaRangeStream? stream,
-        bool frameLog)
-        : this(source, null, () => engine.Position, stream, frameLog, collectAheadStatistics: false) { }
-
-    private NativeFrameDelivery(FFmpegMediaSource source, MediaPlaybackSession? session, Func<TimeSpan> position,
-        MediaRangeStream? stream, bool frameLog, bool collectAheadStatistics)
+    private NativeFrameDelivery(MediaStreamSource source, MediaPlaybackSession session, bool collectAheadStatistics)
+        : this(Observe(source, session), () => session.Position, null, frameLog: false, collectAheadStatistics)
     {
-        if (bale_gpu_abi_version() != ExpectedAbi)
-            throw new InvalidOperationException("The native frame observer ABI does not match.");
-        _source = source.GetMediaStreamSource();
+        _source = source;
         _session = session;
+    }
+
+    /// <summary>A film's own observer (native/bale-native/src/film/probes.rs), which knows the engine's clock and is ours from here on.</summary>
+    /// <param name="networkWaits">How often the film's reader had to wait for the network, and how long.</param>
+    internal NativeFrameDelivery(nint observer, Func<TimeSpan> position, Func<(long Waits, TimeSpan Time)?> networkWaits)
+        : this(observer, position, networkWaits, frameLog: true, collectAheadStatistics: false) { }
+
+    private NativeFrameDelivery(nint observer, Func<TimeSpan> position, Func<(long Waits, TimeSpan Time)?>? networkWaits,
+        bool frameLog, bool collectAheadStatistics)
+    {
+        _observer = observer;
         _position = position;
-        _stream = stream;
+        _networkWaits = networkWaits;
         _processor = new(collectAheadStatistics: collectAheadStatistics);
         if (frameLog) _frameLog = new List<PlaybackFrameRecord>(DrainCapacity);
-        _processor.AddSnapshot(CaptureSnapshot());
-        nint observer = 0;
-        // No session: an engine observer (no player clock), clockless until AttachEngine.
-        var sessionPointer = _session is null ? 0 : ((WinRT.IWinRTObject)_session).NativeObject.ThisPtr;
-        var hr = bale_frame_observer_create(((WinRT.IWinRTObject)_source).NativeObject.ThisPtr, sessionPointer, &observer);
-        if (hr < 0) Marshal.ThrowExceptionForHR(hr);
-        if (observer == 0) throw new InvalidOperationException("The native frame observer was not created.");
-        _observer = observer;
         _thread = new Thread(DrainLoop) { IsBackground = true, Name = "bale-frame-drain" };
-        try { _thread.Start(); }
+        try
+        {
+            _processor.AddSnapshot(CaptureSnapshot());
+            _thread.Start();
+        }
         catch
         {
             bale_frame_observer_destroy(_observer);
@@ -110,27 +105,20 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
         }
     }
 
+    private static nint Observe(MediaStreamSource source, MediaPlaybackSession session)
+    {
+        if (bale_gpu_abi_version() != ExpectedAbi)
+            throw new InvalidOperationException("The native frame observer ABI does not match.");
+        nint observer = 0;
+        var hr = bale_frame_observer_create(((WinRT.IWinRTObject)source).NativeObject.ThisPtr,
+            ((WinRT.IWinRTObject)session).NativeObject.ThisPtr, &observer);
+        if (hr < 0) Marshal.ThrowExceptionForHR(hr);
+        if (observer == 0) throw new InvalidOperationException("The native frame observer was not created.");
+        return observer;
+    }
+
     public string? OutputPixelFormat => Volatile.Read(ref _outputPixelFormat);
     public string? OutputColour => Volatile.Read(ref _outputColour);
-
-    /// <summary>
-    /// Gives an engine observer the engine's clock once the session is open: later deliveries record IMFMediaEngine's
-    /// current time and playing state, which bale_gpu reads on the sample thread without the session lock.
-    /// </summary>
-    internal void AttachEngine(EngineBackend engine)
-    {
-        lock (_gate)
-        {
-            if (!Available) return;
-            try
-            {
-                var observer = _observer;
-                var hr = engine.WithSessionHandle(session => bale_frame_observer_attach_engine(observer, session));
-                if (hr < 0) Unavailable(hr);
-            }
-            catch (Exception ex) { Unavailable(ex.HResult); }
-        }
-    }
 
     public void SetSeeking(bool seeking)
     {
@@ -191,8 +179,12 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
     private static double NowMilliseconds => Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency);
     private bool Available => Volatile.Read(ref _disposed) == 0 && Volatile.Read(ref _unavailable) == 0 && _observer != 0;
 
-    private PlaybackFrameEnvironmentSnapshot CaptureSnapshot() => new(NowMilliseconds, GC.GetTotalPauseDuration(),
-        GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), _stream?.DemandWaits, _stream?.DemandWaitTime);
+    private PlaybackFrameEnvironmentSnapshot CaptureSnapshot()
+    {
+        var waits = _networkWaits?.Invoke();
+        return new(NowMilliseconds, GC.GetTotalPauseDuration(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
+            waits?.Waits, waits?.Time);
+    }
 
     private void DrainLoop()
     {

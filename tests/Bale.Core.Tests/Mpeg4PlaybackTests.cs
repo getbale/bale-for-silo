@@ -85,39 +85,10 @@ public class Mpeg4PlaybackTests
         Assert.Equal(software, route.SoftwareVideo);
         Assert.False(route.RequiresD3D11);
         Assert.False(route.SoftwareAudio); // MP3 is handed to the system audio decoder.
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(software ? VideoDecoderMode.ForceFFmpegSoftwareDecoder : VideoDecoderMode.ForceSystemDecoder,
-            config.Video.VideoDecoderMode);
-        Assert.True(config.Audio.SystemDecoderMP3);
-        foreach (var key in new[] { "bale_zero_copy", "bale_d3d11_upload", "bale_film_grain_mode", "bale_dav1d_max_frame_delay" })
-            Assert.DoesNotContain(key, config.FFmpegOptions.Keys);
         Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
         Assert.False(PlaybackRoutePolicy.Decide(plan, true).UseFfmpeg);
         plan.Stream!.Protocol = "hls";
         Assert.False(PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
-    }
-
-    [Fact]
-    public void Mpeg4DoesNotAcquireAv1GrainOptionsAndRejectsUnexpectedVideoEnginesOrCodecs()
-    {
-        var route = PlaybackRoutePolicy.Decide(Plan(), false);
-        var config = FfmpegSource.Configuration(route, new(FilmGrain: DebugFilmGrain.GpuD3d11));
-        Assert.DoesNotContain("bale_film_grain_mode", config.FFmpegOptions.Keys);
-        Assert.DoesNotContain("bale_zero_copy", config.FFmpegOptions.Keys);
-        var source = new FFmpegMediaSource();
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(source, route));
-        source.VideoStreams.Add(new() { CodecName = "mpeg4", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-        FfmpegSource.ValidateVideoDecoders(source, route);
-        Assert.Equal("FFmpeg software", FfmpegSource.DecoderName(source.CurrentVideoStream!.DecoderEngine));
-        foreach (var engine in new[] { DecoderEngine.SystemDecoder, DecoderEngine.FFmpegD3D11HardwareDecoder })
-        {
-            source.VideoStreams[0].DecoderEngine = engine;
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(source, route));
-        }
-        source.VideoStreams[0].DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder;
-        source.VideoStreams.Add(new() { CodecName = "av1", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-        // AV1 cannot ride the MPEG-4 route without its own grain configuration (or vice versa).
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(source, route));
     }
 
     [Fact]

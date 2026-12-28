@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Bale.Xbox.Services;
 using FFmpegInteropX;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -86,19 +87,19 @@ public sealed class DebugFfmpegColorInfoTests
     }
 
     [Theory]
-    [InlineData(null, "ForceSystemDecoder")]
-    [InlineData("system", "ForceSystemDecoder")]
-    [InlineData("auto", "Automatic")]
-    [InlineData("software", "ForceFFmpegSoftwareDecoder")]
+    [InlineData(null, "system")]
+    [InlineData("system", "system")]
+    [InlineData("auto", "automatic")]
+    [InlineData("software", "software")]
     public void ColorInfoDoesNotRequireAutoOrChangeTheDecoderOrHdrPolicy(string? decoder, string mode)
     {
         var options = new Dictionary<string, string> { ["colorinfo"] = "on", ["hdr"] = "off" };
         if (decoder is not null) options["decoder"] = decoder;
         Assert.True(DebugFfmpegInputTuning.TryUpdate(new(), options, FfmpegWrapperVersion.Value, out var tuning, out _));
-        var config = FfmpegSource.Configuration(new(true, false, "vp9", "aac", 0, 1920, 1080), tuning);
-        Assert.Equal("1", config.FFmpegOptions["bale_compressed_color_info"]);
-        Assert.Equal(mode, config.Video.VideoDecoderMode.ToString());
-        Assert.Equal(HdrSupport.Disabled, config.Video.HdrSupport);
+        var settings = Open(tuning, "vp9 4k", on => on with { Display = (3840, 2160) }).Source!.Settings;
+        Assert.Equal("1", Option(Open(tuning, "vp9 4k"), "bale_compressed_color_info"));
+        Assert.Equal(mode, settings.Decoder);
+        Assert.False(settings.Hdr);
         Assert.True(DebugFfmpegInputTuning.TryUpdate(tuning, new Dictionary<string, string> { ["decoder"] = "system" },
             FfmpegWrapperVersion.Value, out var next, out _));
         Assert.True(next.ColorInfo);
@@ -113,18 +114,13 @@ public sealed class DebugFfmpegColorInfoTests
         Assert.Equal(FfmpegWrapperVersion.Value, pin.RootElement.GetProperty("version").GetString());
         Assert.Equal(FfmpegWrapperVersion.Value, package);
         Assert.True(DebugFfmpegColorInfo.Supported(FfmpegWrapperVersion.Value));
-        Assert.DoesNotContain("bale_compressed_color_info", FfmpegSource.Configuration(new(true, false, "vp9", "aac", 0, 1920, 1080)).FFmpegOptions.Keys);
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.DoesNotContain("ColorInfo", production);
-        Assert.DoesNotContain("bale_compressed_color_info", production);
+        Assert.Null(Option(Open(film: "vp9 4k"), "bale_compressed_color_info"));
         var helper = Read("DebugFfmpegColorInfo.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER\n", helper);
         Assert.EndsWith("#endif\n", helper);
-        Assert.Contains("DebugFfmpegColorInfo.Apply(config, tuning, FfmpegWrapperVersion.Value)", Read("FfmpegSource.cs.txt"));
-        Assert.Contains("(\"FFmpeg colour info override\", media?.FfmpegColorInfoOverride ?? \"unavailable\")", Read("PlayerPage.Stats.cs.txt"));
+        Assert.Contains("(\"FFmpeg colour info override\", tuning?.ColorInfoOverride ?? \"unavailable\")", Read("PlayerPage.Stats.cs.txt"));
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("media.FfmpegColorInfoOverride = attempt.FfmpegTuning.ColorInfoOverride;", media);
-        Assert.Contains("colorinfo={media.FfmpegColorInfoOverride}", media);
+        Assert.Contains("            tuning.ColorInfoOverride, isNew, tuning.Prefetch);", media);
         Assert.DoesNotContain("DebugFfmpegInputTuning.Current", media);
         Assert.Contains("tuningError + \"\\n\"", Read("DebugServer.cs.txt"));
     }

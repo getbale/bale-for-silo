@@ -73,7 +73,8 @@ pub struct Moment {
     pub height: u32,
     /// [`Runs`]
     pub runs: i32,
-    pub is_open: i32,
+    /// rav1g decodes the film, which is known before the film has opened.
+    pub is_rav1g: i32,
 }
 
 pub struct Shared {
@@ -86,6 +87,7 @@ pub struct Shared {
     is_closed: AtomicBool,
     /// Another mount has to go without the library that hands over packets.
     refuses_packets: AtomicBool,
+    is_rav1g: AtomicBool,
     /// The panel in pixels, its width in the upper half.
     size: AtomicU64,
     /// The worker's, which holds this for as long as each of its calls. Whoever runs on the UI thread doesn't wait for it.
@@ -139,6 +141,7 @@ impl Shared {
             ui,
             is_closed: AtomicBool::new(false),
             refuses_packets: AtomicBool::new(false),
+            is_rav1g: AtomicBool::new(false),
             size: AtomicU64::new(0),
             session: Mutex::default(),
             seen: Mutex::default(),
@@ -195,6 +198,11 @@ impl Shared {
     /// The library with packets couldn't open the film, or can't read what the server gives it.
     pub fn refuses_packets(&self) {
         self.refuses_packets.store(true, Ordering::Release);
+    }
+
+    /// rav1g has the film, and its source didn't fall back to dav1d as it opened.
+    pub fn has_rav1g(&self) {
+        self.is_rav1g.store(true, Ordering::Release);
     }
 
     pub fn has_refused_packets(&self) -> bool {
@@ -296,7 +304,7 @@ impl Shared {
             width,
             height,
             runs: self.runs() as i32,
-            is_open: (seen.at > 0.0).into(),
+            is_rav1g: self.is_rav1g.load(Ordering::Acquire).into(),
         }
     }
 

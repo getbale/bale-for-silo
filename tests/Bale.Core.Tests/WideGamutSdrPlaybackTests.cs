@@ -51,9 +51,6 @@ public sealed class WideGamutSdrPlaybackTests
         {
             Assert.True(route.UseFfmpeg);
             Assert.False(route.SoftwareVideo);
-            var config = FfmpegSource.Configuration(route);
-            Assert.Equal(VideoDecoderMode.Automatic, config.Video.VideoDecoderMode);
-            Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
             Assert.Equal("SDR / console tone map", DebugHdrPlayback.Output(false, Plan(codec, depth), route.ConsoleToneMap));
         }
         else if (codec == "hevc")
@@ -138,16 +135,15 @@ public sealed class WideGamutSdrPlaybackTests
     }
 
     [Theory]
-    [InlineData("System", null, null, false)]
-    [InlineData("Software", null, null, false)]
-    [InlineData("Auto", "Off", "0", false)]
-    [InlineData("Auto", "Hable", "2", true)]
-    public void DebugDecoderAndToneMapOverridesStillWin(string decoder, string? curve, string? option, bool guard)
+    [InlineData("System", null, false)]
+    [InlineData("Software", null, false)]
+    [InlineData("Auto", "Off", false)]
+    [InlineData("Auto", "Hable", true)]
+    public void DebugDecoderAndToneMapOverridesStillWin(string decoder, string? curve, bool guard)
     {
         var route = PlaybackRoutePolicy.Decide(Plan(), false, sdrOutput: true, files: Files(Version()));
         var tuning = new DebugFfmpegInputTuning(Decoder: Enum.Parse<DebugFfmpegDecoder>(decoder),
             ToneMap: curve is null ? null : Enum.Parse<DebugToneMap>(curve));
-        Assert.Equal(option, FfmpegSource.Configuration(route, tuning).FFmpegOptions.GetValueOrDefault("bale_tonemap"));
         Assert.Equal(guard, tuning.RequiresToneMapGuard(route));
     }
 

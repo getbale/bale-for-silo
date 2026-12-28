@@ -94,6 +94,7 @@ DEBUG_ONLY = frozenset("""
     bale_app_overlays_describe
     bale_app_shell_fail
     bale_app_shell_stats
+    bale_film_file_length
     bale_film_read_bytes
     bale_film_read_file
     bale_player_debug_do

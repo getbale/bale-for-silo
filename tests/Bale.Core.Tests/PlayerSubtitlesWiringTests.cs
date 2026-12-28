@@ -32,10 +32,11 @@ public class PlayerSubtitlesWiringTests
     public void AMountGetsItsSubtitleBeforeItsSource()
     {
         InOrder(Method("PlayerPage.Media.cs", "private async Task MountPlanAsync(", "private async Task OpenMountAsync("),
-            "_subtitles.Clear();", "try { await OpenMountAsync(attempt, media, transport, playerStart, paused, rangeRefused); }");
-        InOrder(Method("PlayerPage.Media.cs", "private async Task OpenMountAsync(", "private async Task MountEngineAsync("),
-            "StartSubtitles(attempt, media);", "FfmpegSource.ApplySubtitleSink(config, media.SubtitleStreamIndex, media.SubtitleSinkToken);",
-            "await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()");
+            "_subtitles.Clear();", "try { await OpenMountAsync(attempt, media, playerStart, paused, rangeRefused); }");
+        InOrder(Method("PlayerPage.Media.cs", "private async Task OpenMountAsync(", "private static async Task OpenReaderAsync("),
+            "StartSubtitles(attempt, media);", "await OpenPictureAsync(attempt, media);");
+        InOrder(Method("PlayerPage.Media.cs", "private async Task OpenPictureAsync(", "private static FilmTuning DebugTuning("),
+            "new FilmRequest(", "media.SubtitleStreamIndex, media.SubtitleSinkToken,", "media.Film.Open(request,");
     }
 
     /// <summary>
@@ -45,8 +46,8 @@ public class PlayerSubtitlesWiringTests
     [Fact]
     public void TheStreamsAreToldBeforeTheFilmPlays()
     {
-        InOrder(Method("PlayerPage.Media.cs", "private void OnMediaOpened(", "media.Opened = true;"),
-            "_subtitles.FoundStreams(media.Number, ffmpeg.SubtitleStreams.Select(stream => stream.StreamIndex).ToArray());",
+        InOrder(Method("PlayerPage.FilmNews.cs", "private void FilmOpened(", "media.Opened = true;"),
+            "_subtitles.FoundStreams(media.Number, news.SubtitleStreams);",
             "if (_subtitles.Opened(media.Number, attempt.Replanned))", "AskForAnotherSubtitle(attempt, media);", "return;");
         InOrder(Method("PlayerPage.Subtitles.cs", "private void ChangeSubtitle(", "private SubtitleStarted GiveSubtitle("),
             "GiveSubtitle(attempt, media, isChange: true).NeedsNewPlan", "AskForAnotherSubtitle(attempt, media);");

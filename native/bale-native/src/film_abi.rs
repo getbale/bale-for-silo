@@ -52,10 +52,12 @@ const _: () = assert!(
         && size_of::<ProgressiveStats>() == 72
 );
 
-/// What `bale_film_reading` answers: whose numbers it wrote, and that a file's latest read failed.
+/// What `bale_film_reading` answers: whose numbers it wrote, that a file's latest read failed, and that its server gives any
+/// part of it.
 const READS_FILE: i32 = 1;
 const READS_FORWARD: i32 = 2;
 const HAS_FAILED: i32 = 4;
+const GIVES_PARTS: i32 = 8;
 
 fn guarded(work: impl FnOnce() -> i32) -> i32 {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
@@ -290,8 +292,11 @@ pub unsafe extern "C" fn bale_film_reading(
         match reader.figures() {
             ReaderFigures::File(stats) => {
                 *file = stats;
-                let failed = reader.last_read_failed();
-                READS_FILE | if failed { HAS_FAILED } else { 0 }
+                let flag = |is_set, flag| if is_set { flag } else { 0 };
+                let gives_parts = reader.file().is_some_and(|file| file.supports_ranges());
+                READS_FILE
+                    | flag(reader.last_read_failed(), HAS_FAILED)
+                    | flag(gives_parts, GIVES_PARTS)
             }
             ReaderFigures::Forward(stats) => {
                 *forward = stats;

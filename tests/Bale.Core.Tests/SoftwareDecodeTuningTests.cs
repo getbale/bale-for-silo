@@ -81,7 +81,7 @@ public class SoftwareDecodeTuningTests
         var route = PlaybackRoutePolicy.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.Equal(fastSeek, route.SoftwareVideo);
-        Assert.Equal(fastSeek, FfmpegSource.Configuration(route).General.FastSeek);
+        Assert.Equal(fastSeek, FilmOpeningTestSupport.Open(film: video switch { "av1" => "av1 1080p", "mpeg4" => "mpeg4", "vp9" => "vp9 4k", var codec => codec + " 1080p" }).Source!.Settings.FastSeek);
     }
 
     [Theory]

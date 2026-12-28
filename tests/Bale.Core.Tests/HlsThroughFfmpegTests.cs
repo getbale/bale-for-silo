@@ -33,9 +33,9 @@ public sealed class HlsThroughFfmpegTests
         Assert.Contains("if (media.Opens.Refused is { } refused) throw new InvalidDataException(refused);", media);
         Assert.DoesNotContain("AdaptiveMediaSource", media);
         Assert.DoesNotContain("HlsReaderRefused", media);
-        Assert.Contains("var hls = await OpenStepAsync(transport.OpenNativeHlsAsync(playerStart, media.Token), media.Token);", media);
-        Assert.Contains("transport.StartPlayerClockAt(hls.SegmentStartSeconds);", media);
-        Assert.Contains("if (!media.OpensAtStart) sender.PlaybackSession.Position", media);
+        Assert.Contains("if (media.Transport.IsHls) media.Transport.StartPlayerClockAt(startsAt);", media);
+        // Nobody seeks to the start of a stream that begins there (native/bale-core/src/film_order/tests/opening.rs).
+        Assert.Contains("public bool OpensAtStart { get => field || IsForwardOnly; set; }", Read("xbox-src/PlayerPage.Mount.cs"));
         Assert.Contains("attempt.ForceFfmpeg, attempt.HlsThroughFfmpeg,", media);
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("var remount = forwardHls && request.CanSeekInMount(attempt.Plan!, isHls: true, canSeek: true);", seek);

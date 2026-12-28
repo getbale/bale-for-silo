@@ -34,63 +34,20 @@ public sealed class DebugSoftwareFallbackTests
         Assert.False(route.SoftwareFallback);
         Assert.False(route.ConsoleStage);
 
-        // Release behaviour, and the debug default: refused, so a Silo mount replans to the server.
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route));
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()));
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(SoftwareFallback: false)));
+        // What the film is opened with then: native/bale-core/tests/fixtures/film-settings.json.
         Assert.False(new DebugFfmpegInputTuning().SoftwareFallbackAdmits(route));
 
         Assert.True(Fallback.SoftwareFallbackAdmits(route));
-        var config = FfmpegSource.Configuration(route, Fallback);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        // The same software defaults as software AV1/MPEG-4: decode-ahead and the keyframe fast seek, no stage.
         var above1080p = width > 1920 || height > 1080;
-        Assert.Equal(above1080p ? "8" : "16", config.FFmpegOptions["bale_decode_ahead_frames"]);
         Assert.Equal(above1080p ? 500 : 1000, SoftwareDecodeTuning.BufferTimeMs(Fallback.SoftwareVideo(route.SoftwareVideo),
             width: route.VideoWidth, height: route.VideoHeight));
-        Assert.True(config.General.FastSeek);
-        Assert.DoesNotContain("bale_tonemap", config.FFmpegOptions.Keys);
-        // No AV1-only option reaches an ordinary software decoder.
-        foreach (var key in new[] { "bale_film_grain_mode", "bale_av1_decoder", "bale_av1_fallback_max_height", "bale_zero_copy", "bale_d3d11_upload" })
-            Assert.DoesNotContain(key, config.FFmpegOptions.Keys);
-        Assert.Equal(0u, config.Video.MaxDecoderThreads);
 
         // decoder=software forces FFmpeg software anyway, so it takes these routes too.
         var forced = new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Software);
         Assert.True(forced.SoftwareFallbackAdmits(route));
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, FfmpegSource.Configuration(route, forced).Video.VideoDecoderMode);
         // auto and system ask for other decoders: still refused.
         foreach (var decoder in new[] { DebugFfmpegDecoder.Auto, DebugFfmpegDecoder.System })
-        {
             Assert.False(new DebugFfmpegInputTuning(Decoder: decoder).SoftwareFallbackAdmits(route));
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(Decoder: decoder)));
-        }
-    }
-
-    [Fact]
-    public void InsideTheReleaseEnvelopeTheSwitchChangesNothing()
-    {
-        var route = Route("h264", "high 10", 10, 1920, 1080, 23.976, "yuv420p10le");
-        Assert.True(route.SoftwareFallback);
-        var release = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning());
-        var debug = FfmpegSource.Configuration(route, Fallback);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, release.Video.VideoDecoderMode);
-        Assert.Equal(release.Video.VideoDecoderMode, debug.Video.VideoDecoderMode);
-        Assert.Equal(release.FFmpegOptions.OrderBy(pair => pair.Key), debug.FFmpegOptions.OrderBy(pair => pair.Key));
-    }
-
-    [Fact]
-    public void TheOpenedStreamMustBeTheFfmpegSoftwareDecoder()
-    {
-        var route = Route("h264", "high", 8, 3840, 2160);
-        FfmpegSource.ValidateVideoDecoders(Source("h264", DecoderEngine.FFmpegSoftwareDecoder), route, Fallback);
-        FfmpegSource.ValidateVideoDecoders(Source("h264", DecoderEngine.FFmpegSoftwareDecoder), route,
-            new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Software));
-        foreach (var engine in new[] { DecoderEngine.SystemDecoder, DecoderEngine.FFmpegD3D11HardwareDecoder })
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(Source("h264", engine), route, Fallback));
-        // Another codec than the route's, or no video at all, still fails the open.
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(Source("hevc", DecoderEngine.FFmpegSoftwareDecoder), route, Fallback));
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(new FFmpegMediaSource(), route, Fallback));
     }
 
     [Fact]
@@ -102,15 +59,10 @@ public sealed class DebugSoftwareFallbackTests
         Assert.True(route.SoftwareVideo);
         Assert.True(route.ConsoleToneMap);
         Assert.False(route.SoftwareFallback);
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()));
         Assert.True(Fallback.SoftwareFallbackAdmits(route));
-        var config = FfmpegSource.Configuration(route, Fallback);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        Assert.Equal("1", config.FFmpegOptions["bale_tonemap"]);
         // decoder=software forces FFmpeg software and drops the stage, as on every route (a comparison mode).
         var forced = new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Software);
         Assert.True(forced.SoftwareFallbackAdmits(route));
-        Assert.DoesNotContain("bale_tonemap", FfmpegSource.Configuration(route, forced).FFmpegOptions.Keys);
     }
 
     [Theory]
@@ -122,7 +74,6 @@ public sealed class DebugSoftwareFallbackTests
         Assert.True(route.SoftwareVideo);
         Assert.False(route.SoftwareFallback);
         Assert.False(Fallback.SoftwareFallbackAdmits(route));
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route, Fallback));
         Assert.Equal(new[] { "h264", "hevc", "vp9" }, SoftwareDecodePolicy.SoftwareFallbackVideoCodecs);
     }
 
@@ -138,11 +89,6 @@ public sealed class DebugSoftwareFallbackTests
         var route = Route(codec, profile, depth, width, height, 24, "yuv420p");
         Assert.False(Fallback.SoftwareFallbackAdmits(route));
         Assert.False(route.SoftwareFallback);
-        var release = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning());
-        var debug = FfmpegSource.Configuration(route, Fallback);
-        Assert.Equal(release.Video.VideoDecoderMode, debug.Video.VideoDecoderMode);
-        Assert.Equal(release.General.FastSeek, debug.General.FastSeek);
-        Assert.Equal(release.FFmpegOptions.OrderBy(pair => pair.Key), debug.FFmpegOptions.OrderBy(pair => pair.Key));
     }
 
     [Fact]
@@ -158,36 +104,8 @@ public sealed class DebugSoftwareFallbackTests
     }
 
     [Fact]
-    public void ThreadsReachOnlySoftwareVideo()
-    {
-        var tuning = new DebugFfmpegInputTuning(DecoderThreads: 4, SoftwareFallback: true);
-        Assert.Equal(4u, FfmpegSource.Configuration(Route("h264", "high", 8, 3840, 2160), tuning).Video.MaxDecoderThreads);
-        Assert.Equal(4u, FfmpegSource.Configuration(Route("h264", "high 10", 10, 1920, 1080), tuning with { SoftwareFallback = false })
-            .Video.MaxDecoderThreads);
-        Assert.Equal(4u, FfmpegSource.Configuration(Route("av1", "main", 10, 1920, 1080), tuning).Video.MaxDecoderThreads);
-        Assert.Equal(4u, FfmpegSource.Configuration(Route("hevc", "main 10", 10, 3840, 2160),
-            tuning with { Decoder = DebugFfmpegDecoder.Software }).Video.MaxDecoderThreads);
-        // d3d11va and the system decoder take no FFmpeg software threads.
-        Assert.Equal(0u, FfmpegSource.Configuration(Route("hevc", "main 10", 10, 3840, 2160), tuning).Video.MaxDecoderThreads);
-        Assert.Equal(0u, FfmpegSource.Configuration(Route("h264", "high", 8, 3840, 2160), new DebugFfmpegInputTuning(SoftwareFallback: true))
-            .Video.MaxDecoderThreads);
-    }
-
-    [Fact]
     public void ReleaseTakesOnlyTheBoundedFallbackAndPlayUrlExplainsTheRest()
     {
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        // Release builds know no debug switch: only the route's bounded decision opens the gate.
-        foreach (var debugOnly in new[] { "SoftwareFallbackAdmits", "swfallback", "MaxDecoderThreads", "DebugFfmpegInputTuning" })
-            Assert.DoesNotContain(debugOnly, production);
-        Assert.Contains("? !SoftwareDecodePolicy.VideoCodecs.Contains(route.VideoCodec!) && !route.SoftwareFallback", production);
-        Assert.Contains("throw new InvalidDataException(\"The video codec cannot use the local fallback.\");", production);
-        Assert.Contains("player: software fallback codec={route.VideoCodec}", production);
-        var source = Read("FfmpegSource.cs.txt");
-        var bypass = source.IndexOf("if (!route.SoftwareFallback && tuning.SoftwareFallbackAdmits(route))", StringComparison.Ordinal);
-        Assert.True(bypass > 0 && bypass < source.IndexOf("throw new InvalidDataException(\"The video codec cannot use the local fallback.\");",
-            StringComparison.Ordinal));
-        Assert.Contains("(past the release bounds{stageWords})", source);
         var url = Read("PlayerPage.DebugUrl.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", url);
         Assert.Contains("&& !media.Route.SoftwareFallback && !attempt.FfmpegTuning.SoftwareFallbackAdmits(media.Route))", url);
@@ -201,7 +119,6 @@ public sealed class DebugSoftwareFallbackTests
         Assert.True(Open(film: "h264 4k").Source!.Guard!.Stage!.SoftwareStage);
         Assert.Equal("The video codec cannot use the local fallback.",
             Open(film: "h264 4k", change: film => film with { Console = film.Console with { Wrapper = "2.1.0-bale.79" } }).Source!.Refused);
-        Assert.Contains("softwareStage: stage.SoftwareStage);", media);
         // The switch is the captured per-attempt tuning, not a setting.
         Assert.Contains("public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current;", Read("PlayerPage.cs.txt"));
         Assert.Contains("swfallback=on|off|default", Read("DebugServer.cs.txt"));

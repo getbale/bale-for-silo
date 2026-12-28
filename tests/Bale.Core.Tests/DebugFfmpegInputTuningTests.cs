@@ -34,8 +34,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["fastseek"] = "default" }, out var cleared));
         Assert.Null(cleared.FastSeek);
         Assert.Contains("[fastseek=on|off|default]", DebugFfmpegInputTuning.Usage);
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "FfmpegSource.cs.txt"));
-        Assert.Contains("if (tuning.FastSeek is { } fastSeek) config.General.FastSeek = fastSeek;", source);
+        Assert.True(Open(new(), "av1 1080p").Source!.Settings.FastSeek);
+        Assert.False(Open(off, "av1 1080p").Source!.Settings.FastSeek);
+        Assert.True(Open(new(FastSeek: true)).Source!.Settings.FastSeek);
     }
 
     [Fact]
@@ -67,12 +68,14 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pool"] = "default" }, out var cleared));
         Assert.Null(cleared.DecoderPoolFromStream);
         Assert.Contains("[pool=stream|ffmpeg|default]", DebugFfmpegInputTuning.Usage);
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "FfmpegSource.cs.txt"));
-        Assert.Contains("var pool = tuning.DecoderPoolFromStream ?? codec is \"hevc\" or \"h264\" or \"vp9\";", source);
-        Assert.Contains("config.FFmpegOptions[\"bale_d3d11va_pool_from_stream\"] = pool ? \"1\" : \"0\";", source);
-        // Release default (2026-11-24): hardware-decoded HEVC/H.264/VP9 ask for stream-sized pools outside DEBUG_SERVER too.
-        Assert.Contains("if (!route.SoftwareVideo && route.VideoCodec is \"hevc\" or \"h264\" or \"vp9\")", source);
-        Assert.Contains("route.VideoCodec is not (\"hevc\" or \"vp9\" or \"h264\")", source);
+        // Hardware-decoded HEVC, H.264 and VP9 ask for stream-sized pools in a release too (2026-11-24).
+        foreach (var film in new[] { "hevc 1080p", "h264 1080p", "vp9 4k" })
+        {
+            Assert.Equal("1", Option(Open(film: film), "bale_d3d11va_pool_from_stream"));
+            Assert.Equal("1", Option(Open(new(), film), "bale_d3d11va_pool_from_stream"));
+            Assert.Equal("0", Option(Open(ffmpeg, film), "bale_d3d11va_pool_from_stream"));
+        }
+        Assert.Null(Option(Open(film: "av1 1080p"), "bale_d3d11va_pool_from_stream"));
     }
 
     [Fact]
@@ -99,10 +102,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.DoesNotContain("white=", cleared.Description);
         Assert.Equal(2, cleared.DecodeThreadPriority);
         Assert.Contains("[white=80..400|default]", DebugFfmpegInputTuning.Usage);
-        // Applied after the other overrides, so it wins over the device setting (SdrBrightnessTests covers the result).
-        var source = Read("FfmpegSource.cs.txt");
-        Assert.True(source.IndexOf("ApplyInputTuning(config, tuning, softwareVideo, route.VideoCodec);", StringComparison.Ordinal)
-            < source.IndexOf("if (tuning.SdrWhiteNits is { } white) sdrWhiteNits = white;", StringComparison.Ordinal));
+        // It wins over the device setting (SdrBrightnessTests).
         Assert.Contains("white=80..400|default", Read("DebugServer.cs.txt"));
         Assert.Contains("[white=nits|default]", Read("bale-debug.sh"));
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["prio"] = "default" }, out _));
@@ -124,21 +124,14 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void BufferTimeIsAppliedAfterItemCreationWithOnlyTheOverrideDebugGuarded()
+    public void OnlySoftwareVideoIsAskedForFurtherAheadUnlessTheOverrideSaysSo()
     {
-        var player = Read("PlayerPage.Media.cs.txt");
-        // Only software video is asked for further ahead, and rav1g's less far; buffer= is for any film.
+        // rav1g's less far; buffer= is for any film.
         Assert.Null(Open(film: "hevc 4k 10 bit").Source!.BufferMs);
         Assert.Equal(1000, Open(film: "h264 10 bit").Source!.BufferMs);
         Assert.Equal(250, Open(film: "av1 4k 60").Source!.BufferMs);
         foreach (var film in new[] { "hevc 4k 10 bit", "h264 10 bit", "av1 4k 60" })
             Assert.Equal(77, Open(new(BufferMs: 77), film).Source!.BufferMs);
-        var item = player.IndexOf("media.Item = media.FfmpegSource.CreateMediaPlaybackItem();", StringComparison.Ordinal);
-        var buffering = player.IndexOf("if (plan.BufferMs is { } bufferMs)", StringComparison.Ordinal);
-        Assert.True(item >= 0 && buffering > item);
-        Assert.Contains("var mss = media.FfmpegSource.GetMediaStreamSource();\n                    if (mss is null)", player);
-        Assert.Contains("mss.BufferTime = TimeSpan.FromMilliseconds(bufferMs);", player);
-        Assert.Contains("Log.Info($\"player: FFmpeg MediaStreamSource BufferTime={bufferMs} ms\");", player);
     }
 
     [Fact]
@@ -374,31 +367,28 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.StartsWith("#if DEBUG_SERVER", tuning);
         Assert.DoesNotContain("Settings", tuning);
         Assert.DoesNotContain("Storage", tuning);
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        // Production sets only exact seeks on General (2026-11-16); input experiments stay debug-only.
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(production, @"config\.General\.\w+ ="));
-        Assert.Contains("config.General.FastSeek = route.SoftwareVideo;", production);
-        Assert.Contains("if (route.DolbyVision7BaseLayer && !route.ConsoleToneMap) config.Video.HdrSupport = HdrSupport.Enabled", production);
-        Assert.DoesNotContain("bale_decode_thread_priority", production);
         var settings = new DebugFfmpegInputTuning(true, 65536, 8, DecodeAheadFrames: 12,
             Dav1dMaxFrameDelay: 3, DecodeThreadPriority: 1, HdrSupport: true);
-        var config = FfmpegSource.Configuration(new(true, true, "av1", "aac", 0, 1920, 1080), settings);
-        Assert.True(config.General.ReadAheadBufferEnabled);
-        Assert.Equal(DebugFfmpegInputTuning.ReadAheadCapBytes, config.General.ReadAheadBufferSize);
-        Assert.Equal(DebugFfmpegInputTuning.ReadAheadCapDuration, config.General.ReadAheadBufferDuration);
-        Assert.Equal(65536u, config.General.FileStreamReadSize);
-        Assert.Equal(HdrSupport.Enabled, config.Video.HdrSupport);
-        Assert.Equal("12", config.FFmpegOptions["bale_decode_ahead_frames"]);
-        Assert.Equal("3", config.FFmpegOptions["bale_dav1d_max_frame_delay"]);
-        Assert.Equal("1", config.FFmpegOptions["bale_decode_thread_priority"]);
+        var film = Open(settings, "av1 1080p");
+        var config = film.Source!.Settings;
+        Assert.Equal(new FilmReadAhead(true, DebugFfmpegInputTuning.ReadAheadCapBytes,
+            (long)DebugFfmpegInputTuning.ReadAheadCapDuration.TotalSeconds), config.ReadAhead);
+        Assert.Equal(65536u, config.ReadSize);
+        Assert.True(config.Hdr);
+        Assert.Equal("12", Option(film, "bale_decode_ahead_frames"));
+        Assert.Equal("3", Option(film, "bale_dav1d_max_frame_delay"));
+        Assert.Equal("1", Option(film, "bale_decode_thread_priority"));
+        // A release has none of them.
+        var release = Open(film: "av1 1080p");
+        Assert.Null(release.Source!.Settings.ReadAhead);
+        Assert.Null(release.Source.Settings.Hdr);
+        Assert.Null(Option(release, "bale_decode_thread_priority"));
         Assert.Contains("public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current", Read("PlayerPage.cs.txt"));
         var player = Read("PlayerPage.Media.cs.txt");
         // Bale's older reader is a debug build's choice only: a release has the engine's.
-        Assert.Contains("#if DEBUG_SERVER\n        return attempt.FfmpegTuning.Prefetch;\n#else\n        return null;\n#endif", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.EarlyStream.cs")));
+        Assert.Contains("#if DEBUG_SERVER\n        return attempt.FfmpegTuning.Prefetch;\n#else\n        return null;\n#endif", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.EarlyFilm.cs")));
         Assert.Contains("#if DEBUG_SERVER\n            , attempt.FfmpegTuning.WriteOverrides\n#endif", player);
-        Assert.Contains("prefetched.PrefetchBlocks", player);
-        Assert.Contains("if (attempt.FfmpegTuningLogged) return;", player);
-        Assert.Contains("attempt.FfmpegTuningLogged = true", player);
+        Assert.Contains("var isNew = !attempt.FfmpegTuningLogged && source is { Refused: null };\n        attempt.FfmpegTuningLogged |= isNew;", player);
         Assert.DoesNotContain("DebugFfmpegInputTuning.Current", player);
         Assert.DoesNotContain("ex.Message", player);
     }
@@ -406,16 +396,15 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     [Fact]
     public void DecoderHintsAreDebugOnlyAndAppliedOnlyToTheSystemVideoRoute()
     {
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        foreach (var option in new[] { "bale_decoder_use_max_resolution", "bale_decoder_max_dpb_count" })
-            Assert.DoesNotContain(option, production);
         var tuning = new DebugFfmpegInputTuning(DecoderUseMaxResolution: 1, DecoderMaxDpbCount: 3);
-        var config = FfmpegSource.Configuration(new(true, false, "hevc", "aac", 0, 1920, 1080), tuning);
-        Assert.Equal("1", config.FFmpegOptions["bale_decoder_use_max_resolution"]);
-        Assert.Equal("3", config.FFmpegOptions["bale_decoder_max_dpb_count"]);
-        var software = FfmpegSource.Configuration(new(true, true, "av1", "aac", 0, 1920, 1080), tuning);
-        Assert.DoesNotContain("bale_decoder_use_max_resolution", software.FFmpegOptions.Keys);
-        Assert.DoesNotContain("bale_decoder_max_dpb_count", software.FFmpegOptions.Keys);
+        var (system, software) = (Open(tuning, "hevc 1080p"), Open(tuning, "av1 1080p"));
+        Assert.Equal("1", Option(system, "bale_decoder_use_max_resolution"));
+        Assert.Equal("3", Option(system, "bale_decoder_max_dpb_count"));
+        foreach (var option in new[] { "bale_decoder_use_max_resolution", "bale_decoder_max_dpb_count" })
+        {
+            Assert.Null(Option(software, option));
+            Assert.Null(Option(Open(film: "hevc 1080p"), option));
+        }
         Assert.Contains("maxres=0|1|default", DebugFfmpegInputTuning.Usage);
         Assert.Contains("dpb=0..16|default", DebugFfmpegInputTuning.Usage);
     }
@@ -444,15 +433,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     [Fact]
     public void FilmGrainExportIsDebugOnlyAndAppliedOnlyToSoftwareVideo()
     {
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.DoesNotContain("DebugFfmpegPlaytest.GrainOption", production);
         var tuning = new DebugFfmpegInputTuning(FilmGrain: DebugFilmGrain.Off);
-        var system = FfmpegSource.Configuration(new(true, false, "hevc", "aac", 0, 1920, 1080), tuning);
-        Assert.DoesNotContain("bale_dav1d_export_film_grain", system.FFmpegOptions.Keys);
-        var software = FfmpegSource.Configuration(new(true, true, "av1", "aac", 0, 1920, 1080), tuning);
-        Assert.Equal("1", software.FFmpegOptions["bale_dav1d_export_film_grain"]);
+        Assert.Null(Option(Open(tuning, "hevc 1080p"), "bale_dav1d_export_film_grain"));
+        Assert.Equal("1", Option(Open(tuning, "av1 1080p"), "bale_dav1d_export_film_grain"));
+        Assert.Null(Option(Open(film: "av1 1080p"), "bale_dav1d_export_film_grain"));
+        Assert.Equal("3", Option(Open(film: "av1 1080p"), "bale_film_grain_mode"));
         Assert.Contains("grain=dav1d|d3d11|off|on|default", DebugFfmpegInputTuning.Usage);
-        Assert.Contains("config.FFmpegOptions[\"bale_film_grain_mode\"] = SoftwareDecodeTuning.FilmGrainMode.ToString(CultureInfo.InvariantCulture);", production);
         Assert.Equal(("bale_film_grain_mode", "0"), DebugFfmpegPlaytest.GrainOption(DebugFilmGrain.Dav1d));
         Assert.Contains("default=GPU (d3d11), on/dav1d=dav1d", DebugFfmpegInputTuning.Usage);
         Assert.Contains("production default=GPU, on/dav1d=dav1d", Read("DebugServer.cs.txt"));
@@ -463,14 +449,13 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     [Fact]
     public void SoftwareAv1UsesD3d11WithoutD3d12InProductionAndProbes()
     {
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        Assert.Contains("if (softwareVideo && route.VideoCodec == \"av1\")", production);
-        Assert.Contains("ApplySoftwareVideo(config);", production);
-        Assert.DoesNotContain("ZeroCopyRuntime.Register()", production);
-        Assert.DoesNotContain("bale_d3d11_upload", production);
-        Assert.DoesNotContain("bale_zero_copy", production);
+        foreach (var option in new[] { "bale_d3d11_upload", "bale_zero_copy" })
+        {
+            Assert.Null(Option(Open(film: "av1 1080p"), option));
+            Assert.Null(Option(Open(new(), "av1 1080p"), option));
+        }
         var probe = Read("DebugFfmpegSource.cs.txt");
-        var shared = probe.IndexOf("if (mode == \"software\") FfmpegSource.ApplySoftwareVideo(config);", StringComparison.Ordinal);
+        var shared = probe.IndexOf("if (mode == \"software\")\n            config.FFmpegOptions[\"bale_film_grain_mode\"] = SoftwareDecodeTuning.FilmGrainMode", StringComparison.Ordinal);
         Assert.True(shared >= 0 && shared < probe.IndexOf("DebugFfmpegPlaytest.GrainOption(tuning.FilmGrain)", StringComparison.Ordinal));
         Assert.DoesNotContain("ZeroCopyRuntime", probe);
         Assert.DoesNotContain("DebugDav1dPathSwitch", probe);
@@ -520,8 +505,8 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     public void StatsAndWhereShareTheAppliedValuesAndRangeWaitCounters()
     {
         var stats = Read("PlayerPage.Stats.cs.txt");
-        foreach (var text in new[] { "(\"Stream waits\",", "SupportsRanges: true", "stream.DemandWaits", "stream.MaxDemandWaitTime.TotalMilliseconds",
-            "stream.DemandWaitTime.TotalMilliseconds", "(\"Read-ahead\", media?.FfmpegReadAhead", "(\"Stream reads\", media?.FfmpegStreamReads" })
+        foreach (var text in new[] { "(\"Stream waits\",", "GivesParts: true", "stream.DemandWaits", "stream.MaxDemandWaitTime.TotalMilliseconds",
+            "stream.DemandWaitTime.TotalMilliseconds", "(\"Read-ahead\", figures?.ReadAhead", "(\"Stream reads\", figures?.StreamReads" })
             Assert.Contains(text, stats);
         Assert.True(stats.IndexOf("(\"Late frames\",", StringComparison.Ordinal) < stats.IndexOf("(\"Stream waits\",", StringComparison.Ordinal));
         var server = Read("DebugServer.cs.txt");
@@ -680,18 +665,17 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     public void TheD3d12ProbeParsesDescribesClearsAndReachesTheWrapper()
     {
         // Wrapper bale.82: bale_d3d12va_probe=1 logs whether D3D12 video decode supports each hardware video stream.
-        var route = new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080);
         try
         {
             Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "on" }, out var set));
             Assert.True(set.D3d12Probe);
             Assert.EndsWith(" d3d12probe=on", set.Description);
-            Assert.Equal("1", FfmpegSource.Configuration(route, set).FFmpegOptions["bale_d3d12va_probe"]);
+            Assert.Equal("1", Option(Open(set, "hevc 1080p"), "bale_d3d12va_probe"));
             foreach (var value in new[] { "ON", "1", "" })
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = value }, out _), value);
             Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "default" }, out var cleared));
             Assert.False(cleared.D3d12Probe);
-            Assert.DoesNotContain("bale_d3d12va_probe", FfmpegSource.Configuration(route, cleared).FFmpegOptions.Keys);
+            Assert.Null(Option(Open(cleared, "hevc 1080p"), "bale_d3d12va_probe"));
             Assert.Contains("[d3d12probe=on|off|default]", DebugFfmpegInputTuning.Usage);
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "default" }, out _); }
@@ -701,7 +685,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     public void RetiredAudioSwitchExperimentsAreRejectedAndNeverReachTheWrapper()
     {
         // seekstart (wrapper bale.95) and audioordinal=off looped MF's Starting; docs/player-plan.md keeps the record.
-        var route = new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080);
         var before = DebugFfmpegInputTuning.Current;
         foreach (var key in new[] { "seekstart", "audioordinal" })
         {
@@ -709,9 +692,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.Same(before, rejected);
             Assert.DoesNotContain(key, DebugFfmpegInputTuning.Usage);
         }
-        Assert.DoesNotContain("bale_seek_actual_start", FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()).FFmpegOptions.Keys);
-        var player = Read("PlayerPage.Media.cs.txt");
-        Assert.DoesNotContain("AudioOrdinalOff", player);
+        Assert.Null(Option(Open(new()), "bale_seek_actual_start"));
         Assert.Equal("1", Option(Open(), "bale_audio_ordinal"));
     }
 
@@ -906,13 +887,10 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.False(on.DolbyReopenOff);
             Assert.DoesNotContain("dolbyreopen", on.Description);
             Assert.Contains("[dolbyreopen=on|off|default]", DebugFfmpegInputTuning.Usage);
-            // Read only in debug builds, after the release decision.
+            // Only debug builds send it with the film (native/bale-core/src/film_streams/tests.rs has what it does).
             var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
-            var target = player[player.IndexOf("private static int? DolbyReopenTarget(", StringComparison.Ordinal)..];
-            target = target[..target.IndexOf("\n    }\n", StringComparison.Ordinal)];
-            Assert.True(target.IndexOf("PlaybackDolbyReopen.ShouldReopen(", StringComparison.Ordinal)
-                < target.IndexOf("#if DEBUG_SERVER\n            // ffmpeg-tune dolbyreopen=off", StringComparison.Ordinal));
-            Assert.Contains("Log.Info(\"player: audio reopen skipped (debug dolbyreopen=off)\");", target);
+            Assert.Contains("#if DEBUG_SERVER\n            , DebugTuning(attempt, source)\n#endif", player);
+            Assert.Contains("return new(attempt.DebugUrl is not null, !tuning.DolbyReopenOff,", player);
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbyreopen"] = "default" }, out _); }
     }
@@ -1201,7 +1179,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.Null(cleared.DolbyUniformType);
             Assert.DoesNotContain("dolbytype", cleared.Description);
             Assert.Contains("[dolbytype=1|2|3|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Contains("internal const int ReleaseDolbyUniformType = 3;", Read("FfmpegAudioSwitch.cs.txt"));
             foreach (var (level, option) in new[] { (0, null), (1, "1"), (2, "2"), ((int?)null, "3") })
             {
                 Assert.Equal(option, Option(Open(new(DolbyUniformType: level)), "bale_dolby_uniform_type"));
@@ -1216,16 +1193,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     [Fact]
     public void SwitchInPlaceIsTheReleaseDefaultAndOffTurnsItOff()
     {
-        // Wrapper bale.100: the open sets bale_audio_switch_in_place=1 on direct plays of the original (PlayerPage.Media.cs),
-        // never in the route configuration; switchinplace=off is the debug A/B without it.
-        var route = new PlaybackRouteDecision(true, false, "hevc", "aac", 0, 1920, 1080);
+        // Wrapper bale.100: switchinplace=off is the debug A/B without it.
         try
         {
-            Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, new DebugFfmpegInputTuning()).FFmpegOptions.Keys);
             Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "off" }, out var off));
             Assert.True(off.AudioSwitchInPlaceOff);
             Assert.Equal("readahead=default readsize=default prefetch=default switchinplace=off", off.Description);
-            Assert.DoesNotContain("bale_audio_switch_in_place", FfmpegSource.Configuration(route, off).FFmpegOptions.Keys);
             var before = DebugFfmpegInputTuning.Current;
             foreach (var value in new[] { "ON", "1", "", "true" })
             {
@@ -1247,45 +1220,29 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.Equal(option, Option(opening, "bale_audio_switch_in_place"));
                 Assert.Equal(option is not null, opening.Source!.AudioSwitchInPlace);
             }
-            Assert.Contains("media.AudioSwitchInPlace = plan.AudioSwitchInPlace;", Read("PlayerPage.Media.cs.txt"));
-            Assert.Contains("internal const string InPlaceKey = \"bale_audio_switch_in_place\";", Read("FfmpegAudioSwitch.cs.txt"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "default" }, out _); }
     }
 
     [Fact]
-    public void TheMidPlayAudioPickFeedsOffTheUiThreadBeforeTheMediaFoundationSwitch()
+    public void AMidPlayAudioPickIsTheFilmsAndAMountThatWentDropsIt()
     {
-        var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
-        var feed = player[player.IndexOf("private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(", StringComparison.Ordinal)..
-            player.IndexOf("private static (FFmpegMediaSource Source, int Index, int Ordinal)? AudioFeedTarget(", StringComparison.Ordinal)];
         var at = -1;
-        foreach (var part in new[] { "AudioFeedTarget(attempt, media, planIndex)",
-            "await Task.Run(() => FfmpegAudioSwitch.Feed(target.Source, target.Ordinal));", "fed = false;",
-            "if (!IsCurrent(attempt, media) || media.FailureQueued || !ReferenceEquals(media.FfmpegSource, target.Source))",
-            "return new(OriginalAudioSwitchKind.Dropped, null, 0);", "if (fed) fedIndex = target.Index;",
-            // An unfed pick into Dolby on the system decoder reopens instead of the MF switch (PlaybackDolbyReopen).
-            "if (fedIndex is null && DolbyReopenTarget(attempt, media, planIndex) is { } from)", "return new(OriginalAudioSwitchKind.Reopen, from, planIndex);",
-            "SelectOriginalAudioTrack(attempt, media, planIndex, fedIndex);" })
+        // How the film feeds the track or has Media Foundation switch: native/bale-core/src/film_streams/tests.rs.
+        var pick = Read("PlayerPage.Tracks.cs.txt").ReplaceLineEndings("\n");
+        pick = pick[pick.IndexOf("private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(", StringComparison.Ordinal)..];
+        pick = pick[..pick.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        foreach (var part in new[] { "await media.Backend.ChooseAudioAsync(planIndex, media.Token);",
+            "catch (OperationCanceledException) { return new(OriginalAudioSwitchKind.Dropped); }",
+            "if (!IsCurrent(attempt, media) || media.FailureQueued) return new(OriginalAudioSwitchKind.Dropped);",
+            "FilmNewsKind.AudioPlays => new(OriginalAudioSwitchKind.Switched, IsFed: answer.IsFed)",
+            "FilmNewsKind.AudioReopens => new(OriginalAudioSwitchKind.Reopen, answer.PlayedBefore)",
+            "throw new PlaybackAudioSelectionException(" })
         {
-            var next = feed.IndexOf(part, at + 1, StringComparison.Ordinal);
+            var next = pick.IndexOf(part, at + 1, StringComparison.Ordinal);
             Assert.True(next > at, "out of order or missing: " + part);
             at = next;
         }
-        // The only feed call is the one on the pool; the target reads no wrapper member, only the mounted snapshot.
-        Assert.Equal(1, player.Split("FfmpegAudioSwitch.Feed(").Length - 1);
-        var target = player[player.IndexOf("AudioFeedTarget(Attempt attempt", StringComparison.Ordinal)..];
-        target = target[..target.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        Assert.Contains("if (!media.AudioSwitchInPlace ||", target);
-        Assert.Contains("mounted.Select(track => track.StreamIndex!.Value)", target);
-        Assert.DoesNotContain("AudioStreams", target);
-        // A fed track skips the MF switch; otherwise the MF switch runs and clears the fed track.
-        var select = player[player.IndexOf("private void SelectOriginalAudioTrack(", StringComparison.Ordinal)..
-            player.IndexOf("private static MountedPlaybackAudioTrack[] OriginalMountedAudio(", StringComparison.Ordinal)];
-        Assert.True(select.IndexOf("if (fedIndex == index)", StringComparison.Ordinal) < select.IndexOf("media.FedAudioIndex = null;", StringComparison.Ordinal));
-        Assert.True(select.IndexOf("media.FedAudioIndex = null;", StringComparison.Ordinal) < select.IndexOf("player.SelectAudio(index);", StringComparison.Ordinal));
-        // The open-time selection stays synchronous and never feeds.
-        Assert.Contains("SelectOriginalAudioTrack(attempt, media, attempt.Plan.SelectedTracks?.Audio?.Index);", player);
         // The picker awaits the switch under the lifecycle gate; a dropped feed refuses the pick, a mapping failure replans.
         var tracks = Read("PlayerPage.Tracks.cs.txt").ReplaceLineEndings("\n");
         var local = tracks[tracks.IndexOf("private async Task<bool?> TrySwitchAudioLocallyAsync(", StringComparison.Ordinal)..

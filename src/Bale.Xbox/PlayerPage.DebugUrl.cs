@@ -1,4 +1,5 @@
 #if DEBUG_SERVER
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 
@@ -40,16 +41,23 @@ public sealed partial class PlayerPage
     private async Task<Mount> ProbeDebugUrlAsync(Attempt attempt, double playerStart, bool paused)
     {
         var url = attempt.DebugUrl!;
-        var media = attempt.Media = new Mount(PlaybackMedia.OpenDebugFile(url.Url, attempt.Plan!), attempt.Cancellation.Token)
+        var media = attempt.Media = new Mount(PlaybackMedia.OpenDebugFile(url.Url, attempt.Plan!), NewFilm(),
+            attempt.Cancellation.Token)
         {
             Start = StartWindow(attempt, playerStart), StartPaused = paused, StartBudget = NewStartBudget(),
-            DebugHang = DebugStartBudget.TakeHang(),
+            DebugHang = DebugStartBudget.TakeHang(), IsReading = true,
             Route = new(false, false, null, null, null, null, null),
         };
-        // One stream reused at open, with no second reader or retained decoded frames.
-        media.Stream = await OpenStepAsync(media.Transport.OpenNativeStreamAsync(media.Token, OlderReader(attempt), media.Start.To), media.Token);
+        // The film then opens on the same reader, with no second one or retained decoded frames.
+        using var interrupts = media.Token.UnsafeRegister(static film => ((Film)film!).Interrupt(), media.Film);
+        media.Film.ReadFile(url.Url.AbsoluteUri, attempt.Plan!, FilmStartAt(attempt, playerStart));
+        await media.Backend.ReaderOpened.WaitAsync(media.Token);
         FfmpegLogging.Configure(); // Native libavformat logging must go through the same redacting filter.
-        var probe = await Task.Run(() => DebugFileProbeReader.Read(media.Stream, media.Token));
+        var probe = await Task.Run(() =>
+        {
+            using var file = media.Film.OpenFile();
+            return DebugFileProbeReader.Read(file, media.Token);
+        });
         media.Token.ThrowIfCancellationRequested();
         attempt.Request = attempt.Request with { Detail = url.Detail(probe) };
         attempt.Play = attempt.Play!.WithPlan(url.Plan(probe));
@@ -111,6 +119,16 @@ public sealed partial class PlayerPage
         }
         _debugUrlDiagnostics += "Debug file: " + route + "\n";
         Log.Info("player: debug file " + route);
+    }
+
+    /// <summary>rav1g's answer for a debug file, which no server can give in another form. True: the film must not play.</summary>
+    private bool DebugRefusesOpened(Attempt attempt, Mount media)
+    {
+        if (attempt.DebugUrl is null || !media.Rav1gRoute) return false;
+        _debugUrlDiagnostics += $"Debug file: AV1 open used {(media.Rav1gActive ? "rav1g" : "dav1d; rav1g declined (see Bale rav1g log)")}\n";
+        if (media.Rav1gActive || !media.Route.ConsoleToneMap) return false;
+        media.DebugRefusal = new("rav1g declined; dav1d cannot provide this HDR stage");
+        return true;
     }
 
     private async Task DebugUrlFailedAsync(string reason, int hresult)

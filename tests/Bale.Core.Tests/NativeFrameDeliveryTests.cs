@@ -14,13 +14,11 @@ public class NativeFrameDeliveryTests
         Assert.Contains("[StructLayout(LayoutKind.Sequential)]", source);
         foreach (var field in new[] { "uint Kind", "uint Flags", "double NowMilliseconds", "long Timestamp", "long Duration", "long Position" })
             Assert.Contains("public " + field + ";", source);
-        Assert.Contains("((WinRT.IWinRTObject)_source).NativeObject.ThisPtr", source);
-        Assert.Contains("((WinRT.IWinRTObject)_session).NativeObject.ThisPtr", source);
-        // A debug probe passes its session; the engine observer passes none and attaches the engine clock after the open.
-        Assert.Contains("var sessionPointer = _session is null ? 0 : ((WinRT.IWinRTObject)_session).NativeObject.ThisPtr;", source);
-        Assert.Contains(": this(source, session, () => session.Position, null, frameLog: false, collectAheadStatistics) { }", source);
-        Assert.Contains(": this(source, null, () => engine.Position, stream, frameLog, collectAheadStatistics: false) { }", source);
-        Assert.Contains("engine.WithSessionHandle(session => bale_frame_observer_attach_engine(observer, session))", source);
+        // A debug probe passes its source and session; a film hands over an observer that knows the engine's clock.
+        Assert.Contains("((WinRT.IWinRTObject)source).NativeObject.ThisPtr", source);
+        Assert.Contains("((WinRT.IWinRTObject)session).NativeObject.ThisPtr", source);
+        Assert.Contains(": this(Observe(source, session), () => session.Position, null, frameLog: false, collectAheadStatistics)", source);
+        Assert.Contains(": this(observer, position, networkWaits, frameLog: true, collectAheadStatistics: false) { }", source);
         Assert.DoesNotContain(".SampleRequested", source);
         Assert.DoesNotContain("GC.Collect(", source);
         Assert.DoesNotContain("Environment.TickCount", source);

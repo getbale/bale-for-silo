@@ -105,7 +105,7 @@ internal static partial class DebugGpuMemory
         private long _bytes;
         private bool _active;
 
-        // EngineBackend serializes setup, resize and teardown under its session lock.
+        // Only the UI thread's (FilmPicture).
         internal void Set(uint width, uint height, uint target)
         {
             if (width == 0 || height == 0) return;

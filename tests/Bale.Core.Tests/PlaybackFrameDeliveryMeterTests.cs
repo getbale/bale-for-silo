@@ -193,10 +193,9 @@ public class PlaybackFrameDeliveryMeterTests
         Assert.DoesNotContain("args.Request.Sample =", observer);
         Assert.DoesNotContain("sample.Buffer", observer);
         Assert.DoesNotContain("ex.Message", observer);
-        var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)", media);
-        Assert.True(media.IndexOf("media.FrameDelivery?.Dispose()", StringComparison.Ordinal)
-            < media.IndexOf("player.Dispose", StringComparison.Ordinal));
+        var mount = Read("xbox-src/PlayerPage.Mount.cs");
+        Assert.True(mount.IndexOf("media.FrameDelivery?.Dispose()", StringComparison.Ordinal) is var detached and > 0
+            && detached < mount.IndexOf("media.Film.Close();", StringComparison.Ordinal));
         var stats = Read("PlayerPage.Stats.cs.txt");
         Assert.Contains("(\"Dropped (engine)\", media?.Player is not null", stats);
         Assert.DoesNotContain("(\"Dropped frames\", \"unavailable\")", stats);

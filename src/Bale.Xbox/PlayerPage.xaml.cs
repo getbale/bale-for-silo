@@ -54,8 +54,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public PlayerRequest Request { get; set; } = request;
         public SiloClient Client { get; } = client;
         public CancellationTokenSource Cancellation { get; } = new();
-        /// <summary>The plan's stream, opened before its mount (PlayerPage.EarlyStream.cs).</summary>
-        public EarlyStream? EarlyStream { get; set; }
+        /// <summary>The plan's film, whose reader opens before its mount (PlayerPage.EarlyFilm.cs).</summary>
+        public EarlyFilm? EarlyFilm { get; set; }
         public PlaybackSessionServices? Services { get; set; }
         /// <summary>The file that the start names, known before the server lets it play.</summary>
         public string? FileId { get; set; }
@@ -339,7 +339,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                     var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Play.Plan, timeline.PlayerStart(request.OverridePosition));
                     if (PlaybackStartPosition.Rewinds(request.OverridePosition, request.Detail.PlaybackPositionSeconds, startPosition))
                         attempt.ResumesAt = playerStart;
-                    OpenStreamEarly(attempt, playerStart);
+                    OpenFilmEarly(attempt, playerStart);
                     await MountPlanAsync(attempt, playerStart, paused: request.StartPaused);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -428,11 +428,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (!_active || _leaving || _suspended || now - _lastSample < 1000
                 || _attempt is not { Attached: true, Media: { Opened: true, FailureQueued: false } } attempt) return;
             _lastSample = now;
-            attempt.Media.VideoOutputGuard?.FlushLog();
 #if DEBUG_SERVER
             RefreshStats(attempt);
             // Range stats are a development diagnostic: counts only, never URLs.
-            if (attempt.Media.Stream is { } range && now - _lastRangeLog >= 5000)
+            if (now - _lastRangeLog >= 5000 && attempt.Media.Film.Reads().File is { } range)
             {
                 _lastRangeLog = now;
                 Log.Info($"player: range reads={range.Reads} fetches={range.BlockFetches} hits={range.CacheHits} prefetchhits={range.PrefetchHits} bytes={range.BytesRead} minread={range.SmallestRead} waits={range.DemandWaits} waitms={range.DemandWaitTime.TotalMilliseconds:0} maxwaitms={range.MaxDemandWaitTime.TotalMilliseconds:0} down={range.DownloadedBytes} ahead={range.BufferedBytes} h3={range.Http3Bytes} retries={range.Retries} reconnects={range.Reconnects}");
@@ -816,7 +815,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         {
             attempt.Client.Detail.NoteChange();
             attempt.Play?.Forget();
-            DropEarlyStream(attempt);
+            DropEarlyFilm(attempt);
             DisposeMount(attempt);
             StopWatchingSeek();
             Cleanup("dispose seek watchdog", () => attempt.SeekWatchdog?.Dispose());
@@ -891,7 +890,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             SetDisplayActive(false);
             _gcLatencyLease?.Dispose();
             _gcLatencyLease = null;
-            // The idle trim follows the last mount's native close, which runs on the thread pool (DisposeMount).
+            // The idle trim follows the last mount's close, which runs on its film's thread (DisposeMount).
             await WaitForMountCloseAsync("shutdown");
             _resourceLease?.Dispose();
             _resourceLease = null;
@@ -969,7 +968,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     }
 
     private static bool IsNetworkFailure(Exception ex) => ex is HttpRequestException or IOException
-        || ex is ApiException { ResponseStatusCode: 0 };
+        || ex is ApiException { ResponseStatusCode: 0 } || ex is FilmFailedException { IsNetwork: true };
 
     private static void LogFailure(string operation, Exception ex) =>
         Log.Info($"player: {operation} type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}"

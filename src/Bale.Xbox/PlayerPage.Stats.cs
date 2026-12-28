@@ -1,6 +1,7 @@
 #if DEBUG_SERVER
 using System.Diagnostics;
 using System.Globalization;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
@@ -67,7 +68,7 @@ public sealed partial class PlayerPage
             {
                 processCpu = ReadProcessCpu(media);
                 frames = media.FrameDelivery?.Read();
-                if (media.FfmpegSource is not null) media.MssVideoMediaType?.Refresh(media.Started);
+                if (media.HasSource) media.VideoMediaType?.Refresh(media.Figures!, media.Started);
                 var bufferingTicks = media.BufferingTicks;
                 if (media.BufferingSince is { } started) bufferingTicks += Math.Max(0, Stopwatch.GetTimestamp() - started);
                 stats = stats with
@@ -96,61 +97,55 @@ public sealed partial class PlayerPage
 
     private static void ReadTrackVideoMediaType(Mount media)
     {
-        var route = media.Route.UseFfmpeg ? "ffmpeg" : media.Transport.IsHls ? "hls" : "native";
-        try
-        {
-            var item = media.Item;
-            var index = item?.VideoTracks.SelectedIndex ?? -1;
-            media.TrackVideoMediaType = item is not null && index >= 0 && index < item.VideoTracks.Count
-                ? DebugVideoMediaType.Describe(route, "track", item.VideoTracks[index].GetEncodingProperties())
-                : $"route={route} source=track unavailable (no selected video track)";
-        }
-        catch (Exception ex) { media.TrackVideoMediaType = $"route={route} source=track unavailable ({ex.GetType().Name})"; }
-        Log.Info("player: video media type " + media.TrackVideoMediaType);
+        media.VideoMediaType = new(media.Route.UseFfmpeg ? "ffmpeg" : media.Transport.IsHls ? "hls" : "native");
+        media.VideoMediaType.Opened(media.Film.Figures());
     }
 
-    private void OnStatsBufferingStarted(PlaybackBackendSession sender, object? args) => RecordBuffering(sender, starting: true);
-    private void OnStatsBufferingEnded(PlaybackBackendSession sender, object? args) => RecordBuffering(sender, starting: false);
-
-    private void RecordBuffering(PlaybackBackendSession sender, bool starting)
+    /// <summary>The news carries the event's own time, so a busy UI does not inflate the buffering duration.</summary>
+    private static void RecordBuffering(Mount media, FilmNews news)
     {
-        // Capture event time before dispatch so a busy UI does not inflate the buffering duration.
-        var now = Stopwatch.GetTimestamp();
-        _ = DispatchAsync(() =>
+        var now = (long)(news.Value * Stopwatch.Frequency);
+        if (news.Kind == FilmNewsKind.WaitBegan && media.BufferingSince is null)
         {
-            if (_attempt is not { Media: { Player: { } player } media } attempt
-                || !ReferenceEquals(player.PlaybackSession, sender) || !IsCurrent(attempt, media) || media.FailureQueued) return;
-            if (starting && media.BufferingSince is null)
-            {
-                media.BufferingCount++;
-                media.BufferingSince = now;
-            }
-            else if (!starting && media.BufferingSince is { } started)
-            {
-                media.BufferingTicks += Math.Max(0, now - started);
-                media.BufferingSince = null;
-            }
-        });
+            media.BufferingCount++;
+            media.BufferingSince = now;
+        }
+        else if (news.Kind == FilmNewsKind.WaitEnded && media.BufferingSince is { } started)
+        {
+            media.BufferingTicks += Math.Max(0, now - started);
+            media.BufferingSince = null;
+        }
+    }
+
+    /// <summary>frame-log: the film has an observer of its frames, which the mount owns from here on.</summary>
+    private static void ObserveFrames(Mount media, nint observer)
+    {
+        var film = media.Film;
+        try
+        {
+            media.FrameDelivery = new(observer, () => TimeSpan.FromSeconds(film.Now().Position),
+                () => film.Reads().File is { } file ? (file.DemandWaits, file.DemandWaitTime) : null);
+        }
+        catch (Exception ex) { LogFailure("frame delivery observer", ex); }
     }
 
     /// <summary>
     /// The AV1 decoder (and the debug switch): which decoder this mount's open actually used, from the engine FFmpegInteropX
-    /// reports (rav1g's provider reports D3D11), the guard's mark verdict, the fork's "Bale rav1g:" lines and, when rav1g.dll
+    /// reports (rav1g's provider reports D3D11), the output check's mark verdict, the fork's "Bale rav1g:" lines and, when rav1g.dll
     /// is not usable, why (Rav1gLibrary).
     /// </summary>
     private static string Av1DecoderRow(Attempt? attempt, Mount? media)
     {
-        if (attempt is null || media?.FfmpegSource is null) return "unavailable";
+        if (attempt is null || media?.HasSource != true) return "unavailable";
         if (!media.SoftwareVideo || media.Route.VideoCodec != "av1") return $"not software AV1 · switch {attempt.Av1Decoder}";
         var (_, _, fallback, failed, output) = media.Rav1gRoute ? DebugRav1gLog.Snapshot() : default;
-        var (verdict, gpuEngine) = media.Rav1gCheck?.Read() ?? default;
         return Rav1gPolicy.Describe(attempt.Av1Decoder, media.Rav1gRoute, Rav1gLibrary.Usable ? null : Rav1gLibrary.Detail,
-            gpuEngine ?? (media.Rav1gRoute ? media.Rav1gActive : null), verdict,
+            media.Figures!.GpuEngine ?? (media.Rav1gRoute ? media.Rav1gActive : null), media.Figures.Verdict,
             fallback, failed, output, attempt.Rav1gRemounted);
     }
 
     /// <summary>IMFMediaEngine's own frame statistics (its counters restart after a seek or pause).</summary>
-    private static string EngineFrames(EngineSessionState state) => string.Create(CultureInfo.InvariantCulture,
+    private static string EngineFrames(FilmMoment state) => string.Create(CultureInfo.InvariantCulture,
         $"rendered {state.FramesRendered} · dropped {state.FramesDropped} · corrupted {state.FramesCorrupted} · {(double.IsFinite(state.FramesPerSecond) ? state.FramesPerSecond.ToString("0.00", CultureInfo.InvariantCulture) : "?")} fps · frame delay {(double.IsFinite(state.FrameDelay) ? state.FrameDelay.ToString("0.###", CultureInfo.InvariantCulture) : "?")}");
 
     private void SetStats(PlaybackStats stats, string? processCpu = null, PlaybackFrameDeliverySnapshot? frames = null)
@@ -164,9 +159,13 @@ public sealed partial class PlayerPage
         string? peakLog = null;
         var toneMapPeak = media?.ToneMapPeak.ReadRow(out peakLog) ?? "unavailable";
         if (peakLog is not null) Log.Info(peakLog);
-        var decoder = media?.FfmpegSource is not null ? DebugDecoderLog.Snapshot() : default;
+        var film = media?.Film.Reads().File;
+        var figures = media?.HasSource == true ? media.Figures : null;
+        // What FFmpegInteropX was set to, once it was.
+        var tuning = figures?.ReadAhead is null ? null : _attempt?.FfmpegTuning;
+        var decoder = figures is not null ? DebugDecoderLog.Snapshot() : default;
         rows = [.. rows, ("Player", media?.Player?.Name ?? "unavailable"),
-            ("Engine frames", media?.Player is { } engine ? EngineFrames(engine.LastState) : "unavailable"),
+            ("Engine frames", media?.Player is not null ? EngineFrames(media.Film.Now()) : "unavailable"),
             ("Stalls", smoothness?.StallsText ?? "unavailable"),
             ("Dropped (engine)", media?.Player is not null && smoothness is { } measured
                 ? measured.DroppedFrames.ToString(CultureInfo.InvariantCulture) : "unavailable"),
@@ -180,19 +179,19 @@ public sealed partial class PlayerPage
             ("Display mode", DisplayHdrOutput.CurrentModeText()),
             ("Late frames", frames is null ? "unavailable" : string.Create(CultureInfo.InvariantCulture,
                 $"{frames.LateFrames} · {frames.RecentLateFrames}/10s ({frames.RecentLateFramesPerSecond:0.0}/s)")),
-            ("Stream waits", media?.Stream is { SupportsRanges: true } stream ? string.Create(CultureInfo.InvariantCulture,
+            ("Stream waits", film is { GivesParts: true } stream ? string.Create(CultureInfo.InvariantCulture,
                 $"{stream.DemandWaits} · max {stream.MaxDemandWaitTime.TotalMilliseconds:0.0} ms · total {stream.DemandWaitTime.TotalMilliseconds:0.0} ms · blocks {stream.BlockFetches} new {stream.BlockAllocations} reused {stream.BlockReuses}") : "unavailable"),
-            ("Film reader", media?.Stream is { } film ? string.Create(CultureInfo.InvariantCulture,
+            ("Film reader", film is not null ? string.Create(CultureInfo.InvariantCulture,
                 $"{film.BufferedBytes >> 20} MiB ahead · HTTP/3 {film.Http3Bytes >> 20} of {film.DownloadedBytes >> 20} MiB · retries {film.Retries} · reconnects {film.Reconnects}") : "unavailable"),
-            ("Read-ahead", media?.FfmpegReadAhead ?? "unavailable"),
-            ("Stream reads", media?.FfmpegStreamReads ?? "unavailable"),
-            ("FFmpeg HDR", media?.FfmpegHdrSupport ?? "unavailable"),
-            ("FFmpeg decoder override", media?.FfmpegDecoderOverride ?? "unavailable"),
-            ("FFmpeg tone map override", media?.FfmpegToneMapOverride ?? "unavailable"),
-            ("FFmpeg colour info override", media?.FfmpegColorInfoOverride ?? "unavailable"),
+            ("Read-ahead", figures?.ReadAhead ?? "unavailable"),
+            ("Stream reads", figures?.StreamReads ?? "unavailable"),
+            ("FFmpeg HDR", figures?.HdrSupport ?? "unavailable"),
+            ("FFmpeg decoder override", tuning?.DecoderOverride ?? "unavailable"),
+            ("FFmpeg tone map override", tuning?.ToneMapOverride ?? "unavailable"),
+            ("FFmpeg colour info override", tuning?.ColorInfoOverride ?? "unavailable"),
             ("AV1 decoder", Av1DecoderRow(_attempt, media)),
-            ("Video media type (track)", media?.TrackVideoMediaType ?? "unavailable"),
-            ("Video media type (mss)", media?.MssVideoMediaType?.Description ?? "unavailable"),
+            ("Video media type (track)", media?.VideoMediaType?.Track ?? "unavailable"),
+            ("Video media type (mss)", media?.VideoMediaType?.Sample ?? "unavailable"),
             ("Xbox memory", DebugXboxMemory.Describe()),
             ("Delivered ahead", frames?.DeliveredAheadSeconds is { } ahead
                 ? ahead.ToString("0.000", CultureInfo.InvariantCulture) + " s" : "unavailable")];

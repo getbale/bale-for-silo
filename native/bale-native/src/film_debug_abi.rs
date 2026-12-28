@@ -61,3 +61,10 @@ pub unsafe extern "C" fn bale_film_read_bytes(
         .and_then(|file| file.read(position, buffer).ok());
     read.unwrap_or_default() as i32
 }
+
+/// How many bytes the file has. 0: there is no file's reader.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_film_file_length(film: u64) -> u64 {
+    let reader = film::film(film).and_then(|film| film.reader());
+    reader.map_or(0, |reader| reader.file().map_or(0, |file| file.length()))
+}

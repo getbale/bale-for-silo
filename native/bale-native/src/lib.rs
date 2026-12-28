@@ -104,6 +104,7 @@
 //! is opened with `bale_player_open_layer`, and its text and lists no longer go through the host.
 //! ABI 90: the film itself is Rust (`bale_film_*`, `film_abi.rs`): its reader, FFmpegInteropX, the media engine, the system's
 //! media controls and the order in which they open and close. The page asks for a film by its number and hears of it in notices.
+//! ABI 91: `bale_film_reading` says whether a file's server gives any part of it. The page plays its films through them.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero. bale_ui_return_slot reads the focused landing slot or

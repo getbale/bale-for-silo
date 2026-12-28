@@ -55,8 +55,7 @@ public sealed class DebugRav1gTuningTests
         Assert.Equal([new KeyValuePair<string, string>("bale_rav1g_flush", "0")], DebugRav1gTuning.Options());
         Assert.EndsWith(" flush=off", DebugRav1gTuning.Describe());
         Assert.True(DebugRav1gTuning.TrySet("flush", "default"));
-        var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "FfmpegSource.cs.txt"));
-        Assert.Contains("config.FFmpegOptions[\"bale_rav1g_display\"] = \"1\";", source);
+        Assert.Equal("1", FilmOpeningTestSupport.Option(FilmOpeningTestSupport.Open(film: "av1 4k 60"), "bale_rav1g_display"));
         // The debug endpoint must accept the key (it keeps its own key list).
         var server = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.cs.txt"));
         Assert.Contains("key is not (\"inflight\" or \"perf\" or \"parse\" or \"outtex\" or \"images\" or \"display\" or \"flush\")", server);

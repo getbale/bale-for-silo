@@ -162,10 +162,7 @@ impl Worker {
                 self.parts.has_opened();
                 #[cfg(feature = "debug-probes")]
                 self.parts.read_track_format();
-                self.film.tell(News::Opened {
-                    subtitles,
-                    is_rav1g: self.parts.is_rav1g,
-                });
+                self.film.tell(News::Opened { subtitles });
                 // Who decodes can change once samples flow.
                 self.film.refresh();
             }

@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// 2026-11-26: rav1g is the default AV1 decoder in every build; debug builds since 2026-11-19); `av1-decoder dav1d`
 /// switches back until restart. Either way rav1g takes a mount only with a usable rav1g.dll (Rav1gLibrary), as in
 /// release. rav1g decodes AV1 in D3D12 compute shaders on the fork's GpuDecoderSampleProvider (wrapper 2.1.0-bale.44).
-/// Only software AV1 routes change: see Rav1gPolicy.Route, FfmpegSource.ApplyRav1g and docs/player-plan.md, "rav1g".
+/// Only software AV1 routes change: see native/bale-core/src/film_opening and docs/player-plan.md, "rav1g".
 /// </summary>
 internal static class DebugAv1DecoderSwitch
 {

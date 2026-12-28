@@ -23,7 +23,7 @@ public sealed partial class PlayerPage
     private Task _positionPost = Task.CompletedTask;
 
     /// <summary>The mount's range stream failed its latest read: the player's clock past it is not the title's.</summary>
-    private static bool StreamGaveUp(Mount media) => media.Stream is { LastReadFailed: true };
+    private static bool StreamGaveUp(Mount media) => media.ReadFailed;
 
     private double SourcePosition(Attempt attempt)
     {
@@ -129,7 +129,7 @@ public sealed partial class PlayerPage
             // HLS through FFmpeg is forward-only: inside the server's seek window it remounts locally at
             // the target's segment (no server round trip); outside it the server reanchors, as for
             // Windows' HLS source.
-            var forwardHls = media.Transport.IsHls && media.Progressive is not null;
+            var forwardHls = media.Transport.IsHls && media.IsForwardOnly;
             var remount = forwardHls && request.CanSeekInMount(attempt.Plan!, isHls: true, canSeek: true);
             var local = !forwardHls && request.CanSeekInMount(attempt.Plan!, media.Transport.IsHls, session.CanSeek);
 #if DEBUG_SERVER
@@ -159,7 +159,10 @@ public sealed partial class PlayerPage
 #endif
             var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnSeekCompleted(PlaybackBackendSession sender, object? args) => completed.TrySetResult(true);
+            // A seek that the player refuses fails as such, instead of being waited for.
+            void OnSeekRefused(PlaybackBackendSession sender, Exception why) => completed.TrySetException(why);
             session.SeekCompleted += OnSeekCompleted;
+            session.SeekRefused += OnSeekRefused;
             try
             {
                 if (paused) player.Pause();
@@ -174,6 +177,7 @@ public sealed partial class PlayerPage
                     var winner = await Task.WhenAny(completed.Task, Task.Delay(10000, media.Token));
                     media.Token.ThrowIfCancellationRequested();
                     if (winner != completed.Task) return new(SeekOutcome.TimedOut);
+                    await completed.Task;
                 }
                 if (!IsCurrent(attempt, media) || media.FailureQueued) return new(SeekOutcome.Stopped);
                 if (paused) player.Pause();
@@ -189,7 +193,11 @@ public sealed partial class PlayerPage
                 PostPosition(attempt, source, paused);
                 return new(SeekOutcome.Completed, source, session.Position.TotalSeconds, session.PlaybackState);
             }
-            finally { session.SeekCompleted -= OnSeekCompleted; }
+            finally
+            {
+                session.SeekCompleted -= OnSeekCompleted;
+                session.SeekRefused -= OnSeekRefused;
+            }
         }
         catch (OperationCanceledException) { return new(SeekOutcome.Stopped); }
         catch (Exception ex)
@@ -260,7 +268,7 @@ public sealed partial class PlayerPage
         // refresh the SAME route/session at source time instead of clamping to the manifest's head.
         // A progressive remux seeks and reconnects this way too (protocol §6.2): a new URL at source.
         // The Rust remux's connection closes with the old mount; warm a spare during the replan.
-        if (media.Progressive is not null) RustTransport.WarmConnection(attempt.Client.Server);
+        if (media.IsForwardOnly) RustTransport.WarmConnection(attempt.Client.Server);
         var answer = await RequestReanchorAsync(attempt, source);
         if (!IsCurrent(attempt, media) || answer is null)
         {

@@ -12,13 +12,14 @@ public class PlayerEmptyTailWiringTests
     [Fact]
     public void AnOpenFailureAFailureOrAMountThatNeverStartsEndsThereInsteadOfReplanning()
     {
-        var media = Read("PlayerPage.Media.cs.txt");
-        // FFmpeg can't open an MPEG-TS stream of only PAT/PMT: that open failure ends playback, it doesn't replan.
-        var create = media.IndexOf("await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()", StringComparison.Ordinal);
-        var filter = media.IndexOf("catch (Exception ex) when (media.Progressive is { EndedWithoutMedia: true } && !media.Token.IsCancellationRequested)", StringComparison.Ordinal);
-        var end = media.IndexOf("EndAtEmptyTail(attempt, media);\n                    return;", Math.Max(filter, 0), StringComparison.Ordinal);
-        Assert.True(create > 0 && filter > create && end > filter);
-        Assert.Contains("else if (!media.Started && media.Progressive is { EndedWithoutMedia: true }) EndAtEmptyTail(attempt, media);\n                else QueueFailure(attempt, media, hresult, decoder, network);", media);
+        // FFmpeg can't open an MPEG-TS stream of only PAT/PMT: that open failure ends playback, it doesn't replan
+        // (native/bale-core/src/film_order/tests/failures.rs tells it from the others).
+        var opening = Read("PlayerPage.Media.cs.txt");
+        var tail = opening.IndexOf("case FilmFailure.EmptyTail:", StringComparison.Ordinal);
+        var end = opening.IndexOf("EndAtEmptyTail(attempt, media);\n                break;", Math.Max(tail, 0), StringComparison.Ordinal);
+        Assert.True(tail > 0 && end > tail && end < opening.IndexOf("case FilmFailure.Engine:", StringComparison.Ordinal));
+        var media = Read("xbox-src/PlayerPage.FilmNews.cs");
+        Assert.Contains("else if (!media.Started && reads is { EndedWithoutMedia: true }) EndAtEmptyTail(attempt, media);\n        else QueueFailure(attempt, media, failure.HResult, failure.IsDecoder, failure.IsNetwork);", media);
 
         var helper = media[media.IndexOf("private void EndAtEmptyTail(Attempt attempt, Mount media)", StringComparison.Ordinal)..];
         helper = helper[..helper.IndexOf("private void TrackProgressiveIdle(", StringComparison.Ordinal)];
@@ -32,7 +33,7 @@ public class PlayerEmptyTailWiringTests
 
         var budget = Read("PlayerPage.StartBudget.cs.txt");
         var tick = budget[budget.IndexOf("private void UpdateStartBudget()", StringComparison.Ordinal)..];
-        var check = tick.IndexOf("if (!media.Started && !media.Mounting && !media.FailureQueued && media.Progressive is { EndedWithoutMedia: true })", StringComparison.Ordinal);
+        var check = tick.IndexOf("if (!media.Started && !media.Mounting && !media.FailureQueued && media.Film.Reads().Forward is { EndedWithoutMedia: true })", StringComparison.Ordinal);
         var spend = tick.IndexOf("if (budget.Update(now, facts)) StartBudgetRanOut(attempt, media);", StringComparison.Ordinal);
         Assert.True(check > 0 && spend > check, "an opened mount past the end ends before its budget is spent");
     }

@@ -133,6 +133,9 @@ impl FilmParts {
         // The wrapper has no word of its own for rav1g. A source that can't have it falls back to dav1d as it opens.
         let by = streams.video.map(|video| video.by);
         self.is_rav1g = plan.rav1g && by == Some(DecodedBy::D3d11);
+        if self.is_rav1g {
+            self.film.has_rav1g();
+        }
         Ok(())
     }
 

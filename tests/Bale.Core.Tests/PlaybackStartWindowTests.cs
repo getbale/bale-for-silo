@@ -29,45 +29,6 @@ public sealed class PlaybackStartWindowTests
     public void OnlyARewoundResumeMayOpenBesideItsPlace(double? asked, double? saved, bool rewinds) =>
         Assert.Equal(rewinds, PlaybackStartPosition.Rewinds(asked, saved, PlaybackStartPosition.ForStartRequest(asked, saved)));
 
-    [Theory]
-    [InlineData("h264", "595000")]
-    [InlineData("hevc", "595000")]
-    // Software video lands on a keyframe wherever it goes: any before the place will do.
-    [InlineData("av1", "1")]
-    public void TheWrapperGetsThePlaceAndItsWindow(string video, string from)
-    {
-        var config = Configured(video);
-        FfmpegSource.ApplyStart(config, PlaybackStartWindow.Resume(600));
-        Assert.Equal("600000", config.FFmpegOptions["bale_start_ms"]);
-        Assert.Equal(from, config.FFmpegOptions["bale_start_from_ms"]);
-        Assert.Equal("603000", config.FFmpegOptions["bale_start_to_ms"]);
-        Assert.False(config.FFmpegOptions.ContainsKey("bale_start_mode"));
-    }
-
-    [Fact]
-    public void AnExactStartHasNoRoomOnEitherSide()
-    {
-        var config = Configured("h264");
-        FfmpegSource.ApplyStart(config, PlaybackStartWindow.Exact(1493.0004));
-        Assert.All(new[] { "bale_start_ms", "bale_start_from_ms", "bale_start_to_ms" }, key => Assert.Equal("1493000", config.FFmpegOptions[key]));
-    }
-
-    [Theory]
-    [InlineData(null, true, null, true)]
-    [InlineData("Window", true, null, true)]
-    [InlineData("Exact", true, null, true)]
-    [InlineData("Seek", false, "1", true)]
-    [InlineData("Off", false, null, false)]
-    public void TheDebugWaysEitherOpenThereOrLeaveItToTheEngine(string? way, bool opensThere, string? mode, bool asked)
-    {
-        var config = Configured("h264");
-        FfmpegSource.ApplyStart(config, PlaybackStartWindow.Exact(600));
-        Assert.Equal(opensThere, FfmpegSource.ApplyOpenAt(config, way is null ? null : Enum.Parse<DebugOpenAt>(way)));
-        Assert.Equal(mode, config.FFmpegOptions.GetValueOrDefault("bale_start_mode"));
-        foreach (var key in new[] { "bale_start_ms", "bale_start_from_ms", "bale_start_to_ms" })
-            Assert.Equal(asked, config.FFmpegOptions.ContainsKey(key));
-    }
-
     [Fact]
     public void AMountOpensAtItsStartAndNobodySeeksThereAgain()
     {
@@ -78,16 +39,12 @@ public sealed class PlaybackStartWindowTests
         Assert.False(Open(change: at => at with { Place = 90, Paused = true }).Source!.OpensAtStart);
         Assert.False(Open(change: at => at with { Place = 0 }).Source!.OpensAtStart);
         Assert.False(Open(change: at => at with { Place = 90, Plan = Delivered(at.Plan, "server_remux_hls"), IsHls = true }).Source!.OpensAtStart);
-        Assert.Contains("if (media.Progressive is null) media.OpensAtStart = plan.OpensAtStart;", media);
-        Assert.Contains("start: media.OpensAtStart ? 0 : media.StartPosition, target: media.Opens.Engine.Code);", media);
-        Assert.Contains("if (!media.OpensAtStart) sender.PlaybackSession.Position = TimeSpan.FromSeconds(media.StartPosition);", media);
+        Assert.Contains("if (!media.IsForwardOnly) media.OpensAtStart = source?.OpensAtStart == true;", media);
+        // Where the engine begins, and the seek there: native/bale-core/src/film_order/tests/opening.rs.
         // The reader looks ahead to the end of the window: a keyframe at any place in it lies before.
-        Assert.Contains("OlderReader(attempt), StartWindow(attempt, playerStart).To)", Page("PlayerPage.EarlyStream.cs"));
+        Assert.Contains("new(playerStart, StartWindow(attempt, playerStart).To) { OlderReader = OlderReader(attempt) };", Page("PlayerPage.EarlyFilm.cs"));
         Assert.Contains("attempt.ResumesAt = playerStart;", Page("PlayerPage.xaml.cs"));
     }
-
-    private static MediaSourceConfig Configured(string video) =>
-        FfmpegSource.Configuration(new(true, video == "av1", video, "aac", 0, 1920, 1080));
 
     private static string Page(string file) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", file)).ReplaceLineEndings("\n");

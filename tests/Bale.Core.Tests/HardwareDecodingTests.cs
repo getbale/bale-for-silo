@@ -71,16 +71,6 @@ public sealed class HardwareDecodingTests
         Assert.True(route.SoftwareVideo);
         Assert.True(route.SoftwarePreferred);
         Assert.True(route.SoftwareFallback);
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        Assert.Equal("16", config.FFmpegOptions["bale_decode_ahead_frames"]);
-        Assert.DoesNotContain("bale_av1_decoder", config.FFmpegOptions.Keys);
-        var stats = new PlaybackStats { VideoDecoderName = FfmpegSource.DecoderName(DecoderEngine.FFmpegSoftwareDecoder) };
-        Assert.Contains(("Video", "FFmpeg software"), stats.HudRows());
-        var source = Source(codec);
-        FfmpegSource.ValidateVideoDecoders(source, route);
-        source.VideoStreams[0].DecoderEngine = DecoderEngine.SystemDecoder;
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(source, route));
     }
 
     [Theory]
@@ -150,7 +140,6 @@ public sealed class HardwareDecodingTests
         var route = Route(file, sdr: sdr);
         Assert.True(route.SoftwareVideo);
         Assert.Equal(sdr, route.ConsoleToneMap);
-        Assert.Equal(sdr ? "1" : null, FfmpegSource.Configuration(route).FFmpegOptions.GetValueOrDefault("bale_tonemap"));
         Assert.Equal(!sdr, Route(file, sdr: sdr, stage: false).SoftwareVideo);
         file.Plan.Source!.Height = file.Versions[0].VideoTracks![0].Height = 2160;
         Assert.False(Route(file, sdr: sdr).SoftwareVideo);
@@ -175,14 +164,6 @@ public sealed class HardwareDecodingTests
         Assert.True(route.SoftwareFallback);
         Assert.Equal(profile == 7, route.DolbyVision7BaseLayer);
         Assert.Equal(sdr, route.ConsoleToneMap);
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-        if (profile == 7)
-        {
-            var source = Source("hevc");
-            source.VideoStreams.Add(new() { StreamIndex = 1, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-            FfmpegSource.ValidateVideoDecoders(source, route);
-        }
     }
 
     [Theory]
@@ -241,7 +222,6 @@ public sealed class HardwareDecodingTests
         var route = Route(file, display: (1280, 720));
         Assert.True(route.SoftwareVideo);
         Assert.True(route.ConsoleDownscale);
-        Assert.Equal("1", FfmpegSource.Configuration(route).FFmpegOptions["bale_tonemap"]);
         file.Plan.Delivery = "server_remux_hls";
         Assert.False(Route(file, hls: false).SoftwareVideo);
     }
@@ -252,62 +232,4 @@ public sealed class HardwareDecodingTests
         source.VideoStreams.Add(new() { StreamIndex = 0, CodecName = codec, DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
         return source;
     }
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "truehd", true, "MLP (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "TrueHD", true, "MLP (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "truehd", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "flac", true, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", null, true, "FFmpeg software")]
-    [InlineData("SystemDecoder", "ac3", true, "System Decoder")]
-    public void AudioDecoderNameNamesBaleGpuTrueHd(string engine, string? codec, bool trueHd, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, trueHd));
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "flac", true, "FLAC (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "flac", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "truehd", true, "FFmpeg software")]
-    [InlineData("SystemDecoder", "flac", true, "System Decoder")]
-    [InlineData("FFmpegSoftwareDecoder", "opus", true, "FFmpeg software")]
-    public void AudioDecoderNameNamesBaleGpuFlac(string engine, string? codec, bool flac, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, flac));
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "opus", true, "Opus (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "opus", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "flac", true, "FFmpeg software")]
-    public void AudioDecoderNameNamesBaleGpuOpus(string engine, string? codec, bool opus, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, opus));
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "vorbis", true, "Vorbis (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "vorbis", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "opus", true, "FFmpeg software")]
-    public void AudioDecoderNameNamesBaleGpuVorbis(string engine, string? codec, bool vorbis, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, vorbis));
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "alac", true, "ALAC (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "alac", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "vorbis", true, "FFmpeg software")]
-    public void AudioDecoderNameNamesBaleGpuAlac(string engine, string? codec, bool alac, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, alac));
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "mp2", true, "MPEG audio (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "mp2float", true, "MPEG audio (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "mp1", true, "MPEG audio (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "mp2", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "alac", true, "FFmpeg software")]
-    public void AudioDecoderNameNamesBaleGpuMp2(string engine, string? codec, bool mp2, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, false, mp2));
-
-    [Theory]
-    [InlineData("FFmpegSoftwareDecoder", "pcm_s16le", true, "PCM (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "pcm_bluray", true, "PCM (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "pcm_dvd", true, "PCM (Rust)")]
-    [InlineData("FFmpegSoftwareDecoder", "pcm_s24le", false, "FFmpeg software")]
-    [InlineData("FFmpegSoftwareDecoder", "mp2", true, "FFmpeg software")]
-    public void AudioDecoderNameNamesBaleGpuPcm(string engine, string? codec, bool pcm, string expected) =>
-        Assert.Equal(expected, FfmpegSource.AudioDecoderName(Enum.Parse<DecoderEngine>(engine), codec, false, false, false, false, false, false, pcm));
 }

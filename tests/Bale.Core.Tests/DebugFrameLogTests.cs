@@ -114,23 +114,13 @@ public sealed class DebugFrameLogTests
         Assert.True(player.LastIndexOf("#if DEBUG_SERVER", at, StringComparison.Ordinal)
             > player.LastIndexOf("#endif", at, StringComparison.Ordinal));
         Assert.DoesNotContain("DebugFrameLogSwitch", player.Replace(capture, "", StringComparison.Ordinal));
+        // The film makes the observer before the engine opens it, and only for a frame log (native/bale-native/src/film/probes.rs).
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("DebugFrameLogSwitch", media);
-        // Engine: the observer subscribes before the open (preroll) and takes the engine clock after it.
-        var open = media.IndexOf("var hr = await engine.OpenAsync(", StringComparison.Ordinal);
-        var subscribe = media.IndexOf("AttachEngineFrameDelivery(attempt, media, engine);", StringComparison.Ordinal);
-        var flag = media.IndexOf("engine.FrameLog = attempt.FrameLog;", StringComparison.Ordinal);
-        var attach = media.IndexOf("media.FrameDelivery?.AttachEngine(engine);", StringComparison.Ordinal);
-        Assert.True(flag >= 0 && subscribe > flag && open > subscribe && attach > open);
-        foreach (var index in new[] { flag, subscribe, attach })
-            Assert.True(media.LastIndexOf("#if DEBUG_SERVER", index, StringComparison.Ordinal)
-                > media.LastIndexOf("#endif", index, StringComparison.Ordinal));
-        Assert.Contains("new NativeFrameDelivery(softwareSource, engine.PlaybackSession, media.Stream, attempt.FrameLog)", media);
-        // The observer reads the engine's clock on the sample thread: only a frame log has it.
-        Assert.Contains("if (!attempt.FrameLog) return;\n        if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)", media);
-        Assert.Contains("t = QPC ms, pts/dur/pos = 100 ns, lead = ms", media);
-        foreach (var file in new[] { "NativeFrameDelivery.cs.txt", "EngineBackend.cs.txt" })
-            Assert.DoesNotContain("DebugFrameLogSwitch", Read(file));
+        var asked = media.IndexOf("!tuning.DolbyReopenOff, attempt.FrameLog,", StringComparison.Ordinal);
+        Assert.True(asked > 0 && media.LastIndexOf("#if DEBUG_SERVER", asked, StringComparison.Ordinal)
+            > media.LastIndexOf("#endif", asked, StringComparison.Ordinal));
+        Assert.DoesNotContain("DebugFrameLogSwitch", Read("NativeFrameDelivery.cs.txt"));
     }
 
     [Fact]
@@ -155,25 +145,6 @@ public sealed class DebugFrameLogTests
         Assert.True(final >= 0 && final < loop.IndexOf("bale_frame_observer_destroy(_observer);", StringComparison.Ordinal));
         Assert.True(loop.LastIndexOf("WriteFrameLog();", StringComparison.Ordinal) > loop.IndexOf("bale_frame_observer_destroy(_observer);", StringComparison.Ordinal));
         Assert.Contains("private const int FrameLogBacklog = 16384;", source);
-    }
-
-    [Fact]
-    public void EngineEventsCarryQpcTimeAndBecomeLinesAfterTheSessionLock()
-    {
-        var engine = Read("EngineBackend.cs.txt");
-        Assert.Contains("if (FrameLog) (_frameEvents ??= []).Add(DebugFrameLog.Event(events[i].QpcMilliseconds, events[i].Kind, events[i].Position));", engine);
-        var write = Slice(engine, "private void WriteFrameEvents()", "private void PollState()");
-        Assert.True(write.IndexOf("_frameEvents = null;", StringComparison.Ordinal) < write.IndexOf("if (lines is { Count: > 0 }) Log.Lines(lines);", StringComparison.Ordinal));
-        Assert.Contains("        PollState();\n#if DEBUG_SERVER\n        WriteFrameEvents();\n#endif", engine);
-        Assert.Contains("var frameLogHr = Call(handle => bale_gpu_engine_session_frame_log(handle, 1));", engine);
-        var import = engine.IndexOf("private static extern int bale_gpu_engine_session_frame_log(nint session, uint on);", StringComparison.Ordinal);
-        Assert.True(import >= 0 && engine.LastIndexOf("#if DEBUG_SERVER", import, StringComparison.Ordinal)
-            > engine.LastIndexOf("#endif", import, StringComparison.Ordinal));
-        // engine_events::PlaybackEvent, 32 bytes (since bale_gpu ABI 16).
-        Assert.Contains("    public double Seconds;\n    public uint Kind;\n    public uint Reserved;\n", engine);
-        Assert.True(engine.IndexOf("public double QpcMilliseconds;", StringComparison.Ordinal)
-            < engine.IndexOf("public double Position;\n}", StringComparison.Ordinal));
-        Assert.Contains("internal int WithSessionHandle(Func<nint, int> call) => Call(call);", engine);
     }
 
     [Fact]

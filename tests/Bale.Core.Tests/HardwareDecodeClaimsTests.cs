@@ -396,9 +396,8 @@ public class HardwareDecodeClaimsTests
         // The debug command prints the same walk instead of its own copy.
         Assert.Contains("var report = HardwareDecodeProbe.Enumerate(", Read("DebugServer.Capabilities.cs.txt"));
         // FFmpeg hands every system codec, VP9 included, to the system decoder.
-        var ffmpeg = Read("FfmpegSource.cs.txt");
-        Assert.Contains("!SoftwareDecodePolicy.SystemVideoCodecs.Contains(route.VideoCodec)", ffmpeg);
-        Assert.DoesNotContain("ConsoleEvidence.Default.VideoDecode", ffmpeg);
+        foreach (var film in new[] { "h264 1080p", "hevc 1080p", "vp9 4k" })
+            Assert.Equal("system", FilmOpeningTestSupport.Open(film: film, change: on => on with { Display = (3840, 2160) }).Source!.Settings.Decoder);
     }
 
     private static (string Codec, string Depths, int Width, int Height) Shape(VideoDecodeCapability decode) =>

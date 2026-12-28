@@ -106,10 +106,6 @@ public sealed class DolbyVision7Tests
         Assert.True(route.RequiresD3D11);
         Assert.False(route.SoftwareVideo);
         Assert.Equal(sdr, route.ConsoleToneMap);
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(VideoDecoderMode.Automatic, config.Video.VideoDecoderMode);
-        Assert.Equal(sdr ? HdrSupport.Automatic : HdrSupport.Enabled, config.Video.HdrSupport);
-        Assert.Equal(sdr ? "1" : null, config.FFmpegOptions.GetValueOrDefault("bale_tonemap"));
         var disabled = PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false, sdrOutput: sdr);
         Assert.False(disabled.UseFfmpeg);
         Assert.True(disabled.DolbyVision7BaseLayer); // The mount guard must reject the native route.
@@ -174,25 +170,6 @@ public sealed class DolbyVision7Tests
         {
             ([], 0), ([3], null), ([3], 2), ([3, 8], 1), ([3, 3], 2), ([-1, 3], 2),
         }) Assert.Throws<InvalidDataException>(() => DolbyVision7Policy.BaseLayerTrackIndex(streams, count));
-    }
-
-    [Fact]
-    public void BaseLayerMustUseD3D11AndAnEnhancementStreamIsNeverAcceptedAsDefault()
-    {
-        var route = PlaybackRoutePolicy.Decide(Plan(), false);
-        foreach (var engine in Enum.GetValues<DecoderEngine>())
-        {
-            var source = new FFmpegMediaSource();
-            source.VideoStreams.Add(new() { StreamIndex = 0, CodecName = "hevc", DecoderEngine = engine });
-            source.VideoStreams.Add(new() { StreamIndex = 1, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-            if (engine == DecoderEngine.FFmpegD3D11HardwareDecoder) FfmpegSource.ValidateVideoDecoders(source, route);
-            else Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(source, route));
-        }
-        var elDefault = new FFmpegMediaSource();
-        elDefault.VideoStreams.Add(new() { StreamIndex = 1, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        elDefault.VideoStreams.Add(new() { StreamIndex = 0, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(elDefault, route));
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(new(), route));
     }
 
     [Theory]
