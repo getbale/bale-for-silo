@@ -15,8 +15,7 @@ pub struct Clock {
     pub region: Region,
 }
 
-/// A region's own clock, from C#'s `CultureInfo`: its `ShortTimePattern`, `TimeSeparator`, `AMDesignator` and
-/// `PMDesignator`.
+/// A region's own clock, in the letters of .NET's patterns ([`crate::region_formats::clock`]).
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Region {
     pub pattern: String,

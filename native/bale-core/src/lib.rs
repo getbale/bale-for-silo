@@ -119,6 +119,7 @@ mod rating_sources;
 pub mod reanchor;
 #[cfg(test)]
 mod recorded_scripts;
+pub mod region_formats;
 pub mod request_calls;
 pub mod request_detail;
 mod request_presentation;
@@ -146,6 +147,7 @@ pub mod subtitles;
 #[cfg(any(test, feature = "test-server"))]
 pub mod test_http;
 pub mod throughput;
+pub mod time_zone;
 pub mod title_calls;
 pub mod title_choice;
 pub mod title_page;
