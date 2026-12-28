@@ -5,6 +5,7 @@
 //! The debug server's previews have servers and accounts that are made up: nothing here opens or ends a login for them.
 
 mod accounts;
+mod early;
 mod profile;
 mod wishes;
 
@@ -17,6 +18,7 @@ use crate::host::Told;
 use crate::navigation::Event;
 use crate::navigation::host::{Answer, Call, Lead};
 
+pub use self::early::page_comes;
 pub use self::wishes::{From, does};
 
 /// The app's session, and the made-up servers and accounts of the debug server's last preview. Either can be missing: a list
@@ -119,6 +121,8 @@ pub fn call(call: Call, sessions: &Sessions) -> Result<Done, Box<Call>> {
         Call::ForgetClosedProfile => profile::forget_closed(sessions),
         Call::ReopenProfile => profile::reopen(sessions),
         Call::LeaveProfile => profile::leave(sessions),
+        Call::PrepareHome => early::prepare_home(sessions),
+        Call::ReadHome => early::read_home(sessions),
         Call::IsOpenAccount { account, is_sample } => {
             Done::is(accounts::is_open(sessions.list(is_sample), &account))
         }

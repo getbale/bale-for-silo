@@ -69,6 +69,7 @@ impl Host for Session {
 
     fn make(&mut self, target: &Target, from: Option<u64>) -> Option<u64> {
         let session = session_for(target, from)?;
+        session_calls::page_comes(target, &session);
         let needs = target.needs().map(Ask::Facts);
         let mut facts: Facts = needs.and_then(|needs| answer(&needs)).unwrap_or_default();
         let app = app_session::here().map(Arc::as_ref);

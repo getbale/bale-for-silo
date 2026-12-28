@@ -183,7 +183,10 @@ fn a_chosen_profile_opens_its_shell() {
         profile: sam(),
         proof: None,
     });
-    assert_eq!(app.called(), ["open_profile", "forget_closed_profile"]);
+    assert_eq!(
+        app.called(),
+        ["open_profile", "forget_closed_profile", "read_home"]
+    );
     assert_eq!(app.on_screen(), &Target::Shell);
     assert_eq!(app.depth(), 1);
     assert_eq!(app.ended, [1, 2, 3, 4]);
@@ -196,6 +199,7 @@ fn a_chosen_profile_opens_its_shell() {
         proof: None,
     });
     assert!(matches!(app.on_screen(), Target::Profiles { .. }));
+    assert_eq!(app.called(), ["open_profile"], "nothing is read for it");
 }
 
 #[test]

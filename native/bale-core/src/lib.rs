@@ -55,6 +55,7 @@ pub mod device_naming;
 pub mod display;
 pub mod dolby_vision7;
 pub mod dotnet;
+pub mod early_answer;
 pub mod engine_output;
 mod events_socket;
 mod events_ticket;

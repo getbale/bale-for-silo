@@ -1,12 +1,14 @@
 //! The two settings that decide what a wide card shows, as the server resolves them for the profile on this device:
 //! `ui.title_art` (TitleArtPreferences.swift) and `catalog.hide_unwatched_episode_images` (Android EpisodeSpoilers.kt).
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::api::{Api, ApiError};
+use crate::api_session::ApiSession;
+use crate::early_answer::{Early, Taken};
 
 const TITLE_ART: &str = "ui.title_art";
 const HIDE_EPISODE_IMAGES: &str = "catalog.hide_unwatched_episode_images";
@@ -51,14 +53,43 @@ struct Contract {
 }
 
 #[derive(Default)]
-pub struct KnownContract(Mutex<Option<Contract>>);
+pub struct KnownContract {
+    known: Mutex<Option<Contract>>,
+    early: Early<Contract>,
+}
+
+impl KnownContract {
+    fn known(&self) -> Option<Contract> {
+        *self.known.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Asks what the server supports as soon as a login is open: the server says it to an account without a profile too, and the
+/// first read of the settings then waits for one answer less. From now on that read waits for this one, which is made by
+/// calling the result, on a thread. None: it is known.
+pub fn read_contract_early(
+    session: Arc<ApiSession>,
+) -> Option<impl FnOnce() -> Result<(), ApiError> + Send + 'static> {
+    let contract = &session.memory.settings_contract;
+    if contract.known().is_some() {
+        return None;
+    }
+    let question = contract.early.begin();
+    Some(move || {
+        let contract = &session.memory.settings_contract;
+        let answer = session.with_login(question.stop(), |api| ask_contract(api, contract));
+        let end = answer.as_ref().map(|_| ()).map_err(Clone::clone);
+        question.answer(answer);
+        end
+    })
+}
 
 /// Reads both at once. Only a rejected login and the caller's stop are errors; every other failure leaves the values
 /// unknown.
 pub fn read(api: Api, known: &KnownContract) -> Result<ArtworkSettings, ApiError> {
     match values(api, known) {
         // Without the settings API there is nothing to set: the defaults.
-        Err(ApiError::Refused(refusal)) if refusal.status == 404 => Ok(ArtworkSettings {
+        Err(error) if has_no_settings(&error) => Ok(ArtworkSettings {
             title_art: Some(true),
             episode_images: EpisodeImages::Unsupported,
         }),
@@ -113,9 +144,27 @@ fn values(api: Api, known: &KnownContract) -> Result<ArtworkSettings, ApiError> 
 }
 
 fn contract(api: Api, known: &KnownContract) -> Result<Contract, ApiError> {
-    if let Some(contract) = *known.0.lock().unwrap_or_else(PoisonError::into_inner) {
+    if let Some(contract) = known.known() {
         return Ok(contract);
     }
+    match known.early.take(api.stop) {
+        // It failed before anybody needed it, maybe long ago: it is asked again.
+        Some(Taken {
+            answer: Err(error),
+            was_awaited: false,
+        }) if !has_no_settings(&error) => {}
+        Some(taken) => return taken.answer,
+        None => {}
+    }
+    ask_contract(api, known)
+}
+
+/// The server is older than the settings API.
+fn has_no_settings(error: &ApiError) -> bool {
+    matches!(error, ApiError::Refused(refusal) if refusal.status == 404)
+}
+
+fn ask_contract(api: Api, known: &KnownContract) -> Result<Contract, ApiError> {
     let answer: Value = api.get("/api/v2/settings/contract/capabilities", &[])?;
     if answer.is_null() {
         return Err(ApiError::Unreadable);
@@ -134,7 +183,7 @@ fn contract(api: Api, known: &KnownContract) -> Result<Contract, ApiError> {
         episode_images: batched && revision >= 17,
     };
     if contract.episode_images {
-        *known.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(contract);
+        *known.known.lock().unwrap_or_else(PoisonError::into_inner) = Some(contract);
     }
     Ok(contract)
 }

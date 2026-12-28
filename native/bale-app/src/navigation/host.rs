@@ -91,6 +91,12 @@ pub enum Call {
     /// The open profile was deleted: nobody acts any more.
     #[serde(skip_serializing)]
     LeaveProfile,
+    /// Who's watching comes: ask the server already for what the first Home needs and doesn't depend on a profile.
+    #[serde(skip_serializing)]
+    PrepareHome,
+    /// A shell comes for the open profile: ask for its Home already, before the shell asks for anything.
+    #[serde(skip_serializing)]
+    ReadHome,
     /// Is this the account that is open?
     #[serde(skip_serializing)]
     IsOpenAccount { account: String, is_sample: bool },

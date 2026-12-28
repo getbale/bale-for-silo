@@ -2,6 +2,7 @@
 //! bale_core::app_session.
 
 mod accounts;
+mod early;
 mod wishes;
 
 use bale_core::app_session::handover;

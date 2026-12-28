@@ -382,6 +382,7 @@ impl Navigation {
 
     /// The shell, for the profile that is open now.
     fn open_shell(&mut self, host: &mut dyn Host) {
+        host.call(Call::ReadHome);
         let Some(shell) = self.make(host, Target::Shell, None) else {
             return;
         };
