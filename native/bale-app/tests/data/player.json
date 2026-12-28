@@ -50,6 +50,12 @@
     "overrides": { "open_at": "exact", "rav1g": [["bale_rav1g_perf", "1"]], "stage_output": [0, 0], "output_depth": "source" },
     "tuning": { "keeps_dolby_open": false, "frame_log": true, "decoder": "default", "tone_map": "default", "color_info": "default", "older_reader": 4 },
     "ignores_limits": true,
-    "packets": { "functions": 4096, "detail": "version 1 ready" }
-  }
+    "packets": { "functions": 4096, "detail": "version 1 ready" },
+    "rav1g_trouble": "the device was lost"
+  },
+  "debug_file": {
+    "file": "debug-file", "place": 12.5, "subtitle": 2, "claim": 2160,
+    "plan": { "delivery": "original_http" }
+  },
+  "debug_probed": { "words": "av1 3840x2160", "plan": { "delivery": "original_http" } }
 }

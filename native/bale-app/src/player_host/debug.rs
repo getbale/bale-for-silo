@@ -2,6 +2,7 @@
 
 use bale_core::evidence::debug::ClaimSwitches;
 use bale_core::film_opening::Overrides;
+use bale_core::playback_plan::PlaybackPlan;
 use serde::{Deserialize, Serialize};
 
 use crate::player_flow::debug::Switches;
@@ -26,6 +27,28 @@ pub struct Settings {
     pub ignores_limits: bool,
     /// `packet-source on`
     pub packets: Option<Packets>,
+    /// What rav1g said of the last film that it couldn't decode, from the library's own log.
+    pub rav1g_trouble: Option<String>,
+}
+
+/// What the debug server gives a player to open with, beside the title: a file that plays without a server.
+#[derive(Deserialize)]
+pub struct FileToPlay {
+    /// The version of the title that it is.
+    pub file: String,
+    pub place: Option<f64>,
+    pub plan: PlaybackPlan,
+    /// The subtitle stream that is shown.
+    #[serde(default)]
+    pub subtitle: Option<i32>,
+    pub claim: i32,
+}
+
+/// What its file turned out to be, beside the title.
+#[derive(Deserialize)]
+pub struct Probed {
+    pub plan: PlaybackPlan,
+    pub words: String,
 }
 
 /// The library that can read a playlist in Bale's place.

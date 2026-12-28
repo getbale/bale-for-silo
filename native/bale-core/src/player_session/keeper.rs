@@ -14,6 +14,7 @@ use super::reporter_queue::{Job, Reported};
 use super::viewer::{Viewer, ViewerArguments};
 use crate::api::Stop;
 use crate::api_session::ApiSession;
+pub use crate::playback_progress::PROGRESS_REPORT_INTERVAL;
 use crate::sign_in::{ActingAs, Asking, Renewal};
 
 /// What the app knows of who is here.

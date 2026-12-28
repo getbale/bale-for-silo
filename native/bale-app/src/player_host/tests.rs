@@ -158,6 +158,21 @@ fn the_debug_servers_switches_reach_the_flows() {
     assert_eq!(settings.packets.unwrap().functions, 4096);
     assert_eq!(settings.delivery.as_deref(), Some("hls"));
     assert_eq!(settings.tuning.older_reader, Some(4));
+    assert_eq!(
+        settings.rav1g_trouble.as_deref(),
+        Some("the device was lost")
+    );
+}
+
+#[test]
+fn a_file_of_the_debug_servers_comes_without_a_server() {
+    let file: debug::FileToPlay = serde_json::from_value(samples()["debug_file"].clone()).unwrap();
+    assert_eq!((file.file.as_str(), file.place), ("debug-file", Some(12.5)));
+    assert_eq!((file.subtitle, file.claim), (Some(2), 2160));
+    assert_eq!(file.plan.delivery.as_deref(), Some("original_http"));
+    let probed: debug::Probed = serde_json::from_value(samples()["debug_probed"].clone()).unwrap();
+    assert_eq!(probed.words, "av1 3840x2160");
+    assert_eq!(probed.plan.delivery.as_deref(), Some("original_http"));
 }
 
 #[test]

@@ -26,7 +26,7 @@ mod opening;
 pub mod order;
 mod pipeline;
 mod place;
-mod playback_control;
+pub mod playback_control;
 mod quality;
 mod quality_change;
 mod quality_debug;
