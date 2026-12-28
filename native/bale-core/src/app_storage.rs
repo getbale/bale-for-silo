@@ -115,4 +115,4 @@ pub fn here() -> &'static Stores {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

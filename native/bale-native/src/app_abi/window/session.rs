@@ -6,20 +6,26 @@ use std::sync::{Arc, mpsc};
 
 use bale_app::host::{SignInDevice, Told};
 use bale_app::in_session::household;
+use bale_app::in_session::kept::{self, Keeper};
 use bale_app::navigation::Event;
 use bale_app::navigation::host::{Answer, Call, Host, Taken, Taker, Viewer};
-use bale_app::navigation::target::{Facts, Target};
+use bale_app::navigation::target::{Facts, Needs, Target};
 use bale_app::session_calls::{self, Done, Sessions};
 use bale_app::window::host::Ask;
 use bale_core::abi_api::ApiSession;
 use bale_core::app_session::{self, Listener, News};
+use bale_core::app_storage;
 use bale_core::connection_speed::Why;
 use bale_core::sign_in::{self, SignIn};
 use ui::log;
 use ui::win::UiThread;
 
-use super::{answer, ask, connection, guarded, happen, keys, run, this_xbox, way, with};
+use super::{
+    answer, ask, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way,
+    with,
+};
 use crate::abi::app_abi::{calls, create, tell};
+use crate::console;
 
 pub struct Session;
 
@@ -70,8 +76,7 @@ impl Host for Session {
     fn make(&mut self, target: &Target, from: Option<u64>) -> Option<u64> {
         let session = session_for(target, from)?;
         session_calls::page_comes(target, &session);
-        let needs = target.needs().map(Ask::Facts);
-        let mut facts: Facts = needs.and_then(|needs| answer(&needs)).unwrap_or_default();
+        let mut facts = target.needs().and_then(kept_facts).unwrap_or_default();
         let app = app_session::here().map(Arc::as_ref);
         household::start(target, &mut facts, &session, app);
         let profile = viewer().and_then(|viewer| viewer.profile);
@@ -98,6 +103,15 @@ impl Host for Session {
     }
 }
 
+/// What this Xbox kept for a new page. None: nobody is signed in, or it can't be read.
+fn kept_facts(needs: Needs) -> Option<Facts> {
+    let keeper = Keeper::of(open()?.as_ref());
+    let languages = || console::here().map(console::Console::languages);
+    let languages = || languages().unwrap_or_default();
+    let facts = kept::facts(&needs, &keeper, app_storage::here(), languages);
+    facts.inspect_err(|error| log_refused(*error)).ok()
+}
+
 /// The login that a page reads with. Pages about accounts have none, and made-up profiles are nobody's.
 fn session_for(target: &Target, from: Option<u64>) -> Option<Arc<ApiSession>> {
     let of_opener = || from.and_then(run::session_of);
@@ -113,10 +127,24 @@ fn session_for(target: &Target, from: Option<u64>) -> Option<Arc<ApiSession>> {
 
 // ---- What is wanted of it
 
-/// Does a call: the session's here, the others at the host.
+/// Does a call: the session's and the window's questions here, the others at the host.
 pub fn does(call: Call) -> Answer {
-    if matches!(call, Call::OpenPage) {
-        return finish(open_page());
+    let done = |is_done| Answer {
+        is_done,
+        ..Answer::default()
+    };
+    match call {
+        Call::OpenPage => return finish(open_page()),
+        Call::AskToLeave => return done(questions::ask_to_leave()),
+        Call::AskToSignOut => {
+            questions::ask_to_sign_out();
+            return done(true);
+        }
+        Call::CloseQuestion => {
+            questions::close();
+            return done(true);
+        }
+        _ => {}
     }
     match session_calls::call(call, &sessions()) {
         Ok(done) => finish(done),
@@ -124,6 +152,9 @@ pub fn does(call: Call) -> Answer {
             let is_shell = matches!(*call, Call::ShellComes);
             let answer = answer(&Ask::Call(*call)).unwrap_or_default();
             if is_shell {
+                if let Some(console) = console::here() {
+                    console.follow_network(connection::network_changed);
+                }
                 connection::check(Why::SignIn);
             }
             answer

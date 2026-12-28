@@ -1,10 +1,9 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Bale.Core.Native;
-using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 using Windows.UI.Core;
+using Windows.UI.Xaml;
 
 namespace Bale.Xbox.Services;
 
@@ -49,10 +48,10 @@ internal static unsafe partial class PagesWindow
             case "session":
                 Session.Follow();
                 break;
-            case "facts":
-                return Facts(ask);
             case "attach":
                 return Attach(ask);
+            case "match_xbox_captions":
+                return MatchXboxCaptions(Is(ask, "is_on"));
             case "player_back":
                 return WindowAnswer.Done(PlayerTakesBack());
             case "request":
@@ -97,16 +96,15 @@ internal static unsafe partial class PagesWindow
             case "player_goes_back":
                 PlayerGoesBack();
                 break;
-            case "network":
-                return ConnectionSpeedService.Network();
             case "connection":
                 ConnectionSpeedService.Follow(ask);
                 break;
             case "read_playback_settings":
                 ConnectionSpeedService.ReadPlaybackSettings();
                 break;
-            case "local_day":
-                return WindowAnswer.LocalDay(DateTimeOffset.FromUnixTimeSeconds(ask.GetProperty("time").GetInt64()), TimeZoneInfo.Local);
+            case "exit":
+                Application.Current.Exit();
+                break;
         }
         return null;
     }
@@ -119,27 +117,18 @@ internal static unsafe partial class PagesWindow
 
     // ---- The pages
 
-    /// <summary>What only this Xbox knows of what a new page starts with.</summary>
-    private static byte[]? Facts(JsonElement ask)
+    /// <summary>Settings › Subtitles › Use Device Settings, which the player reads. Null: nobody is signed in.</summary>
+    private static byte[]? MatchXboxCaptions(bool isOn)
     {
         if (Session.Client is not { } client) return null;
-        switch (Text(ask, "of"))
-        {
-            case "library":
-                var library = new LibraryBrowseSettings(client, Text(ask, "library_id")!, Text(ask, "media_type"));
-                return WindowAnswer.LibraryFacts(library.Filter, library.Preserve);
-            case "calendar":
-                return WindowAnswer.CalendarFacts(StoredSettings.CalendarFilter, CultureInfo.CurrentUICulture);
-            default:
-                return null;
-        }
+        var isKept = client.SubtitleSettings.SetMatchDevice(isOn);
+        return WindowAnswer.MatchedCaptions(isKept, client.SubtitleSettings.MatchDevice);
     }
 
     /// <summary>A page comes on screen.</summary>
     private static byte[] Attach(JsonElement ask)
     {
         IsNotUndrawn(Page(ask));
-        TellColours();
         var page = new HostedPage(ask, _element!);
         LeftPages.Remove(page.Page.Id);
         if (page.IsShell) _shell = page;

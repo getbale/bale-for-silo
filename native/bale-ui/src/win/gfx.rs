@@ -21,14 +21,14 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_FIGURE_END_OPEN, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES,
-    D2D1_CAP_STYLE_ROUND, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE,
-    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_LINE_JOIN_ROUND,
-    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
-    D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Brush, ID2D1DeviceContext,
-    ID2D1Factory1, ID2D1RenderTarget,
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ARC_SEGMENT,
+    D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_EXTEND_MODE_CLAMP,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    D2D1_LINE_JOIN_ROUND, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT,
+    D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
+    D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory,
+    ID2D1Brush, ID2D1DeviceContext, ID2D1Factory1, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0};
 use windows::Win32::Graphics::Direct3D11::{
@@ -53,6 +53,7 @@ use crate::icon::{self, Glyph, Icon, Segment};
 pub use crate::layout::Shade;
 use crate::layout::{Accent, Backdrop, color};
 use crate::log;
+use crate::qr::QrCode;
 
 /// A drawing surface shown by one sprite, in physical pixels. `inset`: how far the content's top left is from the
 /// surface's (text has room for overhanging glyphs).
@@ -862,6 +863,29 @@ impl Graphics {
                 Ok(())
             })
         }
+    }
+
+    /// A QR code `side` pixels square, black on a clear ground. Its squares have hard edges: a camera reads them better.
+    pub fn qr_code(&self, code: &QrCode, side: u32) -> Result<Drawn> {
+        self.draw(side as i32, side as i32, 0, |context| {
+            let square = side as f32 / code.side().max(1) as f32;
+            // SAFETY: as `draw`.
+            unsafe {
+                let brush = context.CreateSolidColorBrush(&rgba(0xFF00_0000), None)?;
+                context.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+                for run in code.runs() {
+                    let place = D2D_RECT_F {
+                        left: run.from as f32 * square,
+                        top: run.row as f32 * square,
+                        right: run.to as f32 * square,
+                        bottom: (run.row + 1) as f32 * square,
+                    };
+                    context.FillRectangle(&place, &brush);
+                }
+                context.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            }
+            Ok(())
+        })
     }
 
     fn draw(

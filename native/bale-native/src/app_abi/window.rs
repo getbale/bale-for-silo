@@ -2,18 +2,22 @@
 //! ([`bale_app::navigation`]), and carries out what that says: `screens.rs` opens and closes the pages, `stage.rs` has their
 //! places, `fades.rs` leads from one to the next, `focus.rs` and `keys.rs` say whose the focus and the keys are, and
 //! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale, `connection.rs` about the connection to the server, and
-//! `this_xbox.rs` about the console. What it can't do itself it asks the host for ([`Ask`]).
+//! `this_xbox.rs` about the console. `kept_settings.rs` is what pages keep on it, `colours.rs` the viewer's accent, and
+//! `questions.rs` what the window asks the viewer. What it can't do itself it asks the host for ([`Ask`]).
 //!
 //! Everything here is on the UI thread. The host may call back while it is asked something: nothing of the window is borrowed
 //! then, and what happens meanwhile waits until the step at hand is done.
 
 mod abi;
+mod colours;
 mod coming_back;
 mod connection;
 mod fades;
 mod focus;
 mod ground;
+mod kept_settings;
 mod keys;
+mod questions;
 mod requests;
 mod screens;
 mod session;
@@ -31,6 +35,7 @@ use bale_app::shell::root::Entry;
 use bale_app::window::focus::Focus;
 use bale_app::window::host::{Ask, Holder};
 use bale_app::window::keys::Keys;
+use bale_core::app_storage::StoreError;
 use serde::de::DeserializeOwned;
 use ui::log;
 use ui::win::{UiThread, ms_since_process_start};
@@ -41,8 +46,11 @@ use self::ground::Gradient;
 use self::session::Session;
 use self::stage::{Size, Stage};
 use super::run;
+use crate::console;
 
+pub use self::colours::{highlight, mark};
 pub use self::focus::{layer_closes, layer_opens};
+pub use self::questions::answered;
 pub use self::requests::asked;
 pub use self::this_xbox::tell_display;
 
@@ -62,7 +70,7 @@ struct Window {
     /// Whom the host's player goes by.
     told: Option<session::Whose>,
     size: Size,
-    /// The accent that the pages draw their focus with, as ARGB; before the host has said it, they have their own.
+    /// The accent that the pages draw their focus with, as ARGB; before the first page comes, they have their own.
     highlight: Option<u32>,
     stage: Stage,
     gradient: Gradient,
@@ -113,6 +121,13 @@ fn now() -> u64 {
 fn is_failure(what: &str, done: windows_core::Result<()>) -> bool {
     done.inspect_err(|error| log::write(&format!("the window: {what}: {error}")))
         .is_err()
+}
+
+/// What this Xbox keeps can't be read, or takes nothing more: what was to be done with it doesn't happen.
+fn log_refused(StoreError(code): StoreError) {
+    if let Some(console) = console::here() {
+        console.log(&format!("what the window asks: 0x{code:08X}"));
+    }
 }
 
 // ---- The host

@@ -82,6 +82,7 @@ pub mod http_redirect;
 pub mod http_request;
 mod http_tcp;
 pub mod iec61937;
+pub mod known_artwork;
 // Only Windows browses the network; elsewhere nothing but the tests uses it.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod lan_search;
@@ -119,6 +120,7 @@ mod rating_sources;
 pub mod reanchor;
 #[cfg(test)]
 mod recorded_scripts;
+pub mod region_formats;
 pub mod request_calls;
 pub mod request_detail;
 mod request_presentation;
@@ -140,18 +142,22 @@ pub mod smoothness;
 pub mod software_decode;
 mod speed_test;
 pub mod start_budget;
+pub mod stored_address;
 pub mod subtitle_appearance;
 pub mod subtitle_stage;
 pub mod subtitles;
+pub mod system_captions;
 #[cfg(any(test, feature = "test-server"))]
 pub mod test_http;
 pub mod throughput;
+pub mod time_zone;
 pub mod title_calls;
 pub mod title_choice;
 pub mod title_page;
 pub mod tone_map;
 pub mod track_preferences;
 pub mod version_notice;
+pub mod viewer_accent;
 pub mod viewer_settings;
 pub mod winrt_stream;
 

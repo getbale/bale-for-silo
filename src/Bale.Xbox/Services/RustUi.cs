@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 114;
+    internal const uint ExpectedAbi = 115;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -23,7 +23,6 @@ internal sealed unsafe partial class RustUi : IDisposable
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_key(ulong handle, int key, int isDown, int isRepeat);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_focus(ulong handle, int focused);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_set_accent(ulong handle, uint argb);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_suspend(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resume(ulong handle);
@@ -121,9 +120,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 #if DEBUG_SERVER
             _lastOpenFailure = null;
 #endif
-            var opened = Current = new RustUi(handle);
-            opened.SendAccent();
-            return opened;
+            return Current = new RustUi(handle);
         }
         catch (Exception ex)
         {
@@ -137,48 +134,9 @@ internal sealed unsafe partial class RustUi : IDisposable
         }
     }
 
-    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
-
-    /// <summary>
-    /// Once, with the window: what is drawn follows the viewer's accent (ProfileAccent: Settings › Appearance › Accent colour) and high
-    /// contrast's system colour (ui-tokens "Xbox high contrast on").
-    /// </summary>
-    internal static void HookAccent()
-    {
-        var dispatcher = Windows.UI.Core.CoreWindow.GetForCurrentThread()?.Dispatcher;
-        Accessibility.HighContrastChanged += (_, _) =>
-            _ = dispatcher?.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, SendAccents);
-        ProfileAccent.Changed += SendAccents;
-    }
-
-    /// <summary>The accent is another one, or high contrast went on or off.</summary>
-    internal static event Action? AccentChanged;
-
-    private static void SendAccents()
-    {
-        Current?.SendAccent();
-        AccentChanged?.Invoke();
-    }
-
     /// <summary>The folder with the pictures that are drawn, as UTF-8.</summary>
     internal static byte[] AssetsPath() =>
         Encoding.UTF8.GetBytes(Path.Combine(Windows.ApplicationModel.Package.Current.InstalledLocation.Path, "Assets"));
-
-    /// <summary>The accent for marks as ARGB.</summary>
-    internal static uint AccentArgb() => HighContrastText() ?? ProfileAccent.Mark;
-
-    /// <summary>The same for accent text.</summary>
-    internal static uint AccentTextArgb() => HighContrastText() ?? ProfileAccent.Text;
-
-    /// <summary>The system's text colour as ARGB; null without high contrast.</summary>
-    private static uint? HighContrastText()
-    {
-        if (!Accessibility.HighContrast) return null;
-        var c = new Windows.UI.ViewManagement.UISettings().UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText);
-        return (uint)c.A << 24 | (uint)c.R << 16 | (uint)c.G << 8 | c.B;
-    }
-
-    private void SendAccent() => Check("accent", bale_ui_set_accent(_handle, AccentArgb()));
 
     private readonly HashSet<Windows.System.VirtualKey> _pressed = new();
 

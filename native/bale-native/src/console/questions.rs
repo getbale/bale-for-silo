@@ -26,6 +26,7 @@ impl Console {
                 "detail": self.rav1g_detail(),
             }),
             "stage" => json!(self.stage()),
+            "caption_style" => json!(self.caption_style()),
             "sound_output" => json!(self.sound_output()),
             "identity" => json!(self.identity()?),
             "display_hdr" => json!(self.display_hdr()),

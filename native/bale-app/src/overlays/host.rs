@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::dialogs::Answer;
 use crate::host::ToastKind;
 
 /// What the host asks of the layer, or tells it; what has no form as JSON comes from the window (`window/`).
@@ -12,8 +11,6 @@ use crate::host::ToastKind;
 pub enum Ask {
     /// The window's size, and how many pixels a unit of it is.
     Window { width: f32, height: f32, scale: f32 },
-    /// The viewer's accent, as ARGB.
-    Accent { accent: u32 },
     /// The app is suspended, or it is back.
     #[serde(skip_deserializing)]
     Power { is_on: bool },
@@ -27,16 +24,6 @@ pub enum Ask {
     IsShowing { toast: u64 },
     /// Take this toast away, if it is still there.
     HideToast { toast: u64 },
-    /// Ask whether to leave Bale. The number that comes back is the question's ([`Tell::Answer`]); 0 while it is open.
-    Leave,
-    /// Ask whether to sign out, in the same way.
-    SignOut {
-        title: String,
-        text: String,
-        confirm: String,
-    },
-    /// The page that this question was for is gone: it closes without an answer.
-    CloseQuestion { number: u64 },
     /// 1 while something over the page has the keys.
     #[serde(skip_deserializing)]
     IsOpen,
@@ -46,10 +33,6 @@ pub enum Ask {
     /// The host's focus came to the layer or left it.
     #[serde(skip_deserializing)]
     HasFocus { has_focus: bool },
-    /// The answer to [`Tell::MakeCode`]; without one there can be none of that address.
-    Code { number: u64, svg: Option<String> },
-    /// The answer to [`Tell::OpenLink`]: whether a browser took it.
-    LinkOpened { number: u64, is_opened: bool },
     /// No dialog opens from now on, for the debug server.
     #[cfg(any(test, feature = "debug-probes"))]
     FailDialogs { is_on: bool },
@@ -62,8 +45,7 @@ pub enum Ask {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "tell", rename_all = "snake_case")]
 pub enum Tell {
-    /// Something is about to open: say at once how large the window is ([`Ask::Window`]), and the viewer's accent
-    /// ([`Ask::Accent`]).
+    /// Something is about to open: say at once how large the window is ([`Ask::Window`]).
     Look,
     /// A screen reader reads this: at once when it is urgent, else when it has nothing else to say. Empty: there is nothing
     /// any more.
@@ -76,10 +58,4 @@ pub enum Tell {
     Closed,
     /// A screen reader reads what has focus in the drawing.
     Focused { index: usize, name: String },
-    /// The answer to a question of the host.
-    Answer { number: u64, answer: Answer },
-    /// Make a QR code of this address, at once ([`Ask::Code`]).
-    MakeCode { number: u64, address: String },
-    /// Give this link to a browser ([`Ask::LinkOpened`]).
-    OpenLink { number: u64, address: String },
 }

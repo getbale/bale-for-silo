@@ -56,6 +56,9 @@ public static class ConsoleAnswer
     /// <summary>Null: it can't be read.</summary>
     public static JsonTypeInfo<ConsoleDisplaySize> DisplaySize => BaleCoreJson.Default.ConsoleDisplaySize;
 
+    /// <summary>Null: it can't be read.</summary>
+    public static JsonTypeInfo<Settings.SystemCaptionStyle> CaptionStyle => BaleCoreJson.Default.SystemCaptionStyle;
+
     public static JsonTypeInfo<DisplayVersionMatch> DisplayMatch => BaleCoreJson.Default.DisplayVersionMatch;
 }
 

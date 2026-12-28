@@ -17,8 +17,6 @@ pub enum Asked {
         title: String,
         text: Reader,
     },
-    /// An address with its code, which the host makes ([`Step::MakeCode`](super::Step::MakeCode)).
-    Link(Link),
     /// A profile's PIN.
     Pin(Pin),
     /// Something about the open pad.
@@ -40,13 +38,6 @@ pub enum Asked {
 pub struct Pin {
     pub title: &'static str,
     pub profile: Viewer,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Link {
-    pub title: String,
-    pub text: String,
-    pub address: String,
 }
 
 impl Asked {
@@ -108,11 +99,7 @@ impl Asked {
                 address,
                 // A screen reader reads the title and the buttons; nothing on screen has this name.
                 code: _,
-            } => Self::Link(Link {
-                title: title.into(),
-                text: text.into(),
-                address: address.into(),
-            }),
+            } => Self::Dialog(Dialog::link(title.into(), text.into(), address.into())),
             Request::AskPin { title, profile } => Self::Pin(Pin { title, profile }),
             Request::CheckingPin => Self::Pad(PadChange::Checks),
             Request::RefusePin { text } => Self::Pad(PadChange::Refused(text)),

@@ -15,8 +15,7 @@ namespace Bale.Xbox.Services;
 /// The place in the window of what lies over every page, the player too: the toast, the pages' and the cards' menus
 /// (ui-components.md B.3), and the dialogs (B.4). What they say, do and draw is Rust's (native/bale-app/src/overlays, run by
 /// native/bale-native/src/app_abi/overlays.rs); a page of Rust's asks it itself, and the player asks through <see cref="Ask"/>.
-/// The keys come by way of the window (PagesWindow.Focus.cs); the focus is in OverlayLayer.Focus.cs, the questions in
-/// OverlayLayer.Questions.cs. UI thread.
+/// The keys come by way of the window (PagesWindow.Focus.cs); the focus is in OverlayLayer.Focus.cs. UI thread.
 /// </summary>
 internal static unsafe partial class OverlayLayer
 {
@@ -113,7 +112,6 @@ internal static unsafe partial class OverlayLayer
             case "look":
                 var bounds = Window.Current.Bounds;
                 Ask(OverlayAsk.Window(bounds.Width, bounds.Height, DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel));
-                Ask(OverlayAsk.Accent(ProfileAccent.Mark));
                 break;
             case "announce":
                 Announce(told.GetProperty("text").GetString()!, told.GetProperty("is_urgent").GetBoolean());
@@ -129,15 +127,6 @@ internal static unsafe partial class OverlayLayer
                 break;
             case "focused":
                 _element!.Layer.FocusChanged(told.GetProperty("index").GetInt32(), told.GetProperty("name").GetString()!);
-                break;
-            case "answer":
-                Answered(told.GetProperty("number").GetInt64(), told.GetProperty("answer").GetString() == "confirmed");
-                break;
-            case "make_code":
-                Ask(OverlayAsk.Code(told.GetProperty("number").GetInt64(), QrCode(told.GetProperty("address").GetString()!)));
-                break;
-            case "open_link":
-                _ = OpenLinkAsync(told.GetProperty("number").GetInt64(), told.GetProperty("address").GetString()!);
                 break;
         }
     }

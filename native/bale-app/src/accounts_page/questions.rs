@@ -6,10 +6,10 @@ use super::rows::REMOVE_SERVER;
 use super::{AccountsPage, Change};
 use crate::host::{Button, Request};
 use crate::saved_accounts::{
-    self, SIGN_IN_AGAIN, account_name, is_only_account, server, server_name,
+    self, SIGN_IN_AGAIN, SIGN_OUT, account_name, is_only_account, server, server_name,
+    sign_out_text, sign_out_title,
 };
 
-const SIGN_OUT: &str = "Sign out";
 const CANCEL: &str = "Cancel";
 
 /// The open question. The accounts and servers in it are ids.
@@ -72,14 +72,9 @@ impl AccountsPage {
             return;
         };
         let removes_server = is_only_account(&self.saved, account);
-        let text = if removes_server {
-            "This account and its settings will be removed from this Xbox, along with its server."
-        } else {
-            "This account and its settings will be removed from this Xbox."
-        };
         self.ask(Request::Question {
-            title: format!("Sign out of {}?", account_name(account)),
-            text: text.to_owned(),
+            title: sign_out_title(account),
+            text: sign_out_text(removes_server).to_owned(),
             scrolls: false,
             confirm: SIGN_OUT,
             alternative: None,

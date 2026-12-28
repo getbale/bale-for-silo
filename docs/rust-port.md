@@ -780,7 +780,7 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 | 9 | PGS subtitle scheduling (done) | ~50 | Playback/PgsSubtitleRange.cs, pure scheduling in Xbox PlayerPage.PgsSubtitles.cs | Ported window math (`At`, `Contains`, `NeedsRefresh`), refresh planning (`PlanRefresh`), video dimension clamping and 10 s retry backoff to `pgs_schedule.rs` / `abi_pgs_schedule.rs` (fixed-layout scalars/structs, no heap handles or allocations); `PgsSubtitleRange.RequestUri` (UriBuilder) and `PlayerPage.PgsSubtitles.cs` overlay binding, fetch/cancellation, semaphore, clock push and logging stay in C#; `PgsSubtitleRangeTests`, `PlaybackPgsLifecycleTests` and `PlaybackSubtitlesTests` pass unchanged, plus `RustPortPgsScheduleDifferentialTests`. Since 2026-12-27 all of it is Rust ("The player's subtitles" below) |
 | 10 | Subtitle & font staging (done) | ~120 | Playback/PlaybackSubtitles.cs (`PlaybackSubtitleText`, `SubtitleFontBundle`), Playback/PlaybackMedia.cs (`StageSubtitleAsync`), Xbox `PlayerPage.Subtitles.cs` & `SubtitleOverlay.cs` | Ported UTF-8/UTF-16 BOM text normalization, streaming JSON + base64 font-bundle parsing (64 KiB read buffer, never buffering the 46 MiB wire JSON), and authenticated Rust HTTP fetch (`ureq`, identity transfer, 401 refresh-once, cooperative cancel/timeout) to `subtitle_stage.rs` / `abi_subtitle_stage.rs` behind a `SafeHandle` (`StagedSubtitle`); `SubtitleOverlay` borrows native pointers directly into `bale_gpu` with zero managed copies, and `PlayerPage.Subtitles` skips duplicate `AddFont` calls when reusing a cached payload on the same kept overlay. Stays in C#: `PlaybackMediaUrl` URL validation, `PlaybackSubtitleResolver.Resolve`/`ResolveEmbeddedPgs`, `GetSubtitleAsync`/`GetSubtitleFontsAsync` compatibility APIs, `PlayerPage.Subtitles` lifecycle/semaphore/appearance/logging, and `native/bale-gpu`. Opt-in 42.67 MiB font-bundle + 2 MiB ASS loopback benchmark (`BALE_SUBTITLE_BENCH=1`): managed allocations dropped from 241.76 MiB (156.77 MiB retained) to 0.048 MiB (0.000 MiB retained), with 34.00 MiB native live / 34.32 MiB peak and 0.000 MiB after dispose. `PlaybackSubtitlesTests` and `SubtitleTextStyleWiringTests` pass unchanged, plus `RustPortSubtitleStagingDifferentialTests`. Since 2026-12-27 all of it is Rust ("The player's subtitles" below), and the benchmark, which measured the C# side, is gone |
 | 11 | PGS `.sup` window staging (done) | ~60 | Playback/PlaybackMedia.cs (`StagePgsSubtitlesAsync`), Playback/PlaybackSubtitles.cs (`StagedPgsWindow`), Xbox `PlayerPage.PgsSubtitles.cs` & `PgsSubtitleWindow.cs` | Extended `subtitle_stage.rs` / `abi_subtitle_stage.rs` (`bale_core_subtitle_stage_fetch_binary`) to fetch raw binary PGS `.sup` windows (up to 16 MiB, no BOM/UTF-16 conversion, reusing slice 10's `ureq` client, 401 refresh-once, cooperative cancel/timeout and streaming size cap) behind `StagedPgsWindow` (`SafeHandle`); `PlayerPage.PgsSubtitles` disposes the native staging buffer immediately after `PgsSubtitleWindow.Decode` borrows its pointer directly into `bale_gpu`'s `bale_sub_pgs_decode` with zero managed copies. Stays in C#: `PgsSubtitleRange.RequestUri` URL building, `GetPgsSubtitlesAsync` compatibility API (and custom `HttpMessageHandler` test-mock fallback), `PlayerPage.PgsSubtitles` lifecycle/semaphore/generation checks/overlay binding/logging, and `native/bale-gpu`. Opt-in 16.00 MiB `.sup` loopback benchmark (`BALE_SUBTITLE_BENCH=1`): managed allocations dropped from 58.00 MiB (37.07 MiB retained) to 0.034 MiB (0.000 MiB retained), with 16.00 MiB native live / 16.32 MiB peak and 0.000 MiB after dispose. `PgsSubtitleRangeTests`, `PlaybackPgsLifecycleTests` and `PlaybackSubtitlesTests` pass unchanged, plus `RustPortPgsStagingDifferentialTests`. Since 2026-12-27 all of it is Rust ("The player's subtitles" below), and the benchmark is gone |
-| 12 | Layout formulas (done) | ~490 | Layout/LayoutTokens.cs, AccentMark.cs, EdgeFadeMask.cs, OverlayMenuLayout.cs, AzColumnLayout.cs, TopBarTab.cs | Ported `LayoutTokens` to `layout_tokens.rs` / `abi_layout.rs` (computed once per platform into a fixed-layout `#[repr(C)]` `LayoutTokensTable` struct cached on the C# `LayoutTokens` instance, zero per-read FFI calls or allocations; `Snap` and `DialogButtonWidth` also call Rust) and pure layout helpers (`AccentMark` color parsing/contrast derivation used by `SettingsAccent.Resolve`, `EdgeFadeMask` / `EdgeRamp`, `OverlayMenuLayout` / `OverlayMenuViewport`, `AzColumnLayout`, `TopBarTabState` / `TopBarLayout`) to `layout_helpers.rs` / `abi_layout.rs` (allocation-free `#[repr(C)]` FFI). Stays in C#: `LayoutCheck.cs`, `LayoutCheckRailSlots.cs`, `ScrollRowProbe.cs` (debug layout-check / scroll-row probe tooling), `LayoutColors.cs` (compile-time ARGB/opacity constants), `SettingsAccent.cs` (palette lists/formatting; delegates parsing to Rust-backed `AccentMark.Parse`) and `CaptionScroll.cs` (small `TimeSpan` helper). `UiTokensSpecTests`, `LayoutTokensTests`, `AccentMarkTests`, `SettingsAccentTests`, `EdgeFadeMaskTests`, `OverlayLayoutTests`, `AzColumnLayoutTests`, `TopBarLayoutTests` and `BaleGpuDebugExportTests` pass unchanged, plus `RustPortLayoutTokensDifferentialTests` and `RustPortLayoutHelpersDifferentialTests` |
+| 12 | Layout formulas (done) | ~490 | Layout/LayoutTokens.cs, AccentMark.cs, EdgeFadeMask.cs, OverlayMenuLayout.cs, AzColumnLayout.cs, TopBarTab.cs | Ported `LayoutTokens` to `layout_tokens.rs` / `abi_layout.rs` (computed once per platform into a fixed-layout `#[repr(C)]` `LayoutTokensTable` struct cached on the C# `LayoutTokens` instance, zero per-read FFI calls or allocations; `Snap` and `DialogButtonWidth` also call Rust) and pure layout helpers (accent colour parsing and contrast derivation, `EdgeFadeMask` / `EdgeRamp`, `OverlayMenuLayout` / `OverlayMenuViewport`, `AzColumnLayout`, `TopBarTabState` / `TopBarLayout`) to `layout_helpers.rs` / `abi_layout.rs` (allocation-free `#[repr(C)]` FFI). Stays in C#: `LayoutCheck.cs`, `LayoutCheckRailSlots.cs`, `ScrollRowProbe.cs` (debug layout-check / scroll-row probe tooling), `LayoutColors.cs` (compile-time ARGB/opacity constants) and `CaptionScroll.cs` (small `TimeSpan` helper). `UiTokensSpecTests`, `LayoutTokensTests`, `EdgeFadeMaskTests`, `OverlayLayoutTests`, `AzColumnLayoutTests`, `TopBarLayoutTests` and `BaleGpuDebugExportTests` pass unchanged, plus `RustPortLayoutTokensDifferentialTests`. The accent has been Rust's alone since part 9b (`viewer_accent.rs`), with its cases |
 | later | Gradient staging | | | Only if profiling says so |
 
 In slice 5, `PlayerPage.Seek.cs` still owns mount and player state reads, the forward-only HLS check
@@ -839,7 +839,7 @@ to hand each request over and others for the login, its renewal and redirects. T
   the answer is sent once more; a POST never is, nor what its caller sends once (`Rules::ONCE`).
 - The speed test (`speed_test.rs`) counts its bytes natively and answers with the reading.
 - Host names with letters outside ASCII go to native code in their punycode form (`NativeAddress`).
-- Pictures (`pictures.rs`, `BaleCorePictures`): one download per picture however many cards ask for it, at most 16 per
+- Pictures (`pictures.rs`): one download per picture however many cards ask for it, at most 16 per
   host including redirects. The store retries dropped connections, HTTP 429 and 5xx, and reports a failure's status to
   the app log. It remembers a 404 or 410 for one minute, and for that address only: Silo also answers 404 for an
   expired address, and it fetches a missing picture again once a client has asked for it. The app's `art` cache trims
@@ -989,6 +989,29 @@ The rules are bale-core's: the claims are one function (`evidence/console.rs`), 
 rest runs in the Linux tests against a made-up console. Pages and the start ask the `Console` itself. The player's page and the debug
 server still ask from C#: `ConsoleFacts` and the thin classes over it, held to the same JSON samples
 (`native/bale-native/tests/data/console.json`). Switching the HDMI mode stays C# (`DisplayHdrOutput`).
+
+### What the pages need of Windows (docs/rust-app-plan.md, part 9b)
+
+The same `Console` answers it, and `native/bale-native/src/app_abi/window/` uses the answers. The rules are bale-core's and
+bale-app's, which know nothing of Windows.
+
+| Subject | Asked of Windows | Rules |
+| --- | --- | --- |
+| numbers, times, days, the time zone | `console/region.rs` | `region_formats/`, `time_zone/` |
+| settings kept on this Xbox, the accent | (the settings store) | bale-app's `in_session/kept*.rs`, `viewer_accent.rs` |
+| high contrast | `console/look.rs` | `app_abi/window/colours.rs` |
+| the network | `console/network.rs` | `connection_speed.rs` |
+| the console's captions | `console/captions.rs` | `system_captions.rs` |
+| the pictures' folder | `console/pictures.rs` | `pictures.rs` |
+| links, "Leave Bale?", "Sign out?" | `app_abi/window/questions.rs` | bale-app's `overlays/`, `navigation/` |
+| QR codes | | bale-app's `qr_code.rs`, drawn by bale-ui's `qr.rs` |
+
+Texts are what .NET wrote: `tests/fixtures/region-formats.json` and `time-zones.json` in bale-core come from .NET's own answers for
+every culture and every Windows time zone. The one known difference is the Hebrew calendar chosen by hand: Bale then uses the
+language's usual calendar.
+
+Three settings are still C#'s, because the player reads them there: the audio language, the buffering quality and whether subtitles
+look as the console's captions. A page gets them as it goes on screen (`KeptByHost`).
 
 ### Stays in C#
 

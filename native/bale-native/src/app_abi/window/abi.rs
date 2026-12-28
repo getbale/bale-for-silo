@@ -8,12 +8,10 @@
 //! - `bale_app_window_pressed()`: any key goes down, wherever it goes: Home doesn't rest yet.
 //! - `bale_app_window_back()`: Back. 0: Bale is to close.
 //! - `bale_app_window_drops_key(is_back)`: 1 while keys go nowhere, because one page fades into another.
-//! - `bale_app_window_focus(has_focus)`, `_size(width, height, scale)` and `_colours(highlight, backdrop)`: what changed for everything
-//!   that is drawn.
+//! - `bale_app_window_focus(has_focus)` and `_size(width, height, scale)`: what changed for everything that is drawn.
 //! - `bale_app_window_system(json, length)`: the app leaves the screen, is suspended or comes back; `coming_back.rs`.
 //!   `bale_app_window_is_away()`: whether it has left.
-//! - `bale_app_window_network_changed()`: the system says so. `bale_app_window_film(is_there)`: a film loads, or that one is over.
-//!   Both on any thread; `connection.rs`.
+//! - `bale_app_window_film(is_there)`: a film loads, or that one is over. On any thread; `connection.rs`.
 //! - `bale_app_window_player(visual)`: the player can be seen, in this visual of the host's, which is clear until then.
 //! - `bale_app_window_open_again()`: Retry, where the host has to say that nothing could be drawn.
 
@@ -31,15 +29,15 @@ use windows_core::{IInspectable, Interface};
 use super::keys::Done;
 use super::stage::{Size, Stage};
 use super::{
-    Asks, WINDOW, Window, coming_back, connection, fades, focus, ground, guarded, happen, keys,
-    screens, way, with,
+    Asks, WINDOW, Window, colours, coming_back, connection, fades, focus, ground, guarded, happen,
+    keys, screens, way, with,
 };
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::give;
 use crate::abi::app_abi::overlays;
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::run;
-use crate::abi::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, bale_ui_set_accent, pixels, text};
+use crate::abi::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, pixels, text};
 use crate::console::rest;
 
 /// Gives everything that is drawn its place: a container over the whole window that nothing else draws in, `width` by `height`
@@ -98,6 +96,7 @@ pub unsafe extern "C" fn bale_app_window_open(
         let window = made().map_err(|error| error.code().0)?;
         connection::begin(window.ui.clone());
         WINDOW.set(Some(window));
+        colours::follow();
         Ok(())
     })
 }
@@ -242,12 +241,6 @@ pub extern "C" fn bale_app_window_is_away() -> i32 {
     i32::from(coming_back::is_away())
 }
 
-/// The network is another one. On any thread.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_window_network_changed() {
-    guarded("the network", connection::network_changed);
-}
-
 /// 1: a film loads. 0: it is over. On any thread.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_film(is_there: i32) {
@@ -260,26 +253,6 @@ pub extern "C" fn bale_app_window_film(is_there: i32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_test_connection(is_test: i32) -> i32 {
     guarded("the connection", || connection::debug(is_test != 0)).map_or(0, i32::from)
-}
-
-/// The colours of the viewer who is here, as ARGB: what the focus is drawn with, and what the gradient behind the pages is made of.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_window_colours(highlight: u32, backdrop: u32) {
-    guarded("the colours", || {
-        let handles = with(|window| {
-            window.gradient.backdrop = Some(backdrop);
-            let is_same = window.highlight.replace(highlight) == Some(highlight);
-            if is_same {
-                Vec::new()
-            } else {
-                window.stage.handles()
-            }
-        });
-        for handle in handles.unwrap_or_default() {
-            bale_ui_set_accent(handle, highlight);
-        }
-        ground::show();
-    });
 }
 
 /// The player that was opened last is laid out, and fades in now.

@@ -70,22 +70,12 @@ fn what_the_host_says_is_understood() {
     struct Samples {
         events: Vec<Event>,
         answers: Vec<Answer>,
-        facts: Vec<super::super::target::Facts>,
         calls: Vec<serde_json::Value>,
     }
     let samples = include_str!("../../../tests/data/navigation.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 23);
-    assert!(matches!(
-        &samples.events[2],
-        Event::SignOutAnswered {
-            removes_server: Some(true)
-        }
-    ));
+    assert_eq!(samples.events.len(), 20);
     assert!(samples.answers[0].is_done && !samples.answers[1].is_done);
-    assert_eq!(samples.facts[0].languages, ["de-DE", "de"]);
-    assert_eq!(samples.facts[1].filter.as_deref(), Some("{}"));
-    assert!(samples.facts[1].preserve);
     let calls: Vec<_> = every_call().iter().map(json).collect();
     assert_eq!(samples.calls, calls);
 }
@@ -114,9 +104,6 @@ fn every_call() -> Vec<Call> {
             },
         },
         Call::ShellComes,
-        Call::AskToLeave,
-        Call::AskToSignOut,
-        Call::CloseQuestion,
     ]
 }
 

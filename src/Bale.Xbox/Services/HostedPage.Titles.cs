@@ -2,11 +2,10 @@ using System.Text.Json;
 using Bale.Core;
 using Bale.Core.Native;
 using Bale.Core.Playback;
-using Windows.System;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>What a page starts: the player, and the app that opens a trailer's link.</summary>
+/// <summary>What a page starts: the player.</summary>
 internal sealed partial class HostedPage
 {
     // What went out for the player while the page still read its title.
@@ -23,9 +22,6 @@ internal sealed partial class HostedPage
         {
             case "prepare_player":
                 _headStart = PlayerRequest.BeginStart(_client!);
-                return true;
-            case "link":
-                _ = OpenLinkAsync(Text(request, "url")!);
                 return true;
             default:
                 return false;
@@ -88,20 +84,5 @@ internal sealed partial class HostedPage
         {
             _isLoadingPlay = false;
         }
-    }
-
-    /// <summary>A trailer goes to the app that opens its link, which is never logged. The page says when there is none.</summary>
-    private async Task OpenLinkAsync(string url)
-    {
-        var opened = false;
-        try
-        {
-            opened = await Launcher.LaunchUriAsync(new Uri(url));
-        }
-        catch (Exception ex)
-        {
-            Log.Info($"Rust page: link type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
-        }
-        Page.TellLink(opened);
     }
 }

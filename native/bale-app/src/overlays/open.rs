@@ -19,8 +19,8 @@ use crate::host::{ToastKind, Told};
 pub enum Asker {
     /// This page of Rust's.
     Page(u64),
-    /// One of the host's own, by the question's number.
-    Host,
+    /// The window, for whichever page is there. The host's toasts are its too.
+    Window,
 }
 
 pub struct Open {
@@ -33,11 +33,11 @@ pub struct Open {
 }
 
 impl Open {
-    /// The host keeps its question until it hears an answer. A page that asks something else knows by itself.
-    fn dismissed_for_host(&self) -> Option<Step> {
+    /// The window keeps its question until it hears an answer. A page that asks something else knows by itself.
+    fn dismissed_for_window(&self) -> Option<Step> {
         let number = self.number;
         let answer = Answer::Dismissed;
-        (self.asker == Asker::Host).then_some(Step::Answer { number, answer })
+        (self.asker == Asker::Window).then_some(Step::Answer { number, answer })
     }
 }
 
@@ -145,7 +145,7 @@ impl Overlays {
             goes_back: false,
             presses: Presses::default(),
         });
-        let dismissed = replaced.and_then(|open| open.dismissed_for_host());
+        let dismissed = replaced.and_then(|open| open.dismissed_for_window());
         dismissed.into_iter().chain([draw]).collect()
     }
 
@@ -379,7 +379,7 @@ impl Overlays {
         } = open;
         let mut steps = vec![Step::GiveFocusBack, Step::Erase, Step::Closed];
         match asker {
-            Asker::Host => steps.push(Step::Answer { number, answer }),
+            Asker::Window => steps.push(Step::Answer { number, answer }),
             Asker::Page(app) => {
                 let told = match what {
                     What::Dialog(dialog) => dialog.tells(answer),

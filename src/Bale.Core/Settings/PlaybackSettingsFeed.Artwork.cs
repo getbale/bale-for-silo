@@ -72,9 +72,6 @@ public sealed partial class PlaybackSettingsFeed
         }
     }
 
-    /// <summary>The same for what a page in Rust read (host.rs's <c>KeepArtwork</c>).</summary>
-    public void KeepArtwork(int generation, JsonElement read) => KeepArtwork(generation, read.Deserialize(BaleCoreApiJson.Default.ArtworkSettings));
-
     /// <summary>Remembers what was read for the profile of <paramref name="generation"/> and answers the values that count now.</summary>
     internal (bool TitleArt, EpisodeImagePreference EpisodeImages) KeepArtwork(int generation, ArtworkSettings? read)
     {

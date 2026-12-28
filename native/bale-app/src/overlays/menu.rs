@@ -327,7 +327,7 @@ impl Overlays {
 pub(super) fn tell(asker: Asker, told: Told) -> Vec<Step> {
     match asker {
         Asker::Page(app) => vec![Step::Tell { app, told }],
-        Asker::Host => Vec::new(),
+        Asker::Window => Vec::new(),
     }
 }
 

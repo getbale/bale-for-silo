@@ -1,11 +1,11 @@
 //! What the page shows: for each server its name, its accounts, and what can be done with it.
 
 use bale_core::dotnet;
+use bale_core::region_formats::Grouping;
 use bale_core::saved_servers::{self, SavedAccount, SavedServerState};
 use ui::settings_content::{Category, Content, Line, Row};
 
 use super::TITLE;
-use crate::number::Grouping;
 use crate::saved_accounts::{ADD_SERVER, SIGN_IN_AGAIN, account_name, server_name};
 
 pub const REMOVE_SERVER: &str = "Remove server";

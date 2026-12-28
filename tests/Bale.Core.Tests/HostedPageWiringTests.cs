@@ -7,29 +7,20 @@ public sealed class HostedPageWiringTests
 {
     private static readonly string Page = Read("Services/HostedPage.cs");
     private static readonly string Titles = Read("Services/HostedPage.Titles.cs");
-    private static readonly string Accounts = Read("Services/HostedPage.Accounts.cs");
     private static readonly string Settings = Read("Services/HostedPage.Settings.cs");
     private static readonly string Calls = Read("Services/PagesWindow.Calls.cs");
     private static readonly string Session = Read("Services/Session.cs");
 
-    /// <summary>host.rs's requests that reach the host; the others are Rust's own (navigation, the session, the connection, or what is over a page).</summary>
+    /// <summary>host.rs's requests that reach the host; the others are Rust's own (navigation, the session, the connection, the settings of this Xbox, or what is over a page).</summary>
     [Theory]
     [InlineData("page")]
     [InlineData("names")]
     [InlineData("focused")]
     [InlineData("focused_field")]
     [InlineData("bar_items")]
-    [InlineData("save_setting")]
-    [InlineData("keep_artwork")]
-    [InlineData("save_filter")]
-    [InlineData("preserve")]
-    [InlineData("day")]
     [InlineData("prepare_player")]
-    [InlineData("link")]
-    [InlineData("connect")]
-    [InlineData("qr_code")]
     public void EveryRequestIsAnswered(string request) =>
-        Assert.Contains($"case \"{request}\"", Page + Titles + Accounts + Settings);
+        Assert.Contains($"case \"{request}\"", Page + Titles);
 
     // ---- On screen, and for whom
 
@@ -41,8 +32,7 @@ public sealed class HostedPageWiringTests
             "if (isOnScreen && isCurrent && OnTitleRequest(", "OnSettingsRequest(what, request, isCurrent);");
         InOrder(Method(Titles, "internal async Task LoadPlayAsync("), "await CardPlayback.RequestAsync(client, contentId, library);",
             "if (_wasLeft || !IsForViewer) return;", "PagesWindow.Prepare(request);", "WindowEvent.PlayReady(Page.Id)");
-        InOrder(Method(Accounts, "private bool OnSignInRequest("), "case \"connect\":", "if (isOnScreen)", "case \"qr_code\":", "if (isOnScreen)");
-        InOrder(Method(Settings, "private void OnSettingsRequest("), "if (!isCurrent", "return;", "switch (");
+        InOrder(Method(Settings, "private void OnSettingsRequest("), "if (!isCurrent", "return;", "RememberBufferingQuality(");
     }
 
     /// <summary>What the page follows ends with it. The rest of its visit is Rust's (native/bale-native/src/app_abi/run.rs).</summary>
@@ -74,25 +64,17 @@ public sealed class HostedPageWiringTests
 
     // ---- Settings
 
-    /// <summary>host.rs's <c>Setting</c>, and where each is kept.</summary>
-    [Theory]
-    [InlineData("buffering_quality_mode", "client.Settings.RememberBufferingQuality(mode)")]
-    [InlineData("opens_last_profile", "StoredSettings.OpensLastProfile = isOn;")]
-    [InlineData("audiobooks", "TopMenuSettings.SetShowAudiobooks(client, profile, isOn)")]
-    [InlineData("uses_xbox_captions", "client.SubtitleSettings.SetMatchDevice(isOn)")]
-    [InlineData("sdr_white_nits", "StoredSettings.SdrWhiteNits = SdrBrightness.FromId(value)")]
-    [InlineData("accent", "ProfileAccent.Save(value)")]
-    public void EverySettingOfThisXboxIsKept(string setting, string kept)
-    {
-        var save = Method(Settings, "private void SaveSetting(");
-        var from = save[save.IndexOf($"case \"{setting}\":", StringComparison.Ordinal)..];
-        Assert.Contains(kept, from[..from.IndexOf("break;", StringComparison.Ordinal)]);
-    }
-
-    /// <summary>A choice of the launch ends the offer.</summary>
+    /// <summary>
+    /// What the player reads of the settings stays with it. All the others are kept in Rust
+    /// (native/bale-app/src/in_session/kept_for_page/tests.rs).
+    /// </summary>
     [Fact]
-    public void AKeptLaunchEndsTheOffer() =>
-        InOrder(Settings, "StoredSettings.OpensLastProfile = isOn;", "StoredSettings.RememberOfferAnswered = true;");
+    public void WhatThePlayerReadsIsKeptForIt()
+    {
+        InOrder(Method(Settings, "private void OnSettingsRequest("), "what == \"save_setting\"", "== \"buffering_quality_mode\"",
+            "client.Settings.RememberBufferingQuality(mode)");
+        Assert.Contains("new(client.SubtitleSettings.MatchDevice, client.Settings.RememberedBufferingQuality)", Settings);
+    }
 
     // ---- The session
 
@@ -109,12 +91,8 @@ public sealed class HostedPageWiringTests
         // The same login with another profile: what was read for the one before isn't the next one's.
         InOrder(Method(client, "public static SiloClient? OfApp("), "return null;", "IsSameAs(native)", "native.Dispose();", "before.ForgetReadChoices();", "return before;");
         foreach (var change in new[] { ".SignIn(", ".UseProfile(", ".ForgetSession(", ".SignOutAsync(", ".RestoreSession(", "new SiloClient(" })
-            Assert.DoesNotContain(change, Page + Titles + Accounts + Settings + Calls + Session);
+            Assert.DoesNotContain(change, Page + Titles + Settings + Calls + Session);
     }
-
-    /// <summary>The server's colours count once it is the open one, which Rust sees to before the app hears of the request.</summary>
-    [Fact]
-    public void AChosenServerBringsItsColours() => InOrder(Accounts, "case \"connect\":", "Page.TellLook(RustUi.AccentTextArgb(), ProfileAccent.Mark)");
 
     // ---- The debug server's made-up servers, accounts and profiles
 

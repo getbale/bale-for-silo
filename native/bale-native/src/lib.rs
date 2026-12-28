@@ -151,7 +151,10 @@
 //! `bale_core_chapters_target`, and of `bale_core_smoothness_*` all but `_create`, `_read` and `_destroy`.
 //! ABI 114: what this console decodes, shows and passes on as sound, and what the app is to a server, is found out here
 //! (`console_abi.rs`: `bale_console_*`). The window needn't ask for it any more, and `bale_app_window_pressed` says that a key
-//! goes down.
+//! goes down. ABI 115: what the pages get of this Xbox is asked of Windows here too: the region, the accent and high contrast,
+//! what is kept for them, the network, the pictures' folder, links and QR codes. `bale_ui_set_accent`,
+//! `bale_app_window_colours`, `bale_app_window_network_changed`, `bale_core_pictures_open` and `_trim` are gone;
+//! `bale_console_is_offline` and `_network_changes` are for the player.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

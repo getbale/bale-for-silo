@@ -6,6 +6,7 @@ using Bale.Core.Connection;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
+using Bale.Core.Settings;
 using static Bale.Core.Tests.XboxSource;
 
 namespace Bale.Core.Tests;
@@ -62,6 +63,32 @@ public sealed class ConsoleFactsTests
             Answer("identity", ConsoleAnswer.Identity));
     }
 
+    /// <summary>The player's subtitles take these (SubtitleAppearanceTests).</summary>
+    [Fact]
+    public void TheConsolesCaptionsAreRead()
+    {
+        Assert.Equal(new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithoutSerifs, SystemCaptionEdge.Uniform, BackgroundOpacity: 0),
+            Answer("caption_style", ConsoleAnswer.CaptionStyle));
+        Assert.Null(JsonSerializer.Deserialize("null", ConsoleAnswer.CaptionStyle));
+    }
+
+    /// <summary>system_captions.rs's names.</summary>
+    [Fact]
+    public void EveryFontAndEdgeHasRustsName()
+    {
+        string[] fonts = ["default", "monospaced_with_serifs", "proportional_with_serifs", "monospaced_without_serifs",
+            "proportional_without_serifs", "casual", "cursive", "small_capitals"];
+        string[] edges = ["default", "none", "raised", "depressed", "uniform", "drop_shadow"];
+        SystemCaptionStyle Read(string font, string edge)
+        {
+            var style = Samples["caption_style"]!.DeepClone();
+            (style["font"], style["edge"]) = (font, edge);
+            return style.Deserialize(ConsoleAnswer.CaptionStyle)!;
+        }
+        Assert.Equal(Enum.GetValues<SystemCaptionFont>(), fonts.Select(font => Read(font, "none").Font));
+        Assert.Equal(Enum.GetValues<SystemCaptionEdge>(), edges.Select(edge => Read("default", edge).Edge));
+    }
+
     [Fact]
     public void WhatTheDisplayIsNowIsRead()
     {
@@ -88,7 +115,7 @@ public sealed class ConsoleFactsTests
     public void EverySampleIsReadHere()
     {
         var source = Read("Services/DebugServer.Memory.cs") + Read("Services/DebugServer.cs") + Read("Services/DebugServer.Capabilities.cs")
-            + string.Concat(new[] { "DeviceIdentity", "Rav1gLibrary", "ConsoleToneMapRuntime", "DolbyOutputProbe", "HardwareDecodeProbe", "DisplayHdrOutput.Reading" }
+            + string.Concat(new[] { "DeviceIdentity", "Rav1gLibrary", "ConsoleToneMapRuntime", "DolbyOutputProbe", "HardwareDecodeProbe", "DisplayHdrOutput.Reading", "SystemCaptions" }
                 .Select(name => Read($"Services/{name}.cs")));
         foreach (var (name, _) in Samples)
             if (name is not ("claims" or "display_match")) Assert.Contains($"ConsoleFacts.Read(\"{name}\", ConsoleAnswer.", source);

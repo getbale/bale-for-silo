@@ -2,8 +2,6 @@
 
 use std::borrow::Cow;
 
-use serde::{Deserialize, Serialize};
-
 use crate::grid_page::source::Source;
 use crate::host::Start;
 use crate::shell::root::Root;
@@ -98,8 +96,7 @@ pub enum Target {
 
 /// What a page starts with that no page before it knows: the host's, and the session's
 /// ([`crate::in_session::household::start`]).
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     /// The choices that a library or the Calendar kept.
     pub filter: Option<String>,
@@ -108,21 +105,16 @@ pub struct Facts {
     /// The viewer's language, then what it falls back to.
     pub languages: Vec<String>,
     /// Whose requests: the session counts the viewers.
-    #[serde(skip)]
     pub requests_viewer: u64,
     /// What the shell calls the viewer and the server.
-    #[serde(skip)]
     pub name: String,
-    #[serde(skip)]
     pub server: String,
     /// The address of the profile's picture.
-    #[serde(skip)]
     pub picture: Option<String>,
 }
 
-/// Which facts a page needs of the host.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "of", rename_all = "snake_case")]
+/// Which facts of a new page this Xbox keeps or knows itself ([`crate::in_session::kept::facts`]).
+#[derive(Clone, Debug, PartialEq)]
 pub enum Needs {
     Library {
         library_id: String,

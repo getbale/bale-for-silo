@@ -1,12 +1,12 @@
 //! The panels: a row's options, the page's options, and what Add row offers (TVHomeCustomizeOverlay.swift).
 
 use bale_core::home_layout::{self, CollectionChoice, Editor, RecipeChoice, RowChoices, Source};
+use bale_core::region_formats::Grouping;
 use ui::home_sections_content::Places;
 use ui::layout::{Layout, XBOX};
 
 use super::Pill;
 use crate::host::{Menu, MenuRow};
-use crate::number::Grouping;
 
 /// The first card's top, where a panel hangs that belongs to no row.
 fn list_top() -> f32 {

@@ -1,19 +1,23 @@
 //! A console that says what a test wants, and remembers what it was asked to do.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use bale_core::client_identity::DeviceFacts;
+use bale_core::connection_speed::Link;
 use bale_core::evidence::VersionMatch;
 use bale_core::hardware::{Profile, Report};
 use bale_core::models::DisplayMode;
+use bale_core::system_captions::CaptionProperties;
 use serde_json::{Value, json};
 
-use super::super::system::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, System};
+use super::super::system::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System};
 use super::super::{Console, lock};
+use super::region::Austria;
 
 type Later = Box<dyn FnOnce() + Send>;
 type Changed = Box<dyn Fn() + Send + Sync>;
@@ -41,6 +45,13 @@ pub struct Facts {
     pub film_starts_after: Option<u32>,
     pub av1: Av1Switches,
     pub is_only_4k: bool,
+    pub high_contrast_text: Option<u32>,
+    pub connectivity: Result<Vec<i32>, i32>,
+    pub link: Result<Option<Link>, i32>,
+    pub captions: Result<CaptionProperties, i32>,
+    /// What an app says to a link.
+    pub opens: Result<bool, i32>,
+    pub picture_folder: Result<PathBuf, i32>,
 }
 
 pub const SDR: DisplayMode = DisplayMode {
@@ -60,6 +71,8 @@ pub const HDR: DisplayMode = DisplayMode {
     height: 2160,
     refresh_rate: 59.94,
 };
+
+pub const REFUSED: i32 = 0x8000_4005_u32 as i32;
 
 /// A Series X on a 1080p TV without HDR.
 pub fn series_x() -> Facts {
@@ -112,6 +125,22 @@ pub fn series_x() -> Facts {
             claims_rav1g: true,
         },
         is_only_4k: false,
+        high_contrast_text: None,
+        connectivity: Ok(vec![0, 3]),
+        link: Ok(None),
+        captions: Ok(CaptionProperties {
+            font_color: 6,
+            computed_font_color: [0xFF, 0xFF, 0],
+            font_opacity: 2,
+            font_size: 3,
+            font_style: 4,
+            font_effect: 4,
+            background_color: 0,
+            computed_background_color: [0; 3],
+            background_opacity: 4,
+        }),
+        opens: Ok(true),
+        picture_folder: Err(REFUSED),
     }
 }
 
@@ -126,9 +155,13 @@ pub struct Fake {
     /// The last match that the C# side got.
     pub matched: Mutex<Vec<Value>>,
     changed: Mutex<Option<Changed>>,
+    /// Those of the network and of high contrast.
+    other_network: Mutex<Vec<Changed>>,
+    other_contrast: Mutex<Vec<Changed>>,
     /// While a test holds this, the decoders don't answer.
     pub decoders_wait: Mutex<()>,
     clock: AtomicU64,
+    pub region: Austria,
     later: Mutex<Sender<Later>>,
 }
 
@@ -162,8 +195,11 @@ pub fn of_wrapper(facts: Facts, wrapper: &str) -> (&'static Console, Arc<Fake>, 
         compiled: Mutex::default(),
         matched: Mutex::default(),
         changed: Mutex::default(),
+        other_network: Mutex::default(),
+        other_contrast: Mutex::default(),
         decoders_wait: Mutex::default(),
         clock: AtomicU64::new(0),
+        region: Austria::default(),
         later: Mutex::new(later),
     });
     let console = Console::new(Box::new(Shared(Arc::clone(&fake))), wrapper.to_owned());
@@ -200,6 +236,21 @@ impl Fake {
     pub fn sound_changes(&self) {
         lock(&self.changed).as_ref().expect("nobody listens")();
     }
+
+    /// Tells everybody who listens, and gives how many that are.
+    pub fn network_changes(&self) -> usize {
+        tell_all(&self.other_network)
+    }
+
+    pub fn contrast_changes(&self) -> usize {
+        tell_all(&self.other_contrast)
+    }
+}
+
+fn tell_all(listeners: &Mutex<Vec<Changed>>) -> usize {
+    let listeners = lock(listeners);
+    listeners.iter().for_each(|changed| changed());
+    listeners.len()
 }
 
 struct Shared(Arc<Fake>);
@@ -312,5 +363,44 @@ impl System for Shared {
 
     fn is_display_hdr(&self) -> Option<bool> {
         self.facts(|facts| facts.is_hdr)
+    }
+
+    fn high_contrast_text(&self) -> Option<u32> {
+        self.facts(|facts| facts.high_contrast_text)
+    }
+
+    fn watch_high_contrast(&self, changed: Changed) -> Result<(), i32> {
+        lock(&self.0.other_contrast).push(changed);
+        self.facts(|facts| facts.watched)
+    }
+
+    fn connectivity(&self) -> Result<Vec<i32>, i32> {
+        self.facts(|facts| facts.connectivity.clone())
+    }
+
+    fn link(&self) -> Result<Option<Link>, i32> {
+        self.facts(|facts| facts.link)
+    }
+
+    fn watch_network(&self, changed: Changed) -> Result<(), i32> {
+        lock(&self.0.other_network).push(changed);
+        self.facts(|facts| facts.watched)
+    }
+
+    fn captions(&self) -> Result<CaptionProperties, i32> {
+        self.facts(|facts| facts.captions)
+    }
+
+    fn open_link(&self, _: &str, done: Box<dyn FnOnce(Result<bool, i32>) + Send>) {
+        let opened = self.facts(|facts| facts.opens);
+        self.on_ui_thread(Box::new(move || done(opened)));
+    }
+
+    fn picture_folder(&self) -> Result<PathBuf, i32> {
+        self.facts(|facts| facts.picture_folder.clone())
+    }
+
+    fn region(&self) -> &dyn Region {
+        &self.0.region
     }
 }

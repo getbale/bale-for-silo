@@ -2,30 +2,23 @@
 
 use crate::catalog::address::Address;
 use crate::pictures::Store;
+#[cfg(feature = "debug-probes")]
 use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 static STORE: OnceLock<Arc<Store>> = OnceLock::new();
 
-/// Opens or creates the cache folder. Returns zero on success.
-///
-/// # Safety
-/// `folder` must be readable for `len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_pictures_open(folder: *const u8, len: usize) -> i32 {
-    catch_unwind(|| {
-        // SAFETY: the caller supplies the readable buffer.
-        let Some(folder) = (unsafe { input(folder, len) }) else {
-            return -1;
-        };
-        let path = PathBuf::from(folder);
-        let Ok(store) = Store::open(path) else {
-            return -1;
-        };
-        STORE.set(store).map_or(-1, |()| 0)
-    })
-    .unwrap_or(-1)
+/// Opens the folder, or makes it. False: it can't be used, or one is open already.
+pub fn open(folder: PathBuf) -> bool {
+    Store::open(folder).is_ok_and(|store| STORE.set(store).is_ok())
+}
+
+/// Deletes the oldest files when the folder has grown too large, on a thread of its own.
+pub fn trim() {
+    if let Some(store) = STORE.get() {
+        store.trim();
+    }
 }
 
 type FileDone = Box<dyn FnOnce(Option<PathBuf>, bool) + Send>;
@@ -57,26 +50,6 @@ fn tell(done: &Mutex<Option<FileDone>>, path: Option<&Path>, cached: bool) {
     if let Some(done) = done {
         done(path.map(Path::to_path_buf), cached);
     }
-}
-
-unsafe fn input<'a>(bytes: *const u8, len: usize) -> Option<&'a str> {
-    if bytes.is_null() || len == 0 || len > isize::MAX as usize {
-        return None;
-    }
-    // SAFETY: the caller supplies the readable buffer for this call.
-    let bytes = unsafe { std::slice::from_raw_parts(bytes, len) };
-    std::str::from_utf8(bytes)
-        .ok()
-        .filter(|input| !input.contains('\0'))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_pictures_trim() {
-    let _ = catch_unwind(|| {
-        if let Some(store) = STORE.get() {
-            store.trim();
-        }
-    });
 }
 
 /// Returns the UTF-8 JSON length. Copies the JSON when the output buffer fits.

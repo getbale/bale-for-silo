@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 
 use bale_core::home_layout::{self, Editor, RowPreview};
+use bale_core::region_formats::Grouping;
 use ui::home_sections_content::{Content, Mode as Drawn, Row};
 
 use super::{HomeSectionsPage, Mode, Pill};
-use crate::number::Grouping;
 
 pub const TITLE: &str = "Customize Home";
 

@@ -8,7 +8,8 @@ use crate::layout_tokens::{LayoutTokensTable, clamp_dotnet, max_dotnet, min_dotn
 
 const PAGE_BACKGROUND: u32 = 0xFF0C_0D10;
 const TEXT_PRIMARY: u32 = 0xFFFF_FFFF;
-const ACCENT_DEFAULT: u32 = 0xFFE3_B54B;
+/// Bale's own accent.
+pub const ACCENT_DEFAULT: u32 = 0xFFE3_B54B;
 const DIALOG_SURFACE: u32 = 0xFF1B_1D22;
 const PANEL_SURFACE: u32 = 0xFF1C_1E23;
 const ACCENT_TINT_OPACITY: f64 = 0.20;
@@ -25,7 +26,7 @@ fn hex_nibble(unit: u16) -> Option<u32> {
     }
 }
 
-/// Parses `#RGB` or `#RRGGBB` into `0xFFRRGGBB` (matching `AccentMark.Parse`).
+/// Parses `#RGB` or `#RRGGBB` into `0xFFRRGGBB` ; None for anything else.
 pub fn accent_parse_utf16(chars: &[u16]) -> Option<u32> {
     if (chars.len() != 4 && chars.len() != 7) || chars[0] != b'#' as u16 {
         return None;
@@ -337,35 +338,69 @@ mod tests {
         assert_eq!(accent_ink_on(0xFF79_7979), 0xFF00_0000);
     }
 
+    /// The colours of ui-layout-gen.py (docs/ui), with its 20% accent-tinted surfaces.
     #[test]
-    fn accent_mark_matches_spec_examples() {
-        assert_eq!(accent_from_server_color(Some(&utf16("#123"))), 0xFF64_6F7A);
-        assert_eq!(
-            accent_from_server_color(Some(&utf16("#112233"))),
-            0xFF64_6F7A
-        );
-        assert_eq!(
-            accent_from_server_color(Some(&utf16("#212121"))),
-            0xFF6F_6F6F
-        );
-        assert_eq!(
-            accent_from_server_color(Some(&utf16("#001050"))),
-            0xFF66_7096
-        );
-        assert_eq!(
-            accent_from_server_color(Some(&utf16("#8a0011"))),
-            0xFFAD_4C58
-        );
-        assert_eq!(accent_from_server_color(Some(&utf16("#fff"))), 0xFFFF_FFFF);
-        assert_eq!(
-            accent_from_server_color(Some(&utf16("#E3B54B"))),
-            ACCENT_DEFAULT
-        );
-        assert_eq!(accent_from_server_color(None), ACCENT_DEFAULT);
-        assert_eq!(
-            accent_from_server_color(Some(&utf16("#XYZ"))),
-            ACCENT_DEFAULT
-        );
+    fn a_mark_is_the_first_lighter_accent_that_can_be_seen() {
+        for (source, expected) in [
+            (Some("#123"), 0xFF64_6F7A),
+            (Some("#112233"), 0xFF64_6F7A),
+            (Some("#212121"), 0xFF6F_6F6F),
+            (Some("#001050"), 0xFF66_7096),
+            (Some("#8a0011"), 0xFFAD_4C58),
+            (Some("#fff"), 0xFFFF_FFFF),
+            (Some("#E3B54B"), ACCENT_DEFAULT),
+            (None, ACCENT_DEFAULT),
+            (Some("#12345678"), ACCENT_DEFAULT),
+            (Some("#XYZ"), ACCENT_DEFAULT),
+            (Some("112233"), ACCENT_DEFAULT),
+        ] {
+            let units = source.map(utf16);
+            let mark = accent_from_server_color(units.as_deref());
+            assert_eq!(mark, expected, "{source:?}");
+        }
+    }
+
+    /// `accent_set()` of the same.
+    #[test]
+    fn a_backdrop_keeps_the_hue_and_carries_white_text() {
+        for (source, expected) in [
+            (Some("#123"), 0xFF26_4C73),
+            (Some("#212121"), 0xFF73_7373),
+            (Some("#001050"), 0xFF22_3273),
+            (Some("#8a0011"), 0xFF8A_2935),
+            (Some("#fff"), 0xFF76_7677),
+            (Some("#000"), 0xFF73_7373),
+            (Some("#F59E0B"), 0xFF92_6E30),
+            (Some("#EF4444"), 0xFFCC_3D3D),
+            (Some("#64748B"), 0xFF64_748B),
+            (Some("#10B981"), 0xFF2B_8568),
+            (Some("#2BB3E8"), 0xFF31_7E9D),
+            (Some("#E3B54B"), 0xFF89_6E31),
+            (None, 0xFF89_6E31),
+        ] {
+            let units = source.map(utf16);
+            let backdrop = accent_backdrop_from_server_color(units.as_deref());
+            assert_eq!(backdrop, expected, "{source:?}");
+        }
+    }
+
+    /// Colours with what C# made of them: parsed, for marks, and for text. No backdrop is too light for white text.
+    #[test]
+    fn any_text_gives_the_colours_it_always_gave() {
+        type Row = (String, Option<String>, String, String);
+        let rows = include_str!("../tests/fixtures/accents.json");
+        let rows: Vec<Row> = serde_json::from_str(rows).unwrap();
+        assert!(rows.len() > 200);
+        let hex = |argb: u32| format!("{argb:08X}");
+        for (source, parsed, mark, text) in rows {
+            let units = utf16(&source);
+            assert_eq!(accent_parse_utf16(&units).map(hex), parsed, "{source}");
+            let units = Some(units.as_slice());
+            assert_eq!(hex(accent_from_server_color(units)), mark, "{source}");
+            assert_eq!(hex(accent_text_from_server_color(units)), text, "{source}");
+            let backdrop = luminance(accent_backdrop_from_server_color(units));
+            assert!(1.05 / (backdrop + 0.05) >= 4.5, "{source}");
+        }
     }
 
     #[test]

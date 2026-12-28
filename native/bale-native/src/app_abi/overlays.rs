@@ -30,6 +30,7 @@ use super::overlay_notices::{Places, StatusLine, Toasts};
 use super::run::{self, Common};
 use super::timers::Waiting;
 use super::window;
+use crate::console;
 
 /// Tells the host something, as `Tell`'s JSON. It may ask the layer in turn, and move the focus.
 pub type Tells = extern "C" fn(json: *const u8, length: usize);
@@ -109,7 +110,6 @@ pub fn ask(ask: Ask) -> i64 {
             height,
             scale,
         })),
-        Ask::Accent { accent } => step(Event::Accent(accent)),
         Ask::Toast {
             title,
             detail,
@@ -120,28 +120,16 @@ pub fn ask(ask: Ask) -> i64 {
                 detail,
                 kind,
             };
-            return asked(Asker::Host, Asked::Toast(toast));
+            return asked(Asker::Window, Asked::Toast(toast));
         }
         Ask::IsShowing { toast } => {
             return with(|layer| layer.state.is_showing(toast)).map_or(0, i64::from);
         }
         Ask::HideToast { toast } => step(Event::HideToast { toast }),
         Ask::Power { is_on } => step(Event::Power(is_on)),
-        Ask::Leave => return asked(Asker::Host, Asked::Dialog(Dialog::leave())),
-        Ask::SignOut {
-            title,
-            text,
-            confirm,
-        } => {
-            let dialog = Dialog::sign_out(title, text, confirm);
-            return asked(Asker::Host, Asked::Dialog(dialog));
-        }
-        Ask::CloseQuestion { number } => step(Event::QuestionLeft { number }),
         Ask::IsOpen => return with(|layer| layer.state.is_open()).map_or(0, i64::from),
         Ask::Back => return i64::from(take(Overlays::back)),
         Ask::HasFocus { has_focus } => step(Event::HasFocus(has_focus)),
-        Ask::Code { number, svg } => step(Event::Code { number, svg }),
-        Ask::LinkOpened { number, is_opened } => step(Event::LinkOpened { number, is_opened }),
         #[cfg(feature = "debug-probes")]
         Ask::CardStatus { text } => {
             let page = run::shown_page();
@@ -156,6 +144,22 @@ pub fn ask(ask: Ask) -> i64 {
 /// What a page asks.
 pub fn of_page(app: u64, asked: Asked) {
     self::asked(Asker::Page(app), asked);
+}
+
+/// The window can ask something: the layer is there.
+pub fn is_there() -> bool {
+    with(|_| ()).is_some()
+}
+
+/// Asks this for the window, which hears the answer with [`window::answered`]. None: it is open already, or can't be.
+pub fn ask_for_window(dialog: Dialog) -> Option<u64> {
+    let number = guarded(|| asked(Asker::Window, Asked::Dialog(dialog)))?;
+    u64::try_from(number).ok().filter(|number| *number > 0)
+}
+
+/// What the window asked closes without an answer.
+pub fn close_question(number: u64) {
+    guarded(|| step(Event::QuestionLeft { number }));
 }
 
 /// This page left the screen, or is about to.
@@ -180,6 +184,9 @@ fn asked(asker: Asker, asked: Asked) -> i64 {
         return 0;
     };
     tell(&Tell::Look);
+    if let Some(accent) = window::mark() {
+        step(Event::Accent(accent));
+    }
     let event = Event::Asked {
         number,
         asker,
@@ -317,16 +324,15 @@ fn carry_out(step: Step) {
         Step::Tell { app, told } => {
             run::guarded(app, || run::tell(app, Common::Told(told)));
         }
-        Step::Answer { number, answer } => tell(&Tell::Answer { number, answer }),
+        Step::Answer { number, answer } => window::answered(number, answer),
         Step::AnswerSoon { number, as_label } => {
             log::write(&format!(
                 "dialog could not open; answered {as_label} as Back would"
             ));
             step_soon(Event::AnswerNow { number });
         }
-        Step::MakeCode { number, address } => tell(&Tell::MakeCode { number, address }),
         Step::Picture { number, url } => picture(number, &url),
-        Step::OpenLink { number, address } => tell(&Tell::OpenLink { number, address }),
+        Step::OpenLink { number, address } => open_link(number, &address),
         Step::Wait {
             timer,
             ticket,
@@ -367,6 +373,28 @@ pub fn tell(tell: &Tell) {
         Tell::GiveFocusBack | Tell::Closed => window::layer_closes(),
         _ => {}
     }
+}
+
+/// In the system's browser, Microsoft Edge on Xbox.
+fn open_link(number: u64, address: &str) {
+    let Some(console) = console::here() else {
+        step_soon(Event::LinkOpened {
+            number,
+            is_opened: false,
+        });
+        return;
+    };
+    console.open_link(address, move |opened| {
+        match opened {
+            Ok(true) => {}
+            Ok(false) => {
+                console.log("About link: the system browser did not open the address.");
+            }
+            Err(code) => console.log(&format!("About link launch: 0x{code:08X}")),
+        }
+        let is_opened = opened.unwrap_or_default();
+        guarded(|| step(Event::LinkOpened { number, is_opened }));
+    });
 }
 
 /// Gets a picture, later: its circle has an initial meanwhile.

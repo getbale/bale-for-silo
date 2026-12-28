@@ -36,6 +36,8 @@ fn a_new_device_asks_who_is_watching_and_offers_to_remember() {
 
 #[test]
 fn the_white_is_a_whole_number_and_the_default_is_no_value() {
+    // The default first, then from dim to bright, all in the player's range of 80 to 400.
+    assert_eq!(SDR_WHITES, [100, 80, 120, 150, 200, 250, 300]);
     let (stores, settings, _) = new_device();
     assert_eq!(sdr_white_nits(&stores), 100);
     for nits in SDR_WHITES.into_iter().filter(|nits| *nits != 100) {
@@ -63,6 +65,28 @@ fn the_white_is_a_whole_number_and_the_default_is_no_value() {
         assert_eq!(sdr_white_nits(&stores), 100);
     }
     assert_eq!(sdr_white_nits(&broken_device()), 100);
+}
+
+#[test]
+fn a_row_of_the_picker_is_a_white_by_its_number() {
+    for nits in SDR_WHITES {
+        assert_eq!(white_of_row(Some(&nits.to_string())), nits);
+    }
+    for (id, nits) in [
+        (Some("0150"), 150),
+        (None, 100),
+        (Some(""), 100),
+        (Some("+150"), 100),
+        (Some(" 150"), 100),
+        (Some("150.0"), 100),
+        (Some("175"), 100),
+        (Some("99999999999"), 100),
+        (Some("default"), 100),
+        (Some("1e2"), 100),
+        (Some("-80"), 100),
+    ] {
+        assert_eq!(white_of_row(id), nits, "{id:?}");
+    }
 }
 
 #[test]

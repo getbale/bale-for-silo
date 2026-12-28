@@ -18,7 +18,7 @@ Layout and look are not listed here: `docs/ui/ui-spec.md` is their source.
   the fork's fallback when its open-time probe fails.
 - **SDR Brightness:** Settings › Playback › HDR on SDR TVs offers a device-wide, persisted SDR white for the console
   tone map of HDR video on an SDR TV: Default (100 nits) or 80/120/150/200/250/300 nits, sent as the fork's
-  `bale_tonemap_white_nits` to Bale's stage and rav1g's display pass (owner, 2026-11-24; `SdrBrightness`,
+  `bale_tonemap_white_nits` to Bale's stage and rav1g's display pass (owner, 2026-11-24; `SDR_WHITES`,
   docs/gpu-tone-map.md). The official apps never tone-map on the device, so they have no such row.
 - **Calendar focus** follows the selection: the selected pill/day, then the first card, with
   per-row memory.

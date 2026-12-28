@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Bale.Core.Browse;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
@@ -30,33 +28,16 @@ public sealed class AppPageTests
     [Fact]
     public void WhatHappensIsToldAsThePageReadsIt()
     {
-        var numbers = new NumberFormatInfo { NumberGroupSeparator = ",", NumberGroupSizes = [3, 2] };
         var samples = Samples("host.json");
-        Same(samples["attach"]!, Encoding.UTF8.GetString(
-            AppPage.Attach(0xFF80C0FF, 0xFF4CAF50, numbers, new DateOnly(2026, 12, 26),
-                new LocalTime("Europe/Berlin", new[] { (-2209161600L, 53), (1711846800L, 120) }, "h:mm tt", ":", "AM", "PM"),
-                new KnownArtwork(3, false, EpisodeImagePreference.HideUnwatched),
-                new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de"),
-                tomorrow: 1798326000,
-                new OnThisXbox(OpensLastProfile: true, 150, UsesXboxCaptions: true,
-                    new SystemCaptionStyle("#ffff00", 75, 1.5, SystemCaptionFont.ProportionalWithSerifs, SystemCaptionEdge.Uniform),
-                    BufferingQualityMode.Ask, "#e5a00d", "#80c0ff"))));
+        Same(samples["attach"]!,
+            AppPage.Attach(playback: new AppPlayback(new ClientAudioCapabilities(["aac", "eac3"]), "de")),
+            AppPage.Attach(settings: new PlayerSettings(UsesXboxCaptions: true, BufferingQualityMode.Ask)),
+            AppPage.Attach(settings: new PlayerSettings(UsesXboxCaptions: false, BufferingQuality: null)));
         Same(samples["told"]!,
             AppPage.Told("field_text", json => json.WriteString("text", "a film ")),
-            AppPage.Told("day", json => AppPage.WriteDay(json, "2026-11-02T03:00:00Z", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
-            AppPage.Told("day", json => AppPage.WriteDay(json, "soon", TimeZoneInfo.Utc, CultureInfo.GetCultureInfo("en-US"))),
-            AppPage.Told("link", json => json.WriteBoolean("opened", true)),
             AppPage.Told("pick_file", json => json.WriteString("file", "file")),
             AppPage.Told("play", json => json.WriteNumber("start", 12.5)),
             AppPage.Told("play", json => json.WriteNull("start")),
-            AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "uses_xbox_captions", isKept: false, "true")),
-            AppPage.Told("setting_kept", json => AppPage.WriteSettingKept(json, "accent", isKept: true, null)),
-            AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style",
-                new(Font: SystemCaptionFont.Casual, Edge: SystemCaptionEdge.Raised, BackgroundColor: "#000000", BackgroundOpacity: 0))),
-            AppPage.Told("caption_style", json => AppPage.WriteCaptionStyle(json, "style", null)),
-            AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 7, "<svg/>")),
-            AppPage.Told("qr_code", json => AppPage.WriteQrCode(json, 8, svg: null)),
-            AppPage.Told("look", json => AppPage.WriteLook(json, 0xFF80C0FF, 0xFF4CAF50)),
             AppPage.Told("reachability", json => json.WriteBoolean("is_offline", true)),
             AppPage.Told("page_shown"));
     }
@@ -68,16 +49,5 @@ public sealed class AppPageTests
     {
         using var json = JsonDocument.Parse(tracks);
         Assert.Equal(new PlaybackSelection(file, audio, subtitle), AppPage.ReadTracks(json.RootElement));
-    }
-
-    [Theory]
-    [InlineData("2026-11-02T03:00:00Z", "Nov 1")]
-    [InlineData("2026-11-02T12:00:00+09:00", "Nov 1")]
-    [InlineData("2026-11-02T05:00:00Z", "Nov 2")]
-    public void ADayIsThatOfTheViewersTimeZone(string time, string day)
-    {
-        var zone = TimeZoneInfo.CreateCustomTimeZone("west", TimeSpan.FromHours(-5), null, null);
-        var told = AppPage.Told("day", json => AppPage.WriteDay(json, time, zone, CultureInfo.GetCultureInfo("en-US")));
-        Assert.Equal(day, JsonNode.Parse(told)!["day"]!.GetValue<string>());
     }
 }

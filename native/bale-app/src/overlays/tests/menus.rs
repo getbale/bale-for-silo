@@ -448,7 +448,7 @@ fn a_menu_goes_with_its_page_and_only_with_that() {
 fn a_question_takes_the_menus_place() {
     let mut layer = layer();
     let (number, _) = opens(&mut layer, three());
-    let question = asks_as(&mut layer, Asker::Host, Asked::Dialog(Dialog::leave())).1;
+    let question = asks_as(&mut layer, Asker::Window, Asked::Dialog(Dialog::leave())).1;
     assert!(matches!(question[..], [Step::OpenDialog { .. }]));
     assert_eq!(chooses(&mut layer, number, 0), []);
     assert_eq!(answers(&mut layer, Request::CloseMenu), []);

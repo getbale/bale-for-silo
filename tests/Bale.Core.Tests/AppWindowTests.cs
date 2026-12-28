@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -16,9 +15,6 @@ public sealed class AppWindowTests
     [Fact]
     public void WhatHappensIsToldAsTheWindowReadsIt() => Same(Samples("navigation.json")["events"]!,
         WindowEvent.Start(),
-        WindowEvent.SignOutAnswered(null),
-        WindowEvent.SignOutAnswered(true),
-        WindowEvent.LeaveDeclined(),
         WindowEvent.PlayReady(4),
         WindowEvent.Played(null),
         WindowEvent.Played(new("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 }),
@@ -46,9 +42,6 @@ public sealed class AppWindowTests
         Same(samples["answers"]!,
             WindowAnswer.Done(),
             WindowAnswer.Done(false));
-        Same(samples["facts"]!,
-            WindowAnswer.CalendarFacts("all", CultureInfo.GetCultureInfo("de-DE")),
-            WindowAnswer.LibraryFacts("{}", preserve: true));
         // Without anything, all of it is as it is by default.
         Assert.All(new[] { WindowAnswer.NotDone, WindowAnswer.Done(false) },
             answer => Assert.Equal("{}", Encoding.UTF8.GetString(answer)));
@@ -65,21 +58,14 @@ public sealed class AppWindowTests
         SystemEvent.Collected(1));
 
     [Fact]
-    public void WhatWindowsSaysOfTheNetworkIsAsRustReadsIt() => Same(new JsonArray(Samples("window.json")["network"]!.DeepClone()),
-        WindowAnswer.Network(isMetered: true, "cellular"));
+    public void WhetherTheConsolesCaptionsAreFollowedIsAsRustReadsIt() => Same(new JsonArray(Samples("window.json")["matched_captions"]!.DeepClone()),
+        WindowAnswer.MatchedCaptions(isKept: false, isOn: true));
 
-    /// <summary>20:00 UTC on the 17th is the 18th in the east, and 01:00 on the 18th still the 17th in the west.</summary>
+    /// <summary>A store that refuses leaves what counted, which the page then shows.</summary>
     [Fact]
-    public void ADayIsOnTheViewersCalendar()
-    {
-        var samples = Samples("window.json");
-        var asked = Assert.Single(samples["asks"]!.AsArray(), ask => (string?)ask!["ask"] == "local_day")!;
-        var moment = DateTimeOffset.FromUnixTimeSeconds((long)asked["time"]!);
-        var east = TimeZoneInfo.CreateCustomTimeZone("east", TimeSpan.FromHours(9), null, null);
-        Same(new JsonArray(samples["local_day"]!.DeepClone()), WindowAnswer.LocalDay(moment, east));
-        var west = TimeZoneInfo.CreateCustomTimeZone("west", TimeSpan.FromHours(-4), null, null);
-        Assert.Contains("\"day\":17", Encoding.UTF8.GetString(WindowAnswer.LocalDay(new(2026, 10, 18, 1, 0, 0, TimeSpan.Zero), west)));
-    }
+    public void WhatCountsIsSaidOfTheConsolesCaptions() => XboxSource.InOrder(
+        XboxSource.Method(Read("PagesWindow.Asks.cs"), "private static byte[]? MatchXboxCaptions("), "return null;",
+        "var isKept = client.SubtitleSettings.SetMatchDevice(isOn);", "MatchedCaptions(isKept, client.SubtitleSettings.MatchDevice)");
 
     /// <summary>What Rust knows of the connection replaces all that the player knew, and a start's estimate goes by it.</summary>
     [Fact]
@@ -110,15 +96,16 @@ public sealed class AppWindowTests
         Assert.Equal((null, null, false, (null, "none")), (speed.Schedule, speed.Connection, speed.Metered, speed.Tests));
     }
 
-    /// <summary>Rust hears of the network and of films from here, whatever thread they come on.</summary>
+    /// <summary>Rust hears of films from here, and has the network for the player, whatever thread asks.</summary>
     [Fact]
-    public void RustHearsOfTheNetworkAndOfFilms()
+    public void RustHearsOfFilmsAndSaysWhatTheNetworkIs()
     {
         var service = Read("ConnectionSpeedService.cs");
-        XboxSource.InOrder(XboxSource.Method(service, "internal static void Start()"), "ReadOffline();", "NetworkStatusChanged +=",
-            "Interlocked.Increment(ref _networkChanges);", "ReadOffline();", "bale_app_window_network_changed();");
         Assert.Contains("void MediaStarting() => bale_app_window_film(1);", service);
         Assert.Contains("void MediaEnded() => bale_app_window_film(0);", service);
+        Assert.Contains("bool DeviceOffline => bale_console_is_offline() != 0;", service);
+        Assert.Contains("int NetworkChanges => bale_console_network_changes();", service);
+        Assert.DoesNotContain("NetworkInformation", service);
     }
 
     [Fact]
@@ -141,7 +128,6 @@ public sealed class AppWindowTests
         var page = Read("HostedPage.cs");
         foreach (var ask in Samples("window.json")["asks"]!.AsArray().Where(ask => ask!["parts"] is not null))
             foreach (var part in ask!["parts"]!.AsArray()) Assert.Contains($"_parts.Contains(\"{part}\")", page);
-        foreach (var part in new[] { "local_time", "on_this_xbox" }) Assert.Contains($"_parts.Contains(\"{part}\")", page);
     }
 
     private static JsonNode Samples(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AppData", name)))!;

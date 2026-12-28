@@ -30,7 +30,7 @@ internal sealed record DebugFfmpegInputTuning(bool? ReadAhead = null, int? ReadS
 {
     internal const int MinimumReadSize = 16 * 1024;
     internal const int MaximumReadSize = 1024 * 1024;
-    // The fork's bale_tonemap_white_nits range (wrapper bale.77, the same as SdrBrightness's): it rejects more than 400
+    // The fork's bale_tonemap_white_nits range (wrapper bale.77): it rejects more than 400
     // and treats 1-79 as 80, so the override starts at 80.
     internal const int MinimumSdrWhiteNits = 80;
     internal const int MaximumSdrWhiteNits = 400;

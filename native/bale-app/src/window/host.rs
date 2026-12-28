@@ -1,14 +1,15 @@
-//! What the window asks the host for, as JSON. An [`Ask::Call`], [`Ask::Device`], [`Ask::Facts`], [`Ask::Attach`],
-//! [`Ask::PlayerBack`], [`Ask::Network`] or [`Ask::LocalDay`] is answered before the host returns; the others have no answer.
+//! What the window asks the host for, as JSON. An [`Ask::Call`], [`Ask::Attach`], [`Ask::MatchXboxCaptions`] or
+//! [`Ask::PlayerBack`] is answered before the host returns; the others have no answer.
 
 use bale_core::connection_speed::Known;
+use bale_core::viewer_settings::AskMode;
 use serde::{Deserialize, Serialize};
 
 use crate::coming_back::Why;
-use crate::host::Request;
+use crate::host::{Playback, Request};
 use crate::navigation::Visit;
 use crate::navigation::host::Call;
-use crate::navigation::target::{Needs, Target};
+use crate::navigation::target::Target;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "ask", rename_all = "snake_case")]
@@ -18,10 +19,10 @@ pub enum Ask<'a> {
     /// The open login or its profile is another one, or there is none any more. The host has it from the session, and its player
     /// goes by it from now on.
     Session,
-    /// What a new page starts with: [`Facts`](crate::navigation::target::Facts).
-    Facts(Needs),
-    /// A page comes on screen: [`Attach`](crate::host::Attach). Before it answers, the host says which colours count now.
+    /// A page comes on screen: [`KeptByHost`].
     Attach(Wanted),
+    /// The viewer wants subtitles as the Xbox's caption settings have them, or not: [`MatchedCaptions`].
+    MatchXboxCaptions { is_on: bool },
     /// Something that a page wants of the host.
     Request {
         page: u64,
@@ -60,20 +61,35 @@ pub enum Ask<'a> {
     Left { leave: u64 },
     /// A player that was closed goes back to its page.
     PlayerGoesBack,
-    /// What the system says of the network now: [`Network`](bale_core::connection_speed::Network).
-    Network,
     /// What is known of the connection to the server is something else: the player's starts go by it.
     Connection(&'a Known),
     /// The player's settings are read again: a start says whether the server's learned limit counts.
     ReadPlaybackSettings,
-    /// The day of this moment, in Unix seconds, on the viewer's calendar: [`LocalDay`].
-    LocalDay { time: i64 },
+    /// The viewer leaves Bale: the app ends.
+    Exit,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-pub struct LocalDay {
-    pub month: u32,
-    pub day: u32,
+/// What a page gets of the host as it comes on screen: what the player reads or keeps too.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct KeptByHost {
+    /// With [`Part::Playback`].
+    pub playback: Option<Playback>,
+    /// With [`Part::OnThisXbox`].
+    pub on_this_xbox: Option<PlayerSettings>,
+}
+
+/// Of [`OnThisXbox`](crate::host::OnThisXbox).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+pub struct PlayerSettings {
+    pub uses_xbox_captions: bool,
+    pub buffering_quality_mode: Option<AskMode>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct MatchedCaptions {
+    pub is_kept: bool,
+    /// What counts now, kept or not.
+    pub is_on: bool,
 }
 
 /// Who has what a screen reader reads.
@@ -93,20 +109,17 @@ pub struct Wanted {
     /// Which page, for the host's log.
     pub kind: String,
     pub parts: Vec<Part>,
-    /// The library that the page shows, for [`Request::SaveFilter`] and [`Request::Preserve`], which don't name it.
-    pub library: Option<Needs>,
 }
 
-/// A part of [`Attach`](crate::host::Attach), by its name there.
+/// What the host knows a page for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
-    /// The accent for texts. A page that is nobody's has none.
-    AccentText,
-    LocalTime,
-    Artwork,
+    /// The page is somebody's: whoever is signed in can't change under it.
+    Viewer,
+    /// It starts the player.
     Playback,
-    Tomorrow,
+    /// It is Settings.
     OnThisXbox,
 }
 
@@ -114,14 +127,10 @@ impl Wanted {
     pub fn of(page: u64, target: &Target) -> Self {
         let mut parts = Vec::new();
         if !target.is_nobodys() {
-            parts.push(Part::AccentText);
-        }
-        if target.reads_art() {
-            parts.push(Part::Artwork);
+            parts.push(Part::Viewer);
         }
         parts.extend_from_slice(match target {
-            Target::Calendar => &[Part::LocalTime],
-            Target::Title(_) => &[Part::Playback, Part::Tomorrow],
+            Target::Title(_) => &[Part::Playback],
             Target::Settings => &[Part::OnThisXbox],
             _ => &[],
         });
@@ -129,15 +138,12 @@ impl Wanted {
             page,
             kind: target.kind().into_owned(),
             parts,
-            library: target
-                .needs()
-                .filter(|needs| matches!(needs, Needs::Library { .. })),
         }
     }
 }
 
 impl Visit {
-    /// Completes what the host said for a page that comes on screen.
+    /// What the way here says to a page that comes on screen.
     pub fn complete(self, attach: &mut crate::host::Attach) {
         attach.current = self.is_current;
         attach.is_under_shell = self.is_under_shell;
@@ -165,7 +171,7 @@ pub fn is_for_reading(request: &Request) -> bool {
 mod tests {
     use std::time::Duration;
 
-    use bale_core::connection_speed::{Network, Schedule, Transport};
+    use bale_core::connection_speed::Schedule;
     use serde_json::json;
 
     use super::*;
@@ -178,62 +184,28 @@ mod tests {
 
     #[test]
     fn each_page_gets_what_it_needs() {
-        assert_eq!(parts(Target::Search), [Part::AccentText]);
-        assert_eq!(parts(Target::Home), [Part::AccentText, Part::Artwork]);
+        assert_eq!(parts(Target::Search), [Part::Viewer]);
+        assert_eq!(parts(Target::Home), [Part::Viewer]);
         assert_eq!(
             parts(Target::Title(Title::default())),
-            [
-                Part::AccentText,
-                Part::Artwork,
-                Part::Playback,
-                Part::Tomorrow
-            ]
+            [Part::Viewer, Part::Playback]
         );
-        assert_eq!(
-            parts(Target::Calendar),
-            [Part::AccentText, Part::Artwork, Part::LocalTime]
-        );
-        assert_eq!(
-            parts(Target::Settings),
-            [Part::AccentText, Part::OnThisXbox]
-        );
+        assert_eq!(parts(Target::Settings), [Part::Viewer, Part::OnThisXbox]);
         // Whoever is signed in can change under these.
         assert_eq!(parts(Target::ChangeAccount { is_sample: false }), []);
         assert_eq!(parts(Target::sign_in(Opens::Address, false)), []);
     }
 
     #[test]
-    fn a_librarys_page_says_whose_choices_it_keeps() {
-        let source = crate::grid_page::source::Source::Library {
-            library_id: "films".into(),
-            title: "Films".into(),
-            media_type: Some("movie".into()),
-        };
-        let library = |keeps_choices| {
-            let source = source.clone();
-            Wanted::of(
-                1,
-                &Target::Grid {
-                    source,
-                    keeps_choices,
-                },
-            )
-            .library
-        };
-        let kept = Needs::Library {
-            library_id: "films".into(),
-            media_type: Some("movie".into()),
-        };
-        assert_eq!((library(true), library(false)), (Some(kept), None));
-        assert_eq!(Wanted::of(1, &Target::Calendar).library, None);
-    }
-
-    #[test]
-    fn a_visit_completes_what_the_host_says() {
-        let samples = include_str!("../../tests/data/host.json");
-        let mut samples: serde_json::Value = serde_json::from_str(samples).unwrap();
-        let mut attach: crate::host::Attach =
-            serde_json::from_value(samples["attach"].take()).unwrap();
+    fn a_page_hears_how_the_viewer_came_to_it() {
+        let mut attach = crate::test_visit::attach();
+        attach.playback = Some(crate::host::Playback {
+            audio: serde_json::from_value(json!({ "decode_codecs": [] })).unwrap(),
+            audio_language: None,
+            display: None,
+            played: None,
+            saved_tracks: None,
+        });
         let visit = Visit {
             is_current: false,
             is_under_shell: true,
@@ -280,8 +252,9 @@ mod tests {
     fn what_the_window_asks_is_as_the_host_reads_it() {
         let samples = include_str!("../../tests/data/window.json");
         let samples: serde_json::Value = serde_json::from_str(samples).unwrap();
-        let day = Request::Day {
-            time: "2026-11-02T03:00:00Z".into(),
+        let mode = Request::SaveSetting {
+            setting: crate::host::Setting::BufferingQualityMode,
+            value: Some("ask".into()),
         };
         let asks = [
             Ask::Call(Call::ShellComes),
@@ -290,23 +263,20 @@ mod tests {
                 content_id: "film".into(),
                 library: None,
             }),
-            Ask::Facts(Needs::Library {
-                library_id: "7".into(),
-                media_type: None,
-            }),
-            Ask::Facts(Needs::Calendar),
             Ask::Attach(Wanted::of(4, &Target::Title(Title::default()))),
             Ask::Attach(Wanted::of(
                 5,
                 &Target::who_is_watching(false, Some("sam".into())),
             )),
             Ask::Attach(Wanted::of(6, &Target::sign_in(Opens::Address, false))),
+            Ask::Attach(Wanted::of(7, &Target::Settings)),
+            Ask::MatchXboxCaptions { is_on: true },
             Ask::Session,
             Ask::Request {
                 page: 4,
                 is_on_screen: true,
                 is_current: false,
-                request: &day,
+                request: &mode,
             },
             Ask::Closed { page: 4 },
             Ask::TakeFocus,
@@ -325,23 +295,41 @@ mod tests {
             Ask::ReleaseIdle { why: Why::Suspend },
             Ask::Left { leave: 1 },
             Ask::PlayerGoesBack,
-            Ask::Network,
             Ask::Connection(&Known::default()),
             Ask::Connection(&known()),
             Ask::ReadPlaybackSettings,
-            Ask::LocalDay {
-                time: 1_792_267_200,
-            },
+            Ask::Exit,
         ];
         assert_eq!(json!(asks), samples["asks"]);
-        let network: Network = serde_json::from_value(samples["network"].clone()).unwrap();
-        let expected = Network {
-            is_metered: true,
-            transport: Transport::Cellular,
+        let captions: MatchedCaptions =
+            serde_json::from_value(samples["matched_captions"].clone()).unwrap();
+        let refused = MatchedCaptions {
+            is_kept: false,
+            is_on: true,
         };
-        assert_eq!(network, expected);
-        let day: LocalDay = serde_json::from_value(samples["local_day"].clone()).unwrap();
-        assert_eq!((day.month, day.day), (10, 18));
+        assert_eq!(captions, refused);
+    }
+
+    #[test]
+    fn what_the_host_keeps_is_understood() {
+        #[derive(Deserialize)]
+        struct Samples {
+            attach: [KeptByHost; 3],
+        }
+        let samples = include_str!("../../tests/data/host.json");
+        let Samples { attach } = serde_json::from_str(samples).unwrap();
+        let [title, settings, quiet] = attach;
+        let playback = title.playback.unwrap();
+        let audio = json!({ "decode_codecs": ["aac", "eac3"] });
+        assert_eq!(playback.audio, serde_json::from_value(audio).unwrap());
+        assert_eq!(playback.audio_language.as_deref(), Some("de"));
+        assert!(title.on_this_xbox.is_none() && settings.playback.is_none());
+        let expected = PlayerSettings {
+            uses_xbox_captions: true,
+            buffering_quality_mode: Some(AskMode::Ask),
+        };
+        assert_eq!(settings.on_this_xbox, Some(expected));
+        assert_eq!(quiet.on_this_xbox, Some(PlayerSettings::default()));
     }
 
     #[test]

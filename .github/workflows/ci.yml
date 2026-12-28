@@ -751,12 +751,9 @@ jobs:
               'bale_core_segment_throughput_reset', 'bale_core_segment_throughput_observe', 'bale_core_segment_throughput_kbps',
               'bale_core_layout_abi_version', 'bale_core_layout_tokens_compute',
               'bale_core_layout_fill_positions', 'bale_core_layout_snap',
-              'bale_core_layout_accent_parse', 'bale_core_layout_accent_from_server_color',
-              'bale_core_layout_accent_text_from_server_color',
               'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result',
               'bale_core_login_change', 'bale_core_login_known', 'bale_core_login_listen', 'bale_core_login_end_shown', 'bale_core_app_client',
               'bale_core_api_page', 'bale_core_api_free', 'bale_core_titles_forget', 'bale_core_titles_note_change',
-              'bale_core_pictures_open', 'bale_core_pictures_trim',
               'bale_core_player_open', 'bale_core_player_ask', 'bale_core_player_played_tracks', 'bale_core_player_call_off',
               'bale_core_player_close')
             # Frame delivery and the picture cache's counters are debug-server code only (Cargo feature debug-probes).

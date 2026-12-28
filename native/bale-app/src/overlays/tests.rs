@@ -9,6 +9,7 @@ mod toasts;
 
 use ui::input::Press;
 
+use super::dialogs::Dialog;
 use super::*;
 use crate::host::Request;
 

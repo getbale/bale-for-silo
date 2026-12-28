@@ -1,4 +1,13 @@
 {
+ "caption_style": {
+  "background_color": null,
+  "background_opacity": 0,
+  "edge": "uniform",
+  "font": "proportional_without_serifs",
+  "font_color": "#ffff00",
+  "font_opacity": 75,
+  "font_scale": 1.5
+ },
  "claims": {
   "capabilities": {
    "audio_decode_codecs": [

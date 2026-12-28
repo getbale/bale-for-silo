@@ -4,6 +4,7 @@
 //! button focus starts on: the safe one on a dialog that destroys something.
 
 use crate::input::Action;
+use crate::qr::QrCode;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Button {
@@ -22,11 +23,11 @@ pub struct Places {
     pub button_radius: f32,
 }
 
-/// The link dialog's body: the QR code as an SVG (dark modules on a clear field) in a white frame, the
+/// The link dialog's body: the QR code in a white frame, the
 /// address under it. Then the frame's side, corner radius and padding, the address's width at most, the gap.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Qr {
-    pub svg: String,
+    pub code: QrCode,
     pub address: String,
     pub frame: f32,
     pub radius: f32,

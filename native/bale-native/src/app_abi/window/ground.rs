@@ -19,7 +19,7 @@ struct Recipe {
 
 #[derive(Default)]
 pub struct Gradient {
-    /// None before the host has said it.
+    /// None before the first page comes.
     pub backdrop: Option<u32>,
     /// The app is in the background, and nothing is drawn.
     pub is_away: bool,

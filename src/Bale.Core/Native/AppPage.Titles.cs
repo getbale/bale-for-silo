@@ -24,9 +24,6 @@ public sealed partial class AppPage
         else json.Record("display", display, BaleCoreJson.Default.DisplayVersionMatch);
     }
 
-    /// <summary>Whether an app took the link that the page gave.</summary>
-    public void TellLink(bool opened) => Tell("link", json => json.WriteBoolean("opened", opened));
-
     /// <summary>
     /// The title that the page has just asked the host to do something with, as the page has it; null when it has none with this id.
     /// </summary>

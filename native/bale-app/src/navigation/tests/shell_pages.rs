@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::grid_page::source::Source;
+use crate::navigation::target::Needs;
 use crate::shell::root::Entry as Way;
 
 #[test]
@@ -46,10 +47,11 @@ fn a_librarys_browse_keeps_its_choices() {
     let browse = Target::of_root(Root::Grid {
         source: library(Some("movie")),
     });
-    let needs = serde_json::to_value(browse.needs().unwrap()).unwrap();
-    let wanted =
-        serde_json::json!({ "of": "library", "library_id": "films", "media_type": "movie" });
-    assert_eq!(needs, wanted);
+    let wanted = Needs::Library {
+        library_id: "films".to_owned(),
+        media_type: Some("movie".to_owned()),
+    };
+    assert_eq!(browse.needs(), Some(wanted));
     let history = Root::Grid {
         source: Source::History {},
     };

@@ -40,7 +40,6 @@ public sealed partial class App : Application
         ConsoleFacts.Begin();
         if (Window.Current.Content is null)
         {
-            PictureStore.Open();
             if (DeviceIdentity.IsXbox)
             {
                 // Draw edge to edge so artwork reaches the TV's edges; pages keep text inside the safe area themselves.
