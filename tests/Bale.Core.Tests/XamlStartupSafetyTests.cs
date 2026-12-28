@@ -67,7 +67,7 @@ public sealed class XamlStartupSafetyTests
 
         var onLaunched = appSource[onLaunchedStart..];
         var applyAt = onLaunched.IndexOf("DebugLayoutPreview.ApplySaved(() => Resources);", StringComparison.Ordinal);
-        var navigateAt = onLaunched.IndexOf("StartPage.Open(frame);", StringComparison.Ordinal);
+        var navigateAt = onLaunched.IndexOf("PagesWindow.Start();", StringComparison.Ordinal);
         Assert.True(applyAt >= 0, "OnLaunched must apply saved layout previews via a lazy Resources getter.");
         Assert.True(navigateAt > applyAt, "Layout previews must apply before the first page opens.");
 
@@ -272,39 +272,13 @@ public sealed class XamlStartupSafetyTests
     }
 
     [Fact]
-    public void PagesWithoutArtworkShowTheAccentGradient()
-    {
-        // ui-tokens.md §2.2, Accent gradient.
-        Assert.Contains("AccentGradient.Attach(Root);", File.ReadAllText(Path.Combine(XboxSrcRoot, "RustAppPage.xaml.cs")));
-        var gradient = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "AccentGradient.cs"));
-        Assert.Contains("showFallback: visible => host.Fill = visible ? LayoutV2.Surface : null", gradient);
-        Assert.Contains("ProfileAccent.Changed -= Show;", gradient);
-    }
-
-    [Fact]
     public void NoPageSitsOnPureBlackExceptThePlayer()
     {
         foreach (var file in Directory.GetFiles(XboxXamlRoot, "*Page.xaml").Where(file => Path.GetFileName(file) != "PlayerPage.xaml"))
         {
             var background = (string?)XDocument.Load(file).Root!.Attribute("Background");
-            Assert.True(background is null or "{StaticResource SkylinePageBackground}", $"{Path.GetFileName(file)}: {background}");
+            Assert.True(background is null, $"{Path.GetFileName(file)}: {background}");
         }
-    }
-
-    [Fact]
-    public void DitheredWashParticipatesInUiResidencyAndDetachesVisualsBeforeReleasingSurfaces()
-    {
-        var source = File.ReadAllText(Path.Combine(XboxSrcRoot, "Services", "DitheredGradient.cs"));
-        Assert.Contains("UiResidency.Register(host, this);", source);
-        Assert.Contains("host.Unloaded += OnUnloaded;", source);
-        var release = ExtractMethodBody(source, "public UiResourceCounts Release()");
-        Assert.Contains("_pending?.Cancel();", release);
-        var detachAt = release.IndexOf("ElementCompositionPreview.SetElementChildVisual(_host, null);", StringComparison.Ordinal);
-        var releaseAt = release.IndexOf("Remove(_outgoing);", StringComparison.Ordinal);
-        Assert.True(detachAt >= 0 && releaseAt > detachAt);
-        Assert.Contains("Remove(_current);", release);
-        Assert.Contains("_showFallback?.Invoke(true);", release);
-        Assert.DoesNotMatch(@"(?:Visual|_root)\.(?:Dispose|Close)\(", source);
     }
 
     [Fact]

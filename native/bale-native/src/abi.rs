@@ -40,6 +40,7 @@ use ui::win::home::{self, HomeView};
 use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, LandingView};
 use ui::win::ms_since_process_start;
+use ui::win::over_page;
 use ui::win::player::{self, PlayerView};
 use ui::win::profiles::{self, ProfilesView};
 use ui::win::settings::{self, SettingsView};
@@ -48,7 +49,7 @@ use ui::win::signin::{self, SignInView};
 #[cfg(feature = "debug-probes")]
 use ui::win::{UiThread, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows_core::{IInspectable, Interface, Result};
+use windows_core::{HRESULT, IInspectable, Interface, Result};
 use windows_numerics::Vector3;
 
 use crate::Reply;
@@ -68,7 +69,7 @@ mod app_abi;
 mod player_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 82;
+const ABI_VERSION: u32 = 87;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -102,6 +103,8 @@ enum Kind {
     Calendar,
     HomeSections,
     Shell,
+    /// A page that couldn't be drawn: there is only what stands over it.
+    Failed,
 }
 
 impl Kind {
@@ -120,6 +123,7 @@ impl Kind {
             Self::Calendar => calendar::installed(),
             Self::HomeSections => home_sections::installed(),
             Self::Shell => shell::installed(),
+            Self::Failed => over_page::installed(),
         }
     }
 
@@ -147,6 +151,8 @@ struct Open {
     container: ContainerVisual,
     /// Over what the page draws, for its bar.
     bar: ContainerVisual,
+    /// Over both, for what stands in the page's place.
+    over: ContainerVisual,
     /// The XAML slot owns the last frame through its outgoing animation.
     leave_visual: bool,
     /// Physical pixels to the host's unit, and the folder with `Fonts`: the host's text fields are drawn with them.
@@ -241,7 +247,10 @@ fn place_of(handle: u64) -> Place {
 
 fn close(place: Place) {
     match place {
-        Place::Page => uninstall_page(),
+        Place::Page => {
+            let page = STATE.with_borrow(|state| Some(state.open.as_ref()?.leave_visual));
+            uninstall_page(page == Some(true));
+        }
         Place::Shell => shell::uninstall(),
     }
     // Dropped outside the borrow.
@@ -262,10 +271,15 @@ fn close(place: Place) {
     }
 }
 
-fn uninstall_page() {
+/// `leaves_visual`: what is drawn stays.
+fn uninstall_page(leaves_visual: bool) {
     // The page's text fields go with it, first: their system parts call back.
     ui::win::entry::set_hooks(None);
-    ui::win::fields::uninstall();
+    if leaves_visual {
+        ui::win::fields::leave();
+    } else {
+        ui::win::fields::uninstall();
+    }
     #[cfg(feature = "debug-probes")]
     home::uninstall();
     grid::uninstall();
@@ -279,6 +293,7 @@ fn uninstall_page() {
     calendar::uninstall();
     home_sections::uninstall();
     backbar::uninstall();
+    over_page::uninstall();
 }
 
 /// The size in physical pixels, if the host's numbers make one.
@@ -400,57 +415,75 @@ unsafe fn open_page(
         else {
             return E_INVALIDARG;
         };
-        let open = STATE.with_borrow_mut(|state| state.at(place).as_ref().map(|open| open.kind));
-        if let Some(kind) = open {
-            if kind.installed() {
-                return E_ILLEGAL_STATE;
-            }
-            // A panic ended that page.
-            close(place);
-        }
-        match open_in(compositor, container, size, scale, Path::new(assets), make) {
+        let ground = compositor.cast().and_then(|compositor| {
+            Ok(Ground {
+                compositor,
+                container: container.cast()?,
+                size,
+                scale,
+                assets: Path::new(assets),
+            })
+        });
+        match ground.and_then(|ground| open_on(&ground, place, make)) {
             Ok(opened) => {
                 // SAFETY: checked non-null; writable as the caller promises.
                 unsafe { handle.write(opened) };
                 OK
             }
-            Err(error) => {
-                // make can install the renderer before attachment fails. No handle will reach the host.
-                close(place);
-                log::write(&format!("no page: {error}"));
-                error.code().0
-            }
+            Err(error) => error.code().0,
         }
     })
 }
 
-fn open_in(
-    compositor: &IInspectable,
-    container: &IInspectable,
+/// Where a page opens.
+struct Ground<'a> {
+    compositor: Compositor,
+    container: ContainerVisual,
+    /// In physical pixels, of which the host's unit has `scale`.
     size: (f32, f32),
     scale: f32,
-    assets: &Path,
-    make: impl FnOnce(&Host) -> Result<Kind>,
-) -> Result<u64> {
+    assets: &'a Path,
+}
+
+/// Opens a page that `make` draws, and gives its handle.
+fn open_on(ground: &Ground, place: Place, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<u64> {
+    let open = STATE.with_borrow_mut(|state| state.at(place).as_ref().map(|open| open.kind));
+    if let Some(kind) = open {
+        if kind.installed() {
+            return Err(HRESULT(E_ILLEGAL_STATE).into());
+        }
+        // A panic ended that page.
+        close(place);
+    }
+    open_in(ground, make).inspect_err(|error| {
+        // make can install the renderer before attachment fails. No handle will reach the host.
+        close(place);
+        log::write(&format!("no page: {error}"));
+    })
+}
+
+fn open_in(ground: &Ground, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<u64> {
+    let (size, scale) = (ground.size, ground.scale);
+    let (compositor, container) = (ground.compositor.clone(), ground.container.clone());
     #[cfg(feature = "debug-probes")]
     let (asked, started) = (ms_since_process_start(), Instant::now());
-    let compositor: Compositor = compositor.cast()?;
-    let container: ContainerVisual = container.cast()?;
     let root = compositor.CreateContainerVisual()?;
     to_host_units(&root, scale)?;
-    let (drawn, bar) = (
+    let (drawn, bar, over) = (
+        compositor.CreateContainerVisual()?,
         compositor.CreateContainerVisual()?,
         compositor.CreateContainerVisual()?,
     );
-    root.Children()?.InsertAtTop(&drawn)?;
-    root.Children()?.InsertAtTop(&bar)?;
+    for layer in [&drawn, &bar, &over] {
+        root.Children()?.InsertAtTop(layer)?;
+    }
     let handle = STATE.with_borrow(|state| state.opened + 1);
     let kind = make(&Host {
         compositor,
         root: drawn,
         over: container.clone(),
         size,
-        assets,
+        assets: ground.assets,
         handle,
     })?;
     container.Children()?.InsertAtTop(&root)?;
@@ -463,9 +496,10 @@ fn open_in(
             root,
             container,
             bar,
+            over,
             leave_visual: false,
             scale,
-            assets: assets.to_path_buf(),
+            assets: ground.assets.to_path_buf(),
             field_keys: std::collections::HashSet::new(),
             gate: HoldGate::default(),
             presses: Presses::default(),
@@ -492,6 +526,9 @@ pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i3
 
 fn key_reply(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
     if let Some(reply) = app_abi::key_of_back(handle, key, is_down != 0, is_repeat != 0) {
+        return reply as i32;
+    }
+    if let Some(reply) = app_abi::key_over_page(handle, key, is_down != 0, is_repeat != 0) {
         return reply as i32;
     }
     // A text field with focus gets each key first, outside the page's borrow: the system calls back.
@@ -541,7 +578,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
         if !is_down && open.field_keys.remove(&key) {
             return Reply::Handled as i32;
         }
-        if open.kind == Kind::Shell {
+        if matches!(open.kind, Kind::Shell | Kind::Failed) {
             // Its keys act as they go down, and the state had them.
             return Reply::NotHandled as i32;
         }
@@ -670,7 +707,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                 ),
                 None => return E_UNEXPECTED,
             },
-            Kind::Shell => return Reply::NotHandled as i32,
+            Kind::Shell | Kind::Failed => return Reply::NotHandled as i32,
             Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PicturesMove::Nothing,
@@ -786,6 +823,7 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Calendar => calendar::with(what, |view| work(view)),
         Kind::HomeSections => home_sections::with(what, |view| work(view)),
         Kind::Shell => shell::with(what, |view| work(view)),
+        Kind::Failed => Some(()),
     };
     if done.is_some() { OK } else { E_UNEXPECTED }
 }
@@ -823,6 +861,7 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
         ui::win::fields::with("resize", |layer| layer.set_scale(scale));
         if open.kind.place() == Place::Page {
             backbar::resize(&open.bar, size);
+            over_page::resize(size);
         }
         either(open, "resize", |view| view.resize(size))
     });
@@ -851,6 +890,10 @@ pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
             view.recover();
             Ok(())
         });
+        over_page::with("over the page check", |view| {
+            view.recover();
+            Ok(())
+        });
         either(open, "resume", |view| {
             view.check_device();
             Ok(())
@@ -858,23 +901,9 @@ pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
     })
 }
 
-/// Which visible slot (landing) or resting line (grid) holds the focused card.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_return_slot(handle: u64) -> i32 {
-    page(handle, "return slot", |open| {
-        let slot = match open.kind {
-            Kind::Landing => landing::with("return slot", |v| Ok(v.return_slot())),
-            Kind::Grid => grid::with("return slot", |v| Ok(v.return_slot())),
-            _ => None,
-        };
-        slot.unwrap_or_default() as i32
-    })
-}
-
-/// S_FALSE while disk hits in the returning viewport are still being decoded or uploaded.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
-    page(handle, "return artwork", |open| {
+/// Pictures from the disk that a returning page shows are still being decoded or uploaded.
+fn is_artwork_pending(handle: u64) -> bool {
+    let code = page(handle, "return artwork", |open| {
         let pending = match open.kind {
             Kind::Landing => landing::with("return artwork", |v| Ok(v.artwork_pending())),
             Kind::Grid => grid::with("return artwork", |v| Ok(v.artwork_pending())),
@@ -887,7 +916,8 @@ pub extern "C" fn bale_ui_artwork_pending(handle: u64) -> i32 {
             log::write(&format!("{:?} restore artwork ready", open.kind));
             OK
         }
-    })
+    });
+    code == S_FALSE
 }
 
 /// Runs `work` on `handle`'s Detail page.
@@ -952,7 +982,7 @@ pub unsafe extern "C" fn bale_ui_trueline(
     let mut found = None;
     let hr = page(handle, "trueline", |open| {
         let done = match open.kind {
-            Kind::Home | Kind::Shell => return E_NOTIMPL,
+            Kind::Home | Kind::Shell | Kind::Failed => return E_NOTIMPL,
             Kind::Grid => grid::with("trueline", |view| {
                 found = view.trueline();
                 Ok(())
@@ -1033,12 +1063,8 @@ pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
                 return false;
             };
             // Closing the only live controller must not erase the outgoing slot while the
-            // incoming one is hidden for artwork preparation. XAML drops its container on Unloaded.
-            open.leave_visual = transition != 0
-                && matches!(
-                    open.kind,
-                    Kind::Grid | Kind::Landing | Kind::Detail | Kind::Shell
-                );
+            // incoming one is hidden for artwork preparation. Whoever has the container drops it then.
+            open.leave_visual = transition != 0 && open.kind != Kind::Player;
             true
         }) {
             close(place);
@@ -1058,6 +1084,7 @@ fn stats(handle: u64) -> Value {
             // Two while a page is open.
             "picture_workers": picture_workers(),
             "page": open.and_then(page_stats),
+            "over_page": open.map(|_| app_abi::over_page_stats()),
             "field": open.map(|open| app_abi::field_stats(open.scale)),
             "log": lines[lines.len().saturating_sub(128)..],
         })
@@ -1074,6 +1101,9 @@ fn page_stats(open: &Open) -> Option<Value> {
         "p50": keys.get(keys.len() / 2),
         "max": keys.last(),
     });
+    if open.kind == Kind::Failed {
+        return Some(json!({ "kind": "failed" }));
+    }
     if open.kind == Kind::Landing {
         let (at, hero_kind, hero_details, memory, gpu) = landing::with("stats", |view| {
             let hero = view.shown_hero();

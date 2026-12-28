@@ -33,8 +33,7 @@ use crate::{
 };
 
 /// Which page to make, and what it starts with.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "page", rename_all = "snake_case")]
+#[derive(Debug)]
 pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
@@ -73,7 +72,9 @@ impl Start {
 /// How a page goes on screen.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Attach {
-    /// False: the page belongs to a viewer who has left, and shows nothing.
+    /// False: the page belongs to a viewer who has left, and shows nothing. Not from the host, like the others that
+    /// [`Visit::complete`](crate::navigation::Visit::complete) sets.
+    #[serde(skip)]
     pub current: bool,
     #[serde(flatten)]
     pub look: Look,
@@ -99,13 +100,13 @@ pub struct Attach {
     /// The servers and accounts on this Xbox, for a page about them. Their addresses and names are not for the log.
     pub saved: Option<SavedServerState>,
     /// The shell's bar is over the page.
-    #[serde(default)]
+    #[serde(skip)]
     pub is_under_shell: bool,
     /// For the shell: who may request what, as in [`requests_page::Start`].
     #[serde(default)]
     pub viewer: u64,
     /// There is a page behind this one. For a page that is the first of all at times.
-    #[serde(default)]
+    #[serde(skip)]
     pub can_go_back: bool,
     /// For sign-in.
     pub sign_in: Option<SignIn>,
@@ -155,8 +156,10 @@ pub struct Playback {
     /// None: the display isn't known, and Auto takes the server's order.
     pub display: Option<DisplayMatch>,
     /// The episode that a series' page goes on with, when the viewer comes from the player.
+    #[serde(skip)]
     pub played: Option<PlayedSeries>,
     /// The choices of tracks that the player saved.
+    #[serde(skip)]
     pub saved_tracks: Option<PlayerTrackChoiceReturn>,
 }
 
@@ -204,6 +207,7 @@ pub struct Look {
 pub enum Told {
     Look(Box<Look>),
     /// The viewer has left the page. It may still be on screen, fading out.
+    #[serde(skip_deserializing)]
     Left,
     /// A row of the menu was chosen.
     #[serde(skip_deserializing)]
@@ -223,17 +227,20 @@ pub enum Told {
         text: String,
     },
     /// The page was picked again in the shell while it is on screen, and gets focus with it.
+    #[serde(skip_deserializing)]
     Reenter {
         /// For You's saved list stands in for another one.
-        #[serde(default)]
         fallback: bool,
     },
     /// The viewer comes down to the page from the shell's bar.
+    #[serde(skip_deserializing)]
     Entered,
     /// Focus is to be where it was on the page, as after a page that lay over it. Only for a page that says itself where
     /// focus goes ([`Request::FocusPage`]).
+    #[serde(skip_deserializing)]
     RestoreFocus,
     /// The page can't draw over the shell ([`Request::OverShell`]).
+    #[serde(skip_deserializing)]
     OverShellFailed,
     /// The answers to [`Request::Question`]. The page has focus again by then.
     #[serde(skip_deserializing)]
@@ -253,6 +260,7 @@ pub enum Told {
     #[serde(skip_deserializing)]
     CardMenuLeft,
     /// Retry of [`Request::Warning`], when the page has focus again, or of [`Request::Cover`].
+    #[serde(skip_deserializing)]
     WarningRetry,
     /// The answer to [`Request::ReadAccount`]; None: the server has no name for it.
     Account {
@@ -267,8 +275,10 @@ pub enum Told {
     #[serde(skip_deserializing)]
     PinLeft,
     /// The viewer signs out: the page does nothing more.
+    #[serde(skip_deserializing)]
     SigningOut,
     /// The viewer stays after all ([`Request::LeaveProfiles`]), or doesn't leave Bale from the shell.
+    #[serde(skip_deserializing)]
     Stays,
     /// The answer to [`Request::Day`]; None: `time` can't be read.
     Day {
@@ -284,6 +294,7 @@ pub enum Told {
         opened: bool,
     },
     /// The player didn't open ([`Request::OpenPlayer`]).
+    #[serde(skip_deserializing)]
     PlayFailed,
     /// The debug server picks a file of what Play plays. The session has just read the title.
     #[cfg(any(test, feature = "debug-probes"))]
@@ -331,6 +342,7 @@ pub enum Told {
     /// The answer to [`Request::UseServer`]: it is the open one, and there is nobody signed in to it.
     ServerReady(ReadyServer),
     /// The other answer: it can't be saved.
+    #[serde(skip_deserializing)]
     ServerRefused,
     /// The answer to [`Request::QrCode`], as SVG; None: there can be none of that text.
     QrCode {
@@ -338,10 +350,12 @@ pub enum Told {
         svg: Option<String>,
     },
     /// The answer to [`Request::SignedIn`]. When the login is kept, another page follows.
+    #[serde(skip_deserializing)]
     SignInKept {
         is_kept: bool,
     },
     /// Bale is in the foreground again.
+    #[serde(skip_deserializing)]
     Foreground,
     /// The server doesn't answer any more, or answers again.
     Reachability {
@@ -350,11 +364,14 @@ pub enum Told {
     /// Another page came under the shell's bar.
     PageShown,
     /// The page under the shell's bar has nothing above its first line, or nothing that takes focus.
+    #[serde(skip_deserializing)]
     LeftUp,
     /// The page under the shell's bar is For You, without a recommendation ([`Request::OfferWatchlist`]).
+    #[serde(skip_deserializing)]
     NothingToRecommend,
     /// The debug server shows Requests with built-in rows.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip_deserializing)]
     ShowRequestsSample,
 }
 
@@ -368,13 +385,15 @@ pub struct ReadyServer {
     pub can_go_back: bool,
 }
 
-/// What the host does for a page, or the layer over it ([`crate::overlays::Asked`]).
+/// What a page wants done: by the host, by the way between the pages ([`crate::navigation::Navigation::takes`]) or by the layer
+/// over it ([`crate::overlays::Asked`]). Only the host's has a form as JSON.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(tag = "request", rename_all = "snake_case")]
 pub enum Request {
     /// The page's name for a screen reader.
     Page { title: String },
     /// Open a title's page.
+    #[serde(skip_serializing)]
     Title {
         content_id: String,
         /// Its type, by which the page is laid out while it loads; None: not known.
@@ -384,11 +403,13 @@ pub enum Request {
     },
     /// Open the page of a title chosen among the similar ones of this page. However long a chain of them gets, Back leads to
     /// the page it started from (behavior-spec PM-Movie-4).
+    #[serde(skip_serializing)]
     SimilarTitle {
         content_id: String,
         kind: Option<String>,
     },
     /// Open a series' page on this season, and on this episode of it.
+    #[serde(skip_serializing)]
     Episode {
         series_id: String,
         season: i64,
@@ -396,10 +417,12 @@ pub enum Request {
         library: Option<String>,
     },
     /// The page shows this title now: the one it was opened with, or the series of that.
+    #[serde(skip_serializing)]
     Shows { content_id: String },
     /// The viewer asked for the player: what it needs from the server can start while the page still reads the title.
     PreparePlayer,
     /// Open the player.
+    #[serde(skip_serializing)]
     OpenPlayer(Play),
     /// The player will probably need the decoder for this file: warm it up. The host takes the title from the page
     /// ([`Page::handed_title`](crate::page::Page::handed_title)).
@@ -410,14 +433,13 @@ pub enum Request {
     /// Give a link to the app that opens it, and answer with [`Told::Link`]. It is not for the log.
     Link { url: String },
     /// Open a person's page.
+    #[serde(skip_serializing)]
     Person { person_id: String },
     /// Open the page of a title that can be requested.
-    RequestTitle {
-        #[serde(rename = "type")]
-        media_type: String,
-        tmdb_id: i64,
-    },
+    #[serde(skip_serializing)]
+    RequestTitle { media_type: String, tmdb_id: i64 },
     /// Open a grid page.
+    #[serde(skip_serializing)]
     Grid { source: Source },
     /// Show a menu, or another one in its place.
     #[serde(skip_serializing)]
@@ -453,6 +475,8 @@ pub enum Request {
     },
     /// The page takes the host's focus, wherever on the page its own is now.
     FocusPage,
+    /// The page couldn't be drawn, and the viewer tries again: close it and open it.
+    OpenAgain,
     /// The page draws over the shell from now on, or doesn't any more. Meanwhile it has every key, and nothing else can
     /// take the focus.
     OverShell { shown: bool },
@@ -484,18 +508,21 @@ pub enum Request {
     #[serde(skip_serializing)]
     MenuStatus { text: Cow<'static, str> },
     /// Play a title without its page, where it was left. The host says so when it can't.
+    #[serde(skip_serializing)]
     Play {
         content_id: String,
         /// The library it opens in.
         library: Option<String>,
     },
     /// A line under the page with a button, Retry ([`Told::WarningRetry`]); None: hide it. `can_reach`: Down on the page
-    /// goes to it.
+    /// goes to it. Like the next two of its kind it never reaches the host ([`crate::over_page`]).
+    #[serde(skip_serializing)]
     Warning {
         text: Option<String>,
         can_reach: bool,
     },
     /// For You has nothing to recommend: the viewer's Watchlist can take its place.
+    #[serde(skip_serializing)]
     OfferWatchlist,
     /// Say something that needs no answer. The layer over the pages does it ([`crate::overlays`]).
     #[serde(skip_serializing)]
@@ -528,7 +555,8 @@ pub enum Request {
     },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
     Day { time: String },
-    /// Something stands in the page's place, and has the keys, while the page has nothing to show.
+    /// Something stands in the page's place while the page has nothing to show.
+    #[serde(skip_serializing)]
     Cover { cover: Cover, text: Option<String> },
     /// Whether the bar over the page has a button that goes back. It never reaches the host.
     #[serde(skip_serializing)]
@@ -562,56 +590,73 @@ pub enum Request {
         decline: &'static str,
     },
     /// Open Bale as this viewer. `proof`: of the profile's PIN.
+    #[serde(skip_serializing)]
     OpenProfile {
-        #[serde(flatten)]
         profile: Viewer,
         proof: Option<Text>,
     },
     /// Fill in this profile, or a new one.
+    #[serde(skip_serializing)]
     EditProfile { profile: Option<String> },
     /// Open the pictures that the profile which is filled in can have.
+    #[serde(skip_serializing)]
     ChoosePicture,
     /// This profile was changed or made. The host has its name and picture if it is the open one.
     ProfileSaved { profile: Viewer },
     /// This profile is gone: nobody is to open it again.
     ProfileDeleted { id: String },
     /// Go back to the page that this one was opened from.
+    #[serde(skip_serializing)]
     GoBack,
     /// Ask whether to sign out, and do it ([`Told::SigningOut`]). Focus comes back when the viewer doesn't.
+    #[serde(skip_serializing)]
     SignOut,
     /// Open the choice of another account.
+    #[serde(skip_serializing)]
     ChangeAccount,
     /// Back from Who's watching: to the profile that was open before it, or out of Bale. [`Told::Stays`] when the viewer
     /// stays.
+    #[serde(skip_serializing)]
     LeaveProfiles,
     /// Open Settings' page of accounts and servers.
+    #[serde(skip_serializing)]
     Accounts,
     /// Open this account, and ask who is watching. Like the next four it ends with another page on screen, or with
     /// [`Told::AccountsChanged`].
+    #[serde(skip_serializing)]
     OpenAccount { account: String },
     /// Sign in to another account on this server.
+    #[serde(skip_serializing)]
     AddAccount { server: String },
     /// Open this account, whose login is over, with its sign-in.
+    #[serde(skip_serializing)]
     SignInAgain { account: String },
     /// Sign out of this account and forget it, with its server if that has no other.
+    #[serde(skip_serializing)]
     SignOutAccount {
         account: String,
         removes_server: bool,
     },
     /// Forget this server, and sign out of its accounts.
+    #[serde(skip_serializing)]
     RemoveServer { server: String },
     /// Sign in to a server that isn't saved yet. What is open stays open until then.
+    #[serde(skip_serializing)]
     AddServer,
     /// Read how many profiles each account on this Xbox has, and keep it: [`Told::Saved`] when a number is another one. A
     /// server that can't be reached keeps the last one, and no account is asked to sign in for it.
     ReadProfileCounts,
     /// Something that went wrong, on the page until that leaves the screen. A screen reader reads it at once.
+    #[serde(skip_serializing)]
     Notice { text: &'static str },
     /// Ask whether to leave Bale: there is no page behind this one. Focus comes back when the viewer stays.
+    #[serde(skip_serializing)]
     LeaveApp,
     /// Choose another profile.
+    #[serde(skip_serializing)]
     SwitchProfile,
     /// Open Customize Home.
+    #[serde(skip_serializing)]
     HomeSections,
     /// Show an address, and the same as a code for a phone. Focus comes back when it closes.
     #[serde(skip_serializing)]
@@ -645,6 +690,7 @@ pub enum Request {
     },
     /// This server is the open one from now on: [`Told::ServerReady`] or [`Told::ServerRefused`], or the next page when
     /// somebody is signed in to it already.
+    #[serde(skip_serializing)]
     UseServer {
         address: String,
         /// It isn't one of the saved ones yet, or is to be known by what this says; None: it is.
@@ -666,14 +712,19 @@ pub enum Request {
     QrCode { ticket: u64, text: Text },
     /// Somebody signed in. Keep the login that waits for whoever has this ticket (bale_core::app_session::handover), and open
     /// Bale with it: [`Told::SignInKept`]. The page has it no more, and the host never sees it.
+    #[serde(skip_serializing)]
     SignedIn { ticket: u64 },
     /// Show this page under the shell's bar, in the place of the one that is there.
+    #[serde(skip_serializing)]
     ShowRoot { root: Root },
     /// The page under the shell's bar takes the focus.
+    #[serde(skip_serializing)]
     EnterRoot { entry: RootEntry },
     /// Open a page over the shell.
+    #[serde(skip_serializing)]
     OpenOver { page: Over },
     /// The open profile was deleted: ask who is watching.
+    #[serde(skip_serializing)]
     ProfileGone { id: String },
     /// What a screen reader finds in the shell's bar. `focused`: the place of the item with focus.
     BarItems {
@@ -830,7 +881,6 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::sign_in_page::{Opens, Sample};
 
     /// The .NET tests hold the host to the same samples (AppPageTests).
     #[test]
@@ -838,19 +888,11 @@ mod tests {
         #[derive(Deserialize)]
         struct Samples {
             attach: Attach,
-            starts: Vec<Start>,
             told: Vec<Value>,
-            signed_in: Value,
         }
         let samples = include_str!("../tests/data/host.json");
-        let Samples {
-            attach,
-            starts,
-            told,
-            signed_in,
-        } = serde_json::from_str(samples).unwrap();
+        let Samples { attach, told } = serde_json::from_str(samples).unwrap();
 
-        assert!(attach.current && attach.is_under_shell && attach.can_go_back);
         assert_eq!(attach.viewer, 3);
         assert_eq!(attach.thousands.count(12_345_678), "1,23,45,678");
         assert_eq!(
@@ -874,18 +916,6 @@ mod tests {
         let playback = attach.playback.unwrap();
         assert_eq!(playback.audio_language.as_deref(), Some("de"));
         assert!(playback.display.is_some());
-        let played = PlayedSeries {
-            series_id: "series".into(),
-            episode_id: "episode".into(),
-            season: Some(2),
-            finished: Some(7),
-        };
-        assert_eq!(playback.played, Some(played));
-        let saved = playback.saved_tracks.unwrap();
-        assert_eq!(
-            (saved.owner_id.as_str(), saved.audio, saved.subtitle),
-            ("series", true, false)
-        );
         let clock = [
             time.clock.pattern,
             time.clock.separator,
@@ -951,107 +981,9 @@ mod tests {
         let header = ("X-Silo-Client".to_owned(), "Bale".to_owned());
         assert_eq!(device.headers[5], header);
 
-        let login = Request::SignedIn { ticket: 7 };
-        assert_eq!(serde_json::to_value(&login).unwrap(), signed_in);
-
-        let [
-            Start::Grid(library),
-            Start::Grid(history),
-            Start::Person(person),
-            Start::Search,
-            Start::Calendar(calendar),
-            Start::Landing(home),
-            Start::Landing(landing_page::Feed::Home { profile: None }),
-            Start::Landing(recommended),
-            Start::Landing(landing_page::Feed::ForYou),
-            Start::Requests(requests),
-            Start::RequestTitle(title),
-            Start::Title(own),
-            Start::Profiles(profiles),
-            Start::ProfileEditor(edited),
-            Start::ProfileEditor(added),
-            Start::ProfilePicture(picture),
-            Start::Settings,
-            Start::HomeSections,
-            Start::Accounts,
-            Start::ChangeAccount,
-            Start::SignIn(expired),
-            Start::SignIn(sample),
-            Start::Shell(shell),
-            Start::Shell(nobodys),
-        ] = &starts[..]
-        else {
-            panic!("other pages");
-        };
-        assert_eq!(
-            (library.viewer.as_str(), library.preserve),
-            ("profile", true)
-        );
-        assert_eq!(library.filter.as_deref(), Some(r#"{"sort":"title"}"#));
-        assert_eq!((history.viewer.as_str(), history.preserve), ("", false));
-        assert_eq!(history.filter, None);
-        assert_eq!(person.person_id, "9");
-        assert_eq!(calendar.filter.as_deref(), Some("trending"));
-        assert_eq!(calendar.languages, ["zh-Hant-TW", "zh-Hant", "zh"]);
-        let profile = Some("profile".into());
-        assert_eq!(*home, landing_page::Feed::Home { profile });
-        let library = landing_page::Feed::Library {
-            library_id: "7".into(),
-            media_scope: Some("movie".into()),
-            title: "Movies".into(),
-        };
-        assert_eq!(*recommended, library);
-        assert_eq!((requests.viewer, requests.is_sample), (3, false));
-        assert_eq!(
-            (title.viewer, title.media_type.as_str(), title.tmdb_id),
-            (3, "movie", 7)
-        );
-
-        assert_eq!(
-            (own.id.as_str(), own.kind.as_deref()),
-            ("series", Some("series"))
-        );
-        assert_eq!(
-            (own.season, own.episode.as_deref()),
-            (Some(2), Some("episode"))
-        );
-        assert_eq!(own.library.as_deref(), Some("7"));
-        assert!(profiles.adds && !profiles.is_sample && !profiles.opens_pad);
-        assert_eq!(
-            (edited.profile.as_deref(), edited.is_sample),
-            (Some("viewer"), false)
-        );
-        assert_eq!((added.profile.as_deref(), added.is_sample), (None, true));
-        assert_eq!(
-            (picture.profile.as_deref(), picture.is_sample),
-            (None, false)
-        );
-
-        assert_eq!((expired.opens, expired.sample), (Opens::Expired, None));
-        assert_eq!(
-            (sample.opens, sample.sample),
-            (Opens::Address, Some(Sample::Nearby))
-        );
-        assert_eq!(
-            [shell.profile.as_deref(), shell.picture.as_deref()],
-            [Some("profile"), Some("https://cinema.example/avatar.png")]
-        );
-        assert_eq!(
-            (shell.name.as_str(), shell.server.as_str()),
-            ("Bale Test", "Cinema")
-        );
-        assert_eq!((&nobodys.profile, &nobodys.picture), (&None, &None));
-
         let told = told.into_iter().map(serde_json::from_value);
         let [
-            Ok(Told::Left),
             Ok(Told::FieldText { text }),
-            Ok(Told::Reenter { fallback: true }),
-            Ok(Told::Reenter { fallback: false }),
-            Ok(Told::Entered),
-            Ok(Told::RestoreFocus),
-            Ok(Told::OverShellFailed),
-            Ok(Told::WarningRetry),
             Ok(Told::Day {
                 time,
                 day: Some(day),
@@ -1060,7 +992,6 @@ mod tests {
             Ok(Told::Display { display: Some(_) }),
             Ok(Told::Display { display: None }),
             Ok(Told::Link { opened: true }),
-            Ok(Told::PlayFailed),
             Ok(Told::PickFile { file }),
             Ok(Told::Play { start: Some(12.5) }),
             Ok(Told::Play { start: None }),
@@ -1068,8 +999,6 @@ mod tests {
                 username: Some(username),
             }),
             Ok(Told::Account { username: None }),
-            Ok(Told::SigningOut),
-            Ok(Told::Stays),
             Ok(Told::SettingKept {
                 setting: Setting::UsesXboxCaptions,
                 is_kept: false,
@@ -1091,7 +1020,6 @@ mod tests {
             Ok(Told::Saved(changed)),
             Ok(Told::AccountsChanged { is_done: true }),
             Ok(Told::ServerReady(ready)),
-            Ok(Told::ServerRefused),
             Ok(Told::QrCode {
                 ticket: 7,
                 svg: Some(svg),
@@ -1100,14 +1028,9 @@ mod tests {
                 ticket: 8,
                 svg: None,
             }),
-            Ok(Told::SignInKept { is_kept: true }),
             Ok(Told::Look(look)),
-            Ok(Told::Foreground),
             Ok(Told::Reachability { is_offline: true }),
             Ok(Told::PageShown),
-            Ok(Told::LeftUp),
-            Ok(Told::NothingToRecommend),
-            Ok(Told::ShowRequestsSample),
         ] = &told.collect::<Vec<_>>()[..]
         else {
             panic!("other events");

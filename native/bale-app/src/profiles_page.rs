@@ -10,7 +10,6 @@ use std::sync::Arc;
 use bale_core::api::{Api, ApiError};
 use bale_core::household::{Household, Member, Members, PinArguments};
 use bale_core::session_memory::Memory;
-use serde::Deserialize;
 use ui::input;
 use ui::profiles::At;
 use ui::profiles_content;
@@ -33,16 +32,13 @@ pub const TITLE: &str = "Who's watching?";
 /// The calls that check a PIN ([`page::Call::group`]).
 const CHECK: u8 = 0;
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Start {
     /// The viewer chose to add a profile: that comes first.
-    #[serde(default)]
     pub adds: bool,
     /// Made-up profiles, of which nothing is sent or kept (debug server).
-    #[serde(default, rename = "sample")]
     pub is_sample: bool,
     /// With the PIN pad of the first profile that has one (debug server).
-    #[serde(default)]
     pub opens_pad: bool,
 }
 
@@ -588,6 +584,11 @@ impl Page for ProfilesPage {
 
     fn own_bar(&self) -> Option<bool> {
         Some(false)
+    }
+
+    /// The first time: later the profiles are there at once.
+    fn starts_covered(&self) -> bool {
+        !self.has_been_open
     }
 
     fn step(&mut self, event: Event) -> Vec<Step> {

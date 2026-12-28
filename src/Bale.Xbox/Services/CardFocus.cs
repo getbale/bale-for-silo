@@ -1,6 +1,5 @@
 using System.Numerics;
 using Bale.Xbox.Controls;
-using Bale.Xbox.Views;
 using Windows.UI;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;

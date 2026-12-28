@@ -14,25 +14,20 @@ public sealed class TopMenuDropdownWiringTests
         XDocument.Load(Path.Combine([AppContext.BaseDirectory, "xbox-xaml", .. path]));
 
     [Fact]
-    public void TheBarLetsGoOfFocusThatHasMovedOn()
+    public void WhoIsDrawnLetsGoOfFocusThatHasMovedOn()
     {
-        // XAML gives the focus of a closing dialog to the bar and raises its event later, when the page has focus back (OV-3).
-        var shell = Source("ShellPage.xaml.cs");
-        Assert.Contains("private void TellFocus() => _rust?.SetFocused(BarHasFocus);", shell);
-        Assert.Contains("private bool BarHasFocus => ReferenceEquals(FocusManager.GetFocusedElement(), RustShellFocus);", shell);
-        Assert.Contains("RustShellFocus.GotFocus += (_, _) => TellFocus();", shell);
+        // XAML raises its events after the change: what counts is where focus is by then (OV-3).
+        var focus = Source("Services", "PagesWindow.Focus.cs");
+        Assert.Contains("element.GotFocus += (_, _) => TellFocus();", focus);
+        Assert.Contains("element.LostFocus += (_, _) => TellFocus();", focus);
+        Assert.Contains("bale_app_window_focus(_element!.HasFocus ? 1 : 0);", focus);
     }
 
     [Fact]
     public void DropdownsFloatOverContentWithoutADarkeningLayer()
     {
-        var root = Markup("ShellPage.xaml").Descendants(Ui + "Grid")
-            .Single(grid => (string?)grid.Attribute(Xaml + "Name") == "Root");
-        Assert.DoesNotContain(root.Elements(), layer => (string?)layer.Attribute(Xaml + "Name") == "PanelScrim");
         var theme = Markup("Themes", "Skyline.xaml");
         Assert.DoesNotContain(theme.Root!.Elements(), resource => (string?)resource.Attribute(Xaml + "Key") == "SkylineScrimDropdown");
-        Assert.All(new[] { "ShellPage.xaml.cs", "ShellPage.Requests.cs" },
-            file => Assert.DoesNotContain("PanelScrim", Source(file)));
     }
 
     [Fact]

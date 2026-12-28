@@ -1,0 +1,186 @@
+//! What the way between the pages needs of the app's session, which the host has: who is signed in, and what changes that.
+
+use serde::{Deserialize, Serialize};
+
+use super::target::Target;
+use crate::host::{NewServer, Play, Viewer as Profile};
+use crate::text_fields::Text;
+
+/// Whoever uses Bale: a login on a server, and the profile that is open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Viewer {
+    /// Tells logins apart as long as Bale runs.
+    pub session: u64,
+    pub profile: Option<String>,
+}
+
+/// The runtime, or a test that plays it. Nothing here tells the journal anything before it returns.
+pub trait Host {
+    /// None: no server is open.
+    fn viewer(&self) -> Option<Viewer>;
+
+    /// Makes a page, and gives its number. `from`: the page that opens it, whose viewer it is for. None: it can't be made.
+    fn make(&mut self, target: &Target, from: Option<u64>) -> Option<u64>;
+
+    /// Does something with the session.
+    fn call(&mut self, call: Call) -> Answer;
+
+    /// Offers Back to something on screen.
+    fn takes_back(&mut self, whose: Taker) -> Taken;
+}
+
+/// Who may have a use for Back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taker {
+    /// What is open over every page.
+    Layer,
+    Page(u64),
+    Player,
+    /// The shell, before the page under its bar: an open menu closes.
+    Menu(u64),
+    /// The shell once more, when that page had no use for it.
+    Bar(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Taken {
+    Yes,
+    No,
+    /// The page couldn't be drawn, so nothing of it hears a key.
+    IsNotDrawn,
+}
+
+/// What is asked of the session. `is_sample`: of the debug server's made-up servers and accounts.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "call", rename_all = "snake_case")]
+pub enum Call {
+    /// Which page the saved servers and accounts lead to: [`Answer::opens`], or none when they can't be read. For
+    /// [`Lead::Account`] its login is the open one from now on.
+    OpenPage,
+    /// Go on as the open account of this server, with its saved login. Not done: it has none that still counts, or the
+    /// viewer has not agreed to use the server without encryption.
+    OpenSaved {
+        address: String,
+    },
+    /// The profile that opens without a question: [`Answer::profile`].
+    AutomaticProfile,
+    /// Act as this profile, or as none.
+    UseProfile {
+        id: Option<String>,
+    },
+    /// The viewer chose this profile. `proof`: of its PIN.
+    OpenProfile {
+        profile: Profile,
+        proof: Option<Text>,
+    },
+    /// Close the profile, and keep it for [`Call::ReopenProfile`]: [`Answer::profile`] says which it was.
+    CloseProfile,
+    /// Ask the server whether that profile may be opened again: [`Event::ClosedProfileChecked`](super::Event). It may be
+    /// deleted, or its PIN another one.
+    CheckClosedProfile,
+    /// Nothing leads back to the closed profile.
+    ForgetClosedProfile,
+    ReopenProfile,
+    /// The open profile was deleted: nobody acts any more.
+    LeaveProfile,
+    /// Is this the account that is open?
+    IsOpenAccount {
+        account: String,
+        is_sample: bool,
+    },
+    /// Open another account, or none, for a new one. None as `server`: the one that `account` is on.
+    SwitchAccount {
+        server: Option<String>,
+        account: Option<String>,
+        is_sample: bool,
+    },
+    /// Sign out of this account: [`Event::AccountSignedOut`](super::Event).
+    SignOutAccount {
+        account: String,
+        removes_server: bool,
+        is_sample: bool,
+    },
+    /// Forget this server, and sign out of its accounts: [`Answer::was_open`].
+    RemoveServer {
+        server: String,
+        is_sample: bool,
+    },
+    /// Tell the page which accounts there are now ([`Told::Saved`](crate::host::Told)), and what came of its request
+    /// ([`Told::AccountsChanged`](crate::host::Told)).
+    AccountsChanged {
+        page: u64,
+        is_done: bool,
+        is_sample: bool,
+    },
+    /// Remember that the viewer agreed to use this server without encryption.
+    ApproveHttp {
+        address: String,
+        is_sample: bool,
+    },
+    /// Save this server, and work with it from now on.
+    SaveServer {
+        address: String,
+        server: NewServer,
+        is_sample: bool,
+    },
+    /// Tell the page that nobody is signed in to this server, which is open ([`Told::ServerReady`](crate::host::Told)).
+    ServerReady {
+        page: u64,
+        address: String,
+        can_go_back: bool,
+        is_sample: bool,
+    },
+    /// Keep the login that waits under this ticket.
+    KeepLogin {
+        ticket: u64,
+    },
+    /// Sign out of the open account: [`Event::SignedOut`](super::Event).
+    SignOut {
+        removes_server: bool,
+    },
+    /// The shell comes on screen.
+    ShellComes,
+    /// Get the player ready to open with a title that the page has.
+    MakePlayer {
+        page: u64,
+        play: Play,
+    },
+    /// Read what a card's Play plays: [`Event::PlayReady`](super::Event).
+    LoadPlay {
+        page: u64,
+        content_id: String,
+        library: Option<String>,
+    },
+    /// Ask whether to leave Bale, and leave: [`Event::LeaveDeclined`](super::Event) when not. Not done: nothing can ask.
+    AskToLeave,
+    /// Ask whether to sign out: [`Event::SignOutAnswered`](super::Event).
+    AskToSignOut,
+    /// The page that asked is gone: its question closes without an answer.
+    CloseQuestion,
+}
+
+/// What came of a [`Call`].
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Answer {
+    pub is_done: bool,
+    /// It went wrong, which is something else than that there was nothing to do.
+    pub has_failed: bool,
+    pub opens: Option<Lead>,
+    pub profile: Option<String>,
+    /// The account or the server that is gone was the open one.
+    pub was_open: bool,
+}
+
+/// Where the saved servers and accounts lead to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lead {
+    /// The viewer chooses an account.
+    ChangeAccount,
+    /// There is no server: its address is asked for.
+    Address,
+    /// Nobody is signed in on the server.
+    Login,
+    Account,
+}

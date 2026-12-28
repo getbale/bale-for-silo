@@ -12,6 +12,7 @@ use bale_app::back_bar::BackBar;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Look, Request, Told};
 use bale_app::in_session;
+use bale_app::over_page::OverPage;
 use bale_app::overlays::Asked;
 use bale_app::page::{Call, Event, Page, Step};
 use bale_app::text_fields::Change;
@@ -32,12 +33,11 @@ use super::above;
 use super::calls;
 use super::fields::{self, Fields};
 use super::follow::Followed;
+use super::over_page::{self, Wanted};
 use super::overlays;
 use super::screens::{OverShell, Screen, View};
 use super::timers::Waiting;
-
-/// What the host is to do for the page on screen, as JSON.
-pub type Requests = extern "C" fn(json: *const u8, length: usize);
+use super::window;
 
 /// The thread the pages are on.
 static UI: OnceLock<UiThread> = OnceLock::new();
@@ -86,12 +86,15 @@ pub(super) struct Shown {
     handle: u64,
     /// Its own, unless the shell's is over it.
     pub(super) bar: Option<BackBar>,
-    /// What the page last said of its focus, as the host gets it.
-    said: Option<Vec<u8>>,
+    /// What stands over the page.
+    pub(super) over: OverPage,
+    /// It couldn't be drawn: `over` says so, and the page hears nothing of this visit.
+    is_failed: bool,
+    /// What the page last said of its focus.
+    said: Option<Arc<Request>>,
     /// The host's part of the look, and which of the session's the page has with it.
-    colours: Look,
+    pub(super) colours: Look,
     look: u64,
-    requests: Requests,
     /// Ends the visit's calls when it leaves.
     stop: Arc<Stop>,
     /// The same for the calls of each group ([`Call::group`]), which can end earlier.
@@ -104,11 +107,18 @@ pub(super) struct Shown {
     /// Counts the searches: what an earlier one still had to say counts for nothing.
     searches: u64,
     fields: Fields,
-    has_host_focus: bool,
+    pub(super) has_host_focus: bool,
     /// The viewer has left it, though it may still be fading out.
     pub(super) is_left: bool,
     /// The page's focus is beside what is drawn ([`Page::is_beside`]).
     is_beside: bool,
+}
+
+impl Shown {
+    /// The page's focus is on its Back, or on a Retry over it.
+    fn is_focus_elsewhere(&self) -> bool {
+        self.over.has_focus() || self.bar.is_some_and(|bar| bar.has_focus())
+    }
 }
 
 impl Drop for Shown {
@@ -175,6 +185,8 @@ pub trait Running: Any {
     fn speaks_once_left(&self) -> bool;
     /// [`Page::own_bar`].
     fn own_bar(&self) -> Option<bool>;
+    /// [`Page::starts_covered`].
+    fn starts_covered(&self) -> bool;
     fn handed_title(&self, id: &str) -> Option<&Arc<Title>>;
     /// Where the drawn page draws what lies over the shell.
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()>;
@@ -250,6 +262,10 @@ impl<P: Screen> Running for P {
         Page::own_bar(self)
     }
 
+    fn starts_covered(&self) -> bool {
+        Page::starts_covered(self)
+    }
+
     fn set_over_shell(&self, place: Option<OverShell>) -> windows_core::Result<()> {
         // The drawn page logs why.
         P::View::with("over the shell", |view| view.set_over_shell(place))
@@ -298,18 +314,26 @@ pub fn with<T>(app: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<T> {
     APPS.with_borrow(|apps| Some(read(&*apps.pages.get(&app)?.page)))
 }
 
-/// The page is drawn, as `handle`.
-pub fn on_screen(app: u64, place: Place, handle: u64, requests: Requests) {
+/// The page is drawn, as `handle`; or only that it couldn't be (`is_failed`).
+pub fn on_screen(app: u64, place: Place, handle: u64, is_failed: bool) {
+    let over = if is_failed {
+        OverPage::of_failure()
+    } else if with(app, Running::starts_covered) == Some(true) {
+        OverPage::of_start()
+    } else {
+        OverPage::default()
+    };
     APPS.with_borrow_mut(|apps| {
         apps.shown.push(Shown {
             app,
             place,
             handle,
             bar: None,
+            over,
+            is_failed,
             said: None,
             colours: Look::default(),
             look: 0,
-            requests,
             stop: Arc::default(),
             groups: HashMap::new(),
             timers: HashMap::new(),
@@ -340,9 +364,11 @@ pub fn off_screen(handle: u64) {
         let place = apps.shown.iter().position(|shown| shown.handle == handle)?;
         Some(apps.shown.swap_remove(place))
     });
-    if let Some(app) = shown.map(|shown| shown.app) {
-        overlays::page_left(app);
-        tell(app, Common::Close);
+    if let Some(shown) = shown {
+        overlays::page_left(shown.app);
+        if !shown.is_failed {
+            tell(shown.app, Common::Close);
+        }
     }
 }
 
@@ -358,17 +384,23 @@ pub fn host_focus(handle: u64, has_focus: bool) -> bool {
         if had_focus != Some(has_focus) && above::takes_focus_of_host(app, has_focus) {
             return;
         }
-        let was_on_back = has_focus && above::leave_back(app);
+        let was_above = has_focus && above::leave_back(app);
+        if has_focus && over_page::holds_focus(app) {
+            over_page::draw(app);
+            return;
+        }
+        let was_over = has_focus && over_page::gives_focus_back(app);
         focus_moved(app, has_focus);
-        if was_on_back {
+        if was_above || was_over {
             repeat_focus(app);
         }
     });
     true
 }
 
-/// The page itself has the focus now, or hasn't any more: the host's is elsewhere, or on the page's Back.
+/// The page itself has the focus now, or hasn't any more: the host's is elsewhere, on the page's Back or on a Retry over it.
 pub fn focus_moved(app: u64, has_focus: bool) {
+    over_page::draw(app);
     if let Some(handle) = handle_of(app) {
         show_focus(handle);
         tell(app, Common::HostFocus(has_focus));
@@ -485,8 +517,8 @@ fn of_drawn<T>(handle: u64, read: impl FnOnce(&dyn Running) -> T) -> Option<(u64
 fn show_focus(handle: u64) {
     let is_active = APPS.with_borrow_mut(|apps| {
         let shown = apps.drawn(handle)?;
-        let is_on_back = shown.bar.is_some_and(|bar| bar.has_focus());
-        Some(shown.has_host_focus && !shown.is_beside && !is_on_back)
+        let is_elsewhere = shown.is_focus_elsewhere();
+        Some(shown.has_host_focus && !shown.is_beside && !is_elsewhere)
     });
     if let Some(is_active) = is_active {
         drawn_page(handle, "focus", |open| {
@@ -513,9 +545,14 @@ pub fn has_host_focus(app: u64) -> bool {
     shown(app, |shown| shown.has_host_focus) == Some(true)
 }
 
+/// The page is on screen, but couldn't be drawn.
+pub fn is_failed(app: u64) -> bool {
+    shown(app, |shown| shown.is_failed) == Some(true)
+}
+
 /// The drawn page's handle while `app` is on screen.
 fn handle_of(app: u64) -> Option<u64> {
-    shown(app, |shown| shown.handle)
+    shown(app, |shown| (!shown.is_failed).then_some(shown.handle)).flatten()
 }
 
 // ---- Events in, steps out
@@ -634,10 +671,13 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
         (Step::Ask(Request::FindServers { on }), Some(handle)) => find_servers(app, handle, on),
         (Step::Ask(Request::BackButton { shown }), Some(_)) => above::show_back(app, shown),
         (Step::Ask(Request::FocusAbove), Some(handle)) => go_above(app, handle),
-        (Step::Ask(request), Some(handle)) => match Asked::of(request) {
-            Ok(asked) => ask_layer(app, handle, asked),
-            Err(request) => ask(app, handle, &request),
-        },
+        (Step::Ask(request), Some(handle)) => {
+            match Wanted::of(request).map_err(|request| Asked::of(*request)) {
+                Ok(wanted) => show_over(app, handle, wanted),
+                Err(Ok(asked)) => ask_layer(app, handle, asked),
+                Err(Err(request)) => ask(app, handle, *request),
+            }
+        }
         (_, None) => {}
     }
 }
@@ -724,7 +764,7 @@ fn read_ahead(app: u64, title: TitleArguments) {
     _ = calls::on_a_thread(run);
 }
 
-fn session_of(app: u64) -> Option<Arc<ApiSession>> {
+pub fn session_of(app: u64) -> Option<Arc<ApiSession>> {
     APPS.with_borrow(|apps| Some(Arc::clone(&apps.pages.get(&app)?.session)))
 }
 
@@ -934,67 +974,71 @@ fn go_above(app: u64, handle: u64) {
     }
 }
 
-/// Asks the host, in turn with input: never inside one of its own calls.
-fn ask(app: u64, handle: u64, request: &Request) {
-    let Some(json) = json(request) else {
-        return;
-    };
-    match request {
-        Request::Focused { .. } | Request::FocusedField { .. } => {
-            let is_on_back = shown(app, |shown| {
-                shown.said = Some(json.clone());
-                shown.bar.is_some_and(|bar| bar.has_focus())
-            });
-            // Heard once the page has the focus again.
-            if is_on_back != Some(true) {
-                send(handle, json);
+/// Shows something over the page. In turn with what the page asks of the host.
+fn show_over(app: u64, handle: u64, wanted: Wanted) {
+    if let Some(ui) = UI.get() {
+        ui.post(move || {
+            if handle_of(app) == Some(handle) {
+                guarded(app, || over_page::show(app, wanted));
             }
-        }
-        Request::FocusPage => {
-            send(handle, json);
-            take_from_back(app, handle);
-        }
-        _ => send(handle, json),
+        });
     }
 }
 
-/// The page takes the focus back from its bar.
-fn take_from_back(app: u64, handle: u64) {
+/// Asks the host, in turn with input: never inside one of its own calls.
+fn ask(app: u64, handle: u64, request: Request) {
+    let request = Arc::new(request);
+    match &*request {
+        Request::Focused { .. } | Request::FocusedField { .. } => {
+            let is_elsewhere = shown(app, |shown| {
+                shown.said = Some(Arc::clone(&request));
+                shown.is_focus_elsewhere()
+            });
+            // Heard once the page has the focus again.
+            if is_elsewhere != Some(true) {
+                send(app, handle, request);
+            }
+        }
+        Request::FocusPage => {
+            send(app, handle, request);
+            take_focus_back(app, handle);
+        }
+        _ => send(app, handle, request),
+    }
+}
+
+/// The page takes the focus back from its bar or from what is over it.
+fn take_focus_back(app: u64, handle: u64) {
     if let Some(ui) = UI.get() {
         ui.post(move || {
-            if handle_of(app) == Some(handle) && above::leave_back(app) {
+            if handle_of(app) != Some(handle) || over_page::holds_focus(app) {
+                return;
+            }
+            let was_elsewhere = [above::leave_back(app), over_page::gives_focus_back(app)];
+            if was_elsewhere.contains(&true) {
                 guarded(app, || focus_moved(app, true));
             }
         });
     }
 }
 
-/// Tells the host something of a page's bar.
-pub fn say(app: u64, request: &Request) {
-    if let (Some(handle), Some(json)) = (handle_of(app), json(request)) {
-        send(handle, json);
+/// Tells the host something of a page's bar, or of what is over the page.
+pub fn say(app: u64, request: Request) {
+    if let Some(handle) = shown(app, |shown| shown.handle) {
+        send(app, handle, Arc::new(request));
     }
 }
 
 /// The same of the page's focus, which it has again.
 pub fn repeat_focus(app: u64) {
     if let Some((handle, Some(said))) = shown(app, |shown| (shown.handle, shown.said.clone())) {
-        send(handle, said);
+        send(app, handle, said);
     }
 }
 
-fn json(request: &Request) -> Option<Vec<u8>> {
-    serde_json::to_vec(request).ok()
-}
-
-fn send(handle: u64, json: Vec<u8>) {
-    let Some(ui) = UI.get() else {
-        return;
-    };
-    ui.post(move || {
-        let requests = APPS.with_borrow_mut(|apps| Some(apps.drawn(handle)?.requests));
-        if let Some(requests) = requests {
-            requests(json.as_ptr(), json.len());
-        }
-    });
+fn send(app: u64, handle: u64, request: Arc<Request>) {
+    if let Some(ui) = UI.get() {
+        // What a page wanted as it was left is still to be done, if it is about more than the page.
+        ui.post(move || window::asked(app, handle, request));
+    }
 }

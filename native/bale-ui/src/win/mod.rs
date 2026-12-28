@@ -17,6 +17,7 @@ pub mod fields;
 mod gap_words;
 mod gfx;
 pub mod grid;
+pub mod ground;
 #[cfg(feature = "debug-probes")]
 pub mod home;
 pub mod home_sections;
@@ -25,7 +26,9 @@ mod mark;
 mod motion;
 #[cfg(feature = "debug-probes")]
 pub mod narrator;
+pub mod over_page;
 pub mod overlay;
+pub mod page_fade;
 pub mod panel;
 mod people;
 mod pictures;

@@ -1,7 +1,7 @@
 #if DEBUG_SERVER
 namespace Bale.Xbox.Services;
 
-/// <summary>ShellPage instances and those of the landings (Home, Recommended, For You) count as pages too, and also on their own.</summary>
+/// <summary>Only the player still is a page of XAML: Rust's pages, the shell and the landings aren't counted here.</summary>
 internal enum DebugUiObjectKind { Page, DetailPage, DetailModel, Resource, Card, Row, Bitmap, ShellPage, LandingPage }
 
 /// <summary>Totals since launch for the `mem` "UI activity" line; names in <see cref="DebugUiMemoryState.CounterNames"/>.</summary>
@@ -44,7 +44,7 @@ internal sealed class DebugUiMemoryState
     {
         lock (_gate)
         {
-            // A cached page can pass through PageFrame many times; count its identity once.
+            // A page can be tracked more than once; count its identity once.
             if (IsPage(kind)
                 && _objects.Any(entry => entry.Target.TryGetTarget(out var old) && ReferenceEquals(old, target))) return;
             _objects.Add((new(target), kind, registered));

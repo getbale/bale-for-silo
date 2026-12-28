@@ -2,40 +2,49 @@ using Bale.Core.Settings;
 using Bale.Core;
 using Bale.Core.Auth;
 using Bale.Core.Connection;
-using Bale.Xbox.Views;
+using Bale.Core.Native;
 using Windows.UI.Core;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The pages' side of the app's session: the open client, and the way between the pages when somebody signs in, out or over to
-/// another account. Rust has the session itself (<see cref="AppSession"/>). UI thread only.
+/// The host's side of the app's session: the open client, and what the way between the pages asks for when somebody signs in, out
+/// or over to another account (PagesWindow.Calls.cs). Rust has the session itself (<see cref="AppSession"/>) and that way. UI
+/// thread only.
 /// </summary>
 internal static class Session
 {
-    private static Frame? _rootFrame;
+    private static CoreDispatcher? _dispatcher;
     private static bool _foreground = true;
-    private static ProfileSwitchReturn? _profileSwitchReturn;
-    private static CancellationTokenSource? _profileReopen;
+    private static SiloClient? _client;
+    private static ClosedViewer? _closed;
+    private static CancellationTokenSource? _closedCheck;
 
-    private sealed record ProfileSwitchReturn(SiloClient.ClosedProfile Profile, PageStackEntry[] Journal,
-        string? Name, Uri? Avatar);
+    /// <summary>The profile that a switch has closed, and how it was shown.</summary>
+    private sealed record ClosedViewer(SiloClient.ClosedProfile Profile, string? Name, Uri? Avatar);
 
-    public static SiloClient? Client { get; private set; }
+    /// <summary>The pages from now on read with its login.</summary>
+    public static SiloClient? Client
+    {
+        get => _client;
+        private set
+        {
+            _client = value;
+            PagesWindow.GiveSession(value);
+        }
+    }
 
     /// <summary>Shown on the top bar's profile button.</summary>
-    public static string? ProfileName { get; set; }
+    public static string? ProfileName { get; private set; }
 
     /// <summary>The acting profile's picture, when it has one.</summary>
-    public static Uri? ProfileAvatar { get; set; }
+    public static Uri? ProfileAvatar { get; private set; }
 
-    public static void Attach(Frame frame)
+    public static void Attach(CoreDispatcher dispatcher)
     {
         // The app can be launched again while it runs.
-        if (_rootFrame is null) AppSession.Heard += LogNews;
-        _rootFrame = frame;
+        if (_dispatcher is null) AppSession.Heard += LogNews;
+        _dispatcher = dispatcher;
     }
 
     private static void LogNews(AppNews news)
@@ -49,7 +58,7 @@ internal static class Session
     {
         if (_foreground == foreground) return;
         _foreground = foreground;
-        if (!foreground) ForgetProfileSwitchReturn();
+        if (!foreground) PagesWindow.Tell(WindowEvent.LeftForeground());
         AppSession.SetOnScreen(foreground);
     }
 
@@ -76,11 +85,10 @@ internal static class Session
     /// <summary>Lets go of the client and of whoever acted. Nothing that it still hears is saved.</summary>
     private static SiloClient? LetGo()
     {
-        ForgetProfileSwitchReturn();
+        ForgetClosedProfile();
         var old = Client;
         Client = null;
-        ProfileName = null;
-        ProfileAvatar = null;
+        ShowAs(null, null);
         return old;
     }
 
@@ -160,13 +168,17 @@ internal static class Session
     {
         // TvAppNavigation.kt collects TokenManager.sessionExpired outside every page/route.
         // Await the root replacement so no failing request can publish a page error first.
-        // Refresh runs off the UI thread: use the attached frame, never Window.Current there.
-        if (_rootFrame is not { } frame) return;
-        await frame.Dispatcher.RunAsync(CoreDispatcherPriority.High, () =>
+        // Refresh runs off the UI thread.
+        if (_dispatcher is not { } dispatcher) return;
+        await dispatcher.RunAsync(CoreDispatcherPriority.High, () =>
         {
             try
             {
-                if (ReferenceEquals(Client, client) && client.Expire()) ShowExpired(frame);
+                if (!ReferenceEquals(Client, client) || !client.Expire()) return;
+                // Expiry is not a sign-out (AccountEntry.kt needsSignIn): the account stays saved and asks to sign in again.
+                ForgetClosedProfile();
+                ShowAs(null, null);
+                PagesWindow.Tell(WindowEvent.LoginOver());
             }
             catch (Exception ex)
             {
@@ -179,8 +191,7 @@ internal static class Session
     public static void Restore(AppOpening account)
     {
         Connect(account.Server!);
-        ProfileName = account.ProfileName;
-        ProfileAvatar = account.ProfilePicture;
+        ShowAs(account.ProfileName, account.ProfilePicture);
     }
 
     /// <summary>Saves the login and the profile of the moment for the open account, with the proof of the profile's PIN.</summary>
@@ -200,137 +211,97 @@ internal static class Session
         }
     }
 
-    /// <summary>Local launch policy: default to the picker, even offline; only an explicit Yes opens Home.</summary>
-    /// <param name="choose">An account was just chosen on Change Account: its picker waits for a choice.</param>
-    public static void ContinueToHome(Frame frame, bool choose = false)
+    // ---- The profile
+
+    /// <summary>Local launch policy: the picker, even offline; only an explicit Yes opens Home. Null: the picker.</summary>
+    public static string? AutomaticProfile => ProfileChoice.AutomaticId(AppSettings.ProfileId, StoredSettings.OpensLastProfile);
+
+    /// <summary>The viewer chose this profile.</summary>
+    /// <param name="proof">Of its PIN.</param>
+    public static void OpenProfile(string id, string? proof, string? name, Uri? avatar)
     {
-        ForgetProfileSwitchReturn();
-        var client = Client!;
-        var id = choose ? null : ProfileChoice.AutomaticId(AppSettings.ProfileId, StoredSettings.OpensLastProfile);
-        if (id is null)
-        {
-            client.UseProfile(null);
-            frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(client));
-        }
-        else
-        {
-            // Preserve a restored protected profile's proof (ProfileLaunchPreferences.kt Automatic).
-            if (client.ProfileId != id)
-            {
-                client.UseProfile(id);
-            }
-
-            frame.Navigate(typeof(ShellPage));
-        }
-
-        frame.BackStack.Clear();
+        Client!.UseProfile(id, proof);
+        ShowAs(name, avatar);
+        Persist();
     }
 
-    /// <summary>AppRouter.swift switchProfile: temporarily close the viewer and remember where Back should return.</summary>
-    /// <param name="frame">The root frame hosting the switch action.</param>
-    /// <param name="add">Open the new-profile form once the picker loads (the profile menu's Add Profile).</param>
-    public static void SwitchProfile(Frame frame, bool add = false)
+    /// <summary>
+    /// AppRouter.swift switchProfile: temporarily closes the viewer, for <see cref="ReopenProfile"/>.
+    /// </summary>
+    /// <returns>Which profile it was; null when there was none.</returns>
+    public static string? CloseProfile()
     {
-        ForgetProfileSwitchReturn();
-        var name = ProfileName;
-        var avatar = ProfileAvatar;
         var closed = Client?.CloseProfileForSwitch();
-        ShowProfilePicker(frame, closed, name, avatar, add);
-    }
-
-    private static void ShowProfilePicker(Frame frame, SiloClient.ClosedProfile? closed = null,
-        string? name = null, Uri? avatar = null, bool add = false)
-    {
+        _closed = closed is null ? null : new(closed, ProfileName, ProfileAvatar);
         ClearProfile();
-        if (Client is not { } client || !frame.Navigate(typeof(RustAppPage), RustAppEntry.Profiles(client, add, closed?.ProfileId))) return;
-        // Keep the picker a root. Only cancellation may put the old journal back, after the same viewer is open.
-        if (closed is not null && frame.BackStack.Count > 0)
-            _profileSwitchReturn = new(closed, frame.BackStack.ToArray(), name, avatar);
-        frame.BackStack.Clear();
+        return closed?.ProfileId;
     }
 
-    /// <summary>What the pages were opened with that Back from Who's watching puts back.</summary>
-    internal static object?[] ProfileSwitchEntries =>
-        _profileSwitchReturn is { } saved ? Array.ConvertAll(saved.Journal, page => page.Parameter) : [];
-
-    public static void ForgetProfileSwitchReturn()
+    /// <summary>Asks the server whether the closed profile may be opened again, and tells the window what it said.</summary>
+    public static async Task CheckClosedProfileAsync()
     {
-        _profileSwitchReturn = null;
-        _profileReopen?.Cancel();
-    }
-
-    public static bool TryCancelProfileSwitch(Frame frame)
-    {
-        if (_profileReopen is not null) return true;
-        if (_profileSwitchReturn is not { } saved || Client is not { } client) return false;
-        _profileSwitchReturn = null;
-        _ = ReopenProfileAsync(frame, saved, client);
-        return true;
-    }
-
-    private static async Task ReopenProfileAsync(Frame frame, ProfileSwitchReturn saved, SiloClient client)
-    {
-        using var reopen = new CancellationTokenSource();
-        _profileReopen = reopen;
-        var opened = false;
+        using var check = new CancellationTokenSource();
+        _closedCheck = check;
+        var isValid = false;
         try
         {
-            if (!await saved.Profile.VerifyAsync(reopen.Token) || reopen.IsCancellationRequested
-                || frame.Content is not RustAppPage { ShowsProfiles: true } || !ReferenceEquals(Client, client) || !saved.Profile.TryReopen()) return;
-            opened = true;
-            ProfileName = saved.Name;
-            ProfileAvatar = saved.Avatar;
-            Persist();
-            foreach (var entry in saved.Journal) frame.BackStack.Add(entry);
-            frame.GoBack();
-            if (frame.Content is RustAppPage { ShowsProfiles: true }) throw new InvalidOperationException("Profile return navigation did not complete.");
-            frame.ForwardStack.Clear();
+            if (_closed is { } closed) isValid = await closed.Profile.VerifyAsync(check.Token) && !check.IsCancellationRequested;
         }
-        catch (OperationCanceledException) when (reopen.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (check.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            // AppRouter.swift cancelProfileSwitch: the picker stays, and the next Back leaves it.
             Log.Info($"Switch Profile return failed type={ex.GetType().Name}");
-            if (opened && frame.Content is RustAppPage { ShowsProfiles: true } && ReferenceEquals(Client, client))
-            {
-                frame.BackStack.Clear();
-                client.UseProfile(null);
-                ClearProfile();
-            }
         }
-        finally
-        {
-            _profileReopen = null;
-            if (frame.Content is RustAppPage { ShowsProfiles: true } picker) picker.TellStays();
-        }
+        if (ReferenceEquals(_closedCheck, check)) _closedCheck = null;
+        if (!isValid) _closed = null;
+        PagesWindow.Tell(WindowEvent.ClosedProfileChecked(isValid));
     }
 
-    /// <summary>
-    /// Apple b5c73e3a (ContentView.swift siloProfileSelectionRequired): the active profile was deleted, so Who's
-    /// watching replaces the shell, as Switch Profile does. Bale's picker never opens a lone profile by itself, so it
-    /// stays up even with one profile left. A late answer for a profile no longer active changes nothing. UI thread.
-    /// </summary>
-    public static bool ReturnToProfilePicker(SiloClient client, string profileId)
+    /// <summary>The closed profile acts again. False: the account or the choice is another one by now.</summary>
+    public static bool ReopenProfile()
     {
-        if (!ReferenceEquals(Client, client) || client.ProfileId != profileId || _rootFrame is not { } frame) return false;
-        Log.Info("Active profile deleted: Who's watching");
-        ForgetProfileSwitchReturn();
-        client.UseProfile(null);
-        ShowProfilePicker(frame);
+        if (_closed is not { } closed || !closed.Profile.TryReopen()) return false;
+        _closed = null;
+        ShowAs(closed.Name, closed.Avatar);
+        Persist();
         return true;
     }
 
-    /// <summary>
-    /// TvAppNavigation.kt: a rejected refresh on any route keeps the server, never a dead Back entry. Expiry is not a
-    /// sign-out (AccountEntry.kt needsSignIn): the account stays saved and asks to sign in again.
-    /// </summary>
-    private static void ShowExpired(Frame frame)
+    /// <summary>Nothing leads back to the closed profile.</summary>
+    public static void ForgetClosedProfile()
     {
-        ForgetProfileSwitchReturn();
-        ProfileName = null;
-        ProfileAvatar = null;
-        // TvAppNavigation.kt sessionExpired: Login on the same server with the explanatory notice.
-        StartPage.OpenExpired(frame);
+        _closed = null;
+        _closedCheck?.Cancel();
+    }
+
+    /// <summary>
+    /// Apple b5c73e3a (ContentView.swift siloProfileSelectionRequired): the active profile was deleted, so nobody acts any more.
+    /// </summary>
+    public static void LeaveProfile()
+    {
+        Log.Info("Active profile deleted: Who's watching");
+        Client?.UseProfile(null);
+        ClearProfile();
+    }
+
+    /// <summary>What the viewer changed of this profile, when it is the one that is open.</summary>
+    public static void KeepSavedProfile(SiloClient client, string id, string? name, Uri? avatar)
+    {
+        if (client.ProfileId != id) return;
+        ShowAs(name, avatar);
+        Persist();
+    }
+
+    /// <summary>The viewer deleted this profile, perhaps the one that is open.</summary>
+    public static void ForgetDeletedProfile(SiloClient client, string id)
+    {
+        if (client.ProfileId == id)
+        {
+            client.UseProfile(null);
+            ShowAs(null, null);
+        }
+        AppSession.ForgetProfile(id);
+        Persist();
     }
 
     /// <summary>Sign Out of the open account (TvSignOutDialog.kt): its server stays unless removed with it.</summary>
@@ -346,7 +317,13 @@ internal static class Session
     private static void ClearProfile()
     {
         AppSession.ClearProfile();
-        ProfileName = null;
-        ProfileAvatar = null;
+        ShowAs(null, null);
+    }
+
+    /// <summary>What the profile that is open is called, and its picture.</summary>
+    private static void ShowAs(string? name, Uri? avatar)
+    {
+        ProfileName = name;
+        ProfileAvatar = avatar;
     }
 }

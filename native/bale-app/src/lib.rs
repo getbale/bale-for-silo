@@ -23,7 +23,9 @@ pub mod landing_cards;
 pub mod landing_page;
 mod landing_rows;
 pub mod media;
+pub mod navigation;
 pub mod number;
+pub mod over_page;
 pub mod overlays;
 pub mod page;
 pub mod person_page;
@@ -42,6 +44,7 @@ pub mod shell;
 pub mod sign_in_page;
 pub mod text_fields;
 pub mod title_page;
+pub mod window;
 
 #[cfg(test)]
 mod test_visit;

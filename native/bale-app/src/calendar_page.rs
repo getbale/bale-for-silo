@@ -22,7 +22,6 @@ use bale_core::calendar_calls;
 use bale_core::calendar_view as view;
 use bale_core::catalog::address::Address;
 use bale_core::title_calls::TitleArguments;
-use serde::Deserialize;
 use ui::calendar::At;
 use ui::calendar_content::{self, Content, DayContent};
 
@@ -50,8 +49,8 @@ const SELECTION_RESTS: u8 = CARD_RESTS + 1;
 /// How long a day stays selected before it is read (behavior-spec TM-14).
 const DWELL: Duration = Duration::from_millis(150);
 
-/// What a page starts with, from the host's JSON.
-#[derive(Debug, Deserialize)]
+/// What a page starts with.
+#[derive(Debug)]
 pub struct Start {
     /// The filter that was kept.
     pub filter: Option<String>,

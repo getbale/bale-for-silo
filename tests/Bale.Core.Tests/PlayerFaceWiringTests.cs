@@ -99,8 +99,8 @@ public sealed class PlayerFaceWiringTests
         InOrder(Method("PlayerPage.Face.cs", "private async Task PlayNextAsync("),
             // Shutting down ends the face, and with it what it read of the next episode.
             "_face!.TakeNext(start, _request?.Detail.LibraryId);", "if (_suspended) return;", "_leaving = true;", "await ShutdownAsync();",
-            "if (!ReferenceEquals(frame?.Content, this)) return;", "frame.Navigate(typeof(PlayerPage),", "{ HeadStart = _nextHeadStart }",
-            "frame.BackStack.RemoveAt(frame.BackStack.Count - 1);", "GoBackFromHere(frame);");
+            "if (!ReferenceEquals(PagesWindow.Player, this)) return;", "PagesWindow.OpenNext(new PlayerRequest(", "{ HeadStart = _nextHeadStart }",
+            "PagesWindow.LeavePlayer(this);");
         InOrder(Method("PlayerPage.xaml.cs", "private Task ShutdownAsync()"), "_active = false;", "_face?.Dispose();", "_face = null;");
     }
 
@@ -119,7 +119,7 @@ public sealed class PlayerFaceWiringTests
             "return PlayerLayer.Failed;", "ElementCompositionPreview.SetElementChildVisual(host, _faceContainer);", "return PlayerLayer.Open;");
         foreach (var action in new[] { "Pause(", "QueueSeekTo(", "StopAttemptAsync(", "RunPlaybackControlAsync(" })
             Assert.DoesNotContain(action, open);
-        Assert.Contains("new RustSurface(SubtitleLayer, playerError: message)", Read("PlayerPage.xaml.cs"));
+        Assert.Contains("new RustSurface(SubtitleLayer, message)", Read("PlayerPage.xaml.cs"));
     }
 
     /// <summary>The page has nothing but the film and the subtitles; the face's element comes over both.</summary>

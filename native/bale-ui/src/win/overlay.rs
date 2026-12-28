@@ -400,23 +400,16 @@ impl Part {
                     lines,
                     centered,
                     right,
-                    system_font,
                     spacing,
                 } => {
                     if text.is_empty() {
                         continue;
                     }
-                    let font = match system_font {
-                        Some(family) if family == "XamlAutoFontFamily" => {
-                            Font::System("Segoe UI", *weight)
-                        }
-                        Some(family) => Font::System(family.as_str(), *weight),
-                        None => match weight {
-                            0..=450 => Font::Regular,
-                            451..=550 => Font::Medium,
-                            551..=650 => Font::Semibold,
-                            _ => Font::Bold,
-                        },
+                    let font = match weight {
+                        0..=450 => Font::Regular,
+                        451..=550 => Font::Medium,
+                        551..=650 => Font::Semibold,
+                        _ => Font::Bold,
                     };
                     let style = Text {
                         text,

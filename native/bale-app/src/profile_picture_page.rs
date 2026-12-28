@@ -10,7 +10,6 @@ use bale_core::household::{Household, ProfileForm};
 use bale_core::layout_helpers::accent_ink_on;
 use bale_core::layout_tokens::{LayoutPlatform, LayoutTokensTable, compute};
 use bale_core::session_memory::Memory;
-use serde::Deserialize;
 use ui::avatars::{At, COLUMNS};
 use ui::avatars_content::{self, Content, Picture, Pill, Places};
 use ui::input::Action;
@@ -28,12 +27,11 @@ const ROWS: usize = 3;
 static TOKENS: LazyLock<LayoutTokensTable> =
     LazyLock::new(|| compute(LayoutPlatform::XBOX).expect("the Xbox has a layout"));
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Start {
     /// The profile to begin with when nothing is filled in yet (debug server).
     pub profile: Option<String>,
     /// Of a made-up household (debug server).
-    #[serde(default, rename = "sample")]
     pub is_sample: bool,
 }
 

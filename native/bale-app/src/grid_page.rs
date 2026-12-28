@@ -20,7 +20,6 @@ use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::grid_calls::Browse;
 use bale_core::title_calls::TitleArguments;
-use serde::Deserialize;
 use ui::grid_content::{self, More, State};
 
 use self::header::Pill;
@@ -35,17 +34,15 @@ use crate::host::{Attach, Request, Told};
 use crate::number::Grouping;
 use crate::page::{Page, Tickets};
 
-/// What a page starts with, from the host's JSON.
-#[derive(Debug, Deserialize)]
+/// What a page starts with.
+#[derive(Debug)]
 pub struct Start {
     pub source: Source,
     /// The session and profile (the host gives the profile), by which the saved lists know their Sort and Filter.
     pub viewer: String,
     /// A library's kept choices, as [`Request::SaveFilter`] gave them.
-    #[serde(default)]
     pub filter: Option<String>,
     /// Whether the library keeps its choices.
-    #[serde(default)]
     pub preserve: bool,
 }
 

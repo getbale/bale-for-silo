@@ -261,14 +261,6 @@ fn draw_sample(
     Ok((visual, drawn))
 }
 
-impl Drop for SettingsView {
-    fn drop(&mut self) {
-        if let Err(error) = self.root.Children().and_then(|c| c.RemoveAll()) {
-            log::write(&format!("closing settings: {error}"));
-        }
-    }
-}
-
 /// The page's lines, in epx.
 struct Frame {
     header_top: f32,

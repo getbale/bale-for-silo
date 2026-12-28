@@ -745,7 +745,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
         if (!_active || _leaving || _suspended) return;
         // The independent Rust error surface remains available when player controls cannot open.
-        _rustError = new RustSurface(SubtitleLayer, playerError: message);
+        _rustError = new RustSurface(SubtitleLayer, message);
         _rustError.Show();
         Windows.UI.Xaml.Automation.AutomationProperties.SetName(this, message + " Retry");
         Focus(FocusState.Programmatic);
@@ -855,13 +855,9 @@ public sealed partial class PlayerPage : Page, IBackHandler
     {
         _leaving = true;
         _face?.Tell(PlayerNews.RecordReturn);
-        var frame = Frame;
         try { await ShutdownAsync(); }
         catch (Exception ex) { LogFailure("back", ex); }
-        finally
-        {
-            if (ReferenceEquals(frame?.Content, this) && frame.CanGoBack) frame.GoBack();
-        }
+        finally { PagesWindow.LeavePlayer(this); }
     }
 
     // Speed tests never run while this page loads or plays media (ConnectionSpeedService).
@@ -950,20 +946,20 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (!_suspended) return;
             if (_shutdown is { } shutdown) await shutdown;
             if (_leaving || Application.Current is App { IsInBackground: true }
-                || Frame is not { CanGoBack: true } frame || !ReferenceEquals(frame.Content, this)) return;
+                || !ReferenceEquals(PagesWindow.Player, this)) return;
             _leaving = true;
             Log.Info("player: closed after the app was left");
-            frame.GoBack();
+            PagesWindow.LeavePlayer(this);
         }
         catch (Exception ex) { LogFailure("resume", ex); }
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    /// <summary>Something else takes the screen from now on.</summary>
+    internal void LeaveScreen()
     {
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
         _ = ShutdownAsync();
-        base.OnNavigatedFrom(e);
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) => _ = ShutdownAsync();

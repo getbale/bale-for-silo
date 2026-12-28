@@ -36,7 +36,6 @@ fn asked() -> Vec<Ask> {
         Ask::Accent {
             accent: 0xFF4C_AF50,
         },
-        Ask::Power { is_on: false },
         Ask::Toast {
             title: "Request sent".into(),
             detail: Some("Soon".into()),
@@ -56,9 +55,6 @@ fn asked() -> Vec<Ask> {
             confirm: "Sign out".into(),
         },
         Ask::CloseQuestion { number: 4 },
-        Ask::IsOpen,
-        Ask::Back,
-        Ask::HasFocus { has_focus: true },
         Ask::Code {
             number: 4,
             svg: Some("<svg/>".into()),

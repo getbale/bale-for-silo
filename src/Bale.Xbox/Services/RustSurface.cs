@@ -6,11 +6,10 @@ using Windows.UI.Composition;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Hosting;
-using static Bale.Xbox.Services.RustOverlayPieces;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Draws a passive overlay in the XAML element's slot while its source stays laid out.</summary>
+/// <summary>Draws the player's error with its Retry over an element, whatever became of the player's controls. The page has the keys for it.</summary>
 internal sealed unsafe partial class RustSurface : IDisposable
 {
     private const string Library = "bale_native";
@@ -22,23 +21,15 @@ internal sealed unsafe partial class RustSurface : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_surface_close(ulong handle);
 
     private readonly FrameworkElement _source;
-    private readonly (TextBlock Message, Button Retry)? _error;
-    private readonly string? _playerError;
+    private readonly string _message;
     private readonly Grid _host = new() { IsHitTestVisible = false };
     private ContainerVisual? _visual;
     private ulong _handle;
     private string? _sent;
     private float _scale;
     private bool _watching;
-    private double _opacity = 1;
 
-    internal RustSurface(FrameworkElement source,
-        (TextBlock Message, Button Retry)? error = null, string? playerError = null)
-    {
-        _source = source;
-        _playerError = playerError;
-        _error = error;
-    }
+    internal RustSurface(FrameworkElement source, string message) => (_source, _message) = (source, message);
 
     internal bool Drawing => _sent is not null;
 
@@ -67,21 +58,14 @@ internal sealed unsafe partial class RustSurface : IDisposable
     {
         if (_watching) return;
         if (_source.Parent is not Panel parent) return;
-        _opacity = _source.Opacity;
-        Canvas.SetZIndex(_host, _playerError is null ? Canvas.GetZIndex(_source) : 1);
+        Canvas.SetZIndex(_host, 1);
         parent.Children.Insert(parent.Children.IndexOf(_source) + 1, _host);
         _source.LayoutUpdated += OnLayout;
         _source.Unloaded += OnUnloaded;
-        if (_error is { } error)
-        {
-            error.Retry.GotFocus += OnErrorFocus;
-            error.Retry.LostFocus += OnErrorFocus;
-        }
         _watching = true;
         Draw();
     }
 
-    private void OnErrorFocus(object sender, RoutedEventArgs e) => Draw();
     private void OnLayout(object? sender, object e) => Draw();
     private void OnUnloaded(object sender, RoutedEventArgs e) => Dispose();
 
@@ -107,7 +91,6 @@ internal sealed unsafe partial class RustSurface : IDisposable
                 var bytes = Encoding.UTF8.GetBytes(json);
                 fixed (byte* data = bytes)
                     Marshal.ThrowExceptionForHR(bale_ui_surface_set(_handle, scale, data, (nuint)bytes.Length));
-                if (_playerError is null) _source.Opacity = 0;
                 _sent = json;
                 _scale = scale;
             }
@@ -121,24 +104,18 @@ internal sealed unsafe partial class RustSurface : IDisposable
 
     private string Model()
     {
-        if (_playerError is not null || _error is not null)
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream))
         {
-            using var stream = new MemoryStream();
-            using (var json = new Utf8JsonWriter(stream))
-            {
-                json.WriteStartObject();
-                json.WriteNumber("width", _host.ActualWidth);
-                json.WriteNumber("height", _host.ActualHeight);
-                json.WriteString("error", _playerError ?? _error?.Message.Text);
-                json.WriteString("retry", _error?.Retry.Content as string ?? "Retry");
-                json.WriteBoolean("focused", _error?.Retry.FocusState != FocusState.Unfocused);
-                json.WriteEndObject();
-            }
-            return Encoding.UTF8.GetString(stream.ToArray());
+            json.WriteStartObject();
+            json.WriteNumber("width", _host.ActualWidth);
+            json.WriteNumber("height", _host.ActualHeight);
+            json.WriteString("error", _message);
+            json.WriteString("retry", "Retry");
+            json.WriteBoolean("focused", true);
+            json.WriteEndObject();
         }
-        var pieces = new List<Piece>();
-        Snapshot(_source, _host, pieces, _source);
-        return SnapshotJson(pieces);
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private bool Open()
@@ -172,12 +149,6 @@ internal sealed unsafe partial class RustSurface : IDisposable
         _watching = false;
         _source.LayoutUpdated -= OnLayout;
         _source.Unloaded -= OnUnloaded;
-        if (_error is { } error)
-        {
-            error.Retry.GotFocus -= OnErrorFocus;
-            error.Retry.LostFocus -= OnErrorFocus;
-        }
-        if (_playerError is null) _source.Opacity = _opacity;
         ElementCompositionPreview.SetElementChildVisual(_host, null);
         if (_handle != 0) bale_ui_surface_close(_handle);
         _handle = 0;

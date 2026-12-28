@@ -5,12 +5,12 @@
 //!   may call `bale_app_overlays_ask` in turn.
 //! - `bale_app_overlays_ask(json, length)`: `json` is `Ask`. The answer is a number, below 0 for a question that isn't
 //!   understood.
-//! - `bale_app_overlays_key(key, is_down, is_repeat)`: a `VirtualKey` while the layer has the focus. 1: it took the key.
+//!
+//! Its keys come through the window (`window/keys.rs`).
 
 use std::ffi::c_void;
 
 use bale_app::overlays::host::Ask;
-use ui::input::Press;
 use ui::log;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
@@ -77,17 +77,6 @@ pub unsafe extern "C" fn bale_app_overlays_ask(json: *const u8, length: usize) -
         return E_INVALIDARG.into();
     };
     overlays::guarded(|| overlays::ask(ask)).unwrap_or(E_UNEXPECTED.into())
-}
-
-/// A key as XAML reports it, while the layer has the focus. 1 when it is the layer's, else 0.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_overlays_key(key: i32, is_down: i32, is_repeat: i32) -> i32 {
-    let press = Press {
-        key,
-        is_down: is_down != 0,
-        is_repeat: is_repeat != 0,
-    };
-    overlays::guarded(|| overlays::key(press)).map_or(0, i32::from)
 }
 
 /// What the layer shows, for the debug server; give the text back to `bale_ui_free`.

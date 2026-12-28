@@ -51,7 +51,7 @@ internal static class UiCollection
     {
         Idle.Stop();
         // The player manages its own collections (PlaybackGcLatency, PlaybackMemoryRelease).
-        if (Window.Current?.Content is not PageFrame { Content: not PlayerPage }) return;
+        if (PagesWindow.Player is not null) return;
         var allocated = GC.GetTotalAllocatedBytes(precise: false);
         if (allocated - _allocated < IdleAllocation) return;
         _allocated = allocated;

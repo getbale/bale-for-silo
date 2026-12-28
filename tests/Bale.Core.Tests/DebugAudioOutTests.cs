@@ -294,7 +294,7 @@ public class DebugAudioOutTests
         Assert.StartsWith("#if DEBUG_SERVER", handler);
         var parse = handler.IndexOf("if (!DebugAudioOutOptions.TryParse(query, out var options))", StringComparison.Ordinal);
         var gate = handler.IndexOf("if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)", StringComparison.Ordinal);
-        var player = handler.IndexOf("inPlayer = CurrentPage(out _) is PlayerPage;", StringComparison.Ordinal);
+        var player = handler.IndexOf("inPlayer = PagesWindow.Player is not null;", StringComparison.Ordinal);
         var refuse = handler.IndexOf("if (inPlayer) return (\"409 Conflict\",", StringComparison.Ordinal);
         var run = handler.IndexOf("() => options.Variants ? DebugAudioOutTest.RunVariants() : DebugAudioOutTest.Run(options),", StringComparison.Ordinal);
         Assert.True(parse >= 0 && gate > parse && player > gate && refuse > player && run > refuse);

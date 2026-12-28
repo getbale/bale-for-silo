@@ -45,7 +45,6 @@ pub enum Piece {
         lines: u32,
         centered: bool,
         right: bool,
-        system_font: Option<String>,
         spacing: f32,
     },
     Clip([f32; 4]),

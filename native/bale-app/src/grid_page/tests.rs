@@ -86,7 +86,12 @@ impl test_visit::Library for Library {
 }
 
 fn start(source: Value) -> Start {
-    serde_json::from_value(json!({ "source": source, "viewer": "me", "preserve": true })).unwrap()
+    Start {
+        source: serde_json::from_value(source).unwrap(),
+        viewer: "me".into(),
+        filter: None,
+        preserve: true,
+    }
 }
 
 fn movies() -> Value {

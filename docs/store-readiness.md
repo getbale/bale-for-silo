@@ -137,9 +137,9 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
 
 - **Controller-only, mouse mode off.** `App.xaml.cs` sets `RequiresPointerMode = WhenRequested` and no page requests the
   pointer, so the gamepad cursor never appears. Check: every screen works with the controller alone.
-- **XY focus, no traps.** The root frame enables `XYFocusKeyboardNavigation`; rails, grids and pages use the shared
-  focus building blocks (AGENTS.md: `Rail`, `FocusRetry`, `IRestoresFocus`). Back always leaves a screen
-  (`IBackHandler`). Check on the console: from any screen, Back reaches Home, and no direction gets stuck.
+- **XY focus, no traps.** The root frame enables `XYFocusKeyboardNavigation`; what Rust draws has one element
+  and moves its own focus (`native/bale-app/src/window`). Back always leaves a screen
+  (`native/bale-app/src/navigation`). Check on the console: from any screen, Back reaches Home, and no direction gets stuck.
 - **Title-safe area.** Bale draws edge to edge (`SetDesiredBoundsMode(UseCoreWindow)`), so text and interactive
   elements must stay 48 epx from the left and right and 27 epx from the top and bottom. Nothing checks this
   automatically: screenshot each screen on the console (`xbox-screenshot.sh`) and look at the edges, the player's

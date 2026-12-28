@@ -10,16 +10,24 @@ from zipfile import ZipFile
 
 
 REQUIRED = frozenset("""
-    bale_app_back
-    bale_app_create
-    bale_app_free
-    bale_app_open
-    bale_app_over_shell
     bale_app_overlays_ask
-    bale_app_overlays_key
     bale_app_overlays_open
     bale_app_tell
     bale_app_title
+    bale_app_window_answer
+    bale_app_window_back
+    bale_app_window_colours
+    bale_app_window_drops_key
+    bale_app_window_focus
+    bale_app_window_foreground
+    bale_app_window_key
+    bale_app_window_open
+    bale_app_window_open_again
+    bale_app_window_player
+    bale_app_window_power
+    bale_app_window_session
+    bale_app_window_size
+    bale_app_window_tell
     bale_player_accepts_system_toggle
     bale_player_back
     bale_player_begin_attempt
@@ -41,7 +49,6 @@ REQUIRED = frozenset("""
     bale_player_tick
     bale_player_tracks
     bale_ui_abi_version
-    bale_ui_artwork_pending
     bale_ui_close
     bale_ui_detail_focus_action
     bale_ui_focus
@@ -49,7 +56,6 @@ REQUIRED = frozenset("""
     bale_ui_key
     bale_ui_resize
     bale_ui_resume
-    bale_ui_return_slot
     bale_ui_set_accent
     bale_ui_subtitles_begin_play
     bale_ui_subtitles_captions
@@ -78,9 +84,11 @@ REQUIRED = frozenset("""
 DEBUG_ONLY = frozenset("""
     bale_app_describe
     bale_app_fail_next_call
+    bale_app_fail_opens
     bale_app_overlays_describe
     bale_app_shell_fail
     bale_app_shell_stats
+    bale_app_window_describe
     bale_player_debug_do
     bale_player_debug_pane
     bale_player_debug_plan

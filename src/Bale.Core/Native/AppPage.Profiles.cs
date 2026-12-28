@@ -11,38 +11,9 @@ namespace Bale.Core.Native;
 /// <param name="IsOfferOpen">The viewer was never asked whether Bale is to open a profile when it starts.</param>
 public sealed record LastViewer(string? Profile, string? Account, bool ReadsAccount, bool IsOfferOpen);
 
-/// <summary>What only Who's watching, a profile's form and its pictures need (native/bale-app/src/profiles_page.rs).</summary>
+/// <summary>What only Who's watching needs (native/bale-app/src/profiles_page.rs).</summary>
 public sealed partial class AppPage
 {
-    /// <summary>What Who's watching starts with.</summary>
-    /// <param name="adds">The viewer chose to add a profile: that comes first.</param>
-    /// <param name="sample">Made-up profiles, of which nothing is sent or kept (debug server).</param>
-    /// <param name="opensPad">With the PIN pad of the first profile that has one (debug server).</param>
-    internal static byte[] ProfilesStart(bool adds, bool sample = false, bool opensPad = false) => Json(json =>
-    {
-        json.WriteString("page", "profiles");
-        json.WriteBoolean("adds", adds);
-        json.WriteBoolean("sample", sample);
-        json.WriteBoolean("opens_pad", opensPad);
-    });
-
-    /// <summary>What New profile and Edit profile start with.</summary>
-    /// <param name="profile">The id of the profile to change; null: a new one.</param>
-    /// <param name="sample">As for <see cref="ProfilesStart"/>.</param>
-    internal static byte[] ProfileEditorStart(string? profile, bool sample = false) => HouseholdStart("profile_editor", profile, sample);
-
-    /// <summary>What Choose a picture starts with. The profile that is filled in is the editor's.</summary>
-    /// <param name="profile">The one to begin with when nothing is filled in yet (debug server).</param>
-    /// <param name="sample">As for <see cref="ProfilesStart"/>.</param>
-    internal static byte[] ProfilePictureStart(string? profile = null, bool sample = false) => HouseholdStart("profile_picture", profile, sample);
-
-    private static byte[] HouseholdStart(string page, string? profile, bool sample) => Json(json =>
-    {
-        json.WriteString("page", page);
-        json.WriteString("profile", profile);
-        json.WriteBoolean("sample", sample);
-    });
-
     private static void WriteLastViewer(Utf8JsonWriter json, LastViewer viewer)
     {
         json.WriteStartObject("last_viewer");
@@ -55,6 +26,4 @@ public sealed partial class AppPage
 
     /// <summary>The server said the account's name; null: it has none for it.</summary>
     public void TellAccount(string? username) => Tell("account", json => json.WriteString("username", username));
-
-    /// <summary>All digits of a PIN are in the pad. They are never logged.</summary>
 }

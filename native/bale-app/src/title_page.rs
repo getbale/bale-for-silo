@@ -19,7 +19,6 @@ use bale_core::catalog::title::Title;
 use bale_core::catalog::wire::Date;
 use bale_core::title_choice::{AudioCapabilities, Viewer};
 use bale_core::title_page::{self, Played, Read, Side};
-use serde::Deserialize;
 use ui::detail_content;
 use ui::detail_event::{About, Subject};
 
@@ -34,8 +33,8 @@ use self::more::OpenMenu;
 pub type Event = page::Event<detail_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
 
-/// What a page starts with, from the host's JSON.
-#[derive(Clone, Debug, Deserialize)]
+/// What a page starts with.
+#[derive(Clone, Debug)]
 pub struct Start {
     /// What the page is opened with: an episode's and a season's page shows their series.
     pub id: String,

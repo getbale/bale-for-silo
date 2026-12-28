@@ -64,7 +64,7 @@ public class DebugWaitConditionTests
         Assert.Contains("matched || elapsed.ElapsedMilliseconds >= condition.TimeoutMs ? DescribeWhere()", source);
         Assert.Contains("408 Request Timeout", source);
         Assert.Contains("await Task.Delay((int)Math.Clamp(condition.TimeoutMs - elapsed.ElapsedMilliseconds, 1, 100))", source);
-        Assert.Contains("!PageFrame.IsTransitioning", source);
+        Assert.Contains("!PagesWindow.IsFading", source);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("curl --fail-with-body -sS --max-time \"$(( (wait_timeout + 999) / 1000 + 2 ))\"", script);
         Assert.Contains("--data-urlencode \"for=${wait_args[*]}\" --data-urlencode \"timeout=$wait_timeout\"", script);

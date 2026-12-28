@@ -68,7 +68,6 @@ fn words(piece: &Piece) -> Value {
             lines,
             centered,
             right,
-            system_font: None,
             spacing,
         } => {
             json!({ "kind": "text", "rect": rect, "text": text, "weight": weight, "size": size, "line": line,
@@ -94,7 +93,6 @@ fn words(piece: &Piece) -> Value {
             }
             words
         }
-        Piece::Text { .. } => panic!("no text of the player has a font of its own: {piece:?}"),
     }
 }
 

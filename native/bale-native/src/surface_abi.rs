@@ -1,4 +1,4 @@
-//! Independent passive overlays that can be displayed while the underlying page changes.
+//! The player's error with its Retry, which is there even when the player's layer isn't.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -7,7 +7,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use serde_json::Value;
-use ui::win::overlay::{Piece, Surface};
+use ui::win::overlay::Surface;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
@@ -70,7 +70,7 @@ pub unsafe extern "C" fn bale_ui_surface_open(
     })
 }
 
-/// Replaces the surface contents. JSON points to a UTF-8 overlay snapshot or a standard error state.
+/// Replaces the surface contents. JSON points to an error state in UTF-8 (`parse_error`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_ui_surface_set(
     handle: u64,
@@ -91,9 +91,6 @@ pub unsafe extern "C" fn bale_ui_surface_set(
                 return E_HANDLE;
             };
             let result = to_host_units(root, scale).and_then(|()| {
-                if let Some(pieces) = parse_snapshot(json) {
-                    return view.set(scale, pieces);
-                }
                 if let Some((window, message, retry, focused)) = parse_error(json, scale) {
                     return view.set_error(window, &message, &retry, focused);
                 }
@@ -128,92 +125,22 @@ fn parse_error(json: &str, scale: f32) -> Option<((f32, f32), String, String, bo
     ))
 }
 
-/// What the host's XAML shows, in drawing order, in epx from the host's top left: `{"pieces": [{"kind": "box", "rect": [x, y, w, h],
-/// "radius", "fill": argb, "border": argb, "border_width"}, {"kind": "text", "rect", "text", "weight", "size", "line",
-/// "color", "lines", "centered", "right", "system_font", "spacing"}]}`.
-fn parse_snapshot(json: &str) -> Option<Vec<Piece>> {
-    let value: Value = serde_json::from_str(json).ok()?;
-    value
-        .get("pieces")?
-        .as_array()?
-        .iter()
-        .map(parse_piece)
-        .collect()
-}
-
-fn parse_piece(piece: &Value) -> Option<Piece> {
-    let number = |key| {
-        piece
-            .get(key)
-            .and_then(Value::as_f64)
-            .map_or(0.0, |n| n as f32)
-    };
-    let whole = |key| {
-        piece
-            .get(key)
-            .and_then(Value::as_u64)
-            .and_then(|n| u32::try_from(n).ok())
-    };
-    let yes = |key| piece.get(key).and_then(Value::as_bool).unwrap_or(false);
-    let words = |key| piece.get(key).and_then(Value::as_str).map(str::to_owned);
-    let rect = parse_rect(piece.get("rect")?)?;
-    Some(match piece.get("kind")?.as_str()? {
-        "box" => Piece::Box {
-            rect,
-            radius: number("radius"),
-            fill: whole("fill").unwrap_or(0),
-            border: whole("border").unwrap_or(0),
-            border_width: number("border_width"),
-        },
-        "text" => Piece::Text {
-            rect,
-            text: words("text").unwrap_or_default(),
-            weight: u16::try_from(whole("weight").unwrap_or(400)).ok()?,
-            size: number("size"),
-            line: number("line"),
-            color: whole("color").unwrap_or(0),
-            lines: whole("lines").unwrap_or(1),
-            centered: yes("centered"),
-            right: yes("right"),
-            system_font: words("system_font"),
-            spacing: number("spacing"),
-        },
-        _ => return None,
-    })
-}
-
-fn parse_rect(rect: &Value) -> Option<[f32; 4]> {
-    let at = |i: usize| rect.get(i).and_then(Value::as_f64).map(|n| n as f32);
-    Some([at(0)?, at(1)?, at(2)?, at(3)?])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_snapshot_reads_its_boxes_and_text() {
-        let pieces = parse_snapshot(
-            r#"{"pieces": [{"kind": "box", "rect": [1, 2, 3, 4], "radius": 28, "fill": 2852126720},
-                {"kind": "text", "rect": [5, 6, 7, 8], "text": "Loading", "weight": 500, "size": 15.48, "line": 20}]}"#,
-        )
-        .expect("pieces");
-        assert!(matches!(
-            pieces[0],
-            Piece::Box {
-                rect: [1.0, 2.0, 3.0, 4.0],
-                fill: 2_852_126_720,
-                border: 0,
-                ..
-            }
-        ));
-        assert!(
-            matches!(&pieces[1], Piece::Text { text, weight: 500, lines: 1, centered: false, .. } if text == "Loading")
+    fn an_error_reads_its_size_in_pixels_and_its_words() {
+        let error = r#"{"width": 960, "height": 540, "error": "It failed.", "retry": "Retry", "focused": true}"#;
+        assert_eq!(
+            parse_error(error, 2.0),
+            Some((
+                (1920.0, 1080.0),
+                "It failed.".to_owned(),
+                "Retry".to_owned(),
+                true
+            ))
         );
-        assert!(
-            parse_snapshot(r#"{"pieces": [{"kind": "circle", "rect": [0, 0, 1, 1]}]}"#).is_none()
-        );
-        // An error's model is no snapshot.
-        assert!(parse_snapshot(r#"{"error": "It failed.", "retry": "Retry"}"#).is_none());
+        assert_eq!(parse_error(r#"{"error": "It failed."}"#, 2.0), None);
     }
 }
