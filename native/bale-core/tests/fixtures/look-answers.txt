@@ -1,0 +1,54 @@
+"GET /api/v2/settings/values/effective?keys=ui.card_overlays&keys=ui.card_overlays_enabled"
+"GET /api/v2/settings/overlay-config"
+"{\"type\":\"about:blank\",\"title\":\"Not found\",\"detail\":\"Look again\",\"status\":404,\n \"access_token\":\"new-at\",\"refresh_token\":\"new-rt\",\"expires_in\":3600,\n \"enabled\":true,\"defaults\":{\"version\":2,\"preset\":\"pill\",\"items\":{\"year\":{\"enabled\":true,\"position\":\"bottom_left\"}}},\n \"images\":[{\"ref\":\"0123456789abcdef0123456789abcdef\",\"width\":64,\"height\":32}],\n \"items\":[{\"key\":\"ui.card_overlays\",\"value\":{\"version\":2,\"preset\":\"band\",\"style\":{\"size\":1.25},\"items\":{\"resolution\":{\"enabled\":true}}}},\n          {\"id\":\"b\",\"name\":\"B\",\"type\":\"movies\",\"sort_order\":2},{\"id\":\"a\",\"name\":\"A\",\"type\":\"Series\",\"sort_order\":1},\n          {\"id\":\"m\",\"name\":\"M\",\"type\":\"mixed\"},{\"id\":\"n\",\"name\":\"N\",\"type\":\"music\",\"sort_order\":2},{\"id\":\"o\",\"type\":\"audiobooks\"}]}"
+{"to":«1»,"type":"application/json","text":«2»}
+{"enabled":false,"position":"bottom_right","accent":null,"show_icon":null,"image":null,"value_images":{}}
+{"enabled":true,"position":"top_left","accent":null,"show_icon":null,"image":null,"value_images":{}}
+{"enabled":false,"position":"top_left","accent":null,"show_icon":null,"image":null,"value_images":{}}
+{"enabled":false,"position":"bottom_left","accent":null,"show_icon":null,"image":null,"value_images":{}}
+{"enabled":false,"position":"left_edge","accent":null,"show_icon":null,"image":null,"value_images":{}}
+{"enabled":true,"position":"bottom_left","accent":null,"show_icon":null,"image":null,"value_images":{}}
+{"enabled":false,"position":"right_edge","accent":null,"show_icon":null,"image":null,"value_images":{}}
+["resolution","hdr","resolution_hdr","resolution_hdr_audio","audio","audio_channels","video_codec","container","aspect_ratio","release_type","edition","multi_audio","multi_sub","rating_imdb","rating_tmdb","rating_rt","rating_rt_audience","content_rating","advisory_age","year","runtime","original_language","studio","network","show_status","request_status","availability"]
+"<html><title>Sign in</title></html>"
+{"to":«0»,"type":"application/json","text":«2»}
+{"to":«1»,"status":429,"headers":[["Retry-After","0"]]}
+{"to":«1»,"status":503,"headers":[["Retry-After","0"]]}
+{"to":«1»,"status":504,"headers":[["Retry-After","0"]]}
+"GET /api/v2/settings/contract/capabilities"
+{"to":«17»,"type":"application/json","text":"{\"api_version\":1,\"manifest_revision\":17,\"supports_batched_effective\":true}"}
+"GET /api/v2/settings/values/effective?keys=ui.title_art&keys=catalog.hide_unwatched_episode_images"
+{"to":«19»,"type":"application/json","text":"{\"items\":[{\"key\":\"ui.title_art\",\"value\":false},{\"key\":\"catalog.hide_unwatched_episode_images\",\"value\":true}]}"}
+{"title_art":false,"episode_images":"hide_unwatched"}
+{"title_art":true,"episode_images":"unsupported"}
+
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«0»,"status":403,"type":"application/problem+json"},{"to":«1»,"status":500,"type":"application/problem+json"}],"fails":{"error":"refused","status":500,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":false},"asked":[«3»],"gives":{"enabled":true,"source":"server-default","source_document":"{\"version\":2,\"preset\":\"pill\",\"items\":{\"year\":{\"enabled\":true,\"position\":\"bottom_left\"}}}","preset":"pill","style":null,"items":{"advisory_age":«4»,"aspect_ratio":«4»,"audio":«5»,"audio_channels":«6»,"availability":«6»,"container":«7»,"content_rating":«4»,"edition":«7»,"hdr":«5»,"multi_audio":«4»,"multi_sub":«4»,"network":«4»,"original_language":«7»,"rating_imdb":«8»,"rating_rt":«8»,"rating_rt_audience":«8»,"rating_tmdb":«8»,"release_type":«9»,"request_status":«5»,"resolution":«5»,"resolution_hdr":«6»,"resolution_hdr_audio":«6»,"runtime":«7»,"show_status":«10»,"studio":«4»,"video_codec":«6»,"year":«9»},"order":«11»,"images":{}}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«0»,"type":"application/json","text":"{\"access_token\":","headers":[["Retry-After","0"]]},«3»],"fails":{"error":"unreadable"}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«0»,"status":301,"text":«2»,"headers":[["Retry-After","0"]]},«3»],"fails":{"error":"refused","status":301,"login_rejected":false,"type":"about:blank","title":"Not found","detail":"Look again"}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":302,"type":"application/json","text":"{}","headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":302,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":303,"type":"application/json","text":"[]","headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":303,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":403,"type":"text/html","text":«12»,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":403,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":408,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":408,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":409,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":409,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":412,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":412,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":413,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":413,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":415,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":415,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":418,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":418,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":422,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":422,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«3»,{"to":«0»,"status":502,"headers":[["Retry-After","0"]]}],"fails":{"error":"refused","status":502,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«13»,{"to":«1»,"type":"application/json","text":"{}","headers":[["Retry-After","0"]]}],"gives":{"enabled":true,"source":"profile","source_document":"{\"version\":2,\"preset\":\"band\",\"style\":{\"size\":1.25},\"items\":{\"resolution\":{\"enabled\":true}}}","preset":"band","style":{"size":1.25,"shape":null,"background":null,"text_color":null,"border_color":null,"border_width":null,"weight":null,"uppercase":null,"shadow":null},"items":{"advisory_age":«4»,"aspect_ratio":«4»,"audio":«5»,"audio_channels":«6»,"availability":«6»,"container":«7»,"content_rating":«4»,"edition":«7»,"hdr":«5»,"multi_audio":«4»,"multi_sub":«4»,"network":«4»,"original_language":«7»,"rating_imdb":«8»,"rating_rt":«8»,"rating_rt_audience":«8»,"rating_tmdb":«8»,"release_type":«9»,"request_status":«5»,"resolution":«5»,"resolution_hdr":«6»,"resolution_hdr_audio":«6»,"runtime":«7»,"show_status":«10»,"studio":«4»,"video_codec":«6»,"year":«7»},"order":«11»,"images":{}}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«1»,"status":307,"type":"application/json","text":"[]","headers":[["Retry-After","0"]]},«13»],"fails":{"error":"refused","status":307,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«1»,"status":400,"type":"application/json","text":"{\"access_token\":","headers":[["Retry-After","0"]]},«13»],"fails":{"error":"refused","status":400,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«1»,"status":406,"type":"text/html","text":«12»,"headers":[["Retry-After","0"]]},«13»],"fails":{"error":"refused","status":406,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«14»,«13»,«14»,«14»,«14»],"fails":{"error":"refused","status":429,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«15»,«15»,«15»,«15»,«13»],"fails":{"error":"refused","status":503,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[«13»,«16»,«16»,«16»,«16»],"fails":{"error":"refused","status":504,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.card_overlays","with":{"has_profile":true},"asked":[{"to":«1»,"status":304},«13»],"fails":{"error":"refused","status":304,"login_rejected":false,"type":null,"title":null,"detail":null}}
+{"call":"settings.artwork","asked":[«18»,{"to":«19»,"type":"application/json","text":"{\"items\":[{\"key\":\"ui.title_art\",\"value\":true},{\"key\":\"catalog.hide_unwatched_episode_images\",\"value\":false}]}"}],"gives":{"title_art":true,"episode_images":"show"}}
+{"call":"settings.artwork","asked":[«18»,«20»],"gives":«21»}
+{"call":"settings.artwork","asked":[{"to":«19»,"status":403,"type":"application/problem+json","text":"{}"}],"gives":{"title_art":null,"episode_images":"unknown"},"goes_on":true}
+{"call":"settings.artwork","asked":[{"to":«19»,"status":404,"type":"application/problem+json","text":"{}"}],"gives":«22»,"goes_on":true}
+{"call":"settings.artwork","asked":[«18»,«20»],"gives":«21»}
+{"call":"settings.artwork","asked":[«20»],"gives":«21»,"goes_on":true}
+{"call":"settings.artwork","asked":[{"to":«17»,"status":404,"type":"application/problem+json","text":"{}"}],"gives":«22»}
