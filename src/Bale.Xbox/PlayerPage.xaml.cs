@@ -82,7 +82,6 @@ public sealed partial class PlayerPage : Page
     private void OnSuspending(object sender, SuspendingEventArgs e)
     {
         var deferral = e.SuspendingOperation.GetDeferral();
-        Log.Info("player: suspending");
         _suspends.Enqueue(deferral);
         if (_player?.Suspend() != true) FinishSuspends();
     }

@@ -19,6 +19,10 @@ internal sealed partial class DebugServer
         return (status, "rust-grid: every grid page is RustAppPage (no switch)\n" + (page.Length == 0 ? page : page + "\n") + body);
     }
 
+    /// <summary>Why a page or the player last couldn't open. Whether the player is on screen decides which, so the window's thread reads it.</summary>
+    private static Task<string> LastOpenFailureAsync() =>
+        OnUiAsync(() => RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty);
+
     private const string RustLandingUsage = "usage: GET /rust-landing\n";
 
     private const string RustDetailUsage = "usage: GET /rust-detail\n";
@@ -32,7 +36,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustProfileEditorStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         return (status, "rust-profile-editor: New/Edit profile and Choose a picture are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
@@ -75,7 +79,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustPlayerStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         return (status, "rust-player: " + (PlayerPage.ForcePlayerFailure ? "fail-on" : "fail-off") + "\n" + failure + body);
     }
 
@@ -84,7 +88,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustCalendarStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         return (status, "rust-calendar: the Calendar and its month picker are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
@@ -93,7 +97,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustRequestsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         // The page of a requested title: its state, action row, focus and what is in flight.
         var detail = await OnUiAsync(PagesWindow.DebugDescribePage);
         detail = detail.StartsWith("Request detail:", StringComparison.Ordinal) ? detail + "\n" : string.Empty;
@@ -125,7 +129,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustHomeSectionsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         return (status, "rust-home-sections: Customize Home is drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
@@ -134,7 +138,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustSignInStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         return (status, "rust-signin: the sign-in pages are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 
@@ -149,7 +153,7 @@ internal sealed partial class DebugServer
     private static async Task<(string Status, string Body)> RustSettingsStatsAsync()
     {
         var (status, body) = await RustHomeStatsAsync();
-        var failure = RustUi.LastOpenFailure is { } why ? "last open failure: " + why + "\n" : string.Empty;
+        var failure = await LastOpenFailureAsync();
         return (status, "rust-settings: Settings, Accounts and Change account are drawn by native/bale-ui (no switch)\n" + failure + body);
     }
 

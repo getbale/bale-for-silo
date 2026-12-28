@@ -198,7 +198,7 @@ public sealed class PlayerHostTests
     public void ASuspendIsFinishedOnce()
     {
         var page = Read("PlayerPage.xaml.cs");
-        InOrder(Method(page, "private void OnSuspending("), "e.SuspendingOperation.GetDeferral();", "Log.Info(\"player: suspending\");",
+        InOrder(Method(page, "private void OnSuspending("), "e.SuspendingOperation.GetDeferral();",
             "_suspends.Enqueue(deferral);", "if (_player?.Suspend() != true) FinishSuspends();");
         Assert.Contains("while (_suspends.TryDequeue(out var deferral)) deferral.Complete();", page);
         // A player that broke says that it is over, and nobody waits for it either.
