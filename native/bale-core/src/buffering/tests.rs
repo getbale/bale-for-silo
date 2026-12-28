@@ -7,8 +7,7 @@ use super::*;
 
 mod pill_and_summary;
 
-const VECTORS: &str =
-    include_str!("../../../../tests/Bale.Core.Tests/Fixtures/buffering-quality-v1-vectors.json");
+const VECTORS: &str = include_str!("../../tests/fixtures/buffering-quality-v1-vectors.json");
 
 /// The host's side, as `bale_app::player_flow` does it: each
 /// scheduled timer waits on a manual clock; due ones fire in deadline order, first scheduled first.
