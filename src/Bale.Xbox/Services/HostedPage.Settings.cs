@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Bale.Core;
+using Bale.Core.Native;
 using Bale.Core.Settings;
 
 namespace Bale.Xbox.Services;
