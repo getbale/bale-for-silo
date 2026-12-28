@@ -7,6 +7,7 @@ use serde::Deserialize;
 use super::settings::{DecoderMode, MediaOptions, ReadAhead, Tuning, sizes_its_pool};
 use super::{DolbyRoute, OwnDecoders, Question, Settings};
 use crate::engine_output::Ceiling;
+use crate::film_streams::DecodedBy;
 use crate::route::RouteDecision;
 use crate::software_decode::{SOFTWARE_FALLBACK_VIDEO_CODECS, contains};
 
@@ -155,6 +156,19 @@ impl Overrides {
 
     fn forces_a_decoder(&self) -> bool {
         matches!(self.decoder, Some(Decoder::System | Decoder::Software))
+    }
+
+    /// The decoders that `decoder=` allows this film, if that has the last word. `auto` may start with either of FFmpeg's.
+    pub fn takes(&self, route: &RouteDecision) -> Option<&'static [DecodedBy]> {
+        let decoder = self.decoder?;
+        if route.console_stage() && !self.removes_stage() {
+            return None;
+        }
+        Some(match decoder {
+            Decoder::Auto => &[DecodedBy::D3d11, DecodedBy::Software],
+            Decoder::System => &[DecodedBy::System],
+            Decoder::Software => &[DecodedBy::Software],
+        })
     }
 
     /// H.264, HEVC and VP9 past the console's decoder play in software here even beyond what a release takes, to measure it

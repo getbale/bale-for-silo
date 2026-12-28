@@ -61,7 +61,9 @@ mod events_ticket;
 pub mod evidence;
 pub mod film_network;
 pub mod film_opening;
+pub mod film_order;
 pub mod film_reader;
+pub mod film_streams;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod frames;

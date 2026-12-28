@@ -530,16 +530,16 @@ pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
 
 #[derive(Deserialize)]
 pub struct OpenedVideoStream {
-    codec: Option<String>,
-    software_decoder: bool,
-    system_decoder: bool,
+    pub codec: Option<String>,
+    pub software_decoder: bool,
+    pub system_decoder: bool,
 }
 
 #[derive(Deserialize)]
 pub struct VideoDecodersArgs {
-    software_video: bool,
-    streams: Vec<OpenedVideoStream>,
-    software_codec: Option<String>,
+    pub software_video: bool,
+    pub streams: Vec<OpenedVideoStream>,
+    pub software_codec: Option<String>,
 }
 
 /// Checks the opened source's video streams against the route. Every stream must use the route's

@@ -13,12 +13,12 @@ use crate::software_decode::normalize_codec;
 /// `MountedPlaybackAudioTrack`, in the player's AudioTracks order.
 #[derive(Deserialize, Clone)]
 pub struct MountedTrack {
-    stream_index: Option<i32>,
-    language: Option<String>,
-    codec: Option<String>,
-    channels: Option<i64>,
-    embedded_title: Option<String>,
-    decodable: bool,
+    pub stream_index: Option<i32>,
+    pub language: Option<String>,
+    pub codec: Option<String>,
+    pub channels: Option<i64>,
+    pub embedded_title: Option<String>,
+    pub decodable: bool,
 }
 
 /// `{"index": n}` or `{"failed": {...}}` for the C# wrapper.
@@ -38,7 +38,7 @@ impl From<Result<i32, SelectionFailed>> for Outcome {
 /// Why the selection failed; C# throws `PlaybackAudioSelectionException(decoder_unsupported)`.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct SelectionFailed {
-    decoder_unsupported: bool,
+    pub decoder_unsupported: bool,
 }
 
 const FAILED: SelectionFailed = SelectionFailed {
