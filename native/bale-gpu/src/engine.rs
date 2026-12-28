@@ -665,16 +665,8 @@ pub struct Present {
 const HANDLE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Runs the probe and returns the plain-text report.
-/// `frame_rate` is the content's frame rate when the caller knows it (0 = unknown): the report then
-/// compares the frames counted with position advanced × frame rate.
 #[cfg(feature = "debug-probes")]
-pub fn run(
-    input: Input,
-    seconds: u32,
-    target: Target,
-    present: Option<&Present>,
-    frame_rate: f64,
-) -> String {
+pub fn run(input: Input, seconds: u32, target: Target, present: Option<&Present>) -> String {
     let mut report = String::from(match (&input, present.is_some()) {
         (_, true) => {
             "Media engine present probe (Rust bale_gpu.dll; rendering mode: windowless swap chain on a SwapChainPanel, muted)\n"
@@ -682,10 +674,7 @@ pub fn run(
         (Input::Url(_), false) => {
             "Media engine probe (Rust bale_gpu.dll; frame-server mode, muted, own D3D11 device)\n"
         }
-        (Input::Stream { .. }, false) => {
-            "Media engine probe (Rust bale_gpu.dll; caller byte stream; frame-server mode, muted)\n"
-        }
-        (Input::Source(_), false) => {
+        (_, false) => {
             "Media engine probe (Rust bale_gpu.dll; caller media source via engine extension; frame-server mode, muted)\n"
         }
     });
@@ -715,7 +704,6 @@ pub fn run(
             seconds,
             target,
             present,
-            frame_rate,
             &shared,
             &mut engine,
             &mut device_lifetime,
@@ -1010,7 +998,6 @@ unsafe fn play(
     seconds: u32,
     target: Target,
     present: Option<&Present>,
-    frame_rate: f64,
     shared: &Arc<Shared>,
     engine_slot: &mut Option<IMFMediaEngine>,
     device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
@@ -1041,9 +1028,7 @@ unsafe fn play(
         };
         let format = DXGI_FORMAT(target.dxgi_format() as i32);
         if let Some(present) = present {
-            return present_loop(
-                &engine, &engine_ex, present, seconds, frame_rate, shared, report,
-            );
+            return present_loop(&engine, &engine_ex, present, seconds, shared, report);
         }
 
         let desc = D3D11_TEXTURE2D_DESC {
@@ -1213,13 +1198,7 @@ unsafe fn play(
             advanced / wall_seconds
         );
         // Each stream tick is a distinct decoded frame, whatever the display does with it.
-        append_expected(
-            report,
-            &format!("decoded frames (stream ticks)={ticks}"),
-            ticks,
-            advanced,
-            frame_rate,
-        );
+        append_counted(report, &format!("decoded frames (stream ticks)={ticks}"));
         if let (Some(before), Some(after)) = (cpu_before, cpu_after) {
             let _ = writeln!(
                 report,
@@ -1340,7 +1319,6 @@ unsafe fn present_loop(
     engine_ex: &IMFMediaEngineEx,
     present: &Present,
     seconds: u32,
-    frame_rate: f64,
     shared: &Arc<Shared>,
     report: &mut String,
 ) -> Result<(), Step> {
@@ -1444,13 +1422,7 @@ unsafe fn present_loop(
             advanced / wall_seconds
         );
         if let (Some(rendered), Some(dropped)) = (rendered, dropped) {
-            append_expected(
-                report,
-                &format!("rendered+dropped={}", rendered + dropped),
-                rendered + dropped,
-                advanced,
-                frame_rate,
-            );
+            append_counted(report, &format!("rendered+dropped={}", rendered + dropped));
         }
         if let (Some(before), Some(after)) = (cpu_before, cpu_after) {
             let _ = writeln!(
@@ -1508,24 +1480,12 @@ fn append_timeline(report: &mut String, timeline: &[(u64, u64, f64)], start: f64
     report.push('\n');
 }
 
-/// Frames counted against position advanced × content frame rate.
+/// Frames counted. A URL doesn't tell the content's frame rate to compare them with.
 #[cfg(feature = "debug-probes")]
-fn append_expected(report: &mut String, label: &str, counted: u64, advanced: f64, frame_rate: f64) {
-    if !(frame_rate.is_finite() && frame_rate > 0.0 && advanced > 0.0) {
-        let _ = writeln!(
-            report,
-            "Frame accounting: {label}; content frame rate unknown"
-        );
-        return;
-    }
-    let expected = advanced * frame_rate;
-    let gap = counted as f64 - expected;
+fn append_counted(report: &mut String, label: &str) {
     let _ = writeln!(
         report,
-        "Frame accounting: {label}, expected {expected:.0} ({} s x {} fps), gap {gap:+.0} ({:+.1}%)",
-        trim(advanced, 3),
-        trim(frame_rate, 3),
-        gap / expected * 100.0
+        "Frame accounting: {label}; content frame rate unknown"
     );
 }
 

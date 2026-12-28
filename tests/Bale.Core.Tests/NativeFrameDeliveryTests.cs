@@ -8,20 +8,18 @@ public class NativeFrameDeliveryTests
     {
         var source = Read("NativeFrameDelivery.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", source);
-        Assert.Contains("partial class NativeFrameDelivery : IDebugFrameDelivery", source);
-        Assert.Contains("partial class DebugFrameDelivery : IDebugFrameDelivery", Read("DebugFrameDelivery.cs.txt"));
-        Assert.StartsWith("#if DEBUG_SERVER", Read("IDebugFrameDelivery.cs.txt"));
-        Assert.Contains("private const uint ExpectedAbi = 16;", source);
+        Assert.Contains("partial class NativeFrameDelivery : IDisposable", source);
+        Assert.Contains("private const uint ExpectedAbi = 17;", source);
         Assert.Contains("bale_gpu_abi_version() != ExpectedAbi", source);
         Assert.Contains("[StructLayout(LayoutKind.Sequential)]", source);
         foreach (var field in new[] { "uint Kind", "uint Flags", "double NowMilliseconds", "long Timestamp", "long Duration", "long Position" })
             Assert.Contains("public " + field + ";", source);
         Assert.Contains("((WinRT.IWinRTObject)_source).NativeObject.ThisPtr", source);
         Assert.Contains("((WinRT.IWinRTObject)_session).NativeObject.ThisPtr", source);
-        // MediaPlayer passes its session; the engine observer passes none and attaches the engine clock after the open.
+        // A debug probe passes its session; the engine observer passes none and attaches the engine clock after the open.
         Assert.Contains("var sessionPointer = _session is null ? 0 : ((WinRT.IWinRTObject)_session).NativeObject.ThisPtr;", source);
-        Assert.Contains(": this(source, session, () => session.Position, stream, frameLog) { }", source);
-        Assert.Contains(": this(source, null, () => engine.Position, stream, frameLog) { }", source);
+        Assert.Contains(": this(source, session, () => session.Position, null, frameLog: false, collectAheadStatistics) { }", source);
+        Assert.Contains(": this(source, null, () => engine.Position, stream, frameLog, collectAheadStatistics: false) { }", source);
         Assert.Contains("engine.WithSessionHandle(session => bale_frame_observer_attach_engine(observer, session))", source);
         Assert.DoesNotContain(".SampleRequested", source);
         Assert.DoesNotContain("GC.Collect(", source);

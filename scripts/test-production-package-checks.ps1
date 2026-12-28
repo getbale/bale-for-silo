@@ -96,7 +96,7 @@ try {
     Assert-Throws { Check (Package @{ 'Assets/RustHome/p0_0.jpg' = 'picture' }) } 'carries the Rust Home page (debug server only): Assets/RustHome/p0_0.jpg'
     Assert-Throws { Check (Package @{ 'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start', '/media-fault') }) } "holds debug-server code ('/media-fault')"
     Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @('libass probe: panicked') }) } "holds debug-server code ('libass probe: panicked')"
-    foreach ($name in @('bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open')) {
+    foreach ($name in @('bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present')) {
         Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
     foreach ($name in @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_delivery_create', 'bale_core_trace_create')) {
@@ -113,7 +113,7 @@ try {
         'AppxManifest.xml' = Manifest -Version '0.1.812.3' -Extra @('inputInjectionBrokered') -Dependency 'Microsoft.UI.Xaml.2.8'
         'Bale.exe' = Binary -Utf16 @('/media-fault', '/audio-out-test', '/playtest-ffmpeg')
         'bale_gpu.dll' = Binary -Utf8 @('Audio passthrough probe: default render endpoint, exclusive-mode', 'libass probe: panicked',
-            'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open')
+            'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present')
         'bale_native.dll' = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_delivery_create', 'bale_core_trace_create')
         'rav1g.dll' = $null
     }
@@ -127,9 +127,9 @@ try {
     Assert-Throws { Check (Package $noMarker) 'true' } "lacks the debug marker '/playtest-ffmpeg'"
     $noFrameMarker = $markers.Clone(); $noFrameMarker['bale_native.dll'] = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_trace_create')
     Assert-Throws { Check (Package $noFrameMarker) 'true' } "lacks the debug marker 'bale_core_delivery_create'"
-    $noOpenMarker = $markers.Clone(); $noOpenMarker['bale_gpu.dll'] = Binary -Utf8 @('Audio passthrough probe: default render endpoint',
-        'libass probe: panicked', 'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present', 'bale_gpu_engine_session_open_target')
-    Assert-Throws { Check (Package $noOpenMarker) 'true' } "lacks the debug marker 'bale_gpu_engine_session_open'"
+    $longerName = $markers.Clone(); $longerName['bale_gpu.dll'] = Binary -Utf8 @('Audio passthrough probe: default render endpoint',
+        'libass probe: panicked', 'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present_target')
+    Assert-Throws { Check (Package $longerName) 'true' } "lacks the debug marker 'bale_gpu_engine_present'"
     foreach ($part in @(@{ File = 'bale_gpu.dll'; Name = 'bale_gpu_debug_heap_bytes' },
                          @{ File = 'bale_native.dll'; Name = 'bale_core_debug_heap_bytes' })) {
         $noHeap = $markers.Clone()

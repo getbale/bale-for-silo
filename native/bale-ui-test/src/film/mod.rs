@@ -31,7 +31,7 @@ use stage::SubtitlePanel;
 type Failed = String;
 
 /// The interfaces this app was written against (native/bale-gpu/src/lib.rs and subs/mod.rs).
-const ENGINE_ABI: u32 = 16;
+const ENGINE_ABI: u32 = 17;
 const SUBTITLE_ABI: u32 = 5;
 /// As often as Bale's player looks (EngineBackend.cs).
 const POLL: Duration = Duration::from_millis(100);

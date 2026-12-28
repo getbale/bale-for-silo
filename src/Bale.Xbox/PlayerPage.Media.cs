@@ -63,10 +63,6 @@ public sealed partial class PlayerPage
         public MediaSource? Source { get; set; }
         public MediaRangeStream? Stream { get; set; }
         public IRandomAccessStream? RandomStream { get; set; }
-#if DEBUG_SERVER
-        /// <summary>A WinRT wrapper the debug engine player holds for the mount's lifetime.</summary>
-        public object? EngineKeepAlive { get; set; }
-#endif
         // server_remux_progressive: one forward-only response through FFmpeg's non-seekable input.
         public MediaProgressiveStream? Progressive { get; set; }
         public IInputStream? ForwardInput { get; set; }
@@ -131,7 +127,8 @@ public sealed partial class PlayerPage
         public bool SoftwareVideo { get; set; }
         public string? TrackVideoMediaType { get; set; }
         public DebugVideoMediaType? MssVideoMediaType { get; set; }
-        public IDebugFrameDelivery? FrameDelivery { get; set; }
+        /// <summary>The native sample observer, only with frame-log on.</summary>
+        public NativeFrameDelivery? FrameDelivery { get; set; }
         public TimeSpan? CpuTime { get; set; }
         public long? CpuTimestamp { get; set; }
         public string? LastCpuFailure { get; set; }
@@ -385,9 +382,6 @@ public sealed partial class PlayerPage
                 // HLS mount's clock already starts at its first segment (StartPlayerClockAt), the captions' timing origin.
                 StartCaptions(media, config);
                 var engineSource = attempt.UseEngine;
-#if DEBUG_SERVER
-                engineSource |= DebugPresentEngineSwitch.Seconds > 0;
-#endif
                 // The engine sets a forward-only mount's real remaining duration itself: IMFMediaEngine ends at the
                 // duration it read at load, so FFmpegInteropX's few-second auto-extended estimate would stop it
                 // (MediaPlayer follows the extensions).
@@ -654,14 +648,6 @@ public sealed partial class PlayerPage
         }
 
         media.Token.ThrowIfCancellationRequested();
-#if DEBUG_SERVER
-        // After routing: the engine gets exactly the source this mount built (FFmpeg or Windows' reader).
-        if (DebugPresentEngineSwitch.Seconds is > 0 and var presentSeconds)
-        {
-            await PresentThroughEngineAsync(media, transport.MimeType ?? "video/mp4", presentSeconds, attempt.Plan!);
-            return;
-        }
-#endif
         if (attempt.UseEngine)
         {
             if (await MountEngineAsync(attempt, media, transport.MimeType ?? "video/mp4")) return;
@@ -692,21 +678,6 @@ public sealed partial class PlayerPage
 #if DEBUG_SERVER
         backend.PlaybackSession.BufferingStarted += OnStatsBufferingStarted;
         backend.PlaybackSession.BufferingEnded += OnStatsBufferingEnded;
-        Log.Info($"player: frame delivery observer={attempt.FrameDeliveryMode}");
-        if (attempt.FrameDeliveryMode != "off")
-        {
-            if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)
-            {
-                try
-                {
-                    media.FrameDelivery = attempt.FrameDeliveryMode == "managed"
-                        ? new DebugFrameDelivery(softwareSource, player.PlaybackSession, stream: media.Stream)
-                        : new NativeFrameDelivery(softwareSource, player.PlaybackSession, stream: media.Stream, frameLog: attempt.FrameLog);
-                }
-                catch (Exception ex) { LogFailure("frame delivery observer", ex); }
-            }
-            else Log.Info($"player: frame delivery not attached softwareVideo={media.SoftwareVideo} ffmpeg={media.FfmpegSource is not null}");
-        }
         LogFrameLog(attempt, media, "mediaplayer");
 #endif
         // FastSeek needs MediaPlayer's session (other backends seek without one, wrapper bale.30). The setter takes the
@@ -783,7 +754,7 @@ public sealed partial class PlayerPage
             start: media.OpensAtStart ? 0 : media.StartPosition, target: target);
         foreach (var line in engine.Report.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Info("engine: " + line);
 #if DEBUG_SERVER
-        if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is NativeFrameDelivery frames)
+        if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is { } frames)
             frames.AttachEngine(engine);
 #endif
         return opened || !ReferenceEquals(attempt.Media, media);
@@ -791,28 +762,19 @@ public sealed partial class PlayerPage
 
 #if DEBUG_SERVER
     /// <summary>
-    /// The attempt's sample observer (frame-delivery switch) on the engine: native only, since the managed observer reads
-    /// MediaPlayer's session. Subscribed to the FFmpeg MSS before the engine pulls samples; NativeFrameDelivery.AttachEngine
-    /// adds IMFMediaEngine's clock (current time and state) once the session is open.
+    /// The attempt's sample observer, with frame-log on: subscribed to the FFmpeg MSS before the engine pulls samples;
+    /// NativeFrameDelivery.AttachEngine adds IMFMediaEngine's clock (current time and state) once the session is open. It
+    /// reads that clock on the sample thread, so default debug playback (the console measurements) goes without it.
     /// </summary>
     private static void AttachEngineFrameDelivery(Attempt attempt, Mount media, EngineBackend engine)
     {
-        Log.Info($"player: frame delivery observer={attempt.FrameDeliveryMode} backend=engine");
-        if (attempt.FrameDeliveryMode == "managed")
-            Log.Info("player: frame delivery managed needs MediaPlayer's session; not attached to the engine");
-        // Only with frame-log on: the observer reads the engine's clock on the sample thread, and default debug
-        // playback (the console measurements) must behave as before.
-        else if (!attempt.FrameLog)
-            Log.Info("player: frame delivery not attached on the engine (frame-log off)");
-        else if (attempt.FrameDeliveryMode != "off")
+        if (!attempt.FrameLog) return;
+        if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)
         {
-            if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)
-            {
-                try { media.FrameDelivery = new NativeFrameDelivery(softwareSource, engine.PlaybackSession, media.Stream, attempt.FrameLog); }
-                catch (Exception ex) { LogFailure("frame delivery observer", ex); }
-            }
-            else Log.Info($"player: frame delivery not attached softwareVideo={media.SoftwareVideo} ffmpeg={media.FfmpegSource is not null}");
+            try { media.FrameDelivery = new NativeFrameDelivery(softwareSource, engine.PlaybackSession, media.Stream, attempt.FrameLog); }
+            catch (Exception ex) { LogFailure("frame delivery observer", ex); }
         }
+        else Log.Info($"player: frame delivery not attached softwareVideo={media.SoftwareVideo} ffmpeg={media.FfmpegSource is not null}");
         LogFrameLog(attempt, media, "engine");
     }
 
@@ -820,9 +782,9 @@ public sealed partial class PlayerPage
     private static void LogFrameLog(Attempt attempt, Mount media, string backend)
     {
         if (!attempt.FrameLog) return;
-        var frames = media.FrameDelivery is NativeFrameDelivery
+        var frames = media.FrameDelivery is not null
             ? "frame: lines"
-            : "no frame: lines (needs frame-delivery native and FFmpeg software video)";
+            : "no frame: lines (needs FFmpeg software video)";
         var events = backend == "engine" ? ", frame-event: lines" : string.Empty;
         Log.Info($"player: frame log on backend={backend}: {frames}{events}; t = QPC ms, pts/dur/pos = 100 ns, lead = ms");
     }
@@ -1370,11 +1332,6 @@ public sealed partial class PlayerPage
         // Before the source closes: its last packets then find no decoder for closed captions.
         Cleanup("close the mount's subtitles", _subtitles.CloseMount);
         media.Opening.TrySetCanceled(media.Token);
-#if DEBUG_SERVER
-        // The engine player reads this mount's source; stop it before the source goes.
-        if (_enginePlayer is not null) _ = CloseEnginePlayerAsync(leave: false);
-        media.EngineKeepAlive = null;
-#endif
         if (media.SelectedAudioTrack is { } audio)
             Cleanup("detach audio failure", () => audio.OpenFailed -= OnAudioTrackOpenFailed);
 #if DEBUG_SERVER

@@ -84,7 +84,5 @@ public class PlaybackTransportStallTests
         var seek = Read("PlayerPage.Seek.cs.txt");
         Assert.Contains("private static bool StreamGaveUp(Mount media) => media.Stream is { LastReadFailed: true };", seek);
         Assert.Contains("if (attempt.Media is { Opened: true, Player: { } player } media && !StreamGaveUp(media)", seek);
-        var present = Read("PlayerPage.Present.cs.txt");
-        Assert.Contains("if (_attempt is { } current && !_engineReanchoring && !(current.Media is { } mounted && StreamGaveUp(mounted)))", present);
     }
 }

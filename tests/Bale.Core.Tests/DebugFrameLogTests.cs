@@ -105,7 +105,7 @@ public sealed class DebugFrameLogTests
     }
 
     [Fact]
-    public void AttemptsCaptureTheSwitchAndBothBackendsWriteItsLines()
+    public void AttemptsCaptureTheSwitchAndTheEngineWritesItsLines()
     {
         var player = Read("PlayerPage.cs.txt");
         const string capture = "public bool FrameLog { get; } = DebugFrameLogSwitch.Enabled;";
@@ -116,7 +116,6 @@ public sealed class DebugFrameLogTests
         Assert.DoesNotContain("DebugFrameLogSwitch", player.Replace(capture, "", StringComparison.Ordinal));
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("DebugFrameLogSwitch", media);
-        Assert.Contains(": new NativeFrameDelivery(softwareSource, player.PlaybackSession, stream: media.Stream, frameLog: attempt.FrameLog);", media);
         // Engine: the observer subscribes before the open (preroll) and takes the engine clock after it.
         var open = media.IndexOf("var opened = await engine.OpenAsync(", StringComparison.Ordinal);
         var subscribe = media.IndexOf("AttachEngineFrameDelivery(attempt, media, engine);", StringComparison.Ordinal);
@@ -127,8 +126,9 @@ public sealed class DebugFrameLogTests
             Assert.True(media.LastIndexOf("#if DEBUG_SERVER", index, StringComparison.Ordinal)
                 > media.LastIndexOf("#endif", index, StringComparison.Ordinal));
         Assert.Contains("new NativeFrameDelivery(softwareSource, engine.PlaybackSession, media.Stream, attempt.FrameLog)", media);
-        Assert.Contains("if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is NativeFrameDelivery frames)", media);
-        Assert.Contains("frame delivery managed needs MediaPlayer's session", media);
+        Assert.Contains("if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is { } frames)", media);
+        // The observer reads the engine's clock on the sample thread: only a frame log has it.
+        Assert.Contains("if (!attempt.FrameLog) return;\n        if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)", media);
         Assert.Contains("t = QPC ms, pts/dur/pos = 100 ns, lead = ms", media);
         foreach (var file in new[] { "NativeFrameDelivery.cs.txt", "EngineBackend.cs.txt" })
             Assert.DoesNotContain("DebugFrameLogSwitch", Read(file));
@@ -170,7 +170,7 @@ public sealed class DebugFrameLogTests
         var import = engine.IndexOf("private static extern int bale_gpu_engine_session_frame_log(nint session, uint on);", StringComparison.Ordinal);
         Assert.True(import >= 0 && engine.LastIndexOf("#if DEBUG_SERVER", import, StringComparison.Ordinal)
             > engine.LastIndexOf("#endif", import, StringComparison.Ordinal));
-        // engine_events::PlaybackEvent, 32 bytes (bale_gpu ABI 16).
+        // engine_events::PlaybackEvent, 32 bytes (since bale_gpu ABI 16).
         Assert.Contains("    public double Seconds;\n    public uint Kind;\n    public uint Reserved;\n", engine);
         Assert.True(engine.IndexOf("public double QpcMilliseconds;", StringComparison.Ordinal)
             < engine.IndexOf("public double Position;\n}", StringComparison.Ordinal));

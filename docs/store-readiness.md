@@ -212,8 +212,8 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
   everywhere, below Microsoft's 15 / 12 epx archived Xbox design guidance (a recommendation, not a certification
   requirement; `docs/ui-structure-audit.md` §6). Debug `layout text=floor` keeps the old floor for A/B comparison.
 - **Debug-only native code**: resolved 2026-11-30. Caller audit of Bale's C# imports and the FFmpegInteropX fork's
-  named loaders: `debug-probes` now gates bale_gpu's `bale_frame_observer_*`, `bale_gpu_engine_present` and
-  `bale_gpu_engine_session_open` / `bale_gpu_engine_session_volume`, and bale_core's `bale_core_frames_*`,
+  named loaders: `debug-probes` now gates bale_gpu's `bale_frame_observer_*` and `bale_gpu_engine_present`
+  (`bale_gpu_engine_session_open` and `bale_gpu_engine_session_volume` went with their debug player on 2026-12-27), and bale_core's `bale_core_frames_*`,
   `bale_core_delivery_*` and `bale_core_trace_*`.
   Their managed wrappers/imports compile only under `DEBUG_SERVER`; the observer and debug engine callers already did.
   Deleted the uncalled `bale_gpu_engine_session_set_target`, `bale_sub_overlay_load_ass` and

@@ -96,7 +96,7 @@ internal sealed partial class DebugServer
                 // disposing from the worker after the scope ended left ~25-100 MiB of native memory per probe.
                 var player = await OnFfmpegUiAsync(() => new MediaPlayer { IsMuted = true, AutoPlay = false });
                 var renderTarget = new FfmpegRenderTarget();
-                DebugFrameDelivery? frameDelivery = null;
+                NativeFrameDelivery? frameDelivery = null;
                 var opened = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -150,7 +150,7 @@ internal sealed partial class DebugServer
                     // Subscribe after FFmpeg's synchronous sample handler, before any player requests.
                     // Compressed/system-video samples cannot measure decoded frame delivery.
                     if (source.CurrentVideoStream?.DecoderEngine == DecoderEngine.FFmpegSoftwareDecoder)
-                        Attempt("frame delivery observer", () => frameDelivery = new DebugFrameDelivery(source,
+                        Attempt("frame delivery observer", () => frameDelivery = new NativeFrameDelivery(source,
                             player.PlaybackSession, collectAheadStatistics: true));
                     await OnFfmpegUiAsync(() => { player.Source = item; return true; });
                     if (await Task.WhenAny(opened.Task, Task.Delay(DebugFfmpegPlaytest.OpenTimeoutMs)) == opened.Task)

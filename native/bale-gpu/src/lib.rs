@@ -72,11 +72,9 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device,
 };
 
-/// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL. 16: engine
-/// playback events carry their QPC time and (debug frame log) engine position; a frame observer can be
-/// created without a MediaPlaybackSession and take an engine session's clock
-/// (`bale_frame_observer_attach_engine`); `bale_gpu_engine_session_frame_log`.
-pub const ABI_VERSION: u32 = 16;
+/// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL. 17: the debug probe
+/// `bale_gpu_engine_present` plays a URL in rendering mode only.
+pub const ABI_VERSION: u32 = 17;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_gpu_abi_version() -> u32 {
@@ -186,13 +184,7 @@ pub unsafe extern "C" fn bale_gpu_engine_probe(
         })
     };
     let text = match target {
-        Some(target) => engine::run(
-            engine::Input::Url(url),
-            seconds.clamp(1, 60),
-            target,
-            None,
-            0.0,
-        ),
+        Some(target) => engine::run(engine::Input::Url(url), seconds.clamp(1, 60), target, None),
         None => "Error: target must be bgra, fp16 or rgb10\n".to_owned(),
     };
     // SAFETY: the caller guarantees `report_capacity` writable bytes.
@@ -228,35 +220,26 @@ pub unsafe extern "C" fn bale_gpu_engine_probe_source(
         seconds.clamp(1, 60),
         engine_target::Target::Bgra,
         None,
-        0.0,
     );
     // SAFETY: the caller guarantees `report_capacity` writable bytes.
     unsafe { write_report(&text, report, report_capacity) }
 }
 
-/// Rendering-mode probe (frame-server mode when `attach` is null: every decoded frame is counted and
-/// nothing is presented): plays `url` (or, when `source` is non-null, that COM object: a media source
-/// through the engine extension when `mime_len` is 0, else an `IRandomAccessStream` of MIME type `mime`
-/// through `SetSourceFromByteStream`) with `EnableWindowlessSwapchainMode`, calls `attach(context, handle)` once
-/// with the engine's swap chain handle (the caller sets it on a `SwapChainPanel` on the UI thread and
-/// returns an HRESULT), sizes the video to `width`x`height` (then to whatever `size`, if set, returns
-/// while playing), plays `seconds`, and writes the report.
+/// Rendering-mode probe: plays `url` with `EnableWindowlessSwapchainMode`, calls `attach(context, handle)` once with
+/// the engine's swap chain handle (the caller sets it on a `SwapChainPanel` on the UI thread and returns an HRESULT),
+/// sizes the video to `width`x`height` (then to whatever `size`, if set, returns while playing), plays `seconds`, and
+/// writes the report.
 ///
 /// # Safety
-/// `url` must point to `url_len` readable code units (or be null when `source` is set); `source`, when
-/// non-null, a live COM pointer for the call; `mime` `mime_len` code units or null; `target` `target_len` code units or null; `attach` a
-/// valid function for the call; `report` `report_capacity` writable bytes.
+/// `url` must point to `url_len` readable code units; `target` to `target_len` (or be null with 0); `attach` and `size`
+/// must be valid functions for the call (or null); `report` must point to `report_capacity` writable bytes.
 #[unsafe(no_mangle)]
 #[cfg(all(windows, feature = "debug-probes"))]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn bale_gpu_engine_present(
     url: *const u16,
     url_len: u32,
-    source: *mut core::ffi::c_void,
-    mime: *const u16,
-    mime_len: u32,
     seconds: u32,
-    frame_rate: f64,
     target: *const u16,
     target_len: u32,
     width: u32,
@@ -267,10 +250,12 @@ pub unsafe extern "C" fn bale_gpu_engine_present(
     report: *mut u8,
     report_capacity: u32,
 ) -> u32 {
-    // No `attach`: frame-server mode (every decoded frame counted), nothing presented.
-    if report.is_null() || (attach.is_some() && (width == 0 || height == 0)) {
+    let Some(attach) = attach else { return 0 };
+    if url.is_null() || url_len == 0 || report.is_null() || width == 0 || height == 0 {
         return 0;
     }
+    // SAFETY: the caller guarantees `url_len` readable code units.
+    let url = unsafe { std::slice::from_raw_parts(url, url_len as usize) };
     let target = if target.is_null() || target_len == 0 {
         Some(engine_target::Target::Bgra)
     } else {
@@ -279,55 +264,20 @@ pub unsafe extern "C" fn bale_gpu_engine_present(
             std::slice::from_raw_parts(target, target_len as usize)
         })
     };
-    let Some(target) = target else {
-        // SAFETY: the caller guarantees `report_capacity` writable bytes.
-        return unsafe {
-            write_report(
-                "Error: target must be bgra, fp16 or rgb10\n",
-                report,
-                report_capacity,
-            )
-        };
-    };
-    let present = attach.map(|attach| engine::Present {
-        attach,
-        context,
-        width,
-        height,
-        size,
-    });
-    let seconds = seconds.clamp(1, 120);
-    let text = if source.is_null() {
-        if url.is_null() || url_len == 0 {
-            return 0;
-        }
-        // SAFETY: the caller guarantees `url_len` readable code units.
-        let url = unsafe { std::slice::from_raw_parts(url, url_len as usize) };
-        engine::run(
+    let text = match target {
+        Some(target) => engine::run(
             engine::Input::Url(url),
-            seconds,
+            seconds.clamp(1, 120),
             target,
-            present.as_ref(),
-            frame_rate,
-        )
-    } else {
-        // SAFETY: the caller guarantees a live COM pointer; clone takes our own reference.
-        let Some(object) = (unsafe {
-            <windows::core::IUnknown as windows::core::Interface>::from_raw_borrowed(&source)
-        })
-        .cloned() else {
-            return 0;
-        };
-        let input = if mime.is_null() || mime_len == 0 {
-            engine::Input::Source(object)
-        } else {
-            engine::Input::Stream {
-                stream: object,
-                // SAFETY: the caller guarantees `mime_len` readable code units.
-                mime: unsafe { std::slice::from_raw_parts(mime, mime_len as usize) },
-            }
-        };
-        engine::run(input, seconds, target, present.as_ref(), frame_rate)
+            Some(&engine::Present {
+                attach,
+                context,
+                width,
+                height,
+                size,
+            }),
+        ),
+        None => "Error: target must be bgra, fp16 or rgb10\n".to_owned(),
     };
     // SAFETY: the caller guarantees `report_capacity` writable bytes.
     unsafe { write_report(&text, report, report_capacity) }
@@ -341,58 +291,6 @@ fn target_from_code(code: u32) -> Option<engine_target::Target> {
         1 => Some(engine_target::Target::Fp16),
         2 => Some(engine_target::Target::Rgb10),
         _ => None,
-    }
-}
-
-/// Opens an engine **session** (Bale's engine player) in rendering mode (see `engine_session`): `url`,
-/// or `source` (a COM media source when `mime_len` is 0, else an `IRandomAccessStream` of type `mime`),
-/// attached through `attach(context, handle)` like [`bale_gpu_engine_present`], seeked to `start` and
-/// playing unless `paused`, in BGRA (the debug tool's default). On success
-/// `*out_session` is the session (close it with [`bale_gpu_engine_session_close`]); the open report is
-/// written either way.
-///
-/// # Safety
-/// As [`bale_gpu_engine_present`]; `out_session` must be writable. `context` need only be valid for this call.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn bale_gpu_engine_session_open(
-    url: *const u16,
-    url_len: u32,
-    source: *mut core::ffi::c_void,
-    mime: *const u16,
-    mime_len: u32,
-    width: u32,
-    height: u32,
-    attach: Option<unsafe extern "C" fn(*mut core::ffi::c_void, isize) -> i32>,
-    context: *mut core::ffi::c_void,
-    start: f64,
-    paused: u32,
-    muted: u32,
-    out_session: *mut *mut core::ffi::c_void,
-    report: *mut u8,
-    report_capacity: u32,
-) -> u32 {
-    // SAFETY: the caller's guarantees, unchanged.
-    unsafe {
-        session_open(
-            url,
-            url_len,
-            source,
-            mime,
-            mime_len,
-            width,
-            height,
-            attach,
-            context,
-            start,
-            paused,
-            muted,
-            engine_target::Target::Bgra,
-            out_session,
-            report,
-            report_capacity,
-        )
     }
 }
 
@@ -437,53 +335,6 @@ pub unsafe extern "C" fn bale_gpu_engine_session_open_target(
         }
         return 0;
     };
-    // SAFETY: the caller's guarantees, unchanged.
-    unsafe {
-        session_open(
-            url,
-            url_len,
-            source,
-            mime,
-            mime_len,
-            width,
-            height,
-            attach,
-            context,
-            start,
-            paused,
-            muted,
-            target,
-            out_session,
-            report,
-            report_capacity,
-        )
-    }
-}
-
-/// The body of both session opens.
-///
-/// # Safety
-/// As [`bale_gpu_engine_session_open_target`].
-#[cfg(windows)]
-#[allow(clippy::too_many_arguments)]
-unsafe fn session_open(
-    url: *const u16,
-    url_len: u32,
-    source: *mut core::ffi::c_void,
-    mime: *const u16,
-    mime_len: u32,
-    width: u32,
-    height: u32,
-    attach: Option<unsafe extern "C" fn(*mut core::ffi::c_void, isize) -> i32>,
-    context: *mut core::ffi::c_void,
-    start: f64,
-    paused: u32,
-    muted: u32,
-    target: engine_target::Target,
-    out_session: *mut *mut core::ffi::c_void,
-    report: *mut u8,
-    report_capacity: u32,
-) -> u32 {
     let Some(attach) = attach else { return 0 };
     if out_session.is_null() || report.is_null() || width == 0 || height == 0 {
         return 0;
@@ -590,21 +441,6 @@ pub unsafe extern "C" fn bale_gpu_engine_session_seek(
 ) -> i32 {
     // SAFETY: forwarded caller guarantee.
     unsafe { session_ref(session) }.map_or(E_POINTER, |s| s.seek(seconds, approximate != 0).0)
-}
-
-/// Volume 0..1 and mute. Returns an HRESULT.
-///
-/// # Safety
-/// `session` must be null or a live, unclosed session pointer.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-pub unsafe extern "C" fn bale_gpu_engine_session_volume(
-    session: *mut core::ffi::c_void,
-    volume: f64,
-    muted: u32,
-) -> i32 {
-    // SAFETY: forwarded caller guarantee.
-    unsafe { session_ref(session) }.map_or(E_POINTER, |s| s.set_volume(volume, muted != 0).0)
 }
 
 /// New panel size in raw pixels. Returns an HRESULT.

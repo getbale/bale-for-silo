@@ -57,7 +57,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugMemorySplit.cs" Link="DebugMemorySplit.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugRustMemory.cs" Link="DebugRustMemory.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugArtworkMemory.cs" Link="DebugArtworkMemory.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugSampleMemory.cs" Link="DebugSampleMemory.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Stats.cs" Link="DebugServer.Stats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Gc.cs" Link="DebugServer.Gc.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugWaitCondition.cs" Link="DebugWaitCondition.cs" />
@@ -126,7 +125,6 @@
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Playback.cs" Link="DebugServer.Playback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Debug.cs" Link="PlayerPage.Debug.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Seek.cs" Link="PlayerPage.Seek.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/PlayerPage.Present.cs" Link="PlayerPage.Present.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Playback.cs" Link="PlayerPage.Playback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Controls.cs" Link="PlayerPage.Controls.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.xaml" Link="PlayerPage.xaml" CopyToOutputDirectory="PreserveNewest" />
@@ -139,9 +137,7 @@
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Subtitles.cs" Link="DebugServer.Subtitles.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.SubtitleOverlay.cs" Link="DebugServer.SubtitleOverlay.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugProcessCpu.cs" Link="DebugProcessCpu.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/DebugFrameDelivery.cs" Link="DebugFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/NativeFrameDelivery.cs" Link="NativeFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/IDebugFrameDelivery.cs" Link="IDebugFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugFfmpegPlayback.cs" Link="DebugFfmpegPlayback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/FfmpegSource.cs" Link="FfmpegSource.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/FfmpegAudioSwitch.cs" Link="FfmpegAudioSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -194,7 +190,6 @@
     <!-- The player-to-Detail handoffs (saved track preferences, the episode to land on) have no UWP dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/TrackChoiceReturn.cs" Link="TrackChoiceReturn.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/SeriesReturn.cs" Link="SeriesReturn.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.IdleTest.cs" Link="DebugServer.IdleTest.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.WebViewTest.cs" Link="DebugServer.WebViewTest.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugRustProbe.cs" Link="DebugRustProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugAudioProbe.cs" Link="DebugAudioProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -215,8 +210,6 @@
     <None Include="../../src/Bale.Xbox/Services/DebugDisplayMatch.cs" Link="DebugDisplayMatch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/PlaybackClaims.cs" Link="PlaybackClaims.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/HardwareDecodeProbe.cs" Link="HardwareDecodeProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugFrameDeliverySwitch.cs" Link="DebugFrameDeliverySwitch.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugFrameDeliverySwitch.cs" Link="DebugFrameDeliverySwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFrameLogSwitch.cs" Link="DebugFrameLogSwitch.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugFrameLogSwitch.cs" Link="DebugFrameLogSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFrameLog.cs" Link="DebugFrameLog.cs" />
@@ -227,7 +220,6 @@
     <!-- CI's Store checks (StorePackageCheckTests): the production package check and the WACK runner. -->
     <None Include="../../scripts/check-production-package.ps1" Link="check-production-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/run-wack.ps1" Link="run-wack.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugPlayerBackendSwitch.cs" Link="DebugPlayerBackendSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugStartBudget.cs" Link="DebugStartBudget.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.StartBudget.cs" Link="PlayerPage.StartBudget.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSeekWatchdog.cs" Link="DebugSeekWatchdog.cs" />

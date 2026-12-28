@@ -150,8 +150,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /rust-ui-trueline  the open Rust landing, grid, Detail or person page at rest as Trueline screen JSON (epx; 409 with a reason otherwise)
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
-///   GET  /frame-delivery  memory-only frame delivery observer mode; default native
-///   POST /frame-delivery?mode=native  native|managed|off (on aliases native); next playback attempt
 ///   GET  /frame-log       memory-only per-sample frame log; default off
 ///   POST /frame-log?mode=on  on|off; next playback attempt: frame:/frame-event: bale.log lines (QPC ms clock)
 ///   GET  /start-budget    memory-only start-budget switches, and the current mount's budget
@@ -169,8 +167,6 @@ namespace Bale.Xbox.Services;
 ///                         (native/bale-core/src/language_names_table.rs)
 ///   GET  /storage         what is stored on this device: names or name patterns with types and lengths, vault entries per
 ///                         resource, files; never a value (native/bale-core/src/app_storage/listing.rs)
-///   GET  /player-backend  memory-only player switch; default engine (as in release builds)
-///   POST /player-backend?mode=engine  mediaplayer (Windows MediaPlayer)|engine (IMFMediaEngine); next playback attempt
 ///   GET  /engine-target  memory-only engine swap-chain format override; default auto (follow output-depth policy)
 ///   POST /engine-target?mode=rgb10  auto|bgra|rgb10|fp16 (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT); next engine playback attempt
 ///   GET  /output-depth   memory-only engine output-depth ceiling; default display (as in release builds)
@@ -191,8 +187,6 @@ namespace Bale.Xbox.Services;
 ///   POST /display-match?mode=on  on|off; applies to the next playback attempt
 ///   GET  /hdr             memory-only HDR comparison mode; default off
 ///   POST /hdr?mode=...    pretend|off; pretend HDR10 and keep SDR output for console tone mapping
-///   GET  /idle-test       the media session the input-idle tests act on (player's, else the view's)
-///   POST /idle-test?action=...  display-pulse|smtc-playing|smtc-stopped (DebugServer.IdleTest.cs)
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
 ///   POST /seek?seconds=...&pause=true  absolute source seconds on the active player; optional pause
@@ -309,7 +303,7 @@ internal sealed partial class DebugServer
         var target = new Uri("http://bale" + parts[1]);
         var path = target.AbsolutePath.TrimEnd('/');
         var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/packet-source" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-delivery" or "/frame-log" or "/player-backend" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/idle-test" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
+        if (duplicateQueryKeys && path is ("/layout" or "/reentry" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/packet-source" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-log" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
             return ("400 Bad Request", "query keys must appear at most once\n");
 
         switch (method, path)
@@ -411,9 +405,6 @@ internal sealed partial class DebugServer
             case ("GET", "/playtest-engine"):
                 return await PlaytestEngineAsync(query.GetValueOrDefault("url"), query.GetValueOrDefault("seconds"), query.GetValueOrDefault("mode"),
                     query.GetValueOrDefault("target"));
-
-            case ("GET" or "POST", "/present-engine"):
-                return PresentEngine(method, query);
 
             case ("GET", "/playtest-present"):
                 return await PlaytestPresentAsync(query);
@@ -698,17 +689,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", GcUsage);
                 return GcStatus(query["latency"]);
 
-            case ("GET", "/frame-delivery"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /frame-delivery or POST /frame-delivery?mode={native|managed|off}\n");
-                return ("200 OK", $"frame-delivery={DebugFrameDeliverySwitch.Mode}\n");
-
-            case ("POST", "/frame-delivery"):
-                if (query.Count != 1 || !DebugFrameDeliverySwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be native, managed or off (on aliases native)\n");
-                Log.Info($"Debug frame delivery: {DebugFrameDeliverySwitch.Mode}; applies to the next playback attempt");
-                return ("200 OK", $"frame-delivery={DebugFrameDeliverySwitch.Mode}\n");
-
             case ("GET", "/frame-log"):
                 if (query.Count != 0)
                     return ("400 Bad Request", "usage: GET /frame-log or POST /frame-log?mode={on|off}\n");
@@ -784,17 +764,6 @@ internal sealed partial class DebugServer
             case ("GET", "/storage"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugStorage.Usage);
                 return ("200 OK", await Task.Run(Bale.Core.Native.DebugStorage.List));
-
-            case ("GET", "/player-backend"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /player-backend or POST /player-backend?mode={mediaplayer|engine}\n");
-                return ("200 OK", $"player-backend={DebugPlayerBackendSwitch.Mode}\n");
-
-            case ("POST", "/player-backend"):
-                if (query.Count != 1 || !DebugPlayerBackendSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be mediaplayer or engine\n");
-                Log.Info($"Debug player backend: {DebugPlayerBackendSwitch.Mode}; applies to the next playback attempt");
-                return ("200 OK", $"player-backend={DebugPlayerBackendSwitch.Mode}\n");
 
             case ("GET", "/engine-target"):
                 if (query.Count != 0)
@@ -874,18 +843,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", "mode must be pretend or off\n");
                 Log.Info($"Debug HDR mode: {hdrMode}; applies to the next playback attempt");
                 return ("200 OK", $"HDR mode: {hdrMode}; applies to the next playback attempt\n");
-
-            case ("GET", "/idle-test"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", IdleTestUsage);
-                return ("200 OK", await OnUiAsync(DescribeIdleTest));
-
-            case ("POST", "/idle-test"):
-                var idleAction = query.GetValueOrDefault("action");
-                if (query.Count != 1 || !IsIdleTestAction(idleAction))
-                    return ("400 Bad Request", IdleTestUsage);
-                Log.Info($"Debug idle test: {idleAction}");
-                return ("200 OK", await OnUiAsync(() => RunIdleTest(idleAction!)));
 
             case ("GET", "/webview-test"):
                 if (query.Count != 0)
@@ -1113,7 +1070,7 @@ internal sealed partial class DebugServer
                 return (showStatus, showBody);
 
             default:
-                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default (or reset=1), GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /present-engine, POST /present-engine?seconds=0..120, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-delivery, POST /frame-delivery?mode={native|managed|off}, GET /frame-log, POST /frame-log?mode={on|off}, GET /player-backend, POST /player-backend?mode={mediaplayer|engine}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /language-names, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /idle-test, POST /idle-test?action={display-pulse|smtc-playing|smtc-stopped}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, GET /rust-detail, GET /rust-search, GET /rust-settings, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
+                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default (or reset=1), GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-log, POST /frame-log?mode={on|off}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /language-names, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, GET /rust-detail, GET /rust-search, GET /rust-settings, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
         }
     }
 

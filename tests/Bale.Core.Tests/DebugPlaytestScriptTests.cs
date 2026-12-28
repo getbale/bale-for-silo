@@ -942,66 +942,6 @@ public class DebugPlaytestScriptTests
 
     [Theory]
     [InlineData(null)]
-    [InlineData("native")]
-    [InlineData("managed")]
-    [InlineData("on")]
-    [InlineData("off")]
-    public async Task FrameDeliveryReadsStatusOrPostsOnlyAValidatedMode(string? mode)
-    {
-        if (!OperatingSystem.IsLinux()) return;
-        var readout = "frame-delivery=" + (mode is null or "on" ? "native" : mode) + "\n";
-        var result = await RunAsync(mode is null ? ["frame-delivery"] : ["frame-delivery", mode], readout);
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal(readout, result.Output);
-        Assert.Contains("/frame-delivery\n", result.Arguments);
-        Assert.Contains("--max-time\n5\n", result.Arguments);
-        Assert.Contains("--fail-with-body", result.Arguments);
-        if (mode is null)
-        {
-            Assert.DoesNotContain("POST", result.Arguments);
-            Assert.DoesNotContain("--data-urlencode", result.Arguments);
-        }
-        else
-        {
-            Assert.Contains("-X\nPOST\n", result.Arguments);
-            Assert.Contains("--data-urlencode\nmode=" + mode + "\n", result.Arguments);
-        }
-    }
-
-    [Fact]
-    public async Task InvalidFrameDeliveryArgumentsShowUsageWithoutInvokingCurl()
-    {
-        if (!OperatingSystem.IsLinux()) return;
-        foreach (var args in new[]
-        {
-            new[] { "frame-delivery", "" }, ["frame-delivery", "status"], ["frame-delivery", "ON"],
-            ["frame-delivery", "true"], ["frame-delivery", "NATIVE"], ["frame-delivery", "Managed"],
-            ["frame-delivery", " on"], ["frame-delivery", "native "], ["frame-delivery", "off "],
-            ["frame-delivery", "on&extra=1"], ["frame-delivery", "on", "off"], ["frame-delivery", "off", ""],
-        })
-        {
-            var result = await RunAsync(args);
-            Assert.Equal(2, result.ExitCode);
-            Assert.Equal("usage: scripts/bale-debug.sh frame-delivery [native|managed|off]\n", result.Output);
-            Assert.Empty(result.Arguments);
-        }
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("off")]
-    public async Task FrameDeliveryFailurePreservesTheResponseBodyAndExitStatus(string? mode)
-    {
-        if (!OperatingSystem.IsLinux()) return;
-        const string failure = "mode must be native, managed or off (on aliases native)\n";
-        var result = await RunAsync(mode is null ? ["frame-delivery"] : ["frame-delivery", mode], failure, 22);
-        Assert.Equal(22, result.ExitCode);
-        Assert.Equal(failure, result.Output);
-        Assert.Contains("--fail-with-body", result.Arguments);
-    }
-
-    [Theory]
-    [InlineData(null)]
     [InlineData("1080")]
     [InlineData("2160")]
     public async Task Av1ClaimReadsStatusOrPostsOnlyAValidatedBound(string? height)

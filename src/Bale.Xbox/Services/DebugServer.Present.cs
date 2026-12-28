@@ -51,22 +51,5 @@ internal sealed partial class DebugServer
             Interlocked.Exchange(ref _playtestBusy, 0);
         }
     }
-
-    internal const string PresentEngineUsage =
-        "usage: GET /present-engine (last report) | POST /present-engine?seconds=0..120[&mode=present|frames|player] (0 = off; the next library playback goes through the engine: present = rendering mode on screen for N s, frames = frame-server, every decoded frame counted, player = interactive engine player with sound, keys and stats until Back)\n";
-
-    private static (string Status, string Body) PresentEngine(string method, IReadOnlyDictionary<string, string> query)
-    {
-        if (method == "GET")
-            return query.Count == 0 ? ("200 OK", $"present-engine: {DebugPresentEngineSwitch.Seconds} s, {DebugPresentEngineSwitch.Mode}\n{DebugPresentEngineSwitch.LastReport}")
-                : ("400 Bad Request", PresentEngineUsage);
-        var mode = query.GetValueOrDefault("mode") ?? "present";
-        if (query.Keys.Any(key => key is not ("seconds" or "mode")) || mode is not ("present" or "frames" or "player")
-            || !int.TryParse(query.GetValueOrDefault("seconds"), out var seconds) || seconds is < 0 or > 120)
-            return ("400 Bad Request", PresentEngineUsage);
-        DebugPresentEngineSwitch.Set(seconds, mode);
-        Log.Info($"Debug present-engine: {seconds} s, {mode}; applies to the next playback attempt");
-        return ("200 OK", $"present-engine: {seconds} s, {mode}; applies to the next playback attempt\n");
-    }
 }
 #endif

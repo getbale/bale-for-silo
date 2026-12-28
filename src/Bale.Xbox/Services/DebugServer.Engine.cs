@@ -41,7 +41,7 @@ internal sealed partial class DebugServer
                     return ("200 OK", $"FFmpeg create timed out after {DebugFfmpegPlaytest.CreateTimeoutMs} ms\n");
                 }
                 using var source = await creation;
-                // CreateMediaPlaybackItem installs the MediaStreamSource's sample handlers (see DebugFrameDelivery).
+                // CreateMediaPlaybackItem installs the MediaStreamSource's sample handlers (see NativeFrameDelivery).
                 var item = source.CreateMediaPlaybackItem();
                 var streamSource = source.GetMediaStreamSource();
                 var pointer = ((WinRT.IWinRTObject)streamSource).NativeObject.ThisPtr;

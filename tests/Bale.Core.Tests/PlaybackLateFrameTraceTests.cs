@@ -199,21 +199,16 @@ public class PlaybackLateFrameTraceTests
     [Fact]
     public void RealPlayerWiringIsDebugOnlyResetsWithTheTimelineAndUsesSafeStatsDispatch()
     {
-        var observer = Read("DebugFrameDelivery.cs.txt");
+        var observer = Read("NativeFrameDelivery.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", observer);
-        foreach (var required in new[] { "MediaRangeStream? stream = null", "PlaybackLateFrameTrace _lateFrameTrace = new()", "Stopwatch.GetTimestamp()",
-            "var late = _meter.Observe", "if (!_seeking)", "_lateFrameTrace.Sample", "_stream?.DemandWaits", "_stream?.DemandWaitTime",
+        foreach (var required in new[] { "MediaRangeStream? stream", "Stopwatch.GetTimestamp()", "_stream?.DemandWaits", "_stream?.DemandWaitTime",
             "GC.GetTotalPauseDuration()", "GC.CollectionCount(0)", "GC.CollectionCount(1)", "GC.CollectionCount(2)",
+            "_processor.Process(processed)", "_processor.DescribeLateFrameTrace()", "_processor.ResetLateFrameTrace()",
             "public string DescribeLateFrameTrace()", "public void ResetLateFrameTrace()" })
             Assert.Contains(required, observer);
-        var seeking = observer[observer.IndexOf("public void SetSeeking", StringComparison.Ordinal)
-            ..observer.IndexOf("public string DescribeLateFrameTrace", StringComparison.Ordinal)];
-        Assert.Contains("_seeking = seeking", seeking);
-        Assert.Contains("_lateFrameTrace.Reset()", seeking);
-        var starting = observer[observer.IndexOf("private void OnStarting", StringComparison.Ordinal)
-            ..observer.IndexOf("private void OnSampleRequested", StringComparison.Ordinal)];
-        Assert.Contains("_lateFrameTrace.Reset()", starting);
-        Assert.Contains("stream: media.Stream", Read("PlayerPage.Media.cs.txt"));
+        // The trace's own reset at a seek and at a source's start: PlaybackFrameRecordProcessorTests.
+        Assert.Contains("bale_frame_observer_mark(_observer, seeking ? 3u : 4u)", observer);
+        Assert.Contains("new NativeFrameDelivery(softwareSource, engine.PlaybackSession, media.Stream, attempt.FrameLog)", Read("PlayerPage.Media.cs.txt"));
         var stats = Read("PlayerPage.Stats.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", stats);
         Assert.Contains("_attempt?.Media?.FrameDelivery?.DescribeLateFrameTrace()", stats);

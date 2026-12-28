@@ -22,7 +22,7 @@ namespace Bale.Xbox.Services;
 internal sealed partial class EngineBackend : PlaybackBackend
 {
     /// <summary>bale_gpu.dll's ABI with the session's stream API, per-open target and QPC-timed events (keep with NativeFrameDelivery.ExpectedAbi).</summary>
-    internal const uint ExpectedAbi = 16;
+    internal const uint ExpectedAbi = 17;
 
     private readonly Session _session;
     private readonly Border _host;

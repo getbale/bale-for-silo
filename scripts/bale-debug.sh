@@ -102,16 +102,14 @@
 #   scripts/bale-debug.sh rust-grid [stats] History, Watchlist, Favorites, Explore all, Collections, Library Browse drawn by native/bale-ui (no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh gc                     GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 #   scripts/bale-debug.sh gc latency <batch|interactive|sustained|default>  change latency app-wide now; default restores the saved pre-playback mode; playback acquires sustained automatically
-#   scripts/bale-debug.sh frame-delivery [native|managed|off]  next playback attempt's observer; default native, on aliases native; memory only (restart resets); no args = status
 #   scripts/bale-debug.sh frame-log [on|off]    next playback attempt: one bale.log line per video sample record (frame: t= pts= dur= pos= lead= kind= flags=) and per engine
 #                                               playback event (frame-event: t= kind= pos=); t = QueryPerformanceCounter ms, pts/dur/pos = 100 ns ticks, lead = ms; join with the
-#                                               fork's 'Bale rav1g stage' lines on pts; needs frame-delivery native; default off, memory only; no args = status (docs/player-plan.md)
+#                                               fork's 'Bale rav1g stage' lines on pts; default off, memory only; no args = status (docs/player-plan.md)
 #   scripts/bale-debug.sh start-budget [seconds=1..120|default] [hang=none|open|ready]  start budget per mount (45 s default) for new mounts; hang applies to the next mount only: open = its open never finishes, ready = MediaOpened never seen; memory only; no args = status + the current mount's budget
 #   scripts/bale-debug.sh seek-watchdog [seconds=1..120|default] [hang=none|once]  seek watchdog per local seek (15 s default) for new seeks; hang=once: the next local seek is watched but never reaches the source (first time: same-plan remount at the target; armed again after it: failure replan); memory only; no args = status + the watched seek
 #   scripts/bale-debug.sh media-fault [outage=0..600] [hang=0..600] [empty-tail=0..20]  outage: every Rust media request (range opens and blocks, HLS playlists and segments, progressive open) and open body read fails as a network error for that many seconds (0 ends it); hang: they get no answer instead for that many seconds, each failing after 30 s; empty-tail: the next HLS mount answers that many of a complete playlist's last segments itself with no media, as Silo does past a transcode's real end (0 disarms); memory only; no args = status + the Rust streams' recovery counters
 #   scripts/bale-debug.sh language-names   the languages, scripts and regions .NET names otherwise on the console than Bale's own table
 #   scripts/bale-debug.sh storage   what is stored on this device: each setting's name (or its pattern) with type and length, known or unknown to the app; vault entries per resource; files. Never a value
-#   scripts/bale-debug.sh player-backend [mediaplayer|engine]   next playback attempt's player: engine (default, as in release) = IMFMediaEngine with Bale's controls, MediaPlayer only if it cannot open the stream; mediaplayer = Windows MediaPlayer; memory only; no args = status
 #   scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]   next engine attempt's swap-chain format (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT): auto (default, follows output-depth policy) | force bgra | rgb10 | fp16; wins over output-depth; memory only; no args = status
 #   scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default]  options apply next launch
 #   scripts/bale-debug.sh layout reset         clear the bottom hint now and restore remaining defaults on next launch
@@ -122,13 +120,11 @@
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
 #   scripts/bale-debug.sh rav1g-tune [inflight=1-8|default] [perf=on|frames|off|default] [parse=1|2|default] [outtex=0-64|default] [images=0-16|default] [display=on|off|default] [flush=on|off|default]   rav1g provider knobs (fork bale.87: flush=off drains only after a seek; fork bale.52: feeder units in flight, rav1g CPU/GPU ms in the delivery line, frames in parse; bale.56: player-side texture cap, 0 = none); rav1g route only; memory only; no args = status
-#   scripts/bale-debug.sh present-engine [0-120] [present|frames|player]   next playback hands its routed source to IMFMediaEngine (0 = off): present = rendering mode on screen for N s, frames = frame-server for N s (every decoded frame counted), player = interactive engine player with sound, keys and a stats pane until Back (N just enables it); no args = status + last report
 #   scripts/bale-debug.sh av1-claim [1080|2160|2160-dav1d]   next playback attempt's AV1 software-decode claim: 2160 (default, as in release since 11-26) adds rav1g's 2160p60 40 Mbps entry only with rav1g and a usable rav1g.dll; dav1d claims 1080p60 | 2160-dav1d = that entry with dav1d too (memory/stress tests only) | 1080 = 1080p60 only; memory only (restart resets); no args = status
 #   scripts/bale-debug.sh network-limits [on|off|default|status]  whether the server's speed limits apply to the next playback; off
 #                                               from the first play command until restart, so the server forces no transcode; no args = status
 #   scripts/bale-debug.sh display-match [on|off|status]  match content HDMI resolution/refresh on the next playback; default off, memory only (restart resets); no args = status
 #   scripts/bale-debug.sh hdr pretend|off|status  next attempt: pretend HDR10, skip HDMI switching for console SDR tone mapping; default off, memory only
-#   scripts/bale-debug.sh idle-test [display-pulse|smtc-playing|smtc-stopped|status]  input-idle experiments: pulse a DisplayRequest or set the media session status (player's, else the view's); no args = status
 #   scripts/bale-debug.sh webview-test [open-video|open-blank|close|status]  input-idle comparison: small WebView2 popup looping a muted sample or a blank page; no args = status
 #   scripts/bale-debug.sh seek <seconds> [pause]  shared absolute-source seek (native/FFmpeg/HLS, reanchors outside the mounted window); optional pause
 #   scripts/bale-debug.sh play                  resume the active native/FFmpeg/HLS player, including after seek <seconds> pause
@@ -1000,17 +996,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 -X POST "$BASE/gc?latency=$value"
     fi
     ;;
-  frame-delivery)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(native|managed|off|on)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh frame-delivery [native|managed|off]' >&2
-      exit 2
-    fi
-    if [[ "$#" == 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/frame-delivery"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/frame-delivery" --data-urlencode "mode=$2"
-    fi
-    ;;
   frame-log)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off)$ ) ]]; then
       echo 'usage: scripts/bale-debug.sh frame-log [on|off]' >&2
@@ -1084,17 +1069,6 @@ case "${1:-}" in
     fi
     curl --fail-with-body -sS --max-time 20 "$BASE/storage"
     ;;
-  player-backend)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(mediaplayer|engine)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh player-backend [mediaplayer|engine]' >&2
-      exit 2
-    fi
-    if [[ "$#" == 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/player-backend"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/player-backend" --data-urlencode "mode=$2"
-    fi
-    ;;
   engine-target)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(auto|default|bgra|rgb10|fp16)$ ) ]]; then
       echo 'usage: scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]' >&2
@@ -1141,17 +1115,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/rav1g-tune" "${args[@]}"
     fi
     ;;
-  present-engine)
-    if [[ "$#" -gt 3 || ( "$#" -ge 2 && ! "$2" =~ ^([0-9]|[1-9][0-9]|1[01][0-9]|120)$ ) || ( "$#" -eq 3 && ! "$3" =~ ^(present|frames|player)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh present-engine [0-120] [present|frames|player]' >&2
-      exit 2
-    fi
-    if [[ "$#" == 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/present-engine"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/present-engine" --data-urlencode "seconds=$2" --data-urlencode "mode=${3:-present}"
-    fi
-    ;;
   av1-claim)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(1080|2160|2160-dav1d)$ ) ]]; then
       echo 'usage: scripts/bale-debug.sh av1-claim [1080|2160|2160-dav1d]' >&2
@@ -1183,17 +1146,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/display-match"
     else
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/display-match" --data-urlencode "mode=$2"
-    fi
-    ;;
-  idle-test)
-    if [[ "$#" -gt 2 || ! "${2-status}" =~ ^(display-pulse|smtc-playing|smtc-stopped|status)$ ]]; then
-      echo 'usage: scripts/bale-debug.sh idle-test [display-pulse|smtc-playing|smtc-stopped|status]' >&2
-      exit 2
-    fi
-    if [[ "${2-status}" == status ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/idle-test"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/idle-test" --data-urlencode "action=$2"
     fi
     ;;
   webview-test)

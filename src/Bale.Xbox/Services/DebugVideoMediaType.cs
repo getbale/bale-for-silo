@@ -73,7 +73,7 @@ internal sealed partial class DebugVideoMediaType : IDisposable
                 if (descriptor is null || _nonVideo.Contains(descriptor)) return;
                 VideoStreamDescriptor video;
                 // Native AOT projects IMediaStreamDescriptor as IInspectable: a C# type test
-                // misses it. Use the same explicit QI as DebugFrameDelivery.IsVideo.
+                // misses it. Use an explicit QI.
                 try { video = WinRT.CastExtensions.As<VideoStreamDescriptor>(descriptor); }
                 catch (InvalidCastException)
                 {

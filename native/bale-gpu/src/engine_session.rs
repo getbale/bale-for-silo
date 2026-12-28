@@ -272,15 +272,6 @@ impl Session {
         }))
     }
 
-    #[cfg(feature = "debug-probes")]
-    pub fn set_volume(&self, volume: f64, muted: bool) -> HRESULT {
-        // SAFETY: live engine.
-        hr(self.with(|inner| unsafe {
-            inner.engine.SetVolume(volume.clamp(0.0, 1.0))?;
-            inner.engine.SetMuted(muted)
-        }))
-    }
-
     pub fn resize(&self, width: u32, height: u32) -> HRESULT {
         if width == 0 || height == 0 {
             return HRESULT(0x8007_0057u32 as i32);

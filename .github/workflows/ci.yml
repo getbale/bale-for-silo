@@ -667,7 +667,7 @@ jobs:
               'bale_tonemap_debug_churn', 'bale_grain_gpu_probe', 'bale_gpu_std_probe', 'bale_gpu_d3d11_probe', 'bale_gpu_audio_probe', 'bale_gpu_dts_probe',
               'bale_gpu_debug_heap_bytes', 'bale_audio_out_init_variants', 'bale_mem_snapshot', 'bale_mem_reset_peaks', 'bale_mem_underflows',
               'bale_gpu_device_release_counts', 'bale_gpu_engine_probe', 'bale_gpu_engine_probe_source',
-              'bale_gpu_engine_present', 'bale_gpu_engine_session_open', 'bale_gpu_engine_session_volume', 'bale_gpu_engine_session_frame_log', 'bale_gpu_engine_notify_log', 'bale_gpu_engine_session_notify_lines',
+              'bale_gpu_engine_present', 'bale_gpu_engine_session_frame_log', 'bale_gpu_engine_notify_log', 'bale_gpu_engine_session_notify_lines',
               'bale_frame_observer_create', 'bale_frame_observer_attach_engine', 'bale_frame_observer_mark', 'bale_frame_observer_drain',
               'bale_frame_observer_status', 'bale_frame_observer_video_descriptor', 'bale_frame_observer_destroy',
               'bale_ass_probe', 'bale_ass_probe_png',
@@ -676,8 +676,8 @@ jobs:
               'bale_audio_tap_disarm', 'bale_audio_tap_effect')
             # Gone from every build: the staging upload, CPU grain, debug repack, upload/zero-copy probes and the
             # zero-copy exports (route removed 2026-11-27; the fork resolves them only on its zero-copy route),
-            # plus the unused session target setter and old subtitle loaders (no caller in Bale or the fork).
-            $removed = @('bale_gpu_engine_session_set_target',
+            # plus the unused session target setter, the engine test player's open and volume, and old subtitle loaders (no caller in Bale or the fork).
+            $removed = @('bale_gpu_engine_session_set_target', 'bale_gpu_engine_session_open', 'bale_gpu_engine_session_volume',
               'bale_sub_overlay_load_ass', 'bale_sub_overlay_load_text', 'bale_grain_cpu_apply', 'bale_repack_abi_version', 'bale_repack_gpu_create',
               'bale_repack_gpu_apply', 'bale_repack_gpu_destroy',
               'bale_gpu_upload_probe', 'bale_gpu_d3d12_probe', 'bale_gpu_zero_copy_probe',

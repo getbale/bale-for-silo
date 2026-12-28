@@ -18,9 +18,6 @@ public sealed partial class PlayerPage
     /// <summary>App's key hook: true when the player acted on or swallowed the key.</summary>
     internal bool HandlePlayerKey(VirtualKey key, bool keyDown, bool firstDown)
     {
-#if DEBUG_SERVER
-        if (_enginePlayer is not null) return HandleEngineKey(key, keyDown, firstDown);
-#endif
         if (!_active || _leaving || _face is not { } face) return false;
         return face.Key((int)key, keyDown, firstDown, ModifierHeld());
     }

@@ -70,7 +70,7 @@ public sealed partial class StorePackageCheckTests
         var script = Read("check-production-package.ps1.txt");
         var markers = MarkerPattern().Matches(script).Select(match => (File: match.Groups[1].Value, Encoding: match.Groups[2].Value,
             Text: match.Groups[3].Value)).ToArray();
-        Assert.Equal(13, markers.Length);
+        Assert.Equal(12, markers.Length);
         foreach (var (file, encoding, text) in markers)
         {
             if (file == "Bale.exe")
@@ -81,7 +81,7 @@ public sealed partial class StorePackageCheckTests
             }
             else if (text.StartsWith("bale_", StringComparison.Ordinal))
             {
-                // Export-table strings, including a terminating NUL so session_open_target is never a debug match.
+                // Export-table strings, including a terminating NUL so a longer name is never a debug match.
                 Assert.Equal("utf-8", encoding);
                 Assert.True(file is "bale_gpu.dll" or "bale_native.dll");
                 var exports = BaleGpuDebugExportTests.Exports(file == "bale_gpu.dll" ? "gpu" : "core");

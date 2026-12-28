@@ -516,7 +516,7 @@ public class DebugFfmpegPlaytestTests
             "TryParseTuning(threads, output10bit, rate", "config.Video.MaxDecoderThreads", "config.Video.VideoOutputAllow10bit",
             "player.PlaybackSession.PlaybackRate = tuning.Rate", "return player.PlaybackSession.PlaybackRate",
             "DebugFfmpegPlaytest.FrameDelivery(frames)", "Output pixel format:", "frameDelivery?.Read()",
-            "frameDelivery?.OutputPixelFormat", "frameDelivery?.Dispose()", "new DebugFrameDelivery(source,",
+            "frameDelivery?.OutputPixelFormat", "frameDelivery?.Dispose()", "new NativeFrameDelivery(source,",
             "source.CurrentVideoStream?.DecoderEngine == DecoderEngine.FFmpegSoftwareDecoder", "collectAheadStatistics: true",
             "if (tuning.Threads is { } threads) config.Video.MaxDecoderThreads = threads;",
             "if (tuning.Allow10bit is { } allow10bit) config.Video.VideoOutputAllow10bit = allow10bit;",
@@ -533,8 +533,8 @@ public class DebugFfmpegPlaytestTests
         Assert.True(source.IndexOf("renderTarget.Attach(player)", StringComparison.Ordinal)
             < source.IndexOf("player.Source = item", StringComparison.Ordinal));
         Assert.True(source.IndexOf("source.CreateMediaPlaybackItem()", StringComparison.Ordinal)
-            < source.IndexOf("new DebugFrameDelivery(source,", StringComparison.Ordinal));
-        Assert.True(source.IndexOf("new DebugFrameDelivery(source,", StringComparison.Ordinal)
+            < source.IndexOf("new NativeFrameDelivery(source,", StringComparison.Ordinal));
+        Assert.True(source.IndexOf("new NativeFrameDelivery(source,", StringComparison.Ordinal)
             < source.IndexOf("player.Source = item", StringComparison.Ordinal));
         Assert.True(source.IndexOf("frameDelivery?.Dispose()", StringComparison.Ordinal)
             < source.IndexOf("player.Source = null", StringComparison.Ordinal));

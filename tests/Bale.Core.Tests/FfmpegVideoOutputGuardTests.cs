@@ -48,8 +48,5 @@ public sealed class FfmpegVideoOutputGuardTests
         var guard = media.IndexOf("media.VideoOutputGuard = new FfmpegVideoOutputGuard", StringComparison.Ordinal);
         var renderer = media.IndexOf("media.RendererDevice = new PlaybackResources.MediaDevice(media.FfmpegSource);", StringComparison.Ordinal);
         Assert.True(item >= 0 && guard > item && renderer > guard);
-
-        var present = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Present.cs.txt"));
-        Assert.Contains("media.VideoOutputGuard?.Dispose();", present);
     }
 }

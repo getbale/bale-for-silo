@@ -22,8 +22,6 @@ public sealed partial class BaleGpuDebugExportTests
         Assert.True(exports["bale_frame_observer_create"]);
         Assert.True(exports["bale_gpu_engine_present"]);
         Assert.True(exports["bale_gpu_debug_heap_bytes"]);
-        Assert.True(exports["bale_gpu_engine_session_open"]);
-        Assert.True(exports["bale_gpu_engine_session_volume"]);
         Assert.False(exports["bale_gpu_engine_session_open_target"]);
         Assert.False(exports["bale_gpu_engine_session_events"]);
         Assert.False(exports["bale_sub_overlay_load_text_styled"]);

@@ -180,19 +180,16 @@ public class PlaybackFrameDeliveryMeterTests
     [Fact]
     public void SoftwareObserverIsPassiveDebugOnlyAndDetachedBeforePlayerDisposal()
     {
-        var observer = Read("DebugFrameDelivery.cs.txt");
+        var observer = Read("NativeFrameDelivery.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", observer);
         Assert.Contains("source.GetMediaStreamSource()", observer);
         // Native AOT returns the descriptor as a plain IInspectable wrapper: a C# type test is
-        // always false there (0.1.243 console log), so the video check must QueryInterface.
+        // always false there (0.1.243 console log), so the descriptor must QueryInterface.
         Assert.DoesNotContain("is not VideoStreamDescriptor", observer);
-        Assert.Contains("!IsVideo(args.Request.StreamDescriptor)", observer);
-        Assert.Contains("WinRT.CastExtensions.As<VideoStreamDescriptor>(descriptor)", observer);
+        Assert.Contains("WinRT.CastExtensions.As<VideoStreamDescriptor>(", observer);
         Assert.Contains(".EncodingProperties.Subtype", observer);
         Assert.Contains("public string? OutputPixelFormat", observer);
-        Assert.Contains("bool collectAheadStatistics = false", observer);
-        Assert.Contains("args.Request.Sample is not { } sample", observer);
-        Assert.Contains("_source.SampleRequested -= OnSampleRequested", observer);
+        Assert.Contains("_processor = new(collectAheadStatistics: collectAheadStatistics)", observer);
         Assert.DoesNotContain("args.Request.Sample =", observer);
         Assert.DoesNotContain("sample.Buffer", observer);
         Assert.DoesNotContain("ex.Message", observer);

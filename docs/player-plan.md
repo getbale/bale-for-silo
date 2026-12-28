@@ -342,12 +342,8 @@ remains independent.
 - Software AV1 defaults to D3D11 CPU output without upload/zero-copy keys. The debug `dav1d-path zerocopy` switch
   (`bale_d3d11_upload=6`, `bale_zero_copy=1`, D3D12 registration) was removed on 2026-11-27. The former `ffmpeg-tune
   upload=`, `uploadfault=`, `repack=` and `zerocopy=` knobs and upload variants 1–5 remain removed.
-  To verify delivery, select `scripts/bale-debug.sh frame-delivery managed` before opening the player,
-  then read **Sample memory** in the stats overlay, `where` or `scripts/bale-debug.sh stats`. It reports
-  `GPU texture (42/42 checked)`, `CPU buffer (42/42 checked)` or `mixed: texture 10 · buffer 32` from
-  the first video sample and every 24th sample, resetting on each MSS Starting event (including seeks).
-  Native/off observers and no successful checks show `unavailable (use frame-delivery managed)`; these
-  are checked samples, not all delivered frames or proof of hardware decoding.
+  The **Sample memory** row, which said whether delivered samples were GPU textures or CPU buffers, went on
+  2026-12-27 with the managed sample observer (`frame-delivery managed`) that filled it.
 - `readahead=on` enables FFmpegInteropX's native demux/packet read-ahead queue with **64 MiB /
   30 s** caps, rather than its larger 100 MB / 60 s defaults, to bound the extra Xbox memory use.
   These are the wrapper's queue thresholds, not a total-process memory ceiling. `off` explicitly
@@ -421,18 +417,13 @@ delivery; neither counter is evidence of renderer drops or decoder CPU saturatio
   plus process-lifetime managed allocations (`allocated=... MiB`, approximate; compare deltas over equal intervals).
   `gc latency batch|interactive|sustained|default` changes the app-wide mode immediately, in memory only;
   `default` restores the helper's saved pre-playback mode even if the first `/gc` request is during playback.
-- Debug-only `bale-debug.sh frame-delivery [native|managed|off]` (`GET /frame-delivery`,
-  `POST /frame-delivery?mode=native|managed|off`) selects the regular player's software-video observer for
-  the next playback attempt (native on both backends since 2026-11-23, managed on MediaPlayer only; see "Frame log"); no argument prints `frame-delivery=native|managed|off`. Native is the restart
-  default (`on` is an alias): Rust observes/releases samples without managed wrappers or forced GC;
-  a background C# thread samples GC/stream counters every 25 ms and drains ordered records every 250 ms
-  into the existing delivery meter/trace. Counter lookup allows a 50 ms post-delivery sampling race;
-  classifications remain concurrent evidence, not proven causes. The bounded native ring drops oldest
-  on overflow; diagnostics then fail closed rather than silently lose seek markers or samples.
-  Managed retains the old per-sample WinRT observer and forced gen-0 collections for A/B comparison.
-  Off leaves late-frame, delivered-ahead and frame-trace diagnostics unavailable. The attempt logs
-  `player: frame delivery observer=native|managed|off`; reopen the same title to change backends.
-  The standalone FFmpeg probe remains managed. Console performance remains to be verified.
+- Late frames, delivered ahead and `frame-trace` come from one observer (`NativeFrameDelivery`): Rust observes and
+  releases samples without managed wrappers or forced GC; a background C# thread samples GC/stream counters every
+  25 ms and drains ordered records every 250 ms into the delivery meter/trace. Counter lookup allows a 50 ms
+  post-delivery sampling race; classifications remain concurrent evidence, not proven causes. The bounded native ring
+  drops oldest on overflow; diagnostics then fail closed rather than silently lose seek markers or samples. The player
+  has it only with `frame-log on` (see "Frame log"), the standalone FFmpeg probe always. The `frame-delivery` switch and
+  the managed observer, which forced gen-0 collections, went on 2026-12-27.
 - Every route reads media through the Rust streams' own WinRT objects (`winrt_stream.rs`, slice 7 of
   docs/rust-port.md), which copy into the reader's native `IBuffer` without managed code. The C#
   streams, their adapters and the `stream-adapter` debug switch that selected them were removed
@@ -520,7 +511,7 @@ Variant **1** is now RT|SRV, ready for patch 0009's opt-in GPU grain rendering i
 The first-three diagnostics below remain. Additionally, once the uploader has issued **240 texture
 samples** (including decoded lookahead, not just actual MSS handoffs), it logs one snapshot:
 `Bale D3D11 upload steady: issued=N processed=M pooled=P`. N/M are uploader-lifetime totals, retained
-across Flush; P is the current free pool size. Use that together with **Sample memory** to check sustained
+across Flush; P is the current free pool size. Use that to check sustained
 texture delivery/recycling and bounded in-flight textures. Seek/size changes still need the owner's
 console verification; no console or server was accessed for this default change.
 
@@ -909,7 +900,7 @@ The memory type is not the problem; the console's state while the player is open
   | no input, prefetch 8 (2 runs) | +15, +17 | 4.6–6.0 cores | 0 |
   | no input, frame delay default (2 runs) | +59, +69 | 4.0–4.6 cores | 0 |
   | Shift every 5 s | +0 | 1.2–1.7 cores | 0 |
-- Open: whether an app-level API holds the fast state. Ruled out with `bale-debug.sh idle-test` (0.1.368):
+- Open: whether an app-level API holds the fast state. Ruled out with `bale-debug.sh idle-test` (0.1.368; the tool went on 2026-12-27):
   - The player's held `DisplayRequest` does not.
   - A Kodi-style `DisplayRequest` `RequestActive` + `RequestRelease` pulse does not wake the console or reset the timer.
   - Media session (SMTC) `PlaybackStatus = Playing` does not, on the view or on the player. The player's `MediaPlayer` already reports Playing during playback, and the console still slows after ~15 s with no input.
@@ -2715,8 +2706,8 @@ records, of Stopwatch and of the fork's line, so the two logs also join on time.
 Timestamp in integer 100 ns ticks**, exactly the value the fork handed MF: join on pts.
 
 - `bale-debug.sh frame-log [on|off]` (`GET /frame-log`, `POST /frame-log?mode=on|off`): default off, memory only,
-  captured per playback attempt like `frame-delivery`; every mount logs `player: frame log on backend=...` saying which
-  lines follow. Sample lines need the native observer (`frame-delivery native`, the default) on FFmpeg software video.
+  captured per playback attempt; every mount logs `player: frame log on backend=...` saying which
+  lines follow. Sample lines need FFmpeg software video, which the native observer watches.
 - `frame: t=<ms> pts=<ticks> dur=<ticks> pos=<ticks> lead=<ms> kind=<n> flags=<n>`, one per observer record, written
   by the observer's drain thread every 250 ms in one batch (`Log.Lines`), never on the sample thread. Kind 1 is a video
   sample at delivery (after FFmpeg's sample handler filled it) with the player position read then; `lead` = pts − pos in
@@ -2731,8 +2722,8 @@ Timestamp in integer 100 ns ticks**, exactly the value the fork handed MF: join 
   the engine opens (its preroll records carry flag bit 2) and takes the engine's clock once the session is open
   (`bale_frame_observer_attach_engine`): IMFMediaEngine's current time, paused/seeking/ended and ready state, read on the
   sample thread without the session lock. Close empties that clock before Shutdown, so no reader is inside the engine
-  then. Late frames, Delivered ahead and `frame-trace` therefore work on the engine too. `frame-delivery managed`
-  stays MediaPlayer-only (it needs MediaPlaybackSession).
+  then. Late frames, Delivered ahead and `frame-trace` therefore work with `frame-log on`.
+  The `frame-delivery` switch and its managed observer went on 2026-12-27.
 - Volume and limits: 60 fps × 45 s ≈ 2700 lines (~350 KB). bale.log is capped at 1 MiB: debug builds now move it to
   bale.1.log (replacing the one before) and start the new file with `log: bale.log passed 1024 KiB; earlier lines are in
   bale.1.log` (release builds still start it again); `scripts/xbox-logs.sh 100000 bale.1.log` reads the older part.
@@ -2869,7 +2860,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   | `CurrentVideoStream` in `ValidateVideoDecoders` (DV7) | `FfmpegSource.cs` | Open time, before the item exists |
   | `CurrentVideoStream` | `FfmpegVideoOutputGuard.OnSampleRequested` | Sample thread (MSS `SampleRequested`, after the wrapper's own handler returned): fine |
   | `PlaybackSession =` | `PlayerPage.Media.cs` | Was MediaOpened on the UI thread (the MSS already started); now set before `player.Source`, when no sample thread exists. Engine mounts never had a session |
-  | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (BufferTime, guard, `MediaDevice`, frame delivery, media type, engine and present-engine sources) | `PlayerPage.Media.cs`, `PlayerPage.Present.cs`, services' constructors | Open time, before `player.Source` or the engine open |
+  | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (BufferTime, guard, `MediaDevice`, frame delivery, media type, engine source) | `PlayerPage.Media.cs`, services' constructors | Open time, before `player.Source` or the engine open |
   | `Close` via `FfmpegSource.Dispose` and via the item `MediaSource.Dispose` (MSS Closed → `Close(true)`) | `DisposeMount` | Was the UI thread at stop/seek/replan, while a sample request may wait; now a thread-pool continuation in the old order (item source, source, FFmpeg, streams, renderer device, cancellation), serialized across mounts; `MountPlanAsync` and the page's shutdown (before the idle trim) await it for up to 5 s without blocking, then log and continue |
   | `CurrentVideoStream`, `CurrentAudioStream`, `CreateMediaPlaybackItem`, `PlaybackSession =`, `AddExternalSubtitleAsync`, `Dispose` in the `playtest-ffmpeg`, subtitle and engine probes | `DebugServer.Ffmpeg.cs`, `DebugServer.Subtitles.cs`, `DebugServer.Engine.cs` | Debug-server request threads (UI work hops through `OnFfmpegUiAsync`): they can delay that probe's reply, never the UI |
   | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `Rav1gPrewarm` (a resting Home, the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
@@ -2974,6 +2965,9 @@ DV Profile 5 fails the same way through MediaPlayer (`playtest`), so it is the c
 display, not rendering mode. The swap chain handle arrives about 100–130 ms after canplay. The HDR10
 run's ratio of 0.85 is 2.3 s of network buffering at start. Untested: an HDR10/DV display (the
 `hdr=on` switch, real passthrough), 4K, audio, seeking.
+
+The `present-engine` tool that the next paragraphs measure with (its `frames` and `player` modes too) went on 2026-12-27:
+the engine is the player. `playtest-present` stays.
 
 **Library playback (0.1.587, 2026-11-17, same SDR display).** Library media needs Bale's auth headers,
 so `scripts/bale-debug.sh present-engine <seconds>` makes the real player hand its authenticated Rust
