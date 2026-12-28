@@ -188,7 +188,7 @@ SDR TV unless noted.
 
 **The hardware.** The console's D3D11 video device reports H.264 VLD_NOFGT at 1080p (`H264_VLD_NOFGT NV12 1080p`),
 HEVC Main and Main10 up to 8K, VP9 profile 0 and 2 up to 4K, VC-1 and MPEG-2 at 1080p ([player-plan.md](player-plan.md),
-"GPU decode"). `HardwareDecodeProbe` claims exactly that, 60 fps, no bitrate bound.
+"GPU decode"). The decoder probe (`native/bale-native/src/console/decoders.rs`) claims exactly that, 60 fps, no bitrate bound.
 
 **The route.** `route::hardware_admits` (native/bale-core/src/route.rs) keeps a file on the hardware decoder when a
 probed entry takes its bit depth and size and its profile is one the decoders take (H.264 4:2:0 up to High, HEVC

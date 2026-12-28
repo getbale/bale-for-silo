@@ -72,7 +72,7 @@
   wrote this; debug default since da3e045):** rav1g (D3D12 compute, the fork's GPU provider, `bale_av1_decoder=1`) →
   the fork's in-open dav1d fallback (at most 1080 lines) → one same-plan dav1d remount after a rav1g failure at a known
   source height of at most 1080 (`Rav1gPolicy.RemountOnDav1d`) → the ordinary replan or server transcode. rav1g takes a
-  software AV1 mount only where Bale's once-per-process check finds rav1g.dll usable (`Rav1gLibrary`, Rust
+  software AV1 mount only where Bale's once-per-process check finds rav1g.dll usable (`native/bale-native/src/console/rav1g.rs`,
   `av1_decoder::library_status`: packaged, loads, has the 12 exports the fork resolves and interface 3, as the fork's
   loader judges it); otherwise AV1 stays on dav1d at 1080p60 exactly as before. **Claim:** with a usable library every
   build claims AV1 Main 8/10-bit up to **2160p60** at a **40 Mbps soft ceiling** (`max_bitrate_kbps` 40 000, which
@@ -99,11 +99,10 @@
   packages alike (`scripts/test-rav1g-checks.ps1` covers both). A manual CI run's `rav1g_test_*` inputs package another
   release in the debug-server package alone, never production, without editing the pin (docs/player-plan.md, "rav1g",
   "Test build"). **Prewarm (every build):** a resting Home with an AV1 title on it (owner 2026-12-22;
-  `Rav1gPolicy.PrewarmHome`, Rust `av1_decoder::prewarm_home`) starts rav1g's device and pipeline compiles
+  `av1_decoder::prewarm_home`) starts rav1g's device and pipeline compiles
   (`bale_rav1g_prewarm`, ~6.5 s on a Series X), else the Detail page when its selected or
-  Auto version will play on rav1g (owner 2026-11-26; `Rav1gPolicy.PrewarmCandidate`, Rust
-  `av1_decoder::prewarm_candidate`): once per process, on the thread pool, never at app start, never while a playback
-  runs (`Rav1gPrewarm`). Debug-only:
+  Auto version will play on rav1g (owner 2026-11-26; `av1_decoder::prewarm_candidate`): once per process, on the thread pool, never at app start, never while a playback
+  runs (`native/bale-native/src/console/rav1g.rs`). Debug-only:
   `av1-decoder dav1d|rav1g` (rav1g also prewarms at once) and `av1-claim 1080|2160|2160-dav1d` (defaults rav1g and
   2160, the release behaviour; 1080 forces 1080p60), `rav1g-tune` and the rav1g perf logs. See docs/player-plan.md, "rav1g".
 - All builds tune dav1d's software AV1 with `bale_decode_ahead_frames=16` and a 1000 ms
@@ -158,8 +157,8 @@
   rav1g's stage keys are set), and dav1d's AV1 route sends no stage key. Debug `ffmpeg-tune
   swfallback=on` decodes past the envelope for measurements, through the route's stage.
 - Hardware video claims (H.264, HEVC, VP9, VC-1, MPEG-2) follow the console's own decoder report, not hand-set
-  bounds. `HardwareDecodeProbe` asks the D3D11 video device once per process, off the UI thread,
-  and `ConsoleEvidence.ForHardware` claims the largest of 1080p/4K/8K each profile accepts at
+  bounds. `native/bale-native/src/console/decoders.rs` asks the D3D11 video device once per process, off the UI thread,
+  and `evidence::for_hardware` claims the largest of 1080p/4K/8K each profile accepts at
   60 fps with no bitrate bound. A failed or empty probe keeps the fixed H.264/HEVC 1080p baseline
   with no VP9. Never run D3D12 video queries in production: they removed the device. Display fit
   belongs to Auto's version choice, never to a smaller claim. VP9/VC-1/MPEG-2 direct play always takes the
