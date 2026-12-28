@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Bale.Core.Detail;
+using System.Text.Json.Serialization;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
@@ -25,8 +25,6 @@ public sealed record FilmOpeningQuestion(PlaybackPlan Plan, string? FileId, bool
     bool Paused, FilmAttemptFacts Attempt, (int Width, int Height)? Display, int? DisplayBitsPerPixel, FilmConsoleFacts Console,
     Action<Utf8JsonWriter>? Overrides = null)
 {
-    public FilmOpening Ask(TitleFiles files) => files.Ask("film.opening", Write, BaleCoreJson.Default.FilmOpening);
-
     internal void Write(Utf8JsonWriter writer)
     {
         writer.Server("plan", Plan);
@@ -82,39 +80,25 @@ public sealed record FilmOpeningQuestion(PlaybackPlan Plan, string? FileId, bool
     }
 }
 
-/// <summary>What the opener does; every line of text is for the log.</summary>
+/// <summary>What the page reads of the answer; the film itself keeps all of it (film_opening's <c>Opening</c>).</summary>
+/// <param name="RouteWords">For the log.</param>
 /// <param name="Refused">Why the film can't be opened at all. No reader is opened for it.</param>
 /// <param name="Source">Null: Windows' own reader plays the file.</param>
-public sealed record FilmOpening(PlaybackRouteDecision Route, string RouteWords, PlaybackStartWindow Window, string? Refused,
-    FilmEngineTarget Engine, FilmSourcePlan? Source);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public sealed record FilmOpening(PlaybackRouteDecision Route, string RouteWords, string? Refused, FilmEngineTarget Engine, FilmSourcePlan? Source);
 
 /// <param name="Code">bale_gpu's number for the format of the engine's own surfaces.</param>
-public sealed record FilmEngineTarget(uint Code, string[] Lines);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public sealed record FilmEngineTarget(uint Code);
 
-/// <summary>How FFmpegInteropX opens the film, and what is expected of it.</summary>
+/// <summary>How FFmpegInteropX opens the film.</summary>
 /// <param name="Refused">Why these settings can't play the film, once its reader is open.</param>
 /// <param name="Av1">Also of a film that isn't AV1.</param>
 /// <param name="Rav1g">rav1g decodes the film, or dav1d if the open can't have rav1g.</param>
 /// <param name="OpensAtStart">Nobody has to seek to the start.</param>
-/// <param name="BufferMs">Null: as FFmpegInteropX has it.</param>
-public sealed record FilmSourcePlan(string? DecoderLine, string[] SettingsLines, string[] Lines, string? Refused, FilmSettings Settings,
-    Rav1gRouteDecision Av1, bool Rav1g, bool SoftwareVideo, bool OpensAtStart, bool AudioSwitchInPlace, FilmOwnDecoders OwnDecoders,
-    int? BufferMs, FilmGuard? Guard);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public sealed record FilmSourcePlan(string? Refused, FilmAv1Decoder Av1, bool Rav1g, bool SoftwareVideo, bool OpensAtStart);
 
-/// <summary>What Bale changes of FFmpegInteropX's configuration; null leaves it as the wrapper has it.</summary>
-/// <param name="Decoder">"automatic", "system" or "software".</param>
-/// <param name="Options">Name and value of each, in the order to set them.</param>
-public sealed record FilmSettings(string Decoder, bool? Hdr, bool FastSeek, bool AutoExtendDuration, FilmReadAhead? ReadAhead,
-    uint? ReadSize, uint? DecoderThreads, string[][] Options);
-
-public sealed record FilmReadAhead(bool Enabled, long Bytes, long Seconds);
-
-/// <summary>The codecs that bale_gpu decodes on this mount instead of FFmpeg.</summary>
-public sealed record FilmOwnDecoders(bool Truehd, bool Flac, bool Opus, bool Vorbis, bool Alac, bool Mp2, bool Pcm);
-
-/// <summary>What the decoded frames are checked for: one of the two.</summary>
-public sealed record FilmGuard(FilmRav1gGuard? Rav1g = null, FilmStageGuard? Stage = null);
-
-public sealed record FilmRav1gGuard(Av1SourceFacts Source, bool SdrDisplay, bool Nv12Only, bool Nv12Requested);
-
-public sealed record FilmStageGuard(bool ToneMap, bool BaseLayer, bool Nv12Only, bool Nv12Requested, bool SoftwareStage);
+/// <param name="Rav1g">The film was to have rav1g, whatever comes of it.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public sealed record FilmAv1Decoder(bool Rav1g);

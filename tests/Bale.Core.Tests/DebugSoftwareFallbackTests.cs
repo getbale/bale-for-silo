@@ -1,6 +1,5 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
@@ -38,9 +37,6 @@ public sealed class DebugSoftwareFallbackTests
         Assert.False(new DebugFfmpegInputTuning().SoftwareFallbackAdmits(route));
 
         Assert.True(Fallback.SoftwareFallbackAdmits(route));
-        var above1080p = width > 1920 || height > 1080;
-        Assert.Equal(above1080p ? 500 : 1000, SoftwareDecodeTuning.BufferTimeMs(Fallback.SoftwareVideo(route.SoftwareVideo),
-            width: route.VideoWidth, height: route.VideoHeight));
 
         // decoder=software forces FFmpeg software anyway, so it takes these routes too.
         var forced = new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Software);
@@ -124,13 +120,6 @@ public sealed class DebugSoftwareFallbackTests
         Assert.Contains("swfallback=on|off|default", Read("DebugServer.cs.txt"));
         Assert.Contains("[swfallback=on|off|default]", Read("bale-debug.sh"));
         Assert.Contains("[threads=0..16|default]", Read("bale-debug.sh"));
-    }
-
-    private static FFmpegMediaSource Source(string codec, DecoderEngine engine)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = codec, DecoderEngine = engine });
-        return source;
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

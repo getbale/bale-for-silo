@@ -1,8 +1,4 @@
-//! Ported from `PlaybackOriginalAudioSelection.ResolveIndex`: AudioReconcile.kt's catalog-to-mounted
-//! audio reconciliation for untouched originals. The selection and its confirmation stay in C#
-//! (they drive the player).
-
-use serde::{Deserialize, Serialize};
+//! AudioReconcile.kt's catalog-to-mounted audio reconciliation for untouched originals.
 
 use crate::dotnet::{is_blank, lower};
 use crate::language::subtitle_language_key;
@@ -10,8 +6,9 @@ use crate::models::AudioTrack;
 use crate::route::audio_track_index;
 use crate::software_decode::normalize_codec;
 
-/// `MountedPlaybackAudioTrack`, in the player's AudioTracks order.
-#[derive(Deserialize, Clone)]
+/// One of the player's audio tracks, in their order.
+#[derive(Clone)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 pub struct MountedTrack {
     pub stream_index: Option<i32>,
     pub language: Option<String>,
@@ -21,22 +18,8 @@ pub struct MountedTrack {
     pub decodable: bool,
 }
 
-/// `{"index": n}` or `{"failed": {...}}` for the C# wrapper.
-#[derive(Serialize, Debug, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    Index(i32),
-    Failed(SelectionFailed),
-}
-
-impl From<Result<i32, SelectionFailed>> for Outcome {
-    fn from(result: Result<i32, SelectionFailed>) -> Self {
-        result.map_or_else(Outcome::Failed, Outcome::Index)
-    }
-}
-
-/// Why the selection failed; C# throws `PlaybackAudioSelectionException(decoder_unsupported)`.
-#[derive(Serialize, Debug, PartialEq)]
+/// Why the selection failed.
+#[derive(Debug, PartialEq)]
 pub struct SelectionFailed {
     pub decoder_unsupported: bool,
 }

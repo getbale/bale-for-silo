@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
@@ -22,9 +21,7 @@ public sealed class DebugFfmpegColorInfoTests
         Assert.Contains("colorinfo=" + value, tuning.Description);
         Assert.Null(tuning.Decoder);
         Assert.Null(current.ColorInfo);
-        var config = new MediaSourceConfig();
-        DebugFfmpegColorInfo.Apply(config, tuning, "2.1.0-bale.26");
-        Assert.Equal(code, config.FFmpegOptions["bale_compressed_color_info"]);
+        Assert.Equal(code, Option(Open(tuning), "bale_compressed_color_info"));
         Assert.True(DebugFfmpegInputTuning.TryUpdate(tuning, new Dictionary<string, string> { ["hdr"] = "off" },
             "2.1.0-bale.27", out var next, out _));
         Assert.Equal(enabled, next.ColorInfo);
@@ -35,8 +32,7 @@ public sealed class DebugFfmpegColorInfoTests
         Assert.True(cleared.ReadAhead);
         Assert.False(cleared.HdrSupport);
         Assert.DoesNotContain("colorinfo=", cleared.Description);
-        DebugFfmpegColorInfo.Apply(config, cleared, "2.1.0-bale.25");
-        Assert.DoesNotContain("bale_compressed_color_info", config.FFmpegOptions.Keys);
+        Assert.NotEqual(code, Option(Open(cleared with { HdrSupport = null }), "bale_compressed_color_info"));
         Assert.Equal(enabled, tuning.ColorInfo);
     }
 
@@ -55,7 +51,7 @@ public sealed class DebugFfmpegColorInfoTests
     [Theory]
     [InlineData("on")]
     [InlineData("off")]
-    public void OlderWrappersRejectEvenOffWithoutChangingAnyTuningOrPassingTheKey(string value)
+    public void OlderWrappersRejectEvenOffWithoutChangingAnyTuning(string value)
     {
         var current = new DebugFfmpegInputTuning(ReadAhead: true);
         Assert.False(DebugFfmpegInputTuning.TryUpdate(current,
@@ -64,10 +60,6 @@ public sealed class DebugFfmpegColorInfoTests
         Assert.Same(current, next);
         Assert.Contains(DebugFfmpegColorInfo.MinimumWrapperVersion, error);
         Assert.Contains("No tuning changed", error);
-        var config = new MediaSourceConfig();
-        Assert.Throws<InvalidDataException>(() => DebugFfmpegColorInfo.Apply(config,
-            new(ColorInfo: value == "on"), "2.1.0-bale.25"));
-        Assert.Empty(config.FFmpegOptions);
     }
 
     [Theory]

@@ -42,13 +42,13 @@ public class DolbyVisionBaseLayerTests
     [InlineData("mp4")]
     public void ABaseLayerPlanUsesTheFfmpegDemuxerWithTheSystemDecoder(string container)
     {
-        var route = PlaybackRoutePolicy.Decide(BaseLayerPlan(container), false);
+        var route = FilmRoutes.Decide(BaseLayerPlan(container), false);
         Assert.True(route.UseFfmpeg);
         Assert.False(route.SoftwareVideo);
         Assert.True(route.DolbyVisionBaseLayer);
         Assert.Equal("hevc", route.VideoCodec);
         // Debug FFmpeg off keeps Windows' own source and withdraws the claim (above).
-        var native = PlaybackRoutePolicy.Decide(BaseLayerPlan(container), false, ffmpegEnabled: false);
+        var native = FilmRoutes.Decide(BaseLayerPlan(container), false, ffmpegEnabled: false);
         Assert.False(native.UseFfmpeg);
         Assert.False(native.DolbyVisionBaseLayer);
     }
@@ -58,12 +58,12 @@ public class DolbyVisionBaseLayerTests
     {
         var mp4 = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "eac3");
         mp4.Source!.Container = "mp4";
-        var mp4Route = PlaybackRoutePolicy.Decide(mp4, false);
+        var mp4Route = FilmRoutes.Decide(mp4, false);
         Assert.True(mp4Route.UseFfmpeg); // Every original reads through FFmpeg (2026-11-16).
         Assert.False(mp4Route.DolbyVisionBaseLayer);
         var remux = BaseLayerPlan("mp4");
         remux.Delivery = "hls";
-        Assert.False(PlaybackRoutePolicy.Decide(remux, true).DolbyVisionBaseLayer);
+        Assert.False(FilmRoutes.Decide(remux, true).DolbyVisionBaseLayer);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class DolbyVisionBaseLayerTests
             ConsoleEvidence.Default, PlaybackTestSupport.Identity);
         var plan = BaseLayerPlan("mkv");
         var failure = new PlaybackFailureV3("decoder_failure", "open failed");
-        var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(plan, false));
+        var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, FilmRoutes.Decide(plan, false));
         Assert.All(replan.ClientPlaybackContext.Deliveries.Values,
             delivery => Assert.DoesNotContain(PlaybackProtocol.ClientDolbyVision8BaseLayerClaim, delivery.ValidatedClaims));
         // HEVC itself stays claimed: the server can still remux or transcode the file.

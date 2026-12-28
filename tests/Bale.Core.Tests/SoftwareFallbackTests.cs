@@ -3,7 +3,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
@@ -51,7 +50,7 @@ public sealed class SoftwareFallbackTests
         bool sdrDownscale = true, bool softwareStage = true)
     {
         claims ??= Device.VideoDecode;
-        return PlaybackRoutePolicy.Decide(file.Plan, false, sdrOutput: sdrOutput, files: Files(file.Versions),
+        return FilmRoutes.Decide(file.Plan, false, sdrOutput: sdrOutput, files: Files(file.Versions),
             hardwareDecode: Device.VideoDecode.Where(decode => decode.Hardware).ToArray(), display: display,
             sdrDownscale: sdrDownscale, softwareDecode: claims, softwareStage: softwareStage);
     }
@@ -131,12 +130,8 @@ public sealed class SoftwareFallbackTests
         Assert.Equal(fallback, route.SoftwareFallback);
         Assert.False(route.ConsoleStage);
         if (!softwareRoute) return;
-        if (fallback)
-        {
-            // What the film is opened with then: native/bale-core/tests/fixtures/film-settings.json.
-            Assert.Equal(1000, SoftwareDecodeTuning.BufferTimeMs(route.SoftwareVideo, width: route.VideoWidth, height: route.VideoHeight));
-            return;
-        }
+        // What the film is opened with then: native/bale-core/tests/fixtures/film-settings.json.
+        if (fallback) return;
         // The refused open's replan withdraws the codec, so the server can't plan a copy of the stream again.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, Device, PlaybackTestSupport.Identity);
         var replan = PlaybackReplan.ForFailure(start, file.Plan, "attempt", [], 1, 0,
@@ -187,7 +182,7 @@ public sealed class SoftwareFallbackTests
         // Without the delivered file's catalog version (pixel format, rate), or with another file's, the route stays refused.
         var file = File("h264", "high 10", 10, 1920, 1080, 23.976, "yuv420p10le");
         var hardware = Device.VideoDecode.Where(decode => decode.Hardware).ToArray();
-        Assert.False(PlaybackRoutePolicy.Decide(file.Plan, false, hardwareDecode: hardware, softwareDecode: Device.VideoDecode).SoftwareFallback);
+        Assert.False(FilmRoutes.Decide(file.Plan, false, hardwareDecode: hardware, softwareDecode: Device.VideoDecode).SoftwareFallback);
         file.Versions[0].FileId = "another";
         Assert.False(Decide(file).SoftwareFallback);
     }
@@ -237,11 +232,4 @@ public sealed class SoftwareFallbackTests
 
     private static string Shape(VideoDecodeCapability decode) => string.Create(CultureInfo.InvariantCulture,
         $"{decode.Codec}|{string.Join(",", decode.Profiles)}|{string.Join(",", decode.BitDepths)}|{decode.MaxWidth}x{decode.MaxHeight}@{decode.MaxFrameRate}");
-
-    private static FFmpegMediaSource Stream(string codec, DecoderEngine engine)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = codec, DecoderEngine = engine });
-        return source;
-    }
 }

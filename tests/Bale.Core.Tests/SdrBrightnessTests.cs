@@ -14,26 +14,9 @@ namespace Bale.Core.Tests;
 [Collection("Player seek")]
 public sealed class SdrBrightnessTests
 {
-    private const string WhiteLog = "player: tone map SDR white";
     private static readonly XNamespace Ui = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly XNamespace Controls = "using:Bale.Xbox.Controls";
-
-    /// <summary>HDR10 HEVC on a known SDR display: the stage route (bale_tonemap=1).</summary>
-    private static PlaybackRouteDecision ToneMap() => new(true, false, "hevc", "eac3", 0, 3840, 2160, ConsoleToneMap: true);
-
-    private static PlaybackRouteDecision Plain(string codec = "hevc", bool software = false) =>
-        new(true, software, codec, "eac3", 0, 3840, 2160);
-
-    private static Rav1gRouteDecision Rav1g(bool toneMap) => toneMap
-        ? new(true, 200, 1920, 1080, true, new Av1SourceFacts(10, 9, 16, 9, null))
-        : new(true, 200, null, null, false, new Av1SourceFacts(10, 1, 1, 1, null));
-
-    private static string? White(FFmpegInteropX.MediaSourceConfig config) =>
-        config.FFmpegOptions.GetValueOrDefault("bale_tonemap_white_nits") as string;
-
-    private static string[] WhiteLines(int start) =>
-        Log.Messages.Skip(start).Where(line => line.StartsWith(WhiteLog, StringComparison.Ordinal)).ToArray();
 
     [Fact]
     public void ChoicesAreDefaultThenDimmerToBrighterInsideTheForkRange()

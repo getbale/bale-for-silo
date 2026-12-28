@@ -31,8 +31,9 @@ pub enum Ceiling {
     Source,
 }
 
-/// The `PlaybackRouteDecision` fields this reads (C# writes the whole record; serde skips the rest).
-#[derive(Deserialize, Debug, Default, Clone)]
+/// What this reads of the route.
+#[derive(Debug, Default, Clone)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct EngineRoute {
     pub use_ffmpeg: bool,
     pub software_video: bool,
@@ -55,7 +56,7 @@ impl From<&RouteDecision> for EngineRoute {
     }
 }
 
-#[derive(Deserialize)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct DecideArgs {
     pub plan: PlaybackPlan,
     pub route: EngineRoute,
@@ -64,16 +65,16 @@ pub struct DecideArgs {
     pub stage_p010: bool,
     /// bale_gpu dithers the stage's NV12 output (`ConsoleToneMapRuntime.SupportsDitheredNv12`,
     /// BALE_TONEMAP_OUTPUT_NV12_DITHERED); only then is 8-bit stage output requested.
-    #[serde(default)]
+    #[cfg_attr(test, serde(default))]
     pub stage_nv12_dithered: bool,
     /// The mount's rav1g route scales SDR down to the display in rav1g's display pass, or the fork's
     /// stage on rav1g's frames (`av1_decoder::RouteDecision::downscale_stage`): a downscale stage like
     /// the console one, which route.rs keeps to HEVC/VP9/H.264. Its tone map is `console_tone_map`.
-    #[serde(default)]
+    #[cfg_attr(test, serde(default))]
     pub rav1g_downscale: bool,
     /// Current HDMI mode, not the display's supported modes. Unknown caps SDR at 8 bits.
     pub display_bits_per_pixel: Option<i32>,
-    #[serde(default)]
+    #[cfg_attr(test, serde(default))]
     pub ceiling: Ceiling,
 }
 

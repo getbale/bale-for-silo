@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Xml.Linq;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
@@ -24,9 +23,7 @@ public sealed class DebugFfmpegToneMapTests
         Assert.Null(current.ToneMap);
         Assert.True(tuning.ReadAhead);
         Assert.Contains("tonemap=" + value, tuning.Description);
-        var config = new MediaSourceConfig();
-        DebugFfmpegToneMap.Apply(config, tuning, "2.1.0-bale.25");
-        Assert.Equal(code, config.FFmpegOptions["bale_tonemap"]);
+        Assert.Equal(code, Option(Open(tuning, "hevc 1080p"), "bale_tonemap"));
         Assert.True(DebugFfmpegInputTuning.TryUpdate(tuning, new Dictionary<string, string> { ["prio"] = "1" },
             "2.1.0-bale.26", out var next, out _));
         Assert.Equal((DebugToneMap)expected, next.ToneMap);
@@ -34,8 +31,7 @@ public sealed class DebugFfmpegToneMapTests
             "2.1.0-bale.25", out var cleared, out _));
         Assert.Null(cleared.ToneMap);
         Assert.DoesNotContain("tonemap=", cleared.Description);
-        DebugFfmpegToneMap.Apply(config, cleared, "2.1.0-bale.25");
-        Assert.Equal(code, config.FFmpegOptions["bale_tonemap"]); // Unset tuning preserves the route's existing choice.
+        Assert.Null(Option(Open(cleared, "hevc 1080p"), "bale_tonemap")); // Unset tuning leaves the route's own choice.
     }
 
     [Theory]
@@ -126,26 +122,16 @@ public sealed class DebugFfmpegToneMapTests
     }
 
     [Theory]
-    [InlineData("2.1.0-bale.37", false)]
-    [InlineData("2.1.0-bale.38", true)]
-    public void OutputSizeNeedsTheBale38Wrapper(string version, bool supported)
-        => Assert.Equal(supported, DebugToneMapSwitches.SizeSupported(version));
-
-    [Theory]
     [InlineData("off")]
     [InlineData("bt2390")]
     [InlineData("hable")]
-    public void OlderWrappersRejectEvenOffWithoutPassingAnUnknownKeyOrChangingTuning(string value)
+    public void OlderWrappersRejectEvenOffWithoutChangingTuning(string value)
     {
         var current = new DebugFfmpegInputTuning(ReadAhead: true);
         var update = new Dictionary<string, string> { ["decoder"] = "auto", ["tonemap"] = value, ["buffer"] = "1500" };
         Assert.False(DebugFfmpegInputTuning.TryUpdate(current, update, "2.1.0-bale.24", out var next, out var error));
         Assert.Same(current, next);
         Assert.Contains("2.1.0-bale.25", error);
-        var config = new MediaSourceConfig();
-        Assert.Throws<InvalidDataException>(() => DebugFfmpegToneMap.Apply(config,
-            new(Decoder: DebugFfmpegDecoder.Auto, ToneMap: DebugToneMap.Off), "2.1.0-bale.24"));
-        Assert.Empty(config.FFmpegOptions);
         Assert.True(DebugFfmpegInputTuning.TryUpdate(current,
             new Dictionary<string, string> { ["tonemap"] = "default" }, "2.1.0-bale.24", out _, out _));
     }
@@ -181,38 +167,6 @@ public sealed class DebugFfmpegToneMapTests
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
-}
-
-[Collection("Tone map debug environment")]
-public sealed class DebugToneMapRav1gDisplayTests
-{
-    [Fact]
-    public void StageSwitchesAlsoSetRav1gDisplayKeysOnlyOnTheDisplayRoute()
-    {
-        var saved = Environment.GetEnvironmentVariable("BALE_TONEMAP_DEBUG");
-        try
-        {
-            Environment.SetEnvironmentVariable("BALE_TONEMAP_DEBUG", "fixedpeak,bilinearchroma");
-            var stage = new MediaSourceConfig();
-            stage.FFmpegOptions["bale_tonemap"] = "1";
-            DebugToneMapSwitches.ApplyRav1gDisplay(stage);
-            Assert.False(stage.FFmpegOptions.ContainsKey("bale_rav1g_display_fixed_peak"));
-
-            var display = new MediaSourceConfig();
-            display.FFmpegOptions["bale_rav1g_display"] = "1";
-            DebugToneMapSwitches.ApplyRav1gDisplay(display);
-            Assert.Equal("1", display.FFmpegOptions["bale_rav1g_display_fixed_peak"]);
-            Assert.Equal("1", display.FFmpegOptions["bale_rav1g_display_bilinear_chroma"]);
-
-            Environment.SetEnvironmentVariable("BALE_TONEMAP_DEBUG", null);
-            var cleared = new MediaSourceConfig();
-            cleared.FFmpegOptions["bale_rav1g_display"] = "1";
-            DebugToneMapSwitches.ApplyRav1gDisplay(cleared);
-            Assert.Equal("0", cleared.FFmpegOptions["bale_rav1g_display_fixed_peak"]);
-            Assert.Equal("0", cleared.FFmpegOptions["bale_rav1g_display_bilinear_chroma"]);
-        }
-        finally { Environment.SetEnvironmentVariable("BALE_TONEMAP_DEBUG", saved); }
-    }
 }
 
 public sealed class DebugToneMapBenchTests

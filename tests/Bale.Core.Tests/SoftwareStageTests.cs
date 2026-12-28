@@ -2,7 +2,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
@@ -109,8 +108,6 @@ public sealed class SoftwareStageTests
         {
             return;
         }
-        // Above 1080p: the software tuning for large frames (8 frames decode-ahead, 500 ms buffer).
-        Assert.Equal(500, SoftwareDecodeTuning.BufferTimeMs(route.SoftwareVideo, width: route.VideoWidth, height: route.VideoHeight));
         // A failed decode withdraws H.264 and every software entry on the single replan, so the server transcodes.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, SoftwareFallbackTests.Device,
             PlaybackTestSupport.Identity);
@@ -254,12 +251,5 @@ public sealed class SoftwareStageTests
         Assert.True(fallback.SoftwareFallbackAdmits(route));
         // The guard holds the stage to its marked output there too (the debug guard follows the route's stage).
         Assert.True(fallback.RequiresToneMapGuard(route));
-    }
-
-    private static FFmpegMediaSource Stream(string codec, DecoderEngine engine)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = codec, DecoderEngine = engine });
-        return source;
     }
 }

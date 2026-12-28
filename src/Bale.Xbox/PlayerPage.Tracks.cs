@@ -178,7 +178,7 @@ public sealed partial class PlayerPage
     /// <summary>
     /// Has the film play the track with this place in the catalog: fed into the stream that plays where the wrapper can (bale.100),
     /// else by Media Foundation's own switch (native/bale-native/src/film/sound.rs). Dropped when the attempt or mount changed
-    /// meanwhile. Reopen when the pick goes into Dolby on the system Dolby decoder (PlaybackDolbyReopen): nothing is switched,
+    /// meanwhile. Reopen when the pick goes into Dolby on the system Dolby decoder (select_sound): nothing is switched,
     /// the caller remounts the plan on the picked track. Throws PlaybackAudioSelectionException.
     /// </summary>
     private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(Attempt attempt, Mount media, int planIndex)
@@ -198,7 +198,7 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// A pick into Dolby on the system Dolby decoder (PlaybackDolbyReopen): the MF switch would loop on pause and restart,
+    /// A pick into Dolby on the system Dolby decoder (select_sound): the MF switch would loop on pause and restart,
     /// so the same plan is remounted locally (no server replan) at the current position, opening on the picked track, in
     /// the same paused or playing state. Keeps Dolby passthrough (Atmos). Called under the pick's lifecycle gate; the
     /// caller saves nothing more: the pick is saved here and reported to the server afterwards (ReportLocalAudioAsync).

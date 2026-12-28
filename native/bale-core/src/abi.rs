@@ -93,10 +93,10 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-    use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
+    use crate::models::{DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, route, saved_servers, software_decode, tone_map, track_preferences,
+        film_reader, hardware, saved_servers, software_decode, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -106,28 +106,10 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         device_form: Option<String>,
     }
     #[derive(Deserialize)]
-    struct AudioTrack {
-        selected_ordinal: Option<i64>,
-        stream_indices: Vec<i32>,
-        expected_audio_count: Option<i32>,
-    }
-    #[derive(Deserialize)]
     struct Child {
         base: String,
         reference: String,
         server: String,
-    }
-    #[derive(Deserialize)]
-    struct Downscale {
-        video_width: i64,
-        video_height: i64,
-        display_width: i64,
-        display_height: i64,
-    }
-    #[derive(Deserialize)]
-    struct BaseLayer {
-        stream_indices: Vec<i32>,
-        expected_video_count: Option<i32>,
     }
     #[derive(Deserialize)]
     struct FromModes {
@@ -179,18 +161,12 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
             buffering::lower_rung_index(&a.plan)
         }),
         "buffering.step_down_estimate" => with_json(name, input, buffering::step_down_estimate),
-        "software_decode.normalize_codec" => with_json(name, input, |codec: Option<String>| {
-            software_decode::normalize_codec(codec.as_deref())
-        }),
         "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
             software_decode::software_video_supported(a.avx2, a.device_form.as_deref())
         }),
         "software_decode.filter_device" => with_json(name, input, software_decode::filter_device),
-        "software_decode.video_decoders_allowed" => {
-            with_json(name, input, software_decode::video_decoders_allowed)
-        }
         "evidence.hardware_preference_decode" => {
             with_json(name, input, |(): ()| evidence::hardware_preference_decode())
         }
@@ -253,16 +229,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 crate::av1_decoder::prewarm_home(&a)
             })
         }
-        "route.is_matroska" => with_json(name, input, |c: Option<String>| {
-            route::is_matroska(c.as_deref())
-        }),
-        "route.audio_track_index" => with_json(name, input, |a: AudioTrack| {
-            Checked::from(route::audio_track_index(
-                a.selected_ordinal,
-                &a.stream_indices,
-                a.expected_audio_count,
-            ))
-        }),
         // Test hook: the HLS reader's child-URI rule against PlaybackMediaUrl.IsAllowedChild.
         "hls.resolve_child" => with_json(name, input, |c: Child| {
             crate::hls::resolve_child(&c.base, &c.reference, &c.server)
@@ -273,37 +239,14 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "tone_map.wrapper_supported" => {
             with_json(name, input, |v: String| tone_map::wrapper_supported(&v))
         }
-        "tone_map.downscale_wrapper_supported" => with_json(name, input, |v: String| {
-            tone_map::downscale_wrapper_supported(&v)
-        }),
-        "tone_map.sdr_downscale_wrapper_supported" => with_json(name, input, |v: String| {
-            tone_map::sdr_downscale_wrapper_supported(&v)
-        }),
         "tone_map.software_stage_wrapper_supported" => with_json(name, input, |v: String| {
             tone_map::software_stage_wrapper_supported(&v)
         }),
         "tone_map.compute_pass_wrapper_supported" => with_json(name, input, |v: String| {
             tone_map::compute_pass_wrapper_supported(&v)
         }),
-        "tone_map.downscale_to_display" => with_json(name, input, |a: Downscale| {
-            tone_map::downscale_to_display(
-                a.video_width,
-                a.video_height,
-                a.display_width,
-                a.display_height,
-            )
-        }),
         "dolby_vision7.requires_base_layer" => with_json(name, input, |a: Plan| {
             dolby_vision7::requires_base_layer(&a.plan)
-        }),
-        "dolby_vision7.validate_plan" => with_json(name, input, |a: Plan| {
-            Checked::from(dolby_vision7::validate_plan(&a.plan))
-        }),
-        "dolby_vision7.base_layer_track_index" => with_json(name, input, |a: BaseLayer| {
-            Checked::from(dolby_vision7::base_layer_track_index(
-                &a.stream_indices,
-                a.expected_video_count,
-            ))
         }),
         "display.from_modes" => with_json(name, input, |a: FromModes| {
             display::from_modes(a.read_succeeded, &a.modes)
@@ -558,18 +501,18 @@ mod tests {
     #[test]
     fn calls_return_json() {
         assert_eq!(
-            round_trip("software_decode.normalize_codec", "\" H.265 \""),
-            (CALL_OK, "\"hevc\"".into())
+            round_trip("dotnet.upper", "\"h.265\""),
+            (CALL_OK, "\"H.265\"".into())
         );
         assert_eq!(
-            round_trip("software_decode.normalize_codec", "null"),
+            round_trip("dotnet.parse_float", "\"-\""),
             (CALL_OK, "null".into())
         );
     }
 
     #[test]
     fn failures_return_a_message_without_the_argument() {
-        let (status, text) = round_trip("software_decode.normalize_codec", "{\"secret\": 1}");
+        let (status, text) = round_trip("dotnet.upper", "{\"secret\": 1}");
         assert_eq!(status, CALL_FAILED);
         assert!(!text.contains("secret"), "{text}");
         assert_eq!(round_trip("nope", "null").0, CALL_FAILED);

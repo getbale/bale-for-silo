@@ -15,26 +15,14 @@ public class SoftwareDecodeTuningTests
     [InlineData("original_http", "hevc", "aac", false, true, false)]
     [InlineData("original_http", "av1", "aac", true, true, false)]
     [InlineData("original_http", "av1", "aac", false, false, false)]
-    public void SoftwareVideoRoutesShareBufferDefaultsAndAv1UsesDav1dGpuGrain(string delivery, string video, string audio,
+    public void TheseRoutesDecodeInSoftwareAndAv1UsesDav1dGpuGrain(string delivery, string video, string audio,
         bool isHls, bool ffmpegEnabled, bool expected)
     {
-        var route = PlaybackRoutePolicy.Decide(PlaybackRoutePolicyTests.Plan(delivery, video, audio), isHls, ffmpegEnabled);
+        var route = FilmRoutes.Decide(PlaybackRoutePolicyTests.Plan(delivery, video, audio), isHls, ffmpegEnabled);
         Assert.Equal(expected, route.SoftwareVideo);
         // AV1 alone uses these constants; MPEG-4 output stays on the ordinary software provider.
         Assert.Equal(3, SoftwareDecodeTuning.FilmGrainMode);
     }
-
-    [Theory]
-    [InlineData(true, null, 1000)]
-    [InlineData(false, null, null)]
-    [InlineData(true, 0, 0)]
-    [InlineData(false, 0, 0)]
-    [InlineData(true, 1500, 1500)]
-    [InlineData(false, 1500, 1500)]
-    [InlineData(true, 5000, 5000)]
-    [InlineData(false, 5000, 5000)]
-    public void BufferTimeUsesSoftwareVideoDefaultUnlessExplicitlyOverridden(bool softwareVideo, int? overrideMs, int? expected) =>
-        Assert.Equal(expected, SoftwareDecodeTuning.BufferTimeMs(softwareVideo, overrideMs));
 
     [Theory]
     [InlineData(1280L, 720L, null)]
@@ -52,22 +40,6 @@ public class SoftwareDecodeTuningTests
         Assert.Equal(new SoftwareDecodeTuning(delay is null ? 16 : 8, delay), SoftwareDecodeTuning.ForVideo(true, width, height));
 
     [Theory]
-    [InlineData(1920L, 1080L, null, 1000)]
-    [InlineData(null, null, null, 1000)]
-    [InlineData(3840L, 2160L, null, 500)]
-    [InlineData(3840L, 2076L, null, 500)]
-    [InlineData(1921L, null, null, 500)]
-    [InlineData(null, 1081L, null, 500)]
-    [InlineData(3840L, 2160L, 1000, 1000)]
-    [InlineData(3840L, 2160L, 0, 0)]
-    public void SoftwareBufferTimeHalvesAbove1080pUnlessOverridden(long? width, long? height, int? overrideMs, int expected) =>
-        Assert.Equal(expected, SoftwareDecodeTuning.BufferTimeMs(true, overrideMs, width, height));
-
-    [Fact]
-    public void SystemVideoBufferStaysUnsetAt4K() =>
-        Assert.Null(SoftwareDecodeTuning.BufferTimeMs(false, null, 3840, 2160));
-
-    [Theory]
     [InlineData("hevc", false)]
     [InlineData("h264", false)]
     [InlineData("vp9", false)]
@@ -78,7 +50,7 @@ public class SoftwareDecodeTuningTests
         var plan = PlaybackRoutePolicyTests.Plan("original_http", video, "aac");
         plan.Source!.Width = 1920;
         plan.Source.Height = 1080;
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.Equal(fastSeek, route.SoftwareVideo);
         Assert.Equal(fastSeek, FilmOpeningTestSupport.Open(film: video switch { "av1" => "av1 1080p", "mpeg4" => "mpeg4", "vp9" => "vp9 4k", var codec => codec + " 1080p" }).Source!.Settings.FastSeek);
@@ -93,7 +65,7 @@ public class SoftwareDecodeTuningTests
         var plan = PlaybackRoutePolicyTests.Plan("original_http", video, audio);
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.Equal(useFfmpeg, route.UseFfmpeg);
         Assert.False(route.SoftwareVideo);
         Assert.Equal(new SoftwareDecodeTuning(), SoftwareDecodeTuning.ForVideo(route.SoftwareVideo, route.VideoWidth, route.VideoHeight));

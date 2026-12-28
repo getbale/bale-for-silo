@@ -3,7 +3,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 
 namespace Bale.Core.Tests;
 
@@ -80,30 +79,15 @@ public class Mpeg4PlaybackTests
     public void OriginalMpeg4UsesOrdinarySoftwareAndAviAlwaysUsesFfmpeg(string container, string video, bool software)
     {
         var plan = Plan(container, video);
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.Equal(software, route.SoftwareVideo);
-        Assert.False(route.RequiresD3D11);
+        Assert.False(route.ConsoleStage || route.DolbyVision7BaseLayer);
         Assert.False(route.SoftwareAudio); // MP3 is handed to the system audio decoder.
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, true).UseFfmpeg);
         plan.Stream!.Protocol = "hls";
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
-    }
-
-    [Fact]
-    public void Mp3SelectionKeepsTheServerOrdinalWhenFfmpegReordersTracks()
-    {
-        var selected = -1;
-        var index = PlaybackOriginalAudioSelection.Select(1,
-            TitleTestSupport.Files(new FileVersion
-            {
-                FileId = "file", AudioTracks = [new() { Codec = "mp3", Channels = 2 }, new() { Codec = "mp3", Channels = 2 }],
-            }), "file",
-            [new(5, null, "mp3", 2, null, true), new(1, null, "mp3", 2, null, true)],
-            ffmpeg: true, value => selected = value, () => selected);
-        Assert.Equal(0, index);
-        Assert.Equal(0, selected);
+        Assert.False(FilmRoutes.Decide(plan, false).UseFfmpeg);
     }
 
     [Fact]
@@ -113,7 +97,7 @@ public class Mpeg4PlaybackTests
         var off = Start(DebugFfmpegPlayback.Capabilities("off"));
         AssertWithdrawn(off.ClientCapabilities, off.ClientPlaybackContext);
         var plan = Plan();
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         var seek = PlaybackReplan.ForSeek(start, plan, "mount", [], 1, 60);
         PlaybackProbe.AssertSame(start.ClientCapabilities, seek.ClientCapabilities);
         PlaybackProbe.AssertSame(start.ClientPlaybackContext, seek.ClientPlaybackContext);

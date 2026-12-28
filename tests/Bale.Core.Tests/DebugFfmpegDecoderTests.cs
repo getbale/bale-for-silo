@@ -10,21 +10,6 @@ namespace Bale.Core.Tests;
 [Collection("Player seek")]
 public sealed class DebugFfmpegDecoderTests
 {
-    private static PlaybackRouteDecision Route(string codec = "hevc") =>
-        new(true, codec == "av1", codec, "aac", 0, 3840, 2160);
-
-    [Theory]
-    [InlineData("hevc")]
-    [InlineData("av1")]
-    public void AutoDoesNotBufferAsSoftwareVideoEvenOnASoftwareRoute(string codec)
-    {
-        var tuning = new DebugFfmpegInputTuning(DecodeAheadFrames: 32, Dav1dMaxFrameDelay: 4, DecodeThreadPriority: 2,
-            FilmGrain: DebugFilmGrain.Off, DecoderUseMaxResolution: 1, DecoderMaxDpbCount: 3, Decoder: DebugFfmpegDecoder.Auto);
-        var route = Route(codec);
-        Assert.Null(SoftwareDecodeTuning.BufferTimeMs(tuning.SoftwareVideo(route.SoftwareVideo), width: route.VideoWidth, height: route.VideoHeight));
-        Assert.Equal(750, SoftwareDecodeTuning.BufferTimeMs(tuning.SoftwareVideo(route.SoftwareVideo), 750));
-    }
-
     [Fact]
     public void DiagnosticRefreshesTheActualEngineAndMssSubtypeAfterStarting()
     {

@@ -14,12 +14,6 @@ namespace Bale.Core.Tests;
 [Collection("Player seek")]
 public sealed class Dav1dGpuGrainTests
 {
-    private static PlaybackRouteDecision Route(string? codec = "av1", bool software = true) =>
-        new(true, software, codec, "aac", 0, 1920, 1080);
-
-    private static Rav1gRouteDecision? Decision(bool rav1g) => rav1g
-        ? new(true, 250, null, null, false, new(null, null, null, null, null)) : null;
-
     [Fact]
     public void NoGrainSettingIsLeftInTheAppOrItsPlumbing()
     {
@@ -31,12 +25,6 @@ public sealed class Dav1dGpuGrainTests
         Assert.Equal("3", Option(Open(film: "av1 1080p", change: film => film with { Attempt = film.Attempt with { Av1Decoder = "dav1d" } }),
             "bale_film_grain_mode"));
         Assert.DoesNotContain("GpuFilmGrain", media);
-    }
-
-    private static void AssertNoZeroCopy(FFmpegInteropX.MediaSourceConfig config)
-    {
-        Assert.DoesNotContain("bale_zero_copy", config.FFmpegOptions.Keys);
-        Assert.DoesNotContain("bale_d3d11_upload", config.FFmpegOptions.Keys);
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

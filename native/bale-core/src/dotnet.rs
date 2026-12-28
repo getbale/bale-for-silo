@@ -47,7 +47,7 @@ pub(crate) fn dotnet_min(a: f64, b: f64) -> f64 {
 }
 
 /// `ToLowerInvariant`: one character to one. A character whose lowercase expands (only U+0130 İ)
-/// stays as is, and Σ never becomes final ς, as .NET does (checked by BaleCoreNativeTests).
+/// stays as is, and Σ never becomes final ς, as .NET does.
 pub fn lower(value: &str) -> String {
     value.chars().map(simple_lower).collect()
 }

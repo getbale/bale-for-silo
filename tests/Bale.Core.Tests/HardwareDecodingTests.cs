@@ -3,7 +3,6 @@ using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Core.Settings;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.SoftwareFallbackTests;
 
 namespace Bale.Core.Tests;
@@ -16,7 +15,7 @@ public sealed class HardwareDecodingTests
     private static PlaybackRouteDecision Route((PlaybackPlan Plan, FileVersion[] Versions) file, bool enabled = true,
         DeviceCapabilities? device = null, bool sdr = false, bool stage = true, bool ffmpeg = true,
         bool hls = true, (int Width, int Height)? display = null) =>
-        PlaybackRoutePolicy.Decide(file.Plan, false, ffmpegEnabled: ffmpeg, sdrOutput: sdr, files: TitleTestSupport.Files(file.Versions),
+        FilmRoutes.Decide(file.Plan, false, ffmpegEnabled: ffmpeg, sdrOutput: sdr, files: TitleTestSupport.Files(file.Versions),
             hlsThroughFfmpeg: hls, hardwareDecode: Device.VideoDecode, softwareDecode: (device ?? Preferred).VideoDecode,
             softwareStage: stage, hardwareOnlyAbove1080p: enabled, display: display, sdrDownscale: stage);
 
@@ -224,12 +223,5 @@ public sealed class HardwareDecodingTests
         Assert.True(route.ConsoleDownscale);
         file.Plan.Delivery = "server_remux_hls";
         Assert.False(Route(file, hls: false).SoftwareVideo);
-    }
-
-    private static FFmpegMediaSource Source(string codec)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { StreamIndex = 0, CodecName = codec, DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-        return source;
     }
 }

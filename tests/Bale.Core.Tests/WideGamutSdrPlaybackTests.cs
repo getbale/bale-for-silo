@@ -1,7 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
@@ -43,10 +42,10 @@ public sealed class WideGamutSdrPlaybackTests
     public void OnlyTenBitWideGamutOriginalsOnSdrArmTheStage(string codec, int? depth, string? primaries,
         string? matrix, bool sdrOutput, bool expected)
     {
-        var route = PlaybackRoutePolicy.Decide(Plan(codec, depth), false, sdrOutput: sdrOutput,
+        var route = FilmRoutes.Decide(Plan(codec, depth), false, sdrOutput: sdrOutput,
             files: Files(Version(codec, depth, primaries, matrix)));
         Assert.Equal(expected, route.ConsoleToneMap);
-        Assert.Equal(expected, route.RequiresD3D11);
+        Assert.Equal(expected, route.ConsoleStage || route.DolbyVision7BaseLayer);
         if (expected)
         {
             Assert.True(route.UseFfmpeg);
@@ -57,7 +56,7 @@ public sealed class WideGamutSdrPlaybackTests
         {
             // Every original reads through FFmpeg, on the system decoder unless the stage is armed.
             Assert.True(route.UseFfmpeg);
-            Assert.False(route.RequiresD3D11);
+            Assert.False(route.ConsoleStage || route.DolbyVision7BaseLayer);
         }
     }
 
@@ -85,7 +84,7 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var plan = Plan();
         plan.Delivery = delivery;
-        Assert.False(PlaybackRoutePolicy.Decide(plan, hls, sdrOutput: true, files: Files(Version())).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, hls, sdrOutput: true, files: Files(Version())).ConsoleToneMap);
     }
 
     /// <summary>The forward-only remux copies the source's video, colour facts included: the console maps it too.</summary>
@@ -94,11 +93,11 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var plan = Plan();
         plan.Delivery = "server_remux_progressive";
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: Files(Version()));
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true, files: Files(Version()));
         Assert.True(route.ConsoleToneMap);
         Assert.True(route.UseFfmpeg);
-        Assert.True(route.RequiresD3D11);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false, files: Files(Version())).ConsoleToneMap);
+        Assert.True(route.ConsoleStage || route.DolbyVision7BaseLayer);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: false, files: Files(Version())).ConsoleToneMap);
     }
 
     /// <summary>The HLS remux copies the video too, but only FFmpeg (the Rust HLS reader) can map it.</summary>
@@ -107,16 +106,16 @@ public sealed class WideGamutSdrPlaybackTests
     {
         var plan = Plan();
         plan.Delivery = "server_remux_hls";
-        var native = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, files: Files(Version()));
+        var native = FilmRoutes.Decide(plan, true, sdrOutput: true, files: Files(Version()));
         Assert.False(native.UseFfmpeg);
         Assert.False(native.ConsoleToneMap);
-        var ffmpeg = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, files: Files(Version()), hlsThroughFfmpeg: true);
+        var ffmpeg = FilmRoutes.Decide(plan, true, sdrOutput: true, files: Files(Version()), hlsThroughFfmpeg: true);
         Assert.True(ffmpeg.UseFfmpeg);
         Assert.True(ffmpeg.ConsoleToneMap);
         Assert.Equal(0, ffmpeg.AudioOrdinal);
         // A server transcode is re-encoded: FFmpeg plays it, the server already mapped it.
         plan.Delivery = "server_transcode_hls";
-        var transcode = PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true, files: Files(Version()), hlsThroughFfmpeg: true);
+        var transcode = FilmRoutes.Decide(plan, true, sdrOutput: true, files: Files(Version()), hlsThroughFfmpeg: true);
         Assert.True(transcode.UseFfmpeg);
         Assert.False(transcode.ConsoleToneMap);
     }
@@ -141,7 +140,7 @@ public sealed class WideGamutSdrPlaybackTests
     [InlineData("Auto", "Hable", true)]
     public void DebugDecoderAndToneMapOverridesStillWin(string decoder, string? curve, bool guard)
     {
-        var route = PlaybackRoutePolicy.Decide(Plan(), false, sdrOutput: true, files: Files(Version()));
+        var route = FilmRoutes.Decide(Plan(), false, sdrOutput: true, files: Files(Version()));
         var tuning = new DebugFfmpegInputTuning(Decoder: Enum.Parse<DebugFfmpegDecoder>(decoder),
             ToneMap: curve is null ? null : Enum.Parse<DebugToneMap>(curve));
         Assert.Equal(guard, tuning.RequiresToneMapGuard(route));
@@ -155,7 +154,7 @@ public sealed class WideGamutSdrPlaybackTests
         plan.PlanAttemptKey = "key";
         var start = PlaybackStartBuilder.Build("played", "profile", "attempt", null, new(),
             ConsoleEvidence.Default, PlaybackTestSupport.Identity);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: Files(Version()));
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true, files: Files(Version()));
         var recovery = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 25,
             PlaybackReplan.Classify(null, false, false), route);
         PlaybackProbe.AssertSame(start.ClientCapabilities, recovery.ClientCapabilities);

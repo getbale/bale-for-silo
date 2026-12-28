@@ -17,7 +17,7 @@ internal static class DolbyOutputProbe
     private static int _state;
     private static int _watching;
 
-    /// <summary>bale_gpu_dolby_output's last answer (PlaybackDolbyRoute.Choose); null before the first one.</summary>
+    /// <summary>bale_gpu_dolby_output's last answer (film_opening/sound.rs); null before the first one.</summary>
     internal static int? LastAnswer
     {
         get

@@ -38,21 +38,23 @@ public sealed class Rav1gReleaseTests
             FrameRate = rate, Bitrate = kbps, ColorPrimaries = "bt709", ColorTransfer = "bt709", ColorSpace = "bt709" }],
     };
 
+    private static FullSourcePlan Opens(PlaybackPlan plan, FileVersion file, bool withdrawn = false, bool usable = true) =>
+        FullFilmOpening.Of(new(plan, "file", false, false, 0, false, false, Usual with { Rav1gWithdrawn = withdrawn }, (1920, 1080), 24,
+            Package with { Rav1gUsable = usable }), Files(file)).Source!;
+
     [Fact]
     public void SoftwareAv1TakesRav1gWithAUsableLibrary()
     {
         // As release builds route: the decoder is always rav1g, the library check decides.
         var plan = Plan(2160);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true, files: TitleTestSupport.Files(Version(2160, 30_000)));
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true, files: TitleTestSupport.Files(Version(2160, 30_000)));
         Assert.True(route.UseFfmpeg && route.SoftwareVideo);
-        var rav1g = Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(2160, 30_000)), (1920, 1080), sdrDisplay: true,
-            withdrawn: false, libraryUsable: true);
+        var rav1g = Opens(plan, Version(2160, 30_000)).Av1;
         Assert.True(rav1g.Rav1g);
         Assert.Equal(250, rav1g.BufferMs);
         Assert.Equal((1920, 1080), (rav1g.OutputWidth, rav1g.OutputHeight));
         // Once a rav1g mount failed, the attempt's remount is dav1d's.
-        Assert.False(Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(2160, 30_000)), (1920, 1080), true, withdrawn: true,
-            libraryUsable: true).Rav1g);
+        Assert.False(Opens(plan, Version(2160, 30_000), withdrawn: true).Av1.Rav1g);
         // The chain after a failure: one dav1d remount at 1080p and below, the replan above.
         Assert.True(Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, 1080));
         Assert.False(Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, route.VideoHeight));
@@ -71,10 +73,9 @@ public sealed class Rav1gReleaseTests
         {
             Assert.False(status.Usable);
             var plan = Plan(1080);
-            var route = PlaybackRoutePolicy.Decide(plan, false);
-            var decision = Rav1gPolicy.Route("rav1g", route, plan, TitleTestSupport.Files(Version(1080, 8_000)), (1920, 1080), true, false, status.Usable);
-            Assert.False(decision.Rav1g);
-            Assert.Equal(1000, SoftwareDecodeTuning.BufferTimeMs(true, decision.BufferMs, route.VideoWidth, route.VideoHeight));
+            var opens = Opens(plan, Version(1080, 8_000), usable: status.Usable);
+            Assert.False(opens.Av1.Rav1g);
+            Assert.Equal(1000, opens.BufferMs);
             // The claim stays dav1d's 1080p60 (PlaybackClaims passes the library's verdict).
             var claims = ConsoleEvidence.ForHardware(Series, status.Usable);
             var av1 = Assert.Single(claims.VideoDecode, decode => decode.Codec == "av1");

@@ -3,7 +3,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 
 namespace Bale.Core.Tests;
 
@@ -344,17 +343,17 @@ public sealed class ConsoleToneMapTests
     public void HdrOriginalsOnSdrAlwaysUseTheToneMapRouteEvenWithoutTheDecisionReason(string range)
     {
         var plan = Plan(range);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.ConsoleToneMap);
         Assert.False(route.SoftwareVideo);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false).ConsoleToneMap);
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false).UseFfmpeg); // Every original reads through FFmpeg.
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: false).ConsoleToneMap);
+        Assert.True(FilmRoutes.Decide(plan, false, sdrOutput: false).UseFfmpeg); // Every original reads through FFmpeg.
+        Assert.True(FilmRoutes.Decide(plan, false, ffmpegEnabled: false, sdrOutput: true).ConsoleToneMap);
         plan.Delivery = "server_transcode_hls";
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, true, sdrOutput: true).ConsoleToneMap);
         plan.Delivery = "progressive";
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
     }
 
     [Fact]
@@ -365,7 +364,7 @@ public sealed class ConsoleToneMapTests
         plan.Source!.DolbyVisionProfile = 8;
         plan.Source.DvBlCompatId = 2;
         plan.EffectiveRecipe = new() { DynamicRange = "sdr" };
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.DolbyVisionBaseLayer);
         Assert.False(route.ConsoleToneMap);
@@ -375,9 +374,9 @@ public sealed class ConsoleToneMapTests
     public void DecisionReasonForcesTheRouteEvenIfRangeFactsAreAbsent()
     {
         var plan = Plan(null);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
         plan.DecisionReason = PlaybackProtocol.ClientManagedDynamicRangeReason;
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
+        Assert.True(FilmRoutes.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
         Assert.Equal("SDR / console tone map", DebugHdrPlayback.Output(false, plan, consoleToneMap: true));
     }
 
@@ -390,7 +389,7 @@ public sealed class ConsoleToneMapTests
         var plan = Plan("hdr10");
         plan.Source!.VideoCodec = codec;
         plan.SelectedTracks = new() { Audio = new() { Id = "chosen-audio", Index = 1 } };
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true);
         var request = PlaybackReplan.ForFailure(start, plan, "mount", ["prior"], 1, 125,
             PlaybackReplan.Classify(unchecked((int)0x80070057), true, false), route);
         Assert.DoesNotContain(PlaybackProtocol.ClientManagedDynamicRangeClaim,
@@ -428,22 +427,10 @@ public sealed class ConsoleToneMapTests
         var tuning = new DebugFfmpegInputTuning(Decoder: decoder is null ? null : Enum.Parse<DebugFfmpegDecoder>(decoder),
             ToneMap: curve is null ? null : Enum.Parse<DebugToneMap>(curve));
         Assert.Equal(claim, Claimed(Start(Version(), tuning.ToneMapCapabilities(Device))));
-        var route = PlaybackRoutePolicy.Decide(Plan("hdr10"), false, sdrOutput: true);
+        var route = FilmRoutes.Decide(Plan("hdr10"), false, sdrOutput: true);
         Assert.Equal(guard, tuning.RequiresToneMapGuard(route));
         // The film's settings with it: native/bale-core/tests/fixtures/film-settings.json.
     }
-
-    [Theory]
-    [InlineData(3840L, 2160L, 1920, 1080, true)]
-    [InlineData(3840L, 1600L, 1920, 1080, true)]
-    [InlineData(3840L, 2160L, 3840, 2160, false)]
-    [InlineData(1920L, 1080L, 1920, 1080, false)]
-    [InlineData(1280L, 720L, 1920, 1080, false)]
-    [InlineData(null, null, 1920, 1080, false)]
-    [InlineData(3840L, 2160L, null, null, false)]
-    public void ToneMapDownscalesOnlyWhenTheVideoIsLargerThanTheDisplay(long? width, long? height, int? displayWidth,
-        int? displayHeight, bool downscale) =>
-        Assert.Equal(downscale, ConsoleToneMapPolicy.DownscaleToDisplay(width, height, displayWidth, displayHeight));
 
     [Fact]
     public void TheSdrDownscaleRouteIsGuardedLikeTheToneMapInDebugBuilds()
@@ -452,57 +439,6 @@ public sealed class ConsoleToneMapTests
         Assert.True(new DebugFfmpegInputTuning().RequiresToneMapGuard(downscale));
         Assert.False(new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.System).RequiresToneMapGuard(downscale));
     }
-
-    [Theory]
-    [InlineData("2.1.0-bale.37", false)]
-    [InlineData("2.1.0-bale.38", true)]
-    [InlineData("2.1.0-bale.39", true)]
-    [InlineData("2.1.0-bale.40", true)]
-    [InlineData("2.1.0-bale.41", true)]
-    [InlineData("2.1.0-bale.42", true)]
-    [InlineData("2.1.0-bale.43", true)]
-    [InlineData("2.1.0-bale.44", true)]
-    [InlineData("2.1.0-bale.45", true)]
-    [InlineData("2.1.0-bale.48", true)]
-    [InlineData("2.1.0-bale.49", true)]
-    [InlineData("2.1.0-bale.50", true)]
-    [InlineData("2.1.0-bale.52", true)]
-    [InlineData("2.1.0-bale.54", true)]
-    [InlineData("2.1.0-bale.55", true)]
-    [InlineData("2.1.0-bale.56", true)]
-    [InlineData("2.1.0-bale.57", true)]
-    [InlineData("2.1.0-bale.58", true)]
-    [InlineData("2.1.0-bale.59", true)]
-    [InlineData("2.1.0-bale.60", true)]
-    [InlineData("2.1.0-bale.61", true)]
-    [InlineData("2.1.0-bale.62", true)]
-    [InlineData("2.1.0-bale.63", true)]
-    [InlineData("2.1.0-bale.64", true)]
-    [InlineData("2.1.0-bale.65", true)]
-    [InlineData("2.1.0-bale.66", true)]
-    [InlineData("2.1.0-bale.67", true)]
-    [InlineData("2.1.0-bale.68", true)]
-    [InlineData("2.1.0-bale.69", true)]
-    [InlineData("2.1.0-bale.70", true)]
-    [InlineData("2.1.0-bale.71", true)]
-    [InlineData("2.1.0-bale.72", true)]
-    [InlineData("2.1.0-bale.73", true)]
-    [InlineData("2.1.0-bale.74", true)]
-    [InlineData("2.1.0-bale.75", true)]
-    [InlineData("2.1.0-bale.76", true)]
-    [InlineData("2.1.0-bale.77", true)]
-    [InlineData("2.1.0-bale.78", true)]
-    [InlineData("2.1.0-bale.79", true)]
-    [InlineData("2.1.0-bale.80", true)]
-    [InlineData("2.1.0-bale.81", true)]
-    [InlineData("2.1.0-bale.82", true)]
-    [InlineData("2.1.0-bale.83", true)]
-    [InlineData("2.1.0-bale.84", true)]
-    [InlineData("2.1.0-bale.85", true)]
-    [InlineData("2.1.0-bale.86", true)]
-    [InlineData("2.1.0-bale.87", true)]
-    public void DisplaySizedOutputNeedsWrapperBale38(string version, bool supported) =>
-        Assert.Equal(supported, ConsoleToneMapPolicy.DownscaleWrapperSupported(version));
 
     private static PlaybackPlan Plan(string? range) => new()
     {

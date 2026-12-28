@@ -1,7 +1,6 @@
 using System.Globalization;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
@@ -343,24 +342,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void AppliedValuesHaveCompactInvariantTextAndExplicitReadAheadCaps()
-    {
-        Assert.Equal(64L * 1024 * 1024, DebugFfmpegInputTuning.ReadAheadCapBytes);
-        Assert.Equal(TimeSpan.FromSeconds(30), DebugFfmpegInputTuning.ReadAheadCapDuration);
-        var previousCulture = CultureInfo.CurrentCulture;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            Assert.Equal("on · 64 MiB / 30 s", DebugFfmpegInputTuning.ReadAheadText(true,
-                DebugFfmpegInputTuning.ReadAheadCapBytes, DebugFfmpegInputTuning.ReadAheadCapDuration));
-            Assert.Equal("off · 64 MiB / 30.5 s", DebugFfmpegInputTuning.ReadAheadText(false,
-                DebugFfmpegInputTuning.ReadAheadCapBytes, TimeSpan.FromSeconds(30.5)));
-            Assert.Equal("65536 B · older reader, prefetch=8", DebugFfmpegInputTuning.StreamReadsText(65536, 8));
-        }
-        finally { CultureInfo.CurrentCulture = previousCulture; }
-    }
-
-    [Fact]
     public void OnlyDebugSessionsApplyTheCapturedOverrideAndLogEffectiveValuesOnce()
     {
         var tuning = Read("DebugFfmpegInputTuning.cs.txt");
@@ -371,8 +352,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Dav1dMaxFrameDelay: 3, DecodeThreadPriority: 1, HdrSupport: true);
         var film = Open(settings, "av1 1080p");
         var config = film.Source!.Settings;
-        Assert.Equal(new FilmReadAhead(true, DebugFfmpegInputTuning.ReadAheadCapBytes,
-            (long)DebugFfmpegInputTuning.ReadAheadCapDuration.TotalSeconds), config.ReadAhead);
+        Assert.Equal(new FilmReadAhead(true, 64L * 1024 * 1024, 30), config.ReadAhead);
         Assert.Equal(65536u, config.ReadSize);
         Assert.True(config.Hdr);
         Assert.Equal("12", Option(film, "bale_decode_ahead_frames"));

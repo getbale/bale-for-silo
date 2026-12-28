@@ -45,17 +45,17 @@ internal static class FilmOpeningTestSupport
     internal static readonly FilmConsoleFacts Package = new(FfmpegWrapperVersion.Value, true, true, true, true, true, true, 0);
 
     /// <summary>One of <see cref="Films"/> as an original from its beginning; a tuning makes it a debug build's open.</summary>
-    internal static FilmOpening Open(DebugFfmpegInputTuning? tuning = null, string film = "h264 1080p",
+    internal static FullFilmOpening Open(DebugFfmpegInputTuning? tuning = null, string film = "h264 1080p",
         Func<FilmOpeningQuestion, FilmOpeningQuestion>? change = null)
     {
         var (_, plan, file) = Films.Single(known => known.Name == film);
         var question = new FilmOpeningQuestion(plan, "file", false, false, 0, false, false, Usual, (1920, 1080), 24, Package,
             tuning is null ? null : tuning.WriteOverrides);
-        return (change?.Invoke(question) ?? question).Ask(TitleTestSupport.Files(file));
+        return FullFilmOpening.Of(change?.Invoke(question) ?? question, TitleTestSupport.Files(file));
     }
 
     /// <summary>An option that FFmpegInteropX gets; null is one that isn't set.</summary>
-    internal static string? Option(FilmOpening opening, string name) =>
+    internal static string? Option(FullFilmOpening opening, string name) =>
         opening.Source!.Settings.Options.SingleOrDefault(option => option[0] == name)?[1];
 
     /// <summary>The same film as a remux that is played as it arrives.</summary>

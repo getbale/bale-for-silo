@@ -71,7 +71,7 @@ public class PlaybackRoutePolicyTests
     [InlineData("server_transcode_hls", "av1", "truehd", false, false)]
     public void RoutesOnlyTheAllowedVideoOrFallbackAudio(string delivery, string video, string audio, bool ffmpeg, bool softwareVideo)
     {
-        var route = PlaybackRoutePolicy.Decide(Plan(delivery, video, audio), false);
+        var route = FilmRoutes.Decide(Plan(delivery, video, audio), false);
         Assert.Equal(ffmpeg, route.UseFfmpeg);
         Assert.Equal(softwareVideo, route.SoftwareVideo);
         Assert.Equal(delivery == "server_remux_progressive" ? 0 : 3, route.AudioOrdinal);
@@ -88,7 +88,7 @@ public class PlaybackRoutePolicyTests
     public void EveryClaimedAudioFallbackUsesFfmpegButNeverSoftwareHevc(string audio)
     {
         Assert.Contains(audio, ConsoleEvidence.Default.AudioDecodeCodecs);
-        var route = PlaybackRoutePolicy.Decide(Plan("original_http", "hevc", audio), false);
+        var route = FilmRoutes.Decide(Plan("original_http", "hevc", audio), false);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.SoftwareAudio);
         Assert.False(route.SoftwareVideo);
@@ -103,7 +103,7 @@ public class PlaybackRoutePolicyTests
     public void SystemAudioKeepsOrdinaryHevcOnSystemDecoders(string audio)
     {
         // Every original reads through FFmpeg (2026-11-16); system audio still decodes in the system.
-        var route = PlaybackRoutePolicy.Decide(Plan("original_http", "hevc", audio), false);
+        var route = FilmRoutes.Decide(Plan("original_http", "hevc", audio), false);
         Assert.True(route.UseFfmpeg);
         Assert.False(route.SoftwareAudio);
         Assert.False(route.SoftwareVideo);
@@ -117,7 +117,7 @@ public class PlaybackRoutePolicyTests
     [InlineData("mp2")]
     public void PcmAndMp2DecodeInFfmpeg(string audio)
     {
-        var route = PlaybackRoutePolicy.Decide(Plan("original_http", "hevc", audio), false);
+        var route = FilmRoutes.Decide(Plan("original_http", "hevc", audio), false);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.SoftwareAudio);
         Assert.False(route.SoftwareVideo);
@@ -127,10 +127,10 @@ public class PlaybackRoutePolicyTests
     public void HlsDetectionAndDebugOffAlwaysOverrideCodecPolicy()
     {
         var plan = Plan("original_http", "av1", "dts");
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true).UseFfmpeg);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
         plan.Stream = new StreamV3 { Protocol = "HLS" };
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false).UseFfmpeg);
     }
 
     [Theory]
@@ -141,15 +141,15 @@ public class PlaybackRoutePolicyTests
     {
         var plan = Plan(delivery, video, audio);
         // Originals already read through FFmpeg; the force only matters for the legacy progressive route.
-        Assert.Equal(delivery == "original_http", PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
-        var route = PlaybackRoutePolicy.Decide(plan, false, forceFfmpeg: true);
+        Assert.Equal(delivery == "original_http", FilmRoutes.Decide(plan, false).UseFfmpeg);
+        var route = FilmRoutes.Decide(plan, false, forceFfmpeg: true);
         Assert.True(route.UseFfmpeg);
         Assert.False(route.SoftwareVideo);
         Assert.False(route.SoftwareAudio);
         // HLS and the debug off switch still win over the force.
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true, forceFfmpeg: true).UseFfmpeg);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false, forceFfmpeg: true).UseFfmpeg);
-        Assert.False(PlaybackRoutePolicy.Decide(Plan("server_transcode_hls", video, audio), false, forceFfmpeg: true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, true, forceFfmpeg: true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false, forceFfmpeg: true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(Plan("server_transcode_hls", video, audio), false, forceFfmpeg: true).UseFfmpeg);
     }
 
     [Theory]
@@ -174,13 +174,13 @@ public class PlaybackRoutePolicyTests
         var plan = Plan(delivery, video, audio);
         plan.Source!.Container = sourceContainer;
         if (streamContainer is not null) plan.Stream = new StreamV3 { Container = streamContainer };
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.Equal(ffmpeg, route.UseFfmpeg);
         Assert.False(route.SoftwareVideo);
         Assert.False(route.SoftwareAudio);
         // HLS and the debug off switch still win.
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true).UseFfmpeg);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
     }
 
     [Fact]
@@ -188,15 +188,15 @@ public class PlaybackRoutePolicyTests
     {
         var plan = Plan("original_http", "av1", "dts");
         plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "hevc", AudioCodec = "aac" };
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false).SoftwareVideo);
+        Assert.True(FilmRoutes.Decide(plan, false).SoftwareVideo);
         plan.Delivery = "progressive";
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false).UseFfmpeg);
         plan.EffectiveRecipe.AudioCodec = "flac";
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.False(route.SoftwareVideo);
         plan.Delivery = "server_remux_progressive";
-        Assert.Equal(0, PlaybackRoutePolicy.Decide(plan, false).AudioOrdinal);
+        Assert.Equal(0, FilmRoutes.Decide(plan, false).AudioOrdinal);
     }
 
     [Theory]
@@ -209,7 +209,7 @@ public class PlaybackRoutePolicyTests
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
         plan.EffectiveRecipe = new EffectiveRecipe { VideoCodec = "av1", Width = 1280, Height = 720 };
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.Equal(width, route.VideoWidth);
         Assert.Equal(height, route.VideoHeight);
         Assert.Equal(delivery == "original_http" ? SoftwareDecodeTuning.Above1080pDav1dMaxFrameDelay : (int?)null,
@@ -230,11 +230,11 @@ public class PlaybackRoutePolicyTests
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
         plan.EffectiveRecipe = new EffectiveRecipe { Width = recipeWidth, Height = recipeHeight };
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.Equal(width, route.VideoWidth);
         Assert.Equal(height, route.VideoHeight);
         plan.EffectiveRecipe = null;
-        route = PlaybackRoutePolicy.Decide(plan, false);
+        route = FilmRoutes.Decide(plan, false);
         Assert.Equal(3840, route.VideoWidth);
         Assert.Equal(2160, route.VideoHeight);
     }
@@ -244,7 +244,7 @@ public class PlaybackRoutePolicyTests
     {
         var plan = Plan("original_http", "av1", "aac");
         plan.EffectiveRecipe = new EffectiveRecipe { Width = 3840, Height = 2160 };
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.Null(route.VideoWidth);
         Assert.Null(route.VideoHeight);
     }
@@ -257,7 +257,7 @@ public class PlaybackRoutePolicyTests
             Delivery = "progressive",
             EffectiveRecipe = new EffectiveRecipe { VideoCodec = "av1", Width = 3840, Height = 2160 },
         };
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.Equal(3840, route.VideoWidth);
         Assert.Equal(2160, route.VideoHeight);
     }
@@ -267,35 +267,9 @@ public class PlaybackRoutePolicyTests
     [InlineData("progressive")]
     public void MissingSourceAndRecipeLeaveDimensionsUnknown(string delivery)
     {
-        var route = PlaybackRoutePolicy.Decide(new PlaybackPlan { Delivery = delivery }, false);
+        var route = FilmRoutes.Decide(new PlaybackPlan { Delivery = delivery }, false);
         Assert.Null(route.VideoWidth);
         Assert.Null(route.VideoHeight);
-    }
-
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(1, 2)]
-    [InlineData(2, 0)]
-    public void PlannedAudioOrdinalMapsDemuxOrderToBestStreamFirstOrder(long ordinal, int index) =>
-        Assert.Equal(index, PlaybackRoutePolicy.AudioTrackIndex(ordinal, [7, 1, 4]));
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(-1L)]
-    [InlineData(3L)]
-    [InlineData(long.MaxValue)]
-    public void MissingOrOutOfRangePlannedAudioFailsInsteadOfPlayingTheDefault(long? ordinal) =>
-        Assert.Throws<InvalidDataException>(() => PlaybackRoutePolicy.AudioTrackIndex(ordinal, [7, 1, 4]));
-
-    [Fact]
-    public void InvalidStreamIdentitiesFailAndVideoOnlyNeedsNoAudioSelection()
-    {
-        Assert.Equal(-1, PlaybackRoutePolicy.AudioTrackIndex(null, []));
-        Assert.Throws<InvalidDataException>(() => PlaybackRoutePolicy.AudioTrackIndex(0, []));
-        Assert.Throws<InvalidDataException>(() => PlaybackRoutePolicy.AudioTrackIndex(0, [1, 1]));
-        Assert.Throws<InvalidDataException>(() => PlaybackRoutePolicy.AudioTrackIndex(0, [-1]));
-        Assert.Throws<InvalidDataException>(() => PlaybackRoutePolicy.AudioTrackIndex(1, [1, 7], expectedAudioCount: 3));
-        Assert.Equal(1, PlaybackRoutePolicy.AudioTrackIndex(0, [7, 1, 4], expectedAudioCount: 3));
     }
 
     // What a Series console's decoder probe reports (HardwareDecodeClaimsTests).
@@ -332,12 +306,9 @@ public class PlaybackRoutePolicyTests
         plan.Source.BitDepth = depth;
         plan.Source.Width = width;
         plan.Source.Height = height;
-        var route = PlaybackRoutePolicy.Decide(plan, false, hardwareDecode: SeriesHardware);
+        var route = FilmRoutes.Decide(plan, false, hardwareDecode: SeriesHardware);
         Assert.True(route.UseFfmpeg);
         Assert.Equal(software, route.SoftwareVideo);
-        // An FFmpeg software stream is what that route allows; a hardware route stays on the system decoder.
-        Assert.Equal(software, SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, [(codec, true, false)], route.VideoCodec));
-        Assert.Equal(!software, SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, [(codec, false, true)], route.VideoCodec));
     }
 
     [Fact]
@@ -346,10 +317,10 @@ public class PlaybackRoutePolicyTests
         var plan = Plan("original_http", "h264", "aac");
         plan.Source!.BitDepth = 10;
         plan.Source.Width = 3840;
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false).SoftwareVideo);
+        Assert.False(FilmRoutes.Decide(plan, false).SoftwareVideo);
         // A non-hardware profile still goes to FFmpeg: no entry list says the hardware takes it.
         plan.Source.VideoProfile = "high 10";
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false).SoftwareVideo);
+        Assert.True(FilmRoutes.Decide(plan, false).SoftwareVideo);
     }
 
     [Fact]
@@ -360,7 +331,7 @@ public class PlaybackRoutePolicyTests
         var plan = Plan("original_http", "h264", "aac");
         plan.Source!.VideoProfile = "high 10";
         plan.Source.BitDepth = 10;
-        var route = PlaybackRoutePolicy.Decide(plan, false, hardwareDecode: device.VideoDecode);
+        var route = FilmRoutes.Decide(plan, false, hardwareDecode: device.VideoDecode);
         Assert.True(route.SoftwareVideo);
         var failure = new PlaybackFailureV3("decoder_failure", "open failed");
         var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, route);
@@ -389,27 +360,27 @@ public class PlaybackRoutePolicyTests
     [InlineData("h264")]
     public void SdrLargerThanTheDisplayTakesTheConsoleDownscale(string video)
     {
-        var route = PlaybackRoutePolicy.Decide(Uhd(video), false, display: (1920, 1080), sdrDownscale: true);
+        var route = FilmRoutes.Decide(Uhd(video), false, display: (1920, 1080), sdrDownscale: true);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.ConsoleDownscale);
-        Assert.True(route.RequiresD3D11 && route.ConsoleStage);
+        Assert.True(route.ConsoleStage);
         Assert.False(route.ConsoleToneMap || route.SoftwareVideo);
     }
 
     [Fact]
     public void ConsoleDownscaleNeedsSdrALargerVideoAKnownDisplayAndTheCapability()
     {
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("hevc"), false, display: (1920, 1080), sdrDownscale: false).ConsoleDownscale);
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("hevc"), false, display: (3840, 2160), sdrDownscale: true).ConsoleDownscale);
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("hevc"), false, display: null, sdrDownscale: true).ConsoleDownscale);
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("hevc", "hdr10"), false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("hevc", "sdr", dvProfile: 5), false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("mpeg2video"), false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
-        Assert.False(PlaybackRoutePolicy.Decide(Uhd("hevc"), true, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("hevc"), false, display: (1920, 1080), sdrDownscale: false).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("hevc"), false, display: (3840, 2160), sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("hevc"), false, display: null, sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("hevc", "hdr10"), false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("hevc", "sdr", dvProfile: 5), false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("mpeg2video"), false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(Uhd("hevc"), true, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
         var hd = Uhd("hevc");
         hd.Source!.Width = 1920;
         hd.Source.Height = 1080;
-        Assert.False(PlaybackRoutePolicy.Decide(hd, false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
+        Assert.False(FilmRoutes.Decide(hd, false, display: (1920, 1080), sdrDownscale: true).ConsoleDownscale);
     }
 
     internal static PlaybackPlan Plan(string delivery, string video, string audio) => new()

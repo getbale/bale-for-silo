@@ -46,15 +46,6 @@ public static class SoftwareDecodePolicy
     public static IReadOnlyList<string> AudioCodecs { get; } = Array.AsReadOnly(Lists.AudioCodecs);
 
     /// <summary>
-    /// Trimmed, lower-cased codec name with common aliases folded (h265/x265 → hevc, avc → h264,
-    /// every pcm_* → pcm); null for a missing or blank name.
-    /// </summary>
-    public static string? NormalizeCodec(string? codec) => codec is null
-        ? null
-        : BaleCoreNative.Call("software_decode.normalize_codec", codec, BaleCoreJson.Default.String,
-            BaleCoreJson.Default.String);
-
-    /// <summary>
     /// Software video is measured only on Xbox Series (Zen 2 with AVX2): Xbox One consoles and any
     /// CPU without AVX2 claim none, and the server transcodes. An unknown device form keeps the claim.
     /// </summary>
@@ -135,29 +126,4 @@ public static class SoftwareDecodePolicy
             }
             : filtered;
     }
-
-    /// <summary>
-    /// Checks the opened source's video streams against the route. Every stream must use the route's
-    /// decoder (system decoder, or FFmpeg software for an allowlisted codec), and a software-video route
-    /// must have at least one video stream: the server planned a software decode, so a source without
-    /// video is a failed open that must replan to a server transcode, never silent audio-only playback.
-    /// When supplied, softwareCodec also keeps AV1 and ordinary MPEG-4 output separate.
-    /// </summary>
-    public static bool VideoDecodersAllowed(bool softwareVideo,
-        IReadOnlyCollection<(string? Codec, bool SoftwareDecoder, bool SystemDecoder)> streams, string? softwareCodec = null) =>
-        BaleCoreNative.Call("software_decode.video_decoders_allowed", writer =>
-        {
-            writer.WriteBoolean("software_video", softwareVideo);
-            writer.WriteStartArray("streams");
-            foreach (var stream in streams)
-            {
-                writer.WriteStartObject();
-                writer.Text("codec", stream.Codec);
-                writer.WriteBoolean("software_decoder", stream.SoftwareDecoder);
-                writer.WriteBoolean("system_decoder", stream.SystemDecoder);
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
-            writer.Text("software_codec", softwareCodec);
-        }, BaleCoreJson.Default.Boolean);
 }

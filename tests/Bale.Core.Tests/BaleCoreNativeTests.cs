@@ -1,5 +1,5 @@
+using System.Text.Json;
 using Bale.Core.Native;
-using Bale.Core.Playback;
 
 namespace Bale.Core.Tests;
 
@@ -9,19 +9,9 @@ public class BaleCoreNativeTests
     [Fact]
     public void CallsRoundTripThroughRust()
     {
-        Assert.Equal("hevc", SoftwareDecodePolicy.NormalizeCodec(" H.265 "));
-        Assert.Equal("pcm", SoftwareDecodePolicy.NormalizeCodec("PCM_S24LE"));
-        Assert.Null(SoftwareDecodePolicy.NormalizeCodec(null));
-        Assert.Null(SoftwareDecodePolicy.NormalizeCodec(" "));
-    }
-
-    [Fact]
-    public void LowerCasesLikeToLowerInvariant()
-    {
-        foreach (var name in new[] { "ΣΑΣ", "İX", "Ǆ", "ẞ" })
-        {
-            Assert.Equal(name.Trim().ToLowerInvariant(), SoftwareDecodePolicy.NormalizeCodec(name));
-        }
+        Assert.Equal(" H.265 ", BaleCoreNative.Call("dotnet.upper", " h.265 ", BaleCoreJson.Default.String, BaleCoreJson.Default.String));
+        Assert.Equal(JsonValueKind.Null, BaleCoreNative.Call("dotnet.parse_float", "no number", BaleCoreJson.Default.String,
+            BaleCoreJson.Default.JsonElement).ValueKind);
     }
 
     [Fact]

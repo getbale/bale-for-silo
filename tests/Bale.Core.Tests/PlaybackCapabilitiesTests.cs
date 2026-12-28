@@ -147,7 +147,7 @@ public class PlaybackCapabilitiesTests
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "av1", "aac");
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.SoftwareVideo);
         Assert.Equal(3840, route.VideoWidth);

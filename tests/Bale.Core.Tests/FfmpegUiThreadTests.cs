@@ -1,6 +1,4 @@
 using Bale.Xbox.Services;
-using FFmpegInteropX;
-using Windows.Media.Core;
 using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;

@@ -3,7 +3,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Memory-only override of the engine swap-chain format, captured per playback attempt; auto after restart. auto
-/// follows EngineOutputPolicy (owner's bit-depth rule in AGENTS.md), including the output-depth switch. bgra,
+/// follows native/bale-core/src/engine_output.rs (owner's bit-depth rule in AGENTS.md), including the output-depth switch. bgra,
 /// rgb10 and fp16 (scRGB) force that format on every engine open, overriding every output-depth rule.
 /// </summary>
 internal static class DebugEngineTargetSwitch

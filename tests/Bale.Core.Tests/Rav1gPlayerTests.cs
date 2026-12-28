@@ -1,6 +1,5 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
@@ -8,13 +7,6 @@ namespace Bale.Core.Tests;
 [Collection("Player seek")]
 public sealed class Rav1gPlayerTests
 {
-    private static PlaybackRouteDecision Route(string codec = "av1", bool software = true) =>
-        new(UseFfmpeg: true, SoftwareVideo: software, VideoCodec: codec, AudioCodec: "opus", AudioOrdinal: null,
-            VideoWidth: 3840, VideoHeight: 2160);
-
-    private static Rav1gRouteDecision Decision(int? width = 1920, int? height = 1080, bool toneMap = true) =>
-        new(true, 200, width, height, toneMap, new Av1SourceFacts(10, 2, 5, 1, null));
-
     [Fact]
     public void SettingTheSwitchToRav1gStillPrewarmsOffTheUiThread()
     {

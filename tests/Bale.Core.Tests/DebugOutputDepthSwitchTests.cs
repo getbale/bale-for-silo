@@ -31,7 +31,7 @@ public sealed class DebugOutputDepthSwitchTests
     {
         // A 10-bit film on an 8-bit display: the ceiling decides the stage's depth as well, the engine's target only its own.
         var (depth, target) = (DebugOutputDepthSwitch.Mode, DebugEngineTargetSwitch.Mode);
-        FilmOpening Film(DebugFfmpegInputTuning? tuning) => Open(tuning, "hevc hdr10 4k");
+        FullFilmOpening Film(DebugFfmpegInputTuning? tuning) => Open(tuning, "hevc hdr10 4k");
         try
         {
             Assert.Equal((0u, "8"), (Film(new()).Engine.Code, Option(Film(new()), "bale_tonemap_output_depth")));

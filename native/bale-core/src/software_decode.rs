@@ -528,14 +528,14 @@ pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
     }
 }
 
-#[derive(Deserialize)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct OpenedVideoStream {
     pub codec: Option<String>,
     pub software_decoder: bool,
     pub system_decoder: bool,
 }
 
-#[derive(Deserialize)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct VideoDecodersArgs {
     pub software_video: bool,
     pub streams: Vec<OpenedVideoStream>,

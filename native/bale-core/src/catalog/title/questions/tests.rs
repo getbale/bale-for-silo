@@ -197,20 +197,6 @@ fn the_rules_that_take_a_plan_get_the_titles_files() {
         facts["decision"],
         "Direct play · 1080P version instead of 4K · HDR"
     );
-
-    let mounted = json!([{ "stream_index": 1, "language": "fr", "codec": "ac3", "channels": 6,
-        "embedded_title": null, "decodable": true },
-        { "stream_index": 0, "language": "en", "codec": "truehd", "channels": 8, "embedded_title": null,
-        "decodable": true }]);
-    let select = |file: &str| {
-        let input = json!({ "plan_index": 0, "file": file, "mounted": mounted, "ffmpeg": true });
-        ask(&film, "audio_selection.resolve_index", input)
-    };
-    assert_eq!(select("uhd"), json!({ "index": 1 }));
-    assert_eq!(
-        select("hd"),
-        json!({ "failed": { "decoder_unsupported": false } })
-    );
 }
 
 #[test]
