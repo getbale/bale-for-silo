@@ -81,10 +81,10 @@ public sealed class HostedPageWiringTests
         InOrder(Read("PlayerPage.xaml.cs"), "private async Task StopAttemptAsync()", "await StopSessionAsync(attempt, position);", "finally",
             "attempt.Client.Detail.NoteChange();", "public bool OnBack()");
 
-    /// <summary>The next episode is read in the library its series was opened from.</summary>
+    /// <summary>The next episode is asked for in its series' library (native/bale-app/src/player_face/tests/up_next.rs), and keeps it.</summary>
     [Fact]
     public void TheNextEpisodeStaysInItsLibrary() =>
-        Assert.Contains("Detail.GetAsync(next.ContentId, attempt.Request.Detail.LibraryId);", Read("PlayerPage.UpNext.cs"));
+        Assert.Contains("TakeNext(start, _request?.Detail.LibraryId);", Read("PlayerPage.Face.cs"));
 
     // ---- Settings
 

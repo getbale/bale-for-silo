@@ -36,14 +36,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_open(nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, delegate* unmanaged<int, int, int, byte*, nuint, void> events, ulong* handle);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_set(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_show(ulong handle, int visible);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_progress(ulong handle, float fraction, int flags, byte* elapsed, nuint elapsedLength, byte* remaining, nuint remainingLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_focus(ulong handle, int button);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_overlay(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf(ulong handle, byte* json, nuint jsonLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_player_shelf_picture(ulong handle, byte* key, nuint keyLength, byte* path, nuint pathLength);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_open_layer(ulong player, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
 #if DEBUG_SERVER
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_shell_fail(int isOn);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_opens(int isOn);
@@ -51,11 +44,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 
     private enum PageKind { Home, Player }
 
-    /// <summary>The player controls' events (ABI 19): a button or the bar (-1) chosen, focus, the scrub preview moved.</summary>
-    internal enum PlayerEventKind { Chosen = 1, Focus = 3, Nudge = 4 }
-
     private ulong _handle;
-    private Action<PlayerEventKind, int, int, string>? _playerEvents;
 
     private RustUi(ulong handle) => _handle = handle;
 
@@ -71,86 +60,11 @@ internal sealed unsafe partial class RustUi : IDisposable
         float width, float height, float scale) => OpenPage(PageKind.Home, compositor, container, width, height, scale);
 #endif
 
-    /// <summary>Opens the player controls (hidden until <see cref="ShowPlayer"/>); null (and logged) when it can't.</summary>
-    internal static RustUi? OpenPlayer(Windows.UI.Composition.Compositor compositor, Windows.UI.Composition.ContainerVisual container,
-        float width, float height, float scale, Action<PlayerEventKind, int, int, string> events)
-    {
-        var page = OpenPage(PageKind.Player, compositor, container, width, height, scale);
-        if (page is not null) page._playerEvents = events;
-        return page;
-    }
-
-    internal void SetPlayer(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("player", bale_ui_player_set(_handle, text, (nuint)bytes.Length));
-    }
-
-    internal void ShowPlayer(bool visible) => Check("player show", bale_ui_player_show(_handle, visible ? 1 : 0));
-
-    internal void PlayerProgress(double fraction, bool playing, bool scrubbing, string elapsed, string remaining)
-    {
-        var e = Encoding.UTF8.GetBytes(elapsed);
-        var r = Encoding.UTF8.GetBytes(remaining);
-        fixed (byte* pe = e)
-        fixed (byte* pr = r)
-            Check("player progress", bale_ui_player_progress(_handle, (float)fraction, (playing ? 1 : 0) | (scrubbing ? 2 : 0),
-                pe, (nuint)e.Length, pr, (nuint)r.Length));
-    }
-
-    [DllImport(Library, ExactSpelling = true)]
-    private static extern int bale_ui_player_measure(ulong handle, byte* text, nuint length, float size, uint weight, float width, float line, float* result);
-
-    internal double MeasurePlayer(string label, double size, uint weight, double width = 0, double line = 0)
-    {
-        if (label.Length == 0) return 0;
-        var bytes = Encoding.UTF8.GetBytes(label);
-        float result = 0;
-        fixed (byte* text = bytes)
-            Check("player measure", bale_ui_player_measure(_handle, text, (nuint)bytes.Length, (float)size, weight,
-                (float)width, (float)(line > 0 ? line : size * 1.21), &result));
-        return result;
-    }
-
-    /// <summary>The player's overlay parts (skip pill, buffering pill, Up Next card) as pieces in epx.</summary>
-    internal void PlayerOverlay(string json)
-    {
-        var bytes = Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("player overlay", bale_ui_player_overlay(_handle, text, (nuint)bytes.Length));
-    }
-
-    /// <summary>The Options shelf's model (bale_ui_player_shelf's JSON) over the controls; null closes it.</summary>
-    internal void PlayerShelf(string? json)
-    {
-        byte[] bytes = json is null ? [] : Encoding.UTF8.GetBytes(json);
-        fixed (byte* text = bytes) Check("player shelf", bale_ui_player_shelf(_handle, json is null ? null : text, (nuint)bytes.Length));
-    }
-
-    /// <summary>The cached file of chapter thumbnail <paramref name="key"/>; null: none can be had (a plain tile).</summary>
-    internal void PlayerShelfPicture(string key, string? path)
-    {
-        var name = Encoding.UTF8.GetBytes(key);
-        var file = path is null ? null : Encoding.UTF8.GetBytes(path);
-        fixed (byte* k = name)
-        fixed (byte* p = file)
-            Check("player shelf picture", bale_ui_player_shelf_picture(_handle, k, (nuint)name.Length, p, (nuint)(file?.Length ?? 0)));
-    }
-
-    internal void FocusPlayer(int button) => Check("player focus", bale_ui_player_focus(_handle, button));
-
-    [UnmanagedCallersOnly]
-    private static void OnPlayerEvent(int kind, int first, int second, byte* text, nuint length)
-    {
-        try
-        {
-            var value = length == 0 ? string.Empty : Encoding.UTF8.GetString(text, checked((int)length));
-            Current?._playerEvents?.Invoke((PlayerEventKind)kind, first, second, value);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Rust player event", ex);
-        }
-    }
+    /// <summary>Opens the layer that the player's face draws in; null (and logged) when it can't.</summary>
+    /// <param name="player"><see cref="PlayerFace.Id"/>.</param>
+    internal static RustUi? OpenPlayer(ulong player, Windows.UI.Composition.Compositor compositor,
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale) =>
+        OpenPage(PageKind.Player, compositor, container, width, height, scale, player);
 
 #if DEBUG_SERVER
     private static string? _lastOpenFailure;
@@ -169,7 +83,7 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     private static RustUi? OpenPage(PageKind kind, Windows.UI.Composition.Compositor compositor,
-        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale)
+        Windows.UI.Composition.ContainerVisual container, float width, float height, float scale, ulong player = 0)
     {
         nint nativeCompositor = 0, nativeContainer = 0;
         try
@@ -198,8 +112,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 #endif
             {
                 fixed (byte* path = assets)
-                    hr = bale_ui_player_open(nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length,
-                        &OnPlayerEvent, &handle);
+                    hr = bale_player_open_layer(player, nativeCompositor, nativeContainer, width, height, scale, path, (nuint)assets.Length, &handle);
             }
             if (hr < 0)
             {

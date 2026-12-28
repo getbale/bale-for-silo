@@ -1,6 +1,6 @@
-//! Ported from `PlaybackStats` and `PlaybackOptionsInfo` (src/Bale.Core/Playback): the Options panel's Stats and Info
-//! text and the debug overlay's rows. The Stats tab is Apple's tvOS panel (PlaybackStatsPanel.swift,
-//! PlaybackStats.swift), with Apple's English labels and value formats.
+//! The player's figures: the Options shelf's pages and its line about what plays, the debug overlay's rows, and what a plan
+//! says about its playback. The labels and formats are those of Apple's tvOS panel (PlaybackStatsPanel.swift,
+//! PlaybackStats.swift).
 
 pub mod labels;
 pub mod options_facts;

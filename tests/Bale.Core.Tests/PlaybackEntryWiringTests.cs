@@ -38,8 +38,8 @@ public sealed class PlaybackEntryWiringTests
     /// <summary>PM-Series-5: what the player played goes to the way between the pages, which gives it to the next title's page.</summary>
     [Fact]
     public void WhatThePlayerPlayedIsTold() =>
-        InOrder(Read("PlayerPage.UpNext.cs"), "private void RecordSeriesReturn()", "PagesWindow.Tell(WindowEvent.Played(detail?.Type == \"episode\"",
-            "? SeriesPlaybackReturn.For(");
+        Assert.Contains("case PlayerRequestKind.RecordReturn: PagesWindow.Tell(WindowEvent.Played(AppPage.ReadPlayed(text))); break;",
+            Read("PlayerPage.Face.cs"));
 
     [Fact]
     public void ContinueWatchingPlayStartsTheCardWithoutDetail()

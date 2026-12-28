@@ -1,5 +1,6 @@
 #if DEBUG_SERVER
 using System.Runtime.InteropServices;
+using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Storage.Streams;
@@ -77,7 +78,7 @@ public sealed partial class PlayerPage
         // Step names, HRESULTs and counts only: the report never holds the URL.
         foreach (var line in report.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Info("present-engine: " + line);
         // Leave once this mount (and the start lifecycle holding it) has returned.
-        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => OnBack(closeControls: false));
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, Leave);
     }
 
     // ---- Interactive engine player (present-engine player) ----
@@ -164,7 +165,7 @@ public sealed partial class PlayerPage
         if (!host.HasSession)
         {
             DebugPresentEngineSwitch.Report(report + await host.CloseAsync());
-            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => OnBack(closeControls: false));
+            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Low, Leave);
             return;
         }
         _enginePlayer = host;
@@ -411,7 +412,7 @@ public sealed partial class PlayerPage
                 _engineHold.Press(action == PlaybackKeyAction.SkipForward, Environment.TickCount64);
                 break;
             case PlaybackKeyAction.PreviousChapter or PlaybackKeyAction.NextChapter:
-                var chapters = PlayingChapters();
+                var chapters = EngineChapters();
                 Log.Info($"engine-player: chapters={chapters.Count}");
                 if (PlaybackChapters.Target(chapters.Select(chapter => chapter.StartSeconds), EngineSourcePosition(state),
                         action == PlaybackKeyAction.NextChapter) is { } chapter)
@@ -427,6 +428,10 @@ public sealed partial class PlayerPage
         UpdateEnginePlayer();
         return true;
     }
+
+    private List<PlayedChapter> EngineChapters() => (_attempt?.PlayingFile?.Chapters ?? [])
+        .Where(chapter => chapter.StartSeconds is { } start && double.IsFinite(start) && start >= 0)
+        .OrderBy(chapter => chapter.StartSeconds).ToList();
 
     /// <summary>Debug server play/pause/toggle for the engine player.</summary>
     internal Task<(string Status, string Body)> EnginePlaybackAsync(DebugPlaybackControl request)
@@ -465,7 +470,7 @@ public sealed partial class PlayerPage
         catch (Exception ex) { closing = $"close error {ex.GetType().Name}\n"; }
         foreach (var line in closing.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Info("engine-player: " + line);
         DebugPresentEngineSwitch.Report(DebugPresentEngineSwitch.LastReport + closing);
-        if (leave) OnBack(closeControls: false);
+        if (leave) Leave();
     }
 
     private static Task<string> RunEngineAsync(Func<string> run) =>

@@ -29,6 +29,7 @@ pub mod over_page;
 pub mod overlays;
 pub mod page;
 pub mod person_page;
+pub mod player_face;
 pub mod profile_editor_page;
 pub mod profile_faces;
 pub mod profile_picture_page;

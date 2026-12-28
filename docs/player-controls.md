@@ -40,16 +40,20 @@ The controls are XAML: the composition engine already draws them on the GPU (see
 
 ## Rendering
 
-The controls stay XAML. XAML is composited by the system on the GPU (DirectComposition / D3D11);
-the CPU only does layout and the occasional value change. Drawing them in Bale's own D3D11 layer, as
-the subtitles are, would mean rebuilding focus, text and accessibility for no saving. Keep the CPU
-side small: fade and slide with composition animations (they run off the UI thread), update the
-progress bar and times a few times a second rather than per frame, and hide (collapse) the controls
-rather than leaving them transparent so they cost nothing while hidden.
+The controls are drawn by `native/bale-ui` (`player.rs`, `shelf.rs`, `overlay.rs` and their `win/` halves) on the system's
+compositor. Keep the CPU side small: fade and slide with composition animations (they run off the UI thread), update the
+progress bar and times a few times a second rather than per frame, and draw nothing while the controls are hidden.
+
+## Where the code is
+
+Since 2026-12-27 everything the viewer sees over the film and presses is Rust: `native/bale-app/src/player_face/`, one object per visit
+to the player (docs/rust-port.md "The player's controls"). The C# classes and page files that the steps below used to name are gone;
+each step names the Rust file that does its work now. `PlayerPage.Face.cs` and `PlayerPage.FaceLayer.cs` tell the object what the film
+does and carry out what it asks for.
 
 ## Proposed order (each step verified on the console before the next)
 
-1. **Play/Pause and Stop.** Code done 2026-11-16 (`PlaybackRemoteKeys`, `PlayerPage.Controls.cs`):
+1. **Play/Pause and Stop.** Code done 2026-11-16 (`PlaybackRemoteKeys`, `player_face/keys.rs`):
    media Play/Pause and Space toggle, media Stop leaves, media previous/next skip, all on the first
    press; then the owner's controller map: A reveals the controls (until 2026-12-08 it paused / resumed), triggers skip, bumpers jump between
    chapters, the D-pad is held for revealing the controls (step 2); the system media controls' Play/Pause/next/previous/
@@ -66,8 +70,7 @@ rather than leaving them transparent so they cost nothing while hidden.
    Right x3 previews +30 s, Select commits, Down back to the buttons, 5 s idle hides, Back hides then
    leaves, triggers +30/-10 s, Close leaves. Injected gamepad buttons arrive as keyboard keys
    (A as Space, D-pad as arrows), so Space is treated as A; a real controller still to check.
-   Code: `TransportControls` in PlayerPage.xaml,
-   `PlaybackControlsState` / `PlaybackScrub` / `PlaybackControlsText` in Core. Eyebrow and title,
+   Code: `player_face/controls.rs` and `texts.rs`, over the state and the scrubber in bale-core's `playback_input.rs`. Eyebrow and title,
    the scrubber (focused: Left/Right move a 10 s preview, Select commits it as one seek or toggles
    playback without one, Down/Back cancel it), the clock row with "Ends", and skip back · play/pause ·
    skip forward on the left, Close on the right. Play/Pause has focus on reveal; Back closes a
@@ -107,18 +110,17 @@ rather than leaving them transparent so they cost nothing while hidden.
    Subtitle lift (2026-11-16): while the controls are up the subtitle layer slides up 190 so cues clear
    the title, bar and buttons (TvPlayerScreen.kt liftSubtitlesClearOfControls, ~216 dp reach); hidden
    while the Options panel is open. Bale moves the whole layer, so a top-placed cue moves with it.
-   Options panel, code done 2026-11-16 (`PlayerPage.Options.cs`, `PlaybackOptionsInfo` in Core): the
+   Options panel, code done 2026-11-16 (now `player_face/shelf.rs`): the
    control bar's Options button or the Menu button opens a top-centre card that replaces the controls
    until Back. Info: eyebrow, title, length, HDR/resolution badges, and Stream rows (Playback, Video,
    Audio, Subtitles, Chapter) in names people know. Chapters (only with chapters): a list with start
    times; a pick seeks and closes.
    Options shelf under `rust-player`, code done 2026-12-16 (ui-components.md §B.3 item 5, decision 33;
-   `PlayerPage.RustOptions.cs`, `PlaybackOptionsShelf` in Core, native/bale-ui `shelf.rs` and `win/shelf.rs`): the card
+   `player_face/shelf.rs`, native/bale-ui `shelf.rs` and `win/shelf.rs`): the card
    becomes a bottom shelf above the timeline; the controls stay up with the Options disc focused. Rows scroll sideways,
    Stats shows nine values a page (stream, health, display) and flips with Left/Right, Back returns to the Options disc.
-   The XAML panel stays invisible and keeps focus and every action; with the switch off nothing changes.
-   Stats, Audio and Subtitles tabs, code done 2026-11-17 (`PlaybackOptionsTabs` in Core, `PlayerPage.Options.cs`,
-   `PlayerPage.HudStats.cs`): tabs in the TV order Info · Stats · Video · Audio · Subtitles · Chapters, hidden when
+   Stats, Audio and Subtitles tabs, code done 2026-11-17 (`player_face/shelf/`,
+   with the values from `PlayerPage.HudStats.cs`): tabs in the TV order Info · Stats · Video · Audio · Subtitles · Chapters, hidden when
    empty (Stats while it has rows, Audio with any audio track, Subtitles with any subtitle track as on tvOS,
    Chapters with chapters). Stats shows TvPlayerHud.kt's hudRows() only (Backend, Route, Hard containers, codecs,
    resolution, frame rate, HDR mode, decoders, Estimated bandwidth, dropped frames / underruns when non-zero) in two
@@ -135,7 +137,7 @@ rather than leaving them transparent so they cost nothing while hidden.
    Verified on 0.1.574 (subtitles): PGS -> SRT replanned `playable` and remounted at the same
    position in about 2 s with the new track; Off replanned and no subtitles load. Audio list not
    exercised (the title had one language). Left/Right along the button row are explicit since.
-   Track preferences, code done 2026-11-25 (`PlayerTrackPreferences` in Core, `PlayerPage.Tracks.cs`; Android
+   Track preferences, code done 2026-11-25 (bale-core's `player_session/track_picks.rs`, asked by `PlayerPage.Tracks.cs`; Android
    `TvPlayerViewModel.kt` rememberSeriesAudioChoice / rememberSeriesSubtitleChoice, Roku `3ae62aa`): a pick in either
    menu, the checked row included, is saved as the series' (an episode) or movie's track preference once a plan plays
    it, with the body a Detail pick writes: on the local audio switch, the in-place subtitle answer, or the opened
@@ -150,8 +152,7 @@ rather than leaving them transparent so they cost nothing while hidden.
    Verified on 0.1.576: started 24 s before the end of S1E1, the card rose at the credits marker
    with Play Now focused, the countdown waited for the end and S1E2 started in a fresh player; Back
    then returned to the series page. Back on the card hid it, and the end left to Detail.
-   Code (`PlaybackUpNext` / `PlaybackUpNextState`, tested
-   in Core; `PlayerPage.UpNext.cs`): for an episode the next one is resolved once playback starts
+   Code (`player_face/up_next.rs`, with the rules in bale-core's `playback_up_next.rs`): for an episode the next one is resolved once playback starts
    (next number in the season, else the first episode of the next numbered season; the last special
    continues into S1E1, a regular episode never into Specials). Crossing
    `playback.next_up_prompt_seconds` before the end of the file (default 30, read with auto-play;
@@ -163,7 +164,7 @@ rather than leaving them transparent so they cost nothing while hidden.
    Hide/Back dismisses the card for this episode. Auto-play is always on for now; the Settings
    toggle and the transport's Up Next button come later.
 6. **Intro and credits skip.** Code done 2026-11-25, console check pending (`PlaybackSkipMarkers`, `IntroSkipPrompt`,
-   `MarkerTimeline` in Core; `PlayerPage.SkipMarkers.cs`). Sources: Android `TvPlayerViewModel.kt`, `TvPlayerScreen.kt`
+   `MarkerTimeline` in bale-core's `skip_markers.rs`; `player_face/skip_pill.rs`). Sources: Android `TvPlayerViewModel.kt`, `TvPlayerScreen.kt`
    (TvPlayerOverlays and the root key handler), `TvIntroAutoSkipBanner.kt`, shared `IntroAutoSkipController.kt`,
    `MarkerTimeline.kt`, `MarkerSkipTarget.kt`; the tables in silo-server docs/design/2026-08-16-intro-skip-mode.md.
    - Markers: the playing file's catalog version gives the first occurrence of each kind at once; `GET
@@ -191,8 +192,8 @@ rather than leaving them transparent so they cost nothing while hidden.
      chip; a seek still in flight counts at its target. Credits never move Up Next (it opens at `next_up_prompt_seconds`,
      Android `e580e1811`); the series-page return now reads the closing credits' start (`finalCreditsStart`), past a
      mid-credits scene.
-   - A skip whose target is at or within 1 s of the file's end (`PlaybackSkipMarkers.EndsPlayback`; closing credits that
-     run to the end) is no seek: it ends playback there and then, as the stream's own end does (`EndAtSkip`, the
+   - A skip whose target is at or within 1 s of the file's end (`ends_playback`; closing credits that
+     run to the end) is no seek: it ends playback there and then, as the stream's own end does (the
      `OnMediaEnded` path): Up Next shows at once with its 10 s countdown, or the player leaves. Android TV seeks to the end
      and ExoPlayer ends the stream on it at once (`TvPlayerViewModel.kt` seekImmediate, then STATE_ENDED's
      `onApproachingEnd(videoEnded = true)`); on the console the fast seek landed on the keyframe 9 s before the end

@@ -1,4 +1,4 @@
-//! The player controls' focus model (PlayerPage.Controls.cs OnControlsKeyDown, TvPlayerTransportCluster.kt): the
+//! The player controls' focus model (TvPlayerTransportCluster.kt): the
 //! timeline bar over a row of buttons. On the bar Left and Right move the scrub preview, Down goes to Play/Pause, Up
 //! leaves (the host's skip pill, if any). On the buttons Left and Right move along the row and stop at its ends, Up goes
 //! to the bar. Select chooses; Back is the host's.

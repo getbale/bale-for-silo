@@ -23,12 +23,6 @@ public sealed class TitleFiles
     public PlayedFile? Played(string? fileId) => Title.PlayedFile(fileId);
 
     /// <summary>
-    /// The file's markers as the title names them: the first occurrence of each kind (the catalog read carries no
-    /// marker_segments).
-    /// </summary>
-    public MarkerTimeline Markers(string? fileId) => Title.FileMarkers(fileId);
-
-    /// <summary>
     /// The Audio or Subtitles rows of a running player: the page's rows without Auto, since a pick there names a track or
     /// Off. <paramref name="playing"/> is what plays now.
     /// </summary>

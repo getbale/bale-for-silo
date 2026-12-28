@@ -90,20 +90,18 @@ fn a_file_is_decoded_by_the_claims_that_admit_it() {
 #[test]
 fn a_marker_needs_both_ends() {
     let film = film();
-    let markers = |file: Value| match film.edit("markers", file.to_string().as_bytes()) {
-        Ok(Page::Markers(markers)) => markers,
-        other => panic!("{other:?}"),
+    let Page::Title(film) = &film else {
+        panic!("{film:?}");
     };
-    let uhd = markers(json!("uhd"));
+    let uhd = film.markers(Some("uhd"));
     assert_eq!(
         uhd.ranges(MarkerKind::Intro),
         [MarkerRange::new(10.0, 40.5)]
     );
     assert_eq!(uhd.count(MarkerKind::Credits), 0);
-    assert!(markers(json!("hd")).is_empty());
-    assert!(markers(json!("gone")).is_empty());
-    // Only a title has files.
-    assert!(Page::of_rows(Vec::new()).edit("markers", b"null").is_err());
+    for file in [Some("hd"), Some("gone"), None] {
+        assert!(film.markers(file).is_empty(), "{file:?}");
+    }
 }
 
 #[test]
@@ -195,10 +193,10 @@ fn the_rules_that_take_a_plan_get_the_titles_files() {
         "playback_stats.plan_facts",
         json!({ "plan": plan, "is_hls": null }),
     );
-    assert_eq!(facts["version_swap"], "1080P version instead of 4K · HDR");
-    let notice = json!({ "plan": plan, "picked_file_id": "uhd", "video_decode": null });
-    let notice = ask(&film, "version_notice.describe", notice);
-    assert!(notice.as_str().unwrap().contains("4K"), "{notice}");
+    assert_eq!(
+        facts["decision"],
+        "Direct play · 1080P version instead of 4K · HDR"
+    );
 
     let mounted = json!([{ "stream_index": 1, "language": "fr", "codec": "ac3", "channels": 6,
         "embedded_title": null, "decodable": true },
@@ -212,30 +210,6 @@ fn the_rules_that_take_a_plan_get_the_titles_files() {
     assert_eq!(
         select("hd"),
         json!({ "failed": { "decoder_unsupported": false } })
-    );
-}
-
-/// The server gets the body as it is: what isn't known is left out.
-#[test]
-fn a_track_the_player_picked_is_remembered_for_the_film() {
-    let film = film();
-    let plan = json!({ "source": { "media_file_id": "uhd" },
-        "selected_tracks": { "audio": { "id": "file:uhd:audio:1", "index": 1 } } });
-    let pick = json!({ "kind": "audio", "index": 1, "file_id": "uhd" });
-    let settle =
-        json!({ "audio": pick, "subtitle": null, "plan": plan, "requested_file_id": null });
-    let write = json!({ "owner_id": "film", "kind": "audio", "body": { "audio_track_index": 1, "audio_language": "fr",
-        "track_signature": { "language": "fr", "codec": "ac3", "channels": 6 } } });
-    assert_eq!(
-        ask(&film, "tracks.player_settle", settle),
-        json!({ "clear_audio": true, "clear_subtitle": false, "played": [{ "kind": "audio", "write": write }] })
-    );
-    let off = json!({ "kind": "subtitle", "index": -1, "file_id": "uhd" });
-    let off = json!({ "pick": off, "plan": plan, "requested_file_id": null });
-    assert_eq!(
-        ask(&film, "tracks.player_write_for", off),
-        json!({ "owner_id": "film", "kind": "subtitle",
-            "body": { "subtitle_language": "", "subtitle_track_index": -1, "subtitle_mode": "off" } })
     );
 }
 

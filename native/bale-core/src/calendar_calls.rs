@@ -107,4 +107,4 @@ fn date(day: i32) -> Date {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

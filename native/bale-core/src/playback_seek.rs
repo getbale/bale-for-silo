@@ -56,7 +56,7 @@ pub(crate) fn source_start(
     )
 }
 
-pub(crate) fn skip_target(origin: f64, duration: Option<f64>, forward: bool) -> f64 {
+pub fn skip_target(origin: f64, duration: Option<f64>, forward: bool) -> f64 {
     let position = dotnet_max(0.0, finite(Some(origin), true));
     let target = dotnet_max(0.0, position + if forward { 30.0 } else { -10.0 });
     match duration {

@@ -10,8 +10,7 @@ using static Bale.Core.Tests.PlaybackTestSupport;
 namespace Bale.Core.Tests;
 
 /// <summary>
-/// A skip that reaches the end of the file ends playback there (PlayerPage.SkipMarkers.cs EndAtSkip, pinned by source in
-/// SkipMarkersWiringTests): PlayerPage.Seek.cs runs as is against the seek stub, so the end it reports, the seek that
+/// A skip that reaches the end of the file ends playback there (the face's skip pill in Rust decides it, player_face/skip_pill.rs): PlayerPage.Seek.cs runs as is against the seek stub, so the end it reports, the seek that
 /// takes the player back into the file and a seek still in flight are exercised here.
 /// </summary>
 [Collection("Player seek")]

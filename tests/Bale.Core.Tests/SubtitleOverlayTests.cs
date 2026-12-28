@@ -9,9 +9,6 @@ public class SubtitleOverlayTests
         var video = xaml.IndexOf("<Border x:Name=\"VideoHost\"", StringComparison.Ordinal);
         var layer = xaml.IndexOf("<SwapChainPanel x:Name=\"SubtitleLayer\" IsHitTestVisible=\"False\" />", StringComparison.Ordinal);
         Assert.True(video >= 0 && layer > video);
-        var player = Read("xbox-src/PlayerPage.RustV2.cs");
-        Assert.Contains("VideoHost.Parent is not Panel parent", player);
-        Assert.Contains("parent.Children.Add(_rustControlsHost)", player);
     }
 
     [Fact]

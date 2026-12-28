@@ -1,0 +1,256 @@
+{
+"card asks":[
+[
+{"kind":"box","rect":[572,175.07,340,338.93],"radius":14,"fill":4078113815,"border":452984831,"border_width":1},
+{"kind":"text","rect":[587,190.07,310,12],"text":"UP NEXT","weight":600,"size":9.46,"line":12,"color":2582506989,"lines":1,"centered":false,"right":false,"spacing":1.3244000000000002},
+{"kind":"box","rect":[587,212.07,310,176],"radius":8,"fill":352321535,"border":0,"border_width":0},
+{"kind":"text","rect":[587,398.07,310,34.36],"text":"S01E05–E06 · A name that is far too long to stand in one line of the card, and even in two of them","weight":600,"size":14.2,"line":17.18,"color":4293783021,"lines":2,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[587,467,115,32],"radius":16,"fill":352321535,"border":536870911,"border_width":0.5},
+{"kind":"text","rect":[587,475.14,115,15.73],"text":"Play Next Up","weight":600,"size":13,"line":15.73,"color":4293783021,"lines":1,"centered":true,"right":false,"spacing":0},
+{"kind":"box","rect":[712,467,63,32],"radius":16,"fill":4293783021,"border":0,"border_width":0.5},
+{"kind":"text","rect":[712,475.14,63,15.73],"text":"Hide","weight":600,"size":13,"line":15.73,"color":4278190080,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"card asks odd":[
+[
+{"kind":"box","rect":[895.4,357.67,340,338.93],"radius":14,"fill":4078113815,"border":452984831,"border_width":1},
+{"kind":"text","rect":[910.4,372.67,310,12],"text":"UP NEXT","weight":600,"size":9.46,"line":12,"color":2582506989,"lines":1,"centered":false,"right":false,"spacing":1.3244000000000002},
+{"kind":"box","rect":[910.4,394.67,310,176],"radius":8,"fill":352321535,"border":0,"border_width":0},
+{"kind":"text","rect":[910.4,580.67,310,34.36],"text":"S01E05–E06 · A name that is far too long to stand in one line of the card, and even in two of them","weight":600,"size":14.2,"line":17.18,"color":4293783021,"lines":2,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[910.4,649.6,115,32],"radius":16,"fill":352321535,"border":536870911,"border_width":0.5},
+{"kind":"text","rect":[910.4,657.73,115,15.73],"text":"Play Next Up","weight":600,"size":13,"line":15.73,"color":4293783021,"lines":1,"centered":true,"right":false,"spacing":0},
+{"kind":"box","rect":[1035.4,649.6,63,32],"radius":16,"fill":4293783021,"border":0,"border_width":0.5},
+{"kind":"text","rect":[1035.4,657.73,63,15.73],"text":"Hide","weight":600,"size":13,"line":15.73,"color":4278190080,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"card counts":[
+[
+{"kind":"box","rect":[572,192.25,340,321.75],"radius":14,"fill":4078113815,"border":452984831,"border_width":1},
+{"kind":"text","rect":[587,207.25,310,12],"text":"UP NEXT","weight":600,"size":9.46,"line":12,"color":2582506989,"lines":1,"centered":false,"right":false,"spacing":1.3244000000000002},
+{"kind":"box","rect":[587,229.25,310,176],"radius":8,"fill":352321535,"border":0,"border_width":0},
+{"kind":"picture","rect":[587,229.25,310,176],"radius":8,"path":"/still.jpg"},
+{"kind":"text","rect":[587,415.25,310,17.18],"text":"S01E05 · What follows","weight":600,"size":14.2,"line":17.18,"color":4293783021,"lines":2,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[587,442.43,310,15],"text":"Starts in 7","weight":400,"size":12.04,"line":14.57,"color":2582506989,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[587,467,115,32],"radius":16,"fill":4293783021,"border":0,"border_width":0.5},
+{"kind":"text","rect":[587,475.14,115,15.73],"text":"Play Next Up","weight":600,"size":13,"line":15.73,"color":4278190080,"lines":1,"centered":true,"right":false,"spacing":0},
+{"kind":"box","rect":[712,467,63,32],"radius":16,"fill":352321535,"border":536870911,"border_width":0.5},
+{"kind":"text","rect":[712,475.14,63,15.73],"text":"Hide","weight":600,"size":13,"line":15.73,"color":4293783021,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"card counts odd":[
+[
+{"kind":"box","rect":[895.4,374.85,340,321.75],"radius":14,"fill":4078113815,"border":452984831,"border_width":1},
+{"kind":"text","rect":[910.4,389.85,310,12],"text":"UP NEXT","weight":600,"size":9.46,"line":12,"color":2582506989,"lines":1,"centered":false,"right":false,"spacing":1.3244000000000002},
+{"kind":"box","rect":[910.4,411.85,310,176],"radius":8,"fill":352321535,"border":0,"border_width":0},
+{"kind":"picture","rect":[910.4,411.85,310,176],"radius":8,"path":"/still.jpg"},
+{"kind":"text","rect":[910.4,597.85,310,17.18],"text":"S01E05 · What follows","weight":600,"size":14.2,"line":17.18,"color":4293783021,"lines":2,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[910.4,625.03,310,15],"text":"Starts in 7","weight":400,"size":12.04,"line":14.57,"color":2582506989,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[910.4,649.6,115,32],"radius":16,"fill":4293783021,"border":0,"border_width":0.5},
+{"kind":"text","rect":[910.4,657.73,115,15.73],"text":"Play Next Up","weight":600,"size":13,"line":15.73,"color":4278190080,"lines":1,"centered":true,"right":false,"spacing":0},
+{"kind":"box","rect":[1035.4,649.6,63,32],"radius":16,"fill":352321535,"border":536870911,"border_width":0.5},
+{"kind":"text","rect":[1035.4,657.73,63,15.73],"text":"Hide","weight":600,"size":13,"line":15.73,"color":4293783021,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"controls episode":{"eyebrow":"THE SHOW · S01E04","title":"Its own name","buttons":[{"glyph":"skip-back","name":"Skip back 10 seconds"},{"glyph":"play-pause","name":"Play"},{"glyph":"skip-forward","name":"Skip forward 30 seconds"},{"glyph":"up-next","name":"Up Next","label":"Up next","value":"","right":true},{"glyph":"subtitles","name":"Subtitles","label":"Subtitles","value":"Off","right":true},{"glyph":"options","name":"Options","label":"Options","value":"","right":true},{"glyph":"close","name":"Close","label":"Close","value":"","right":true}],"chapters":[]},
+"controls film":{"eyebrow":"MOVIE · 2026","title":"Night Drive","buttons":[{"glyph":"skip-back","name":"Skip back 10 seconds"},{"glyph":"play-pause","name":"Play"},{"glyph":"skip-forward","name":"Skip forward 30 seconds"},{"glyph":"audio","name":"Audio","label":"Audio","value":"English","right":true},{"glyph":"subtitles","name":"Subtitles","label":"Subtitles","value":"Off","right":true},{"glyph":"options","name":"Options","label":"Options","value":"","right":true},{"glyph":"close","name":"Close","label":"Close","value":"","right":true}],"chapters":[0.3,0.6]},
+"feedback":[
+[
+{"kind":"artwork_text","rect":[0,0,0,0]},
+{"kind":"transport_shade","rect":[0,270,960,270]},
+{"kind":"skip_chip","rect":[48,353.52,864,40],"change":"+30s","landing":"2:10"},
+{"kind":"box","rect":[48,413.52,864,4],"radius":2,"fill":956301311,"border":0,"border_width":0},
+{"kind":"box","rect":[48,413.52,86.4,4],"radius":2,"fill":4293783021,"border":0,"border_width":0},
+{"kind":"text","rect":[48,437.52,864,15.48],"text":"1:40","weight":600,"size":12.04,"line":15.48,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[48,437.52,864,15.48],"text":"−15:00 · Ends 8:15 PM","weight":600,"size":12.04,"line":15.48,"color":2582506989,"lines":1,"centered":false,"right":true,"spacing":0}]],
+"feedback odd":[
+[
+{"kind":"artwork_text","rect":[0,0,0,0]},
+{"kind":"transport_shade","rect":[0,452.6,1283.4,270]},
+{"kind":"skip_chip","rect":[48,536.12,1187.4,40],"change":"+30s","landing":"2:10"},
+{"kind":"box","rect":[48,596.12,1187.4,4],"radius":2,"fill":956301311,"border":0,"border_width":0},
+{"kind":"box","rect":[48,596.12,118.74,4],"radius":2,"fill":4293783021,"border":0,"border_width":0},
+{"kind":"text","rect":[48,620.12,1187.4,15.48],"text":"1:40","weight":600,"size":12.04,"line":15.48,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[48,620.12,1187.4,15.48],"text":"−15:00 · Ends 8:15 PM","weight":600,"size":12.04,"line":15.48,"color":2582506989,"lines":1,"centered":false,"right":true,"spacing":0}]],
+"pane":[
+[
+{"kind":"box","rect":[48,26,760,280],"radius":10,"fill":4094891031,"border":452984831,"border_width":1},
+{"kind":"clip","rect":[61,39,734,254]},
+{"kind":"text","rect":[71,47.4,32.25,17.2],"text":"Short","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[115.25,48.26,289.75,15.48],"text":"1","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,81.4,32.25,17.2],"text":"Empty","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[71,156.58,64.5,17.2],"text":"Long value","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[147.5,111,257.5,108.36],"text":"a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words ","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,272.94,321,17.2],"text":"A name that has no room in its column at all, however wide it is","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[404,227.36,1,108.36],"text":"x","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,47.4,32.25,17.2],"text":"Row 3","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,48.26,289.75,15.48],"text":"21 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,81.4,32.25,17.2],"text":"Row 4","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,82.26,289.75,15.48],"text":"28 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,115.4,32.25,17.2],"text":"Row 5","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,116.26,289.75,15.48],"text":"35 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,149.4,32.25,17.2],"text":"Row 6","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,150.26,289.75,15.48],"text":"42 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,183.4,32.25,17.2],"text":"Row 7","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,184.26,289.75,15.48],"text":"49 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,217.4,32.25,17.2],"text":"Row 8","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,218.26,289.75,15.48],"text":"56 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0}]],
+"pane at its end":[
+[
+{"kind":"box","rect":[48,26,760,280],"radius":10,"fill":4094891031,"border":452984831,"border_width":1},
+{"kind":"clip","rect":[61,39,734,254]},
+{"kind":"text","rect":[147.5,-37.72,257.5,108.36],"text":"a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words ","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,124.22,321,17.2],"text":"A name that has no room in its column at all, however wide it is","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[404,78.64,1,108.36],"text":"x","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,199.4,32.25,17.2],"text":"Row 0","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[115.25,200.26,289.75,15.48],"text":"0 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,233.4,32.25,17.2],"text":"Row 1","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[115.25,234.26,289.75,15.48],"text":"7 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,267.4,32.25,17.2],"text":"Row 2","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[115.25,268.26,289.75,15.48],"text":"14 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,34.68,32.25,17.2],"text":"Row 7","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,35.54,289.75,15.48],"text":"49 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,68.68,32.25,17.2],"text":"Row 8","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,69.54,289.75,15.48],"text":"56 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0}]],
+"pane scrolled":[
+[
+{"kind":"box","rect":[48,26,760,280],"radius":10,"fill":4094891031,"border":452984831,"border_width":1},
+{"kind":"clip","rect":[61,39,734,254]},
+{"kind":"text","rect":[71,96.58,64.5,17.2],"text":"Long value","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[147.5,51,257.5,108.36],"text":"a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words a value of many words ","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,212.94,321,17.2],"text":"A name that has no room in its column at all, however wide it is","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[404,167.36,1,108.36],"text":"x","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[71,288.12,32.25,17.2],"text":"Row 0","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[115.25,288.98,289.75,15.48],"text":"0 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,55.4,32.25,17.2],"text":"Row 5","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,56.26,289.75,15.48],"text":"35 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,89.4,32.25,17.2],"text":"Row 6","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,90.26,289.75,15.48],"text":"42 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,123.4,32.25,17.2],"text":"Row 7","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,124.26,289.75,15.48],"text":"49 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,157.4,32.25,17.2],"text":"Row 8","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[495.25,158.26,289.75,15.48],"text":"56 ms","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0}]],
+"pane small":[
+[
+{"kind":"box","rect":[48,26,760,60],"radius":10,"fill":4094891031,"border":452984831,"border_width":1},
+{"kind":"clip","rect":[61,39,734,34]},
+{"kind":"text","rect":[71,47.4,32.25,17.2],"text":"Short","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[115.25,48.26,289.75,15.48],"text":"1","weight":500,"size":12.04,"line":15.48,"color":2582506989,"lines":512,"centered":false,"right":true,"spacing":0},
+{"kind":"text","rect":[451,47.4,32.25,17.2],"text":"Empty","weight":500,"size":12.9,"line":17.2,"color":4293783021,"lines":1,"centered":false,"right":false,"spacing":0}]],
+"prompt runs":[
+[
+{"kind":"box","rect":[32,32,345.5,104.64],"radius":16,"fill":3087007744,"border":0,"border_width":0},
+{"kind":"fill","rect":[32,32,345.5,104.64],"radius":16,"color":452984831,"grow":true,"from":0.8765,"to":0,"ms":8765},
+{"kind":"text","rect":[52,46,305.5,20.64],"text":"Playback keeps buffering","weight":500,"size":15.48,"line":20.64,"color":4294967295,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[52,78.64,148.62,44],"radius":22,"fill":4293783021,"border":0,"border_width":0},
+{"kind":"text","rect":[52,91.27,148.62,18.73],"text":"Lower quality","weight":600,"size":15.48,"line":18.73,"color":4278190080,"lines":1,"centered":true,"right":false,"spacing":0},
+{"kind":"box","rect":[212.62,78.64,144.88,44],"radius":22,"fill":0,"border":1509949439,"border_width":2},
+{"kind":"text","rect":[212.62,91.27,144.88,18.73],"text":"Keep quality","weight":500,"size":15.48,"line":18.73,"color":3439329279,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"prompt stands":[
+[
+{"kind":"box","rect":[32,32,345.5,104.64],"radius":16,"fill":3087007744,"border":0,"border_width":0},
+{"kind":"fill","rect":[32,32,345.5,104.64],"radius":16,"color":452984831,"grow":true,"from":0.4321,"to":0,"ms":0},
+{"kind":"text","rect":[52,46,305.5,20.64],"text":"Playback keeps buffering","weight":500,"size":15.48,"line":20.64,"color":4294967295,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[52,78.64,148.62,44],"radius":22,"fill":1040187391,"border":0,"border_width":0},
+{"kind":"text","rect":[52,91.27,148.62,18.73],"text":"Lower quality","weight":600,"size":15.48,"line":18.73,"color":4294967295,"lines":1,"centered":true,"right":false,"spacing":0},
+{"kind":"box","rect":[212.62,78.64,144.88,44],"radius":22,"fill":4293783021,"border":0,"border_width":2},
+{"kind":"text","rect":[212.62,91.27,144.88,18.73],"text":"Keep quality","weight":500,"size":15.48,"line":18.73,"color":4278190080,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"shelf audio":{"opener":"options","tabs":["INFO","STATS","VIDEO","AUDIO","SUBTITLES","CHAPTERS"],"tab":3,"on_tab":false,"item":1,"pills":{"items":[{"label":"English · AAC · Stereo · Default","selected":true,"enabled":true},{"label":"Japanese · AC3 · 5.1","selected":false,"enabled":true}]}},
+"shelf chapters":{"opener":"options","tabs":["INFO","STATS","VIDEO","AUDIO","SUBTITLES","CHAPTERS"],"tab":5,"on_tab":false,"item":2,"chapters":[{"caption":"01 · 0:00","key":"0"},{"caption":"02 · 5:00","key":"1"},{"caption":"03 · 10:00","key":"2"}]},
+"shelf info":{"opener":"options","tabs":["INFO","STATS","VIDEO","AUDIO","SUBTITLES","CHAPTERS"],"tab":0,"on_tab":true,"info":{"eyebrow":"MOVIE · 2026","title":"Night Drive","facts":"16:40 · 1080p · Off subtitles","ends":"Ends at 8:15 PM"}},
+"shelf stats":{"opener":"options","tabs":["INFO","STATS","VIDEO","AUDIO","SUBTITLES","CHAPTERS"],"tab":1,"on_tab":false,"item":0,"stats":{"rows":[["b","2"],["c","3"]],"page":1,"pages":2,"label":"‹ 2 / 2 ›"}},
+"shelf subtitles":{"opener":"options","tabs":["INFO","STATS","VIDEO","AUDIO","SUBTITLES","CHAPTERS"],"tab":4,"on_tab":false,"item":0,"pills":{"items":[{"label":"Off","selected":true,"enabled":true},{"label":"English · SRT","selected":false,"enabled":true},{"label":"French · Unsupported format","selected":false,"enabled":false}]}},
+"shelf video":{"opener":"options","tabs":["INFO","STATS","VIDEO","AUDIO","SUBTITLES","CHAPTERS"],"tab":2,"on_tab":false,"item":0,"pills":{"items":[{"label":"Auto-play next · On","selected":true,"enabled":true}],"hint":"Plays the next episode when this one ends"}},
+"skip credits plain":[
+[
+{"kind":"skip_lift","rect":[0,0,0,0],"animate":true},
+{"kind":"box","rect":[767.12,428,160.88,56],"radius":28,"fill":2785017856,"border":0,"border_width":0},
+{"kind":"box","rect":[767.12,428,160.88,56],"radius":28,"fill":0,"border":1090519039,"border_width":2},
+{"kind":"text","rect":[767.12,446.63,160.88,19],"text":"Skip Credits","weight":500,"size":15.48,"line":18.73,"color":2365587455,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"skip credits plain odd":[
+[
+{"kind":"skip_lift","rect":[0,0,0,0],"animate":true},
+{"kind":"box","rect":[1090.52,610.6,160.88,56],"radius":28,"fill":2785017856,"border":0,"border_width":0},
+{"kind":"box","rect":[1090.52,610.6,160.88,56],"radius":28,"fill":0,"border":1090519039,"border_width":2},
+{"kind":"text","rect":[1090.52,629.23,160.88,19],"text":"Skip Credits","weight":500,"size":15.48,"line":18.73,"color":2365587455,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"skip intro focused":[
+[
+{"kind":"skip_lift","rect":[0,0,0,0],"animate":true},
+{"kind":"box","rect":[782.6,428,145.4,56],"radius":28,"fill":2785017856,"border":0,"border_width":0},
+{"kind":"fill","rect":[782.6,428,145.4,56],"radius":28,"color":1728053247,"grow":false,"from":0.1235,"to":1,"ms":8765},
+{"kind":"box","rect":[782.6,428,145.4,56],"radius":28,"fill":0,"border":4294967295,"border_width":2},
+{"kind":"text","rect":[782.6,446.63,145.4,19],"text":"Skip Intro","weight":500,"size":15.48,"line":18.73,"color":4294967295,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"skip intro focused odd":[
+[
+{"kind":"skip_lift","rect":[0,0,0,0],"animate":true},
+{"kind":"box","rect":[1106,610.6,145.4,56],"radius":28,"fill":2785017856,"border":0,"border_width":0},
+{"kind":"fill","rect":[1106,610.6,145.4,56],"radius":28,"color":1728053247,"grow":false,"from":0.1235,"to":1,"ms":8765},
+{"kind":"box","rect":[1106,610.6,145.4,56],"radius":28,"fill":0,"border":4294967295,"border_width":2},
+{"kind":"text","rect":[1106,629.23,145.4,19],"text":"Skip Intro","weight":500,"size":15.48,"line":18.73,"color":4294967295,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"start bare":[
+[
+{"kind":"box","rect":[0,0,960,540],"radius":0,"fill":4278190080,"border":0,"border_width":0},
+{"kind":"start_shade","rect":[0,0,960,540]}],
+[
+{"kind":"artwork_text","rect":[0,0,0,0]}],
+[
+{"kind":"text","rect":[54,469,852,16],"text":"Starting","weight":400,"size":12,"line":16,"color":4292269782,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"loading_bar","rect":[54,509,852,4],"animate":true,"timeline":false},
+{"kind":"artwork_text","rect":[0,0,0,0]}]],
+"start fades":[
+[
+{"kind":"box","rect":[0,0,960,540],"radius":0,"fill":4278190080,"border":0,"border_width":0},
+{"kind":"start_shade","rect":[0,0,960,540]},
+{"kind":"fade","rect":[0,0,0,0],"ms":150}],
+[
+{"kind":"text","rect":[54,425,340.5,28],"text":"Night Drive","weight":700,"size":24,"line":28,"color":4294967295,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"artwork_text","rect":[0,0,0,0]},
+{"kind":"fade","rect":[0,0,0,0],"ms":150}],
+[
+{"kind":"text","rect":[54,469,852,16],"text":"Starting","weight":400,"size":12,"line":16,"color":4292269782,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"loading_bar","rect":[54,509,852,4],"animate":false,"timeline":false},
+{"kind":"artwork_text","rect":[0,0,0,0]},
+{"kind":"fade","rect":[0,0,0,0],"ms":150}]],
+"start full":[
+[
+{"kind":"box","rect":[0,0,960,540],"radius":0,"fill":4278190080,"border":0,"border_width":0},
+{"blur":8,"kind":"picture","rect":[0,0,960,540],"radius":0,"path":"/back.jpg"},
+{"kind":"start_shade","rect":[0,0,960,540]}],
+[
+{"logo":true,"kind":"picture","rect":[54,357,340.5,80],"radius":0,"path":"/logo.png"},
+{"kind":"text","rect":[54,409,340.5,28],"text":"The Show","weight":700,"size":24,"line":28,"color":4294967295,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"artwork_text","rect":[0,0,0,0]}],
+[
+{"kind":"text","rect":[54,453,852,16],"text":"S01E04 · Its own name","weight":400,"size":12,"line":16,"color":4292269782,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"text","rect":[54,469,852,16],"text":"Resuming at 1:40","weight":400,"size":12,"line":16,"color":4292269782,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"loading_bar","rect":[54,509,852,4],"animate":true,"timeline":false},
+{"kind":"artwork_text","rect":[0,0,0,0]}]],
+"undo":[
+[
+{"kind":"box","rect":[32,32,238.66,98.57],"radius":16,"fill":3087007744,"border":0,"border_width":0},
+{"kind":"fill","rect":[32,32,238.66,98.57],"radius":16,"color":452984831,"grow":true,"from":1,"to":0,"ms":10000},
+{"kind":"text","rect":[52,46,198.66,14.57],"text":"Quality lowered to stop buffering","weight":500,"size":12.04,"line":14.57,"color":3019898879,"lines":1,"centered":false,"right":false,"spacing":0},
+{"kind":"box","rect":[52,72.57,164.1,44],"radius":22,"fill":1040187391,"border":0,"border_width":0},
+{"kind":"text","rect":[52,85.2,164.1,18.73],"text":"Restore quality","weight":600,"size":15.48,"line":18.73,"color":4294967295,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"wait":[
+[
+{"kind":"buffer_shade","rect":[0,449,960,91]},
+{"kind":"loading_bar","rect":[54,509,852,4],"animate":true,"timeline":false}]],
+"wait odd":[
+[
+{"kind":"buffer_shade","rect":[0,449,1283.4,273.6]},
+{"kind":"loading_bar","rect":[54,509,852,4],"animate":true,"timeline":false}]],
+"wait on timeline":[
+[
+{"kind":"loading_bar","rect":[48,413.52,864,4],"animate":false,"timeline":true}]],
+"wait on timeline odd":[
+[
+{"kind":"loading_bar","rect":[48,596.12,1187.4,4],"animate":false,"timeline":true}]],
+"watch intro lifted":[
+[
+{"kind":"skip_lift","rect":[0,-144,0,0],"animate":false},
+{"kind":"text","rect":[0,407,916,15],"text":"Intro skipped","weight":500,"size":12.04,"line":14.57,"color":3019898879,"lines":1,"centered":false,"right":true,"spacing":0},
+{"kind":"box","rect":[774.86,428,153.14,56],"radius":28,"fill":2785017856,"border":0,"border_width":0},
+{"kind":"fill","rect":[774.86,428,153.14,56],"radius":28,"color":620756991,"grow":false,"from":0.5,"to":1,"ms":0},
+{"kind":"box","rect":[774.86,428,153.14,56],"radius":28,"fill":0,"border":1090519039,"border_width":2},
+{"kind":"text","rect":[774.86,446.63,153.14,19],"text":"Watch Intro","weight":500,"size":15.48,"line":18.73,"color":2365587455,"lines":1,"centered":true,"right":false,"spacing":0}]],
+"watch intro lifted odd":[
+[
+{"kind":"skip_lift","rect":[0,-144,0,0],"animate":false},
+{"kind":"text","rect":[0,589.6,1239.4,15],"text":"Intro skipped","weight":500,"size":12.04,"line":14.57,"color":3019898879,"lines":1,"centered":false,"right":true,"spacing":0},
+{"kind":"box","rect":[1098.26,610.6,153.14,56],"radius":28,"fill":2785017856,"border":0,"border_width":0},
+{"kind":"fill","rect":[1098.26,610.6,153.14,56],"radius":28,"color":620756991,"grow":false,"from":0.5,"to":1,"ms":0},
+{"kind":"box","rect":[1098.26,610.6,153.14,56],"radius":28,"fill":0,"border":1090519039,"border_width":2},
+{"kind":"text","rect":[1098.26,629.23,153.14,19],"text":"Watch Intro","weight":500,"size":15.48,"line":18.73,"color":2365587455,"lines":1,"centered":true,"right":false,"spacing":0}]]
+}

@@ -202,7 +202,7 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
 ## Decisions for the owner
 
 - **Stats tab.** Resolved 2026-11-27 (owner): production Options › Stats shows only Apple's tvOS rows, in Apple's Playback,
-  Stream and Engine sections (`PlaybackStats.OfficialSections`); the debug overlay stays debug-only.
+  Stream and Engine sections (bale-core's `playback_stats/rows.rs`); the debug overlay stays debug-only.
 - **The EXPERIMENTAL Settings group**: resolved 2026-11-27 (owner). Removed: dav1d always uses GPU grain, with no setting.
 - **The debug server** is unauthenticated and listens on the whole LAN (port 8790) with input injection. Debug-server
   builds must never be installed on someone else's console; production has none of it (CI checks).

@@ -119,7 +119,7 @@ internal static partial class PagesWindow
         LeftPlayers.Enqueue(frame);
         frame.IsHitTestVisible = false;
         Canvas.SetZIndex(frame, LeftPlayerLayer);
-        (frame.Content as PlayerPage)?.Leave();
+        (frame.Content as PlayerPage)?.LeaveScreen();
         // The next episode's comes in this same turn, and then the menus' memory stays free.
         _ = frame.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
         {

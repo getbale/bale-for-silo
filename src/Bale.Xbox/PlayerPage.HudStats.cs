@@ -59,7 +59,7 @@ public sealed partial class PlayerPage
             {
                 Phase = PhaseOf(media),
                 PlaybackRate = media.Player?.PlaybackSession.PlaybackRate,
-                Subtitles = SubtitleValue(),
+                Subtitles = _face?.SubtitlesName,
             };
             if (media.Player is { } player)
             {
@@ -85,9 +85,6 @@ public sealed partial class PlayerPage
             _ => null,
         };
     }
-
-    /// <summary>Playback › Subtitles: the track the Subtitles tab selects, or Off; no value when the file has no subtitle tracks.</summary>
-    private string? SubtitleValue() => _subtitleRows.Count == 0 ? null : _subtitleRows.FirstOrDefault(row => row.IsSelected)?.Name ?? "Off";
 
     /// <summary>
     /// The FFmpeg rows come from the mount's stream snapshot, never the wrapper: CurrentVideoStream/CurrentAudioStream

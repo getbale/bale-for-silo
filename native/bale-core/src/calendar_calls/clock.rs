@@ -45,7 +45,7 @@ impl Clock {
 
 impl Region {
     /// .NET's `ToString("t")`, for what a short time pattern has: hours, minutes, AM/PM, the separator and text.
-    fn time(&self, hour: u32, minute: u32) -> String {
+    pub fn time(&self, hour: u32, minute: u32) -> String {
         let designator = if hour < 12 { &self.am } else { &self.pm };
         let mut text = String::new();
         let mut pattern = self.pattern.chars().peekable();

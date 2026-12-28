@@ -46,6 +46,19 @@ public sealed partial class AppPage
     /// <summary>The file and the tracks that the page starts the player with (host.rs's <c>Play::tracks</c>).</summary>
     public static PlaybackSelection ReadTracks(JsonElement tracks) => tracks.Deserialize(BaleCoreJson.Default.PlaybackLaunch)!.Selection;
 
+    /// <summary>What the player says of where the series' page goes on (host.rs's <c>PlayedSeries</c>); null for an empty text.</summary>
+    public static SeriesPlaybackReturn? ReadPlayed(string played)
+    {
+        if (played.Length == 0) return null;
+        using var json = JsonDocument.Parse(played);
+        var series = json.RootElement;
+        return new(series.GetProperty("series_id").GetString()!, series.GetProperty("episode_id").GetString()!, Number("season"))
+        {
+            UnresolvedFinishedEpisodeNumber = Number("finished"),
+        };
+        long? Number(string name) => series.GetProperty(name) is { ValueKind: JsonValueKind.Number } number ? number.GetInt64() : null;
+    }
+
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe nint bale_app_title(ulong page, byte* id, nuint length);
 }

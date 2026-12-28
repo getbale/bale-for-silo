@@ -14,7 +14,7 @@ pub(super) fn begin(titles: &TitleMemory, call: &str) -> Option<Write> {
     }
 }
 
-/// A call about what the session remembers. A write keeps its place among the others while a refused login is renewed.
+/// Stores a track choice, which keeps its place among the others while a refused login is renewed.
 /// None: it is another call.
 pub(super) fn run(
     session: &ApiSession,
@@ -22,31 +22,24 @@ pub(super) fn run(
     stop: &Stop,
     write: Option<&Write>,
 ) -> Option<Result<Answer, Failed>> {
-    let calls = ["title.flag", "title.track_choice", "title.settle_tracks"];
-    let is_one = calls.contains(&start.call.as_str());
-    is_one.then(|| run_in_turn(session, start, stop, write))
+    let is_one = start.call == "title.track_choice";
+    is_one.then(|| choose_track(session, start, stop, write))
 }
 
-fn run_in_turn(
+fn choose_track(
     session: &ApiSession,
     start: &Start,
     stop: &Stop,
     write: Option<&Write>,
 ) -> Result<Answer, Failed> {
-    let titles = &session.memory.titles;
     if let Some(write) = write {
         write.wait_for_turn();
     }
     if stop.is_stopped() {
         return Err(Failed::Stopped);
     }
-    match start.call.as_str() {
-        "title.track_choice" => {
-            let choice = arguments(start)?;
-            plain(&session.with_login(stop, |api| title_calls::choose_track(api, &choice))?)
-        }
-        _ => plain(&titles.settle_tracks()),
-    }
+    let choice = arguments(start)?;
+    plain(&session.with_login(stop, |api| title_calls::choose_track(api, &choice))?)
 }
 
 /// Drops the title with this id (UTF-8) from those read lately, or every title for a null `id`.

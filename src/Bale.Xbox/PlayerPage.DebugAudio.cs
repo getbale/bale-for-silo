@@ -44,7 +44,7 @@ public sealed partial class PlayerPage
         if (ordinal < 0 || ordinal >= tracks.Length)
             return ("400 Bad Request", $"ordinal out of range (0..{tracks.Length - 1})\n");
         _debugTrackOutcome = null;
-        // The Audio menu's own call (OnTrackChosen).
+        // What a pick from the Options shelf calls (PlayerPage.Face.cs).
         await ChangeTracksAsync(ordinal, null);
         // A pick of the track that plays switches nothing (ChangeTracksAsync saves it as the viewer's choice).
         var outcome = _debugTrackOutcome ?? (ordinal == current ? "unchanged" : "refused");

@@ -25,7 +25,7 @@ public class PlayerEmptyTailWiringTests
         Assert.Contains("if (!IsCurrent(attempt, media) || media.FailureQueued || media.Started) return;", helper);
         // Marked finished first, so no failure, start budget or seek watchdog acts on it, then ended as MediaEnded does.
         var finished = helper.IndexOf("media.FailureQueued = true;", StringComparison.Ordinal);
-        var ended = helper.IndexOf("BufferingMediaEnded();\n            if (!HandleEndedWithUpNext()) _ = StopAndGoBackAsync();", StringComparison.Ordinal);
+        var ended = helper.IndexOf("EndFilm();", StringComparison.Ordinal);
         Assert.True(finished > 0 && ended > finished);
         Assert.DoesNotContain("QueueFailure", helper);
         Assert.DoesNotContain("RecoverCoreAsync", helper);

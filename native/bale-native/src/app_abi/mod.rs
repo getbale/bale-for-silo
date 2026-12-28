@@ -9,6 +9,7 @@
 //! (`overlays_abi.rs`).
 
 mod above;
+pub mod calls;
 mod fields;
 mod follow;
 mod over_page;
@@ -19,7 +20,7 @@ mod overlays_abi;
 mod run;
 mod screens;
 mod shell_screen;
-mod timers;
+pub mod timers;
 mod window;
 
 #[cfg(feature = "debug-probes")]
@@ -54,11 +55,9 @@ use windows_core::HRESULT;
 use self::run::{Common, Running};
 use self::screens::OverShell;
 use super::{
-    E_HANDLE, E_INVALIDARG, E_UNEXPECTED, Ground, Host, Kind, OK, Place, STATE, close, guard_at,
-    open_on, text, uninstall_page,
+    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Ground, Host, Kind, OK, Place, S_FALSE, STATE,
+    close, guard, guard_at, open_on, text, uninstall_page,
 };
-#[cfg(feature = "debug-probes")]
-use super::{E_POINTER, S_FALSE, guard};
 
 pub use self::above::{go_above, key_of_back};
 #[cfg(feature = "debug-probes")]
@@ -70,6 +69,21 @@ pub use self::overlays::key_of_page;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
+
+/// A reference of its own to the session, or a session of nobody for null.
+///
+/// # Safety
+/// `session` is null or an open `bale_core_api_open` session.
+pub unsafe fn hold(session: *const ApiSession) -> Arc<ApiSession> {
+    if session.is_null() {
+        return Arc::new(ApiSession::of_nobody());
+    }
+    // SAFETY: the session is open, so this takes one more reference to it.
+    unsafe {
+        Arc::increment_strong_count(session);
+        Arc::from_raw(session)
+    }
+}
 
 /// A page that starts with this, and nothing on screen yet.
 fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
@@ -284,8 +298,7 @@ pub unsafe extern "C" fn bale_app_describe(
 ///
 /// # Safety
 /// `text` and `length` are writable, or null.
-#[cfg(feature = "debug-probes")]
-unsafe fn give<T: ToString>(
+pub unsafe fn give<T: ToString>(
     text: *mut *mut u8,
     length: *mut usize,
     make: impl FnOnce() -> Option<T>,
@@ -317,6 +330,6 @@ unsafe fn give<T: ToString>(
 pub unsafe extern "C" fn bale_app_fail_next_call(name: *const u8, length: usize, is_empty: i32) {
     // SAFETY: the caller's promise.
     if let Some(name) = unsafe { text(name, length) } {
-        run::fault::arm(name.to_owned(), is_empty != 0);
+        calls::fault::arm(name.to_owned(), is_empty != 0);
     }
 }

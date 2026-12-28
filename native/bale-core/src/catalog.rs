@@ -33,7 +33,6 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::calendar_calls::Month;
-use crate::skip_markers::MarkerTimeline;
 use episode_gaps::EpisodeGap;
 use episodes::{Episode, Season};
 use landing::Landing;
@@ -46,8 +45,6 @@ pub enum Page {
     Landing(Landing),
     Title(Arc<Title>),
     Calendar(Month),
-    /// No page of cards: the player takes these markers out (`bale_core_page_markers`), and they answer no questions.
-    Markers(MarkerTimeline),
 }
 
 #[derive(Deserialize)]
@@ -110,7 +107,6 @@ impl Page {
         let answer = match self {
             Self::Landing(landing) => landing.answer(name, input),
             Self::Title(title) => title.answer(name, input),
-            Self::Markers(_) => None,
             Self::Calendar(month) => month.answer(name, input),
         };
         answer.unwrap_or_else(|| Err(format!("unknown question {name}")))
@@ -122,10 +118,6 @@ impl Page {
             Self::Calendar(month) => month
                 .edit(name, input)
                 .map(|edited| edited.map(Self::Calendar)),
-            Self::Title(title) if name == "markers" => {
-                let file: Option<String> = argument(name, input)?;
-                return Ok(Self::Markers(title.markers(file.as_deref())));
-            }
             _ => None,
         };
         edited.unwrap_or_else(|| Err(format!("unknown edit {name}")))

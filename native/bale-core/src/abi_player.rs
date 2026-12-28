@@ -7,8 +7,10 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::abi::bytes;
+use crate::abi::{CALL_FAILED, CALL_INVALID_ARGUMENT, CALL_OK, bytes, error_body, hand_out};
 use crate::abi_api::{ApiSession, Failed};
+use crate::abi_page::guarded;
+use crate::catalog::Page;
 use crate::playback_progress::PROGRESS_REPORT_INTERVAL;
 use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::connection::Connection;
@@ -107,6 +109,42 @@ pub unsafe extern "C" fn bale_core_player_ask(
     };
     let ask = AssertUnwindSafe(|| viewer.ask(number, json));
     catch_unwind(ask).map_or(-1, |()| 0)
+}
+
+/// The tracks that the viewer picked and that the play `attempt` plays now, once each: JSON of `PlayerTrackPlayed`, with what
+/// remembers them for `title`. None once the play is over. Results as `bale_core_call`.
+///
+/// # Safety
+///
+/// `viewer` and `title` must be null or open, and `output` and `output_len` valid for writes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_core_player_played_tracks(
+    viewer: *const Viewer,
+    attempt: u64,
+    title: *const Page,
+    output: *mut *mut u8,
+    output_len: *mut usize,
+) -> i32 {
+    if output.is_null() || output_len.is_null() {
+        return CALL_INVALID_ARGUMENT;
+    }
+    // SAFETY: the caller guarantees that what isn't null is open.
+    let (Some(viewer), Some(Page::Title(title))) = (unsafe { (viewer.as_ref(), title.as_ref()) })
+    else {
+        return CALL_INVALID_ARGUMENT;
+    };
+    let name = "the played tracks";
+    let played = guarded(name, || {
+        let played = viewer.played_tracks(attempt, &title.played());
+        serde_json::to_vec(&played).map_err(|error| format!("{name}: {error}"))
+    });
+    let (status, body) = match played {
+        Ok(body) => (CALL_OK, body),
+        Err(message) => (CALL_FAILED, error_body(&message)),
+    };
+    // SAFETY: checked non-null above; the caller guarantees they are writable.
+    unsafe { hand_out(body, output, output_len) };
+    status
 }
 
 /// Nobody waits for the answer anymore. It comes as the error `stopped`, unless it is already on its way.

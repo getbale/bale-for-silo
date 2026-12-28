@@ -12,7 +12,7 @@ mod asked;
 mod card_menu;
 pub mod dialogs;
 pub mod host;
-mod layout;
+pub(crate) mod layout;
 mod menu;
 mod menu_places;
 mod open;

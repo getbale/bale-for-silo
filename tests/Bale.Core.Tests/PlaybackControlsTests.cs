@@ -6,46 +6,10 @@ namespace Bale.Core.Tests;
 public class PlaybackControlsTests
 {
     [Fact]
-    public void ControlsHideAfterFiveSecondsWithoutInputButNotWhileScrubbing()
+    public void AnEpisodeHasItsOwnName()
     {
-        var controls = new PlaybackControlsState();
-        Assert.False(controls.ShouldHide(10_000, false));
-        controls.Show(1_000);
-        Assert.False(controls.ShouldHide(5_999, false));
-        controls.Input(4_000);
-        Assert.False(controls.ShouldHide(8_999, false));
-        Assert.True(controls.ShouldHide(9_000, false));
-        Assert.False(controls.ShouldHide(20_000, scrubbing: true));
-        controls.Hide();
-        controls.Input(30_000);
-        Assert.False(controls.Visible);
-    }
-
-    [Fact]
-    public void ScrubPreviewMovesInStepsWithinTheTitleAndCommitsOnce()
-    {
-        var scrub = new PlaybackScrub();
-        Assert.Equal(110, scrub.Nudge(100, 1000, forward: true));
-        Assert.Equal(120, scrub.Nudge(105, 1000, forward: true));
-        Assert.Equal(110, scrub.Nudge(105, 1000, forward: false));
-        Assert.Equal(110, scrub.Commit());
-        Assert.Null(scrub.Commit());
-        Assert.Equal(0, scrub.Nudge(4, null, forward: false));
-        scrub.Cancel();
-        Assert.False(scrub.Active);
-        Assert.Equal(1000, scrub.Nudge(995, 1000, forward: true));
-    }
-
-    [Fact]
-    public void EyebrowAndTitleFollowTheOfficialPlayer()
-    {
-        var episode = Detail("episode", "Severance", "Hello, Ms. Cobel") with { SeasonNumber = 2, EpisodeNumber = 4 };
-        Assert.Equal("SEVERANCE · S02E04", PlaybackControlsText.Eyebrow(episode));
-        Assert.Equal("Hello, Ms. Cobel", PlaybackControlsText.Title(episode));
-        var movie = Detail("movie", "Film", null) with { Year = 2026 };
-        Assert.Equal("MOVIE · 2026", PlaybackControlsText.Eyebrow(movie));
-        Assert.Equal("Film", PlaybackControlsText.Title(movie));
-        Assert.Null(PlaybackControlsText.Eyebrow(Detail("other", "X", null)));
+        Assert.Equal("Hello, Ms. Cobel", PlaybackControlsText.Title(Detail("episode", "Severance", "Hello, Ms. Cobel")));
+        Assert.Equal("Film", PlaybackControlsText.Title(Detail("movie", "Film", null)));
     }
 
     [Fact]

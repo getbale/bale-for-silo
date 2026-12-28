@@ -72,7 +72,7 @@ public interface ISettingsMemory
 
 /// <summary>
 /// The playback settings the player uses: a view of what Rust remembers (viewer_settings.rs), which also reads and changes
-/// them. The Settings page is in Rust; here only the player's Next episode choice is stored, for this device.
+/// them.
 /// </summary>
 public sealed partial class PlaybackSettingsFeed
 {
@@ -168,7 +168,7 @@ public sealed partial class PlaybackSettingsFeed
 
     private string? Viewer => _scope?.Invoke() is { Length: > 0 } viewer ? viewer : null;
 
-    /// <summary>Keeps the mode on this device after a read or a change for <paramref name="viewer"/>.</summary>
+    /// <summary>Keeps the mode on this device after a read for <paramref name="viewer"/>.</summary>
     private void RememberBufferingQuality(ulong viewer)
     {
         var known = Native.Settings;
@@ -207,23 +207,5 @@ public sealed partial class PlaybackSettingsFeed
         await Native.ReadPlaybackSettingsAsync(cancellationToken).ConfigureAwait(false);
         RememberBufferingQuality(viewer);
         return AutoPlayNext;
-    }
-
-    /// <summary>
-    /// Stores a mode for this device: Off also turns auto-play off, and the others turn Next Up back on (setNextEpisodeMode in
-    /// both TV apps).
-    /// </summary>
-    public async Task<NextEpisodeSetting> SetNextEpisodeAsync(NextEpisodeMode mode, CancellationToken cancellationToken = default)
-    {
-        var name = mode switch
-        {
-            NextEpisodeMode.Off => "off",
-            NextEpisodeMode.Ask => "ask",
-            _ => "auto_play",
-        };
-        var viewer = Native.Settings.Viewer;
-        await Native.ChangeSettingAsync("next_episode", json => json.WriteStringValue(name), cancellationToken).ConfigureAwait(false);
-        RememberBufferingQuality(viewer);
-        return NextEpisode;
     }
 }

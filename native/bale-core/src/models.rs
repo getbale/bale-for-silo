@@ -52,9 +52,7 @@ pub struct Marker {
     pub end: Option<f64>,
 }
 
-/// The player also names the one that plays, by the three values it reads of it (`playback_stats.options_facts`).
-#[derive(Debug, Default, Clone, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Default, Clone)]
 pub struct AudioTrack {
     pub language: Option<String>,
     pub title: Option<String>,
@@ -209,6 +207,21 @@ pub struct DecodeClaim {
     pub max_frame_rate: Option<f64>,
     pub max_bitrate_kbps: Option<i32>,
     pub hardware: bool,
+}
+
+impl From<&crate::player_session::contract::VideoDecoder> for DecodeClaim {
+    fn from(decoder: &crate::player_session::contract::VideoDecoder) -> Self {
+        Self {
+            codec: decoder.codec.clone(),
+            profiles: decoder.profiles.clone(),
+            bit_depths: decoder.bit_depths.clone(),
+            max_width: decoder.max_width,
+            max_height: decoder.max_height,
+            max_frame_rate: decoder.max_frame_rate,
+            max_bitrate_kbps: decoder.max_bitrate_kbps,
+            hardware: decoder.hardware,
+        }
+    }
 }
 
 /// The fields of a `VideoDecodeCapability` the capability filters read.

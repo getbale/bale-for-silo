@@ -1,98 +1,11 @@
-using System.Globalization;
 using Bale.Core.Detail;
 using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
-/// <summary>
-/// The player's on-screen controls: shown by the D-pad or by A pausing, hidden after
-/// <see cref="HideAfterMs"/> without input (also while paused, the owner's design), never while a
-/// scrub preview is open.
-/// </summary>
-public sealed class PlaybackControlsState
-{
-    /// <summary>TvPlayerScreen.kt CONTROLS_AUTO_HIDE_MS.</summary>
-    public const long HideAfterMs = 5_000;
-
-    private NativeControlsState _state;
-
-    public PlaybackControlsState(long hideAfterMs = HideAfterMs)
-    {
-        BaleCorePlaybackInput.bale_core_controls_state_init(ref _state, hideAfterMs);
-    }
-
-    public bool Visible => _state.Visible != 0;
-
-    public void Show(long nowMs) => BaleCorePlaybackInput.bale_core_controls_state_show(ref _state, nowMs);
-
-    /// <summary>Any key while the controls are up keeps them up.</summary>
-    public void Input(long nowMs) => BaleCorePlaybackInput.bale_core_controls_state_input(ref _state, nowMs);
-
-    public void Hide() => BaleCorePlaybackInput.bale_core_controls_state_hide(ref _state);
-
-    public bool ShouldHide(long nowMs, bool scrubbing) =>
-        BaleCorePlaybackInput.bale_core_controls_state_should_hide(in _state, nowMs, (byte)(scrubbing ? 1 : 0)) != 0;
-}
-
-/// <summary>
-/// The focused scrubber's preview (TvPlayerScrubber.kt): Left/Right move a preview in steps, Select
-/// commits it as one seek, Back/Down cancels it. Playback is untouched until the commit.
-/// </summary>
-public sealed class PlaybackScrub
-{
-    public const double StepSeconds = 10;
-
-    private NativeScrubState _state;
-
-    public PlaybackScrub()
-    {
-        BaleCorePlaybackInput.bale_core_scrub_init(ref _state);
-    }
-
-    public double? Preview => _state.HasPreview != 0 ? _state.Preview : null;
-
-    public bool Active => _state.HasPreview != 0;
-
-    public double Nudge(double position, double? duration, bool forward) =>
-        BaleCorePlaybackInput.bale_core_scrub_nudge(
-            ref _state,
-            position,
-            (byte)(duration.HasValue ? 1 : 0),
-            duration.GetValueOrDefault(),
-            (byte)(forward ? 1 : 0));
-
-    /// <summary>The target to seek to, or null when there was no preview.</summary>
-    public double? Commit() =>
-        BaleCorePlaybackInput.bale_core_scrub_commit(ref _state, out var target) != 0 ? target : null;
-
-    public void Cancel() => BaleCorePlaybackInput.bale_core_scrub_cancel(ref _state);
-}
-
-/// <summary>The title block above the scrubber (TvPlayerScreen.kt tvPlayerEyebrow).</summary>
+/// <summary>What the player calls a title.</summary>
 public static class PlaybackControlsText
 {
-    /// <summary>
-    /// "SEVERANCE · S2:E4" for an episode, "MOVIE · 2026" for a film; a series' extra shows its series alone and a film's
-    /// extra its year. Null when there is nothing.
-    /// </summary>
-    public static string? Eyebrow(ItemDetail detail)
-    {
-        if (detail.Type == "episode" && !string.IsNullOrWhiteSpace(detail.Title))
-        {
-            var code = detail.SeasonNumber is { } season && detail.EpisodeNumber is { } episode
-                ? EpisodeCode.Format(season, episode, detail.EpisodeNumberEnd) : null;
-            return string.Join(" · ", new[] { detail.Title.Trim(), code }.Where(part => part is not null)).ToUpperInvariant();
-        }
-
-        // tvPlayerEyebrow: any item with a series title shows that series; a series' extra has no episode code.
-        if (!string.IsNullOrWhiteSpace(detail.SeriesTitle)) return detail.SeriesTitle.Trim().ToUpperInvariant();
-
-        var kind = detail.Type == "movie" ? "Movie" : null;
-        var year = detail.Year is > 0 and { } y ? y.ToString(CultureInfo.InvariantCulture) : null;
-        var line = string.Join(" · ", new[] { kind, year }.Where(part => part is not null));
-        return line.Length == 0 ? null : line.ToUpperInvariant();
-    }
-
     /// <summary>The episode's own title for an episode, the title otherwise.</summary>
     public static string Title(ItemDetail detail) =>
         detail.Type == "episode" && !string.IsNullOrWhiteSpace(detail.Subtitle) ? detail.Subtitle.Trim() : detail.Title;

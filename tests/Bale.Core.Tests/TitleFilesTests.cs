@@ -34,7 +34,7 @@ public sealed class TitleFilesTests
     [Fact]
     public void ThePlayerReadsTheSameOfAFile()
     {
-        var (known, chapters, tracks, markers) = (0, 0, 0, 0);
+        var (known, chapters, tracks) = (0, 0, 0);
         foreach (var (_, before, files) in Titles(0, 1500))
         {
             foreach (var id in FileIds(before))
@@ -46,20 +46,13 @@ public sealed class TitleFilesTests
                 Assert.Equal((version?.AudioTracks ?? []).Select(track => new PlayedAudioTrack(track.Language, track.Codec, track.Channels)), played?.AudioTracks ?? []);
                 Assert.Equal(version?.VideoTracks?.Count ?? 0, played?.VideoTrackCount ?? 0);
 
-                var expected = MarkerTimeline.Resolve(null, Range(version?.Intro), Range(version?.Credits), Range(version?.Recap), Range(version?.Preview));
-                var actual = files.Markers(id);
-                foreach (var kind in Enum.GetValues<MarkerKind>()) Assert.Equal(expected.Ranges(kind), actual.Ranges(kind));
-
                 if (version is null) continue;
                 known++;
                 chapters += played!.Chapters.Length;
                 tracks += played.AudioTracks.Length;
-                if (!expected.IsEmpty) markers++;
             }
         }
-        Assert.True(known > 3000 && chapters > 2000 && tracks > 4000 && markers > 1000, $"{known} {chapters} {tracks} {markers}");
-
-        static MarkerRange? Range(Marker? marker) => marker is { Start: { } start, End: { } end } ? new(start, end) : null;
+        Assert.True(known > 3000 && chapters > 2000 && tracks > 4000, $"{known} {chapters} {tracks}");
     }
 
     /// <summary>

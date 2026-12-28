@@ -329,7 +329,6 @@ impl ShellView {
             right: false,
             system_font: None,
             spacing: 0.0,
-            fits_in_xaml: true,
         };
         surface.set(self.scale, vec![ground, words])
     }

@@ -13,4 +13,8 @@ public sealed partial class SiloClient
 
     /// <summary>Who may request what: the number that the shell and the Requests pages need.</summary>
     public long RequestsViewer => Requests.Viewer;
+
+    /// <summary><see cref="PlayerFace.Open"/>, which reads as the acting profile.</summary>
+    internal unsafe int OpenPlayerFace(BaleCorePage title, byte[] start, PlayerFace.HostCalls* calls, ulong* player) =>
+        _native.OpenPlayerFace(title, start, calls, player);
 }

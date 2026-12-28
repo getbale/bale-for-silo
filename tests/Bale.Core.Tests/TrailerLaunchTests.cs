@@ -31,25 +31,11 @@ public class TrailerLaunchTests
         Assert.Equal(playsEpisodes, (Extra("1") with { Type = type }).PlaysEpisodes);
 
     [Fact]
-    public void AnExtraPlaysFromItsStartAndSavesNoTrackPreference()
+    public void AnExtraPlaysFromItsStart()
     {
         // isExplicitStartOver: neither the extra's saved position nor the resume rewind applies.
         Assert.True(PlaybackStartPosition.IsExplicitStartOver(0.0));
         Assert.Equal(0.0, PlaybackStartPosition.ForStartRequest(0.0, detailPosition: 600));
-        // A series' extra names its series (silo-server buildExtraItemDetail), but a pick in its player is saved for
-        // neither the series nor the extra.
-        Assert.Null(PlayerTrackPreferences.OwnerId(Extra("1") with { SeriesId = "series-tvdb-1", SeriesTitle = "Example Show" }));
-        Assert.Null(PlayerTrackPreferences.OwnerId(Extra("1")));
-    }
-
-    [Fact]
-    public void ThePlayerEyebrowNamesASeriesExtrasSeriesAndAFilmExtrasYear()
-    {
-        // tvPlayerEyebrow: a series title wins (no episode code on an extra); a film's extra is no "MOVIE".
-        Assert.Equal("EXAMPLE SHOW", PlaybackControlsText.Eyebrow(Extra("1") with { SeriesId = "s", SeriesTitle = "Example Show", Year = 2022 }));
-        Assert.Equal("2019", PlaybackControlsText.Eyebrow(Extra("1") with { Year = 2019 }));
-        Assert.Null(PlaybackControlsText.Eyebrow(Extra("1")));
-        Assert.Equal("Behind the Scenes", PlaybackControlsText.Title(Extra("1")));
     }
 
     [Fact]

@@ -346,16 +346,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "hardware.from_accepted_sizes" => with_json(name, input, |a: Sizes| {
             hardware::from_accepted_sizes(&a.sizes)
         }),
-        "tracks.player_owner_id" => with_json(name, input, |a: PlayerOwnerArgs| {
-            track_preferences::player_owner_id(
-                a.item_type.as_deref(),
-                a.series_id.as_deref(),
-                &a.content_id,
-            )
-        }),
-        "tracks.player_plays" => with_json(name, input, |a: PlayerPlaysArgs| {
-            track_preferences::player_plays(&a.pick, &a.plan, a.requested_file_id.as_deref())
-        }),
         "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
             track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
         }),
@@ -434,53 +424,17 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "device_naming.first_fitted" => with_json(name, input, |a: DeviceNamesArg| {
             crate::device_naming::first_fitted(&a.names)
         }),
-        // Slice 25: the playback stats and the Options panel's Info facts.
-        "playback_stats.sections" => {
-            with_json(name, input, |a: crate::playback_stats::rows::StatsArgs| {
-                crate::playback_stats::rows::official_sections(&a)
-            })
-        }
-        "playback_stats.shelf_pages" => {
-            with_json(name, input, |a: crate::playback_stats::rows::ShelfArgs| {
-                crate::playback_stats::rows::shelf_pages(&a)
-            })
-        }
+        // Slice 25: the playback stats.
         "playback_stats.hud_rows" => {
             with_json(name, input, |a: crate::playback_stats::rows::StatsArgs| {
                 crate::playback_stats::rows::hud_rows(&a)
             })
         }
-        "playback_stats.options_facts" => with_json(
-            name,
-            input,
-            |a: crate::playback_stats::options_facts::OptionsFactsArgs| {
-                crate::playback_stats::options_facts::options_facts(&a)
-            },
-        ),
-        "playback_stats.label" => with_json(
-            name,
-            input,
-            |a: crate::playback_stats::labels::LabelArgs| crate::playback_stats::labels::label(&a),
-        ),
         "playback_stats.metadata_ids" => with_json(name, input, |a: Vec<Option<String>>| {
             crate::playback_stats::metadata_ids(&a)
         }),
         _ => Err(format!("unknown function {name}")),
     }
-}
-
-#[derive(serde::Deserialize)]
-struct PlayerOwnerArgs {
-    item_type: Option<String>,
-    series_id: Option<String>,
-    content_id: String,
-}
-
-#[derive(serde::Deserialize)]
-struct PlayerPlaysArgs {
-    pick: crate::track_preferences::PlayerTrackPick,
-    plan: crate::models::PlaybackPlan,
-    requested_file_id: Option<String>,
 }
 
 #[derive(serde::Deserialize)]

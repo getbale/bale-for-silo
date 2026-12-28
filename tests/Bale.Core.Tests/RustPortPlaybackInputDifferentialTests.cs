@@ -33,81 +33,6 @@ public sealed class RustPortPlaybackInputDifferentialTests
     private static double? NextWeirdNullableDouble(Random rng) => rng.Next(6) == 0 ? null : NextWeirdDouble(rng);
 
     [Fact]
-    public void ControlsState_MatchesReference()
-    {
-        var rng = new Random(4201);
-        long[] hideAfters = [0, 1, 500, 5_000, -10, long.MaxValue / 4];
-
-        foreach (var hideAfter in hideAfters)
-        {
-            var rust = new PlaybackControlsState(hideAfter);
-            var reference = new PlaybackControlsStateReference(hideAfter);
-            long now = 0;
-
-            for (var step = 0; step < 1_000; step++)
-            {
-                now += rng.Next(-200, 3_000);
-                switch (rng.Next(4))
-                {
-                    case 0:
-                        rust.Show(now);
-                        reference.Show(now);
-                        break;
-                    case 1:
-                        rust.Input(now);
-                        reference.Input(now);
-                        break;
-                    case 2:
-                        rust.Hide();
-                        reference.Hide();
-                        break;
-                    default:
-                        var scrubbing = rng.Next(2) == 1;
-                        Assert.Equal(reference.ShouldHide(now, scrubbing), rust.ShouldHide(now, scrubbing));
-                        break;
-                }
-
-                Assert.Equal(reference.Visible, rust.Visible);
-                Assert.Equal(reference.ShouldHide(now, false), rust.ShouldHide(now, false));
-                Assert.Equal(reference.ShouldHide(now, true), rust.ShouldHide(now, true));
-            }
-        }
-    }
-
-    [Fact]
-    public void Scrub_MatchesReference()
-    {
-        var rng = new Random(4202);
-        var rust = new PlaybackScrub();
-        var reference = new PlaybackScrubReference();
-
-        for (var step = 0; step < 3_000; step++)
-        {
-            switch (rng.Next(5))
-            {
-                case 0:
-                case 1:
-                case 2:
-                    var pos = NextWeirdDouble(rng);
-                    var dur = NextWeirdNullableDouble(rng);
-                    var forward = rng.Next(2) == 1;
-                    AssertBitExact(reference.Nudge(pos, dur, forward), rust.Nudge(pos, dur, forward));
-                    break;
-                case 3:
-                    AssertBitExact(reference.Commit(), rust.Commit());
-                    break;
-                default:
-                    reference.Cancel();
-                    rust.Cancel();
-                    break;
-            }
-
-            Assert.Equal(reference.Active, rust.Active);
-            AssertBitExact(reference.Preview, rust.Preview);
-        }
-    }
-
-    [Fact]
     public void HoldScan_MatchesReference()
     {
         var rng = new Random(4203);
@@ -199,29 +124,6 @@ public sealed class RustPortPlaybackInputDifferentialTests
             var pos = NextWeirdDouble(rng);
             AssertBitExact(PlaybackChaptersReference.Target(starts, pos, true), PlaybackChapters.Target(starts, pos, true));
             AssertBitExact(PlaybackChaptersReference.Target(starts, pos, false), PlaybackChapters.Target(starts, pos, false));
-        }
-    }
-
-    [Fact]
-    public void TransportDedup_MatchesReference()
-    {
-        var rng = new Random(4205);
-        long[] windows = [0, 1, 500, 1_000, -5];
-
-        foreach (var window in windows)
-        {
-            var rust = new PlaybackTransportDedup(window);
-            var reference = new PlaybackTransportDedupReference(window);
-            long now = 0;
-
-            for (var step = 0; step < 1_000; step++)
-            {
-                now += rng.Next(-100, 800);
-                if (rng.Next(2) == 0)
-                    Assert.Equal(reference.AcceptKey(now), rust.AcceptKey(now));
-                else
-                    Assert.Equal(reference.AcceptSystem(now), rust.AcceptSystem(now));
-            }
         }
     }
 }

@@ -65,22 +65,6 @@ internal sealed partial class BaleCoreApi
         return RunAsync(call, cancellationToken, json => json.WriteNumber("viewer", viewer));
     }
 
-    /// <summary>Stores a changed setting on the server and in Rust's memory.</summary>
-    /// <param name="change">The name in viewer_settings/changes.rs.</param>
-    /// <param name="value">Writes the new value.</param>
-    public Task ChangeSettingAsync(string change, Action<Utf8JsonWriter> value, CancellationToken cancellationToken)
-    {
-        var viewer = Settings.Viewer;
-        return RunAsync("settings.change", cancellationToken, json =>
-        {
-            json.WriteNumber("viewer", viewer);
-            json.WriteStartObject("change");
-            json.WritePropertyName(change);
-            value(json);
-            json.WriteEndObject();
-        });
-    }
-
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_core_settings_known(SessionHandle session, ref ulong version, out byte* json, out nuint length);
 

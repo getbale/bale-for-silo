@@ -1,5 +1,6 @@
 using Bale.Core;
 using Bale.Core.Api.Models;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Core.Tests;
 using Bale.Xbox.Services;
@@ -100,7 +101,7 @@ namespace Bale.Xbox
         }
         internal void Unmount() => DisposeMount(_attempt);
         internal void UseDebugFileSession() => _attempt.DebugUrl = new(new("https://example.invalid/clip.mp4"), null);
-        // PlayerPage.SkipMarkers.cs EndAtSkip: the end a skip that reached the end of the file records, and the queued seek
+        // PlayerPage.Face.cs EndAt: the end a skip that reached the end of the file records, and the queued seek
         // it drops. (It also pauses the player; left out here, the skip queue's own pause shows.)
         internal void EndAt(double source)
         {
@@ -112,6 +113,10 @@ namespace Bale.Xbox
             var result = await SeekAsync(new(target));
             return result.Outcome.ToString();
         }
+
+        // What the face asks for when the viewer skips (native/bale-app/src/player_face/hold_scan.rs).
+        private void QueueSkip(bool forward) =>
+            QueueSeekTo(PlaybackSeek.SkipTarget(_skipTarget ?? SourcePosition(_attempt), _duration, forward));
 
         internal async Task SkipAsync(bool forward)
         {
@@ -185,9 +190,8 @@ namespace Bale.Xbox
             await WaitForSkipAsync().WaitAsync(TimeSpan.FromSeconds(5));
             await _positionPost.WaitAsync(TimeSpan.FromSeconds(5));
         }
-        private void ShowSkipFeedback(int delta, double target) => LastSkipLabel = _skipLabel;
-        internal string? LastSkipLabel { get; private set; }
-        private void HideTransport() { }
+        private readonly PlayerFace? _face = null;
+        private static void TakePlan(Attempt attempt, PlaybackNewPlan answer) => attempt.Play.Take(answer);
         private void SetLoading(bool loading) { }
         private void UpdatePlaybackState(Attempt attempt, Mount media)
         {

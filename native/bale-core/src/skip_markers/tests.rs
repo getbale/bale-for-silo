@@ -1,5 +1,7 @@
 use super::*;
 
+mod intro_prompt;
+
 fn utf16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
@@ -36,6 +38,58 @@ fn marker_timeline_resolves_orders_and_queries() {
     assert_eq!(timeline.active(MarkerKind::Credits, 3167.4), None);
     assert_eq!(timeline.active(MarkerKind::Credits, f64::NAN), None);
     assert_eq!(timeline.final_credits_start(), Some(3189.0));
+}
+
+#[test]
+fn the_field_of_each_kind_counts_only_without_a_list() {
+    let (intro, credits) = (
+        MarkerRange::new(0.0, 30.0),
+        MarkerRange::new(1200.0, 1260.0),
+    );
+    let resolve =
+        |list: Option<&[_]>| MarkerTimeline::resolve(list, Some(intro), Some(credits), None, None);
+    let of_fields = resolve(None);
+    assert_eq!(of_fields.active(MarkerKind::Intro, 10.0), Some(intro));
+    assert_eq!(of_fields.active(MarkerKind::Credits, 1210.0), Some(credits));
+    assert_eq!(of_fields.active(MarkerKind::Recap, 10.0), None);
+    assert_eq!(of_fields.final_credits_start(), Some(1200.0));
+    assert!(resolve(Some(&[])).is_empty());
+}
+
+fn of(kind: MarkerKind, ranges: [(f64, f64); 2]) -> MarkerTimeline {
+    let list = ranges.map(|(start, end)| (kind, start, end));
+    MarkerTimeline::resolve(Some(&list), None, None, None, None)
+}
+
+#[test]
+fn a_scene_between_two_credits_belongs_to_neither() {
+    let credits = of(MarkerKind::Credits, [(2975.5, 3167.4), (3189.0, 3300.0)]);
+    let active = |position| credits.active(MarkerKind::Credits, position);
+    assert_eq!(active(2975.4), None);
+    assert_eq!(active(3180.0), None);
+    for position in [3189.0, 3250.0] {
+        assert_eq!(active(position), Some(MarkerRange::new(3189.0, 3300.0)));
+    }
+    // Two that all but touch are one.
+    let touching = of(MarkerKind::Credits, [(1200.0, 1250.0), (1250.5, 1300.0)]);
+    assert_eq!(touching.final_credits_start(), Some(1200.0));
+    assert_eq!(MarkerTimeline::empty().final_credits_start(), None);
+}
+
+#[test]
+fn an_intro_counts_until_the_next_one_starts() {
+    let intros = of(MarkerKind::Intro, [(600.0, 660.0), (30.0, 90.0)]);
+    let at = |position| {
+        let range = intros.occurrence_at(MarkerKind::Intro, position);
+        range.map(|range| range.start)
+    };
+    // Before any, the first: the way back into a skipped intro stays when the viewer goes back past its start.
+    for position in [10.0, 40.0, 90.0, 300.0] {
+        assert_eq!(at(position), Some(30.0), "{position}");
+    }
+    assert_eq!(at(600.0), Some(600.0));
+    let none = MarkerTimeline::empty();
+    assert_eq!(none.occurrence_at(MarkerKind::Intro, 10.0), None);
 }
 
 const INTRO: MarkerRange = MarkerRange::new(30.0, 90.0);
@@ -121,39 +175,6 @@ const RECAP: Option<(SkipPillKind, bool)> = Some((SkipPillKind::SkipRecap, true)
 const RECAP_UNTIMED: Option<(SkipPillKind, bool)> = Some((SkipPillKind::SkipRecap, false));
 const CREDITS: Option<(SkipPillKind, bool)> = Some((SkipPillKind::SkipCredits, true));
 const SKIP_INTRO: Option<(SkipPillKind, bool)> = Some((SkipPillKind::SkipIntro, true));
-
-#[test]
-fn a_prompt_asks_or_skips_and_offers_an_undo() {
-    let file = utf16("file-1");
-    let facts = |position, mode, now_ms| PromptFacts {
-        position,
-        kind: MarkerKind::Intro,
-        range: Some(INTRO),
-        key_prefix: Some(&file),
-        mode,
-        skips_by_itself: false,
-        activity: PromptActivity::Playing,
-        controls_up: false,
-        now_ms,
-    };
-    let mut prompt = IntroSkipPrompt::new(3_000, PAUSE_GRACE_MS);
-    assert_eq!(prompt.update(facts(35.0, IntroSkipMode::Ask, 0)), None);
-    assert_eq!(prompt.pill().unwrap().remaining_ms, 3_000);
-    assert_eq!(prompt.update(facts(36.0, IntroSkipMode::Ask, 3_000)), None);
-    assert!(prompt.pill().is_none());
-    // Scrubbing out and back in re-offers.
-    prompt.update(facts(95.0, IntroSkipMode::Ask, 3_100));
-    prompt.update(facts(32.0, IntroSkipMode::Ask, 3_200));
-    assert_eq!(prompt.select(), Some(90.0));
-    assert!(prompt.pill().is_none());
-
-    // Always mode skips immediately and offers undo.
-    prompt.reset();
-    let skipped = prompt.update(facts(35.0, IntroSkipMode::Always, 0));
-    assert_eq!(skipped, Some(90.0));
-    assert_eq!(prompt.pill().unwrap().kind, IntroPromptKind::Undo);
-    assert_eq!(prompt.select(), Some(30.0));
-}
 
 #[test]
 fn recap_and_credits_are_timed_pills_that_one_press_skips() {
@@ -351,8 +372,100 @@ fn skip_credits_on_skips_each_occurrence_once_while_it_plays() {
 
 #[test]
 fn a_skip_near_the_end_of_the_file_ends_playback() {
-    assert!(ends_playback(3160.0, Some(3160.5)));
-    assert!(!ends_playback(3150.0, Some(3160.5)));
-    assert!(!ends_playback(f64::NAN, Some(3160.5)));
-    assert!(!ends_playback(3160.0, None));
+    // Closing credits that run to the end of the file, and what is within a second of it or past it.
+    for target in [2652.0, 2651.4, 2651.0, 2700.0, f64::INFINITY] {
+        assert!(ends_playback(target, Some(2652.0)), "{target}");
+    }
+    // Anything earlier still plays: a scene after the credits.
+    for target in [2650.9, 2600.0, 0.0, f64::NAN] {
+        assert!(!ends_playback(target, Some(2652.0)), "{target}");
+    }
+    for unknown in [
+        None,
+        Some(0.0),
+        Some(-5.0),
+        Some(f64::NAN),
+        Some(f64::INFINITY),
+    ] {
+        assert!(!ends_playback(2652.0, unknown), "{unknown:?}");
+    }
+}
+
+/// A seek in some streams opens the film anew: it is not on the screen for a moment.
+#[test]
+fn the_way_back_into_the_intro_outlives_the_reload_of_its_own_skip() {
+    let mut p = Player::new(episode());
+    p.mode = IntroSkipMode::Always;
+    let skip = p.at(0, 35.0).expect("a skip");
+    assert_eq!(
+        (skip.target, skip.kind, skip.automatic),
+        (90.0, SkipPillKind::SkipIntro, true)
+    );
+    (p.activity, p.presented, p.loading) = (PromptActivity::Stalled, false, true);
+    let way_back = Some((SkipPillKind::WatchIntro, true));
+    assert_eq!(p.shows(500, 90.0), way_back);
+    // The stream begins a little earlier than it was asked to.
+    (p.activity, p.presented, p.loading) = (PromptActivity::Playing, true, false);
+    assert_eq!(p.shows(1_000, 84.0), way_back);
+    let back = p.skips.select(92.0).expect("the way back");
+    assert_eq!(
+        (back.target, back.kind, back.automatic),
+        (30.0, SkipPillKind::WatchIntro, false)
+    );
+    assert_eq!(p.shows(2_000, 35.0), None);
+}
+
+#[test]
+fn nothing_skips_before_the_film_is_on_the_screen() {
+    let mut p = Player::new(episode());
+    (p.mode, p.auto_skip_credits, p.presented) = (IntroSkipMode::Always, true, false);
+    assert_eq!(p.shows(0, 35.0), None);
+    assert_eq!(p.shows(0, 3000.0), None);
+    p.presented = true;
+    assert!(p.at(0, 35.0).is_some());
+}
+
+#[test]
+fn recap_and_credits_ask_whatever_the_setting_for_intros_is() {
+    for mode in [
+        IntroSkipMode::Never,
+        IntroSkipMode::Ask,
+        IntroSkipMode::Always,
+    ] {
+        let mut p = Player::new(episode());
+        p.mode = mode;
+        assert_eq!(p.shows(0, 10.0), RECAP);
+        assert_eq!(p.shows(1_000, 3000.0), CREDITS);
+        assert_eq!(p.select(3000.0), Some(3160.0));
+    }
+}
+
+#[test]
+fn credits_that_begin_under_up_next_make_their_offer_once_it_is_gone() {
+    let mut p = Player::new(episode());
+    p.covered = true;
+    assert_eq!(p.shows(0, 3000.0), None);
+    p.covered = false;
+    assert_eq!(p.shows(30_000, 3030.0), CREDITS);
+    assert_eq!(p.skips.pill().unwrap().progress, 0.0);
+}
+
+#[test]
+fn a_file_without_a_name_offers_nothing() {
+    let mut p = Player::new(episode());
+    assert_eq!(p.shows(0, 10.0), RECAP);
+    let update = p.skips.update(&SkipFacts {
+        markers: &p.markers,
+        position: 11.0,
+        file_key: None,
+        mode: p.mode,
+        auto_skip_credits: false,
+        activity: p.activity,
+        presented: true,
+        loading: false,
+        covered: false,
+        controls_up: false,
+        now_ms: 100,
+    });
+    assert_eq!((update, p.skips.pill()), (None, None));
 }

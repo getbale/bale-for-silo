@@ -28,7 +28,9 @@ pub enum PlayerTrackKind {
     Subtitle,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+/// A track that the viewer picked in the player: its place among the file's audio tracks, or the combined index of a subtitle
+/// (externals first), where -1 is Off.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayerTrackPick {
     pub kind: PlayerTrackKind,
     pub index: i32,
@@ -51,10 +53,10 @@ impl PlayerTrackPick {
 }
 
 /// Whose track preferences the player's picks are, and the files they are made on.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct PlayedTitle<'a> {
     /// See [`player_owner_id`].
-    pub owner_id: Option<&'a str>,
+    pub owner_id: Option<String>,
     pub versions: &'a [FileVersion],
 }
 
@@ -87,17 +89,12 @@ impl TrackPreferenceWrite {
     }
 }
 
+/// A pick that a plan plays, and what remembers it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PlayerTrackPlayed {
     pub kind: PlayerTrackKind,
+    /// None when nothing describes the track, as for a subtitle that was downloaded meanwhile, or when the title is nobody's.
     pub write: Option<TrackPreferenceWrite>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct PlayerTrackSettleResult {
-    pub clear_audio: bool,
-    pub clear_subtitle: bool,
-    pub played: Vec<PlayerTrackPlayed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -318,12 +315,12 @@ pub fn player_plays(
 
 /// The write that remembers `pick`, which `plan` plays, for `title`'s series or movie.
 pub fn player_write_for(
-    title: PlayedTitle,
+    title: &PlayedTitle,
     plan: &PlaybackPlan,
     pick: &PlayerTrackPick,
     requested_file_id: Option<&str>,
 ) -> Option<TrackPreferenceWrite> {
-    let write = |body| Some(TrackPreferenceWrite::new(title.owner_id?, body));
+    let write = |body| Some(TrackPreferenceWrite::new(title.owner_id.as_deref()?, body));
     if pick.is_off() {
         return write(TrackChoice::Subtitle(subtitle_off()));
     }
@@ -344,37 +341,6 @@ pub fn player_write_for(
         version,
         combined[ordinal],
     )?))
-}
-
-/// Settles waiting audio and subtitle picks against `plan`.
-pub fn player_settle(
-    audio: Option<&PlayerTrackPick>,
-    subtitle: Option<&PlayerTrackPick>,
-    title: PlayedTitle,
-    plan: &PlaybackPlan,
-    requested_file_id: Option<&str>,
-) -> PlayerTrackSettleResult {
-    let mut clear_audio = false;
-    let mut clear_subtitle = false;
-    let mut played = Vec::with_capacity(2);
-    for pick in [audio, subtitle].into_iter().flatten() {
-        if !player_plays(pick, plan, requested_file_id) {
-            continue;
-        }
-        match pick.kind {
-            PlayerTrackKind::Audio => clear_audio = true,
-            PlayerTrackKind::Subtitle => clear_subtitle = true,
-        }
-        played.push(PlayerTrackPlayed {
-            kind: pick.kind,
-            write: player_write_for(title, plan, pick, requested_file_id),
-        });
-    }
-    PlayerTrackSettleResult {
-        clear_audio,
-        clear_subtitle,
-        played,
-    }
 }
 
 /// `PlayerTrackChoiceReturn.With(pending, write)`.

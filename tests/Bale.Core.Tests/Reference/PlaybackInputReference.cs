@@ -2,58 +2,8 @@ using Bale.Core.Playback;
 
 namespace Bale.Core.Tests.Reference;
 
-// Original C# implementations of PlaybackControlsState, PlaybackScrub, PlaybackHoldScan,
-// PlaybackRemoteKeys.Action, PlaybackChapters.Target and PlaybackTransportDedup, kept for
+// Original C# implementations of PlaybackHoldScan, PlaybackRemoteKeys.Action and PlaybackChapters.Target, kept for
 // differential testing against the Rust port (docs/rust-port.md).
-
-internal sealed class PlaybackControlsStateReference(long hideAfterMs = PlaybackControlsState.HideAfterMs)
-{
-    private long _lastInput;
-
-    public bool Visible { get; private set; }
-
-    public void Show(long nowMs)
-    {
-        Visible = true;
-        _lastInput = nowMs;
-    }
-
-    public void Input(long nowMs)
-    {
-        if (Visible) _lastInput = nowMs;
-    }
-
-    public void Hide() => Visible = false;
-
-    public bool ShouldHide(long nowMs, bool scrubbing) => Visible && !scrubbing && nowMs - _lastInput >= hideAfterMs;
-}
-
-internal sealed class PlaybackScrubReference
-{
-    public const double StepSeconds = 10;
-
-    public double? Preview { get; private set; }
-
-    public bool Active => Preview is not null;
-
-    public double Nudge(double position, double? duration, bool forward)
-    {
-        var origin = Preview ?? position;
-        var target = Math.Max(0, (double.IsFinite(origin) ? origin : 0) + (forward ? StepSeconds : -StepSeconds));
-        if (duration is > 0 and { } end && double.IsFinite(end)) target = Math.Min(target, end);
-        Preview = target;
-        return target;
-    }
-
-    public double? Commit()
-    {
-        var target = Preview;
-        Preview = null;
-        return target;
-    }
-
-    public void Cancel() => Preview = null;
-}
 
 internal sealed class PlaybackHoldScanReference(long delayMs = PlaybackHoldScan.DelayMs, double rate = PlaybackHoldScan.ContentSecondsPerSecond)
 {
@@ -151,25 +101,5 @@ internal static class PlaybackChaptersReference
         var previous = ordered.LastOrDefault(start => start < (double.IsNaN(current) ? position : current) - 0.001, double.NaN);
         if (!double.IsNaN(previous)) return previous;
         return position > 0.5 ? 0 : null;
-    }
-}
-
-internal sealed class PlaybackTransportDedupReference(long windowMs = 500)
-{
-    private long _lastKey = long.MinValue / 2;
-    private long _lastSystem = long.MinValue / 2;
-
-    public bool AcceptKey(long nowMs)
-    {
-        if (nowMs - _lastSystem < windowMs) return false;
-        _lastKey = nowMs;
-        return true;
-    }
-
-    public bool AcceptSystem(long nowMs)
-    {
-        if (nowMs - _lastKey < windowMs) return false;
-        _lastSystem = nowMs;
-        return true;
     }
 }

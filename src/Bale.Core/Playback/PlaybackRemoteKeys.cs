@@ -122,26 +122,3 @@ public static class PlaybackChapters
         }
     }
 }
-
-/// <summary>
-/// The media remote's Play/Pause can arrive twice on a console: as a key and through the system
-/// media controls. A toggle and an explicit Play/Pause from the other route within the window are
-/// one press, so the second is dropped (otherwise a pause would immediately resume).
-/// </summary>
-public sealed class PlaybackTransportDedup
-{
-    private NativeTransportDedupState _state;
-
-    public PlaybackTransportDedup(long windowMs = 500)
-    {
-        BaleCorePlaybackInput.bale_core_transport_dedup_init(ref _state, windowMs);
-    }
-
-    /// <summary>A Play/Pause key press at <paramref name="nowMs"/>; false when the system route just acted.</summary>
-    public bool AcceptKey(long nowMs) =>
-        BaleCorePlaybackInput.bale_core_transport_dedup_accept_key(ref _state, nowMs) != 0;
-
-    /// <summary>A system media control Play or Pause; false when a key just acted.</summary>
-    public bool AcceptSystem(long nowMs) =>
-        BaleCorePlaybackInput.bale_core_transport_dedup_accept_system(ref _state, nowMs) != 0;
-}

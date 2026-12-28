@@ -115,6 +115,10 @@ internal static unsafe partial class PagesWindow
         if (!isOn && DebugHasShell) _shell?.Page.Tell("page_shown");
     }
 
+    /// <summary>POST /rust-shell?offline=on|off: the bar's offline pill, without a server that stops answering.</summary>
+    internal static void DebugOffline(bool isOffline) =>
+        _shell?.Page.Tell("reachability", json => json.WriteBoolean("is_offline", isOffline));
+
     // ---- Focus
 
     /// <summary>The element of all that is drawn, by what has the focus in it; null when it is another element's.</summary>

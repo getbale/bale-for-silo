@@ -30,14 +30,14 @@ public sealed class PlayerAwayWiringTests
     public void WhatWasPlayedIsNotedWhileTheSessionStillKnowsIt()
     {
         var leave = Method(Source("PlayerPage.xaml.cs"), "Task SuspendPlaybackAsync()");
-        var noted = leave.IndexOf("RecordSeriesReturn();", StringComparison.Ordinal);
+        var noted = leave.IndexOf("_face?.Tell(PlayerNews.RecordReturn);", StringComparison.Ordinal);
         Assert.True(noted > 0 && noted < leave.IndexOf("ShutdownAsync();", StringComparison.Ordinal));
     }
 
     [Fact]
     public void NoNextEpisodeStartsOnceTheAppWasLeft()
     {
-        var next = Method(Source("PlayerPage.UpNext.cs"), "Task AdvanceToNextAsync()");
+        var next = Method(Source("PlayerPage.Face.cs"), "Task PlayNextAsync(string start)");
         var stop = next.IndexOf("if (_suspended) return;", StringComparison.Ordinal);
         Assert.True(stop > 0 && stop < next.IndexOf("PagesWindow.OpenNext(", StringComparison.Ordinal));
     }

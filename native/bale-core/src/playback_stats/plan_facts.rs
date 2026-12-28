@@ -32,7 +32,6 @@ pub struct PlanFacts {
     pub decision: Option<String>,
     pub source: Option<String>,
     pub media_bitrate_bps: Option<i64>,
-    pub version_swap: Option<String>,
 }
 
 /// `versions` are the title's, which the plan's file ids name.
@@ -58,7 +57,7 @@ pub fn plan_facts(args: &PlanFactsArgs, versions: &[FileVersion]) -> PlanFacts {
         // Diagnostics: the reason, the version swap, then the server's warnings (by their codes, never their free text).
         notes: reason
             .into_iter()
-            .chain(version_swap.clone())
+            .chain(version_swap)
             .chain(warnings.filter_map(|w| labels::decision_reason(w.code.as_deref())))
             .collect(),
         hdr_mode: hdr_mode(plan),
@@ -66,7 +65,6 @@ pub fn plan_facts(args: &PlanFactsArgs, versions: &[FileVersion]) -> PlanFacts {
         media_bitrate_bps: kbps
             .filter(|&kbps| kbps > 0)
             .and_then(|kbps| kbps.checked_mul(1000)),
-        version_swap,
     }
 }
 

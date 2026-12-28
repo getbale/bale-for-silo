@@ -55,7 +55,7 @@ fn call(name: &str, server: &str) -> Result<Value, ApiError> {
         "playback.progress" => json(session::progress(api, &session)),
         "playback.stop" => json(session::stop(api, &session)),
         "playback.markers" => {
-            let markers = markers::of_file(api, &arguments(json!({ "file": SESSION })))?;
+            let markers = markers::of_file(api, SESSION)?;
             Ok(markers.map_or(Value::Null, |markers| json!(format!("{markers:?}"))))
         }
         "playback.connection" => json(connection::state(api)),
@@ -569,8 +569,7 @@ fn a_file_has_every_marker_the_server_lists() {
             headers: &[],
             stop: &Stop::default(),
         };
-        let file = arguments(json!({ "file": "7" }));
-        let markers = markers::of_file(api, &file).ok().flatten().unwrap();
+        let markers = markers::of_file(api, "7").ok().flatten().unwrap();
         [
             MarkerKind::Intro,
             MarkerKind::Credits,

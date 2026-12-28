@@ -3,9 +3,6 @@ using Bale.Core;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
-using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Input;
 
 namespace Bale.Xbox;
 
@@ -31,8 +28,6 @@ public sealed partial class PlayerPage
     private bool _bufferingEnded;
     // A quality or track change remounts: its loading is a reload, not a seek.
     private bool _remounting;
-    private BufferingQualityNotice? _bufferingNotice;
-    private BufferingPillKind? _bufferingPillShown;
 
     /// <summary>Who to tell about one adopted plan when it stops playing.</summary>
     private sealed class BufferingPlanRecord(PlaybackPlanRecord plan, int networkChanges)
@@ -51,8 +46,6 @@ public sealed partial class PlayerPage
         Output = OnBufferingOutput,
         MeasuredThroughputKbps = MeasuredPlanThroughput,
     };
-
-    private bool BufferingPillVisible => _bufferingPillShown is not null;
 
     /// <summary>
     /// The playing plan's media rate so far, or null (a network change, or too little to measure): the controller's
@@ -124,16 +117,17 @@ public sealed partial class PlayerPage
         EndBufferingPlan();
     }
 
-    /// <summary>OnTick: measure, report the backend's state, fire the controller's timers, draw the pill and notice.</summary>
-    private void UpdateBufferingQuality()
+    /// <summary>OnTick: measure, report the backend's state, fire the controller's timers, show the pill.</summary>
+    /// <param name="isOutranked">
+    /// Options, Up Next or the error screen covers the pill (TvPlayerScreen.kt hudOpen || showNextUp), or an intro, recap or credits
+    /// pill stands before it (bufferingPillBlocked).
+    /// </param>
+    private void UpdateBufferingQuality(bool isOutranked)
     {
         try
         {
             if (_bufferingController is not { } controller) return;
-            // Options, Up Next or the error screen covers the pill (TvPlayerScreen.kt hudOpen || showNextUp), and
-            // the intro, recap and credits skip pills outrank it (bufferingPillBlocked).
-            controller.SetCompetingPillVisible(OptionsOpen || UpNextVisible || ErrorVisible
-                || SkipPillVisible);
+            controller.SetCompetingPillVisible(isOutranked);
             if (_active && !_leaving && !_suspended && _attempt is { } attempt) UpdateBufferingSignals(attempt);
             _bufferingClock.Fire();
             UpdateBufferingUi();
@@ -202,15 +196,12 @@ public sealed partial class PlayerPage
                 case BufferingReplanOutput replan:
                     _ = RunBufferingReplanAsync(replan.Request);
                     break;
-                case BufferingPillShownOutput shown:
-                    Log.Info("player: buffering pill " + (shown.Kind == BufferingPillKind.Prompt ? "prompt" : "undo"));
-                    UpdateBufferingUi();
-                    // TvBufferingPillCard: it takes focus once as it appears, unless a scrub owns it.
-                    if (!_scrub.Active) FocusBufferingPill();
+                case BufferingPillShownOutput:
+                    // It takes the focus once as it appears.
+                    if (_bufferingController is { } controller) _face?.ShowQualityPill(controller, hasCome: true);
                     break;
                 case BufferingNoticeOutput notice:
-                    Log.Info("player: buffering notice " + (notice.Notice == BufferingQualityNotice.Lowered ? "lowered" : "cant_lower"));
-                    _bufferingNotice = notice.Notice;
+                    _face?.ShowQualityNotice(notice.Notice);
                     break;
                 case BufferingSummaryOutput summary:
                     SendPlanSummary(summary.Summary);
@@ -289,7 +280,7 @@ public sealed partial class PlayerPage
             Pause(attempt);
             DisposeSubtitles();
             DisposeMount(attempt);
-            play.Take(answer);
+            TakePlan(attempt, answer);
             // The viewer's newest seek made while the replan was in flight, when the new plan can start there.
             var resume = TakeReplanSeek(play.Plan, position);
             attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(play.Plan, resume);
@@ -303,7 +294,7 @@ public sealed partial class PlayerPage
             await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(play.Plan,
                 timeline.PlayerForSource(resume) ?? timeline.PlayerStartSeconds), paused);
             await OpenedReplacementAsync(attempt);
-            UpdateTrackValues();
+            ShowTracks();
         }
         catch (OperationCanceledException) when (current?.Cancellation.IsCancellationRequested != false)
         {
@@ -383,114 +374,21 @@ public sealed partial class PlayerPage
         catch (Exception ex) { LogFailure("plan summary", ex); }
     }
 
-    // ---- Pill and notice ----
+    // ---- The pill, which the face shows ----
 
     private void UpdateBufferingUi()
     {
-        var now = Environment.TickCount64;
-        UpdateBufferingNotice();
-        UpdateBufferingPill(now);
+        if (_bufferingController is { } controller) _face?.ShowQualityPill(controller, hasCome: false);
     }
 
-    /// <summary>
-    /// The display-only notice (BufferingQualityNoticeSlot.kt) waits while the version notice's toast shows or something
-    /// covers the player, then shows once as a toast for the toast's own time (TM-17).
-    /// </summary>
-    private void UpdateBufferingNotice()
+    /// <param name="answer">0: the pill's main button. 1: the one that keeps the quality. 2: Back, which the prompt takes for that one too.</param>
+    private void AnswerBufferingPill(long answer)
     {
-        if (_bufferingNotice is not { } notice || !_active || _leaving || VersionToastShowing
-            || ErrorVisible || OptionsOpen || UpNextVisible) return;
-        _bufferingNotice = null;
-        Toasts.Show(notice == BufferingQualityNotice.Lowered
-            ? BufferingQualityController.LoweredNotice : BufferingQualityController.CantLowerNotice);
-    }
-
-    private void UpdateBufferingPill(long now)
-    {
-        var pill = _bufferingController?.Pill;
-        if (pill is null || !_active || _leaving)
-        {
-            HideBufferingPill();
-            return;
-        }
-        _bufferingPillShown = pill.Kind;
-    }
-
-    private void HideBufferingPill()
-    {
-        if (!BufferingPillVisible) return;
-        var hadFocus = BufferingPillHasFocus();
-        _bufferingPillShown = null;
-        if (!hadFocus) return;
-        _overlayFocus = OverlayFocus.None;
-        // Focus goes back where the player keeps it: the controls if they are up, else the page.
-        if (_controls.Visible) FocusControl("play-pause");
-        else Focus(FocusState.Programmatic);
-    }
-
-    private bool BufferingPillHasFocus() => _overlayFocus is OverlayFocus.Primary or OverlayFocus.Keep;
-
-    /// <summary>Focus on the pill's primary action; false when no pill is showing.</summary>
-    private bool FocusBufferingPill()
-    {
-        if (!BufferingPillVisible) return false;
-        FocusOverlay(OverlayFocus.Primary);
-        return true;
-    }
-
-    /// <summary>Back on a visible pill: the prompt answers Keep quality, the undo pill only hides.</summary>
-    private bool BackClosesBufferingPill()
-    {
-        if (!BufferingPillVisible || _bufferingController is not { } controller || !controller.Back()) return false;
+        if (_bufferingController is not { } controller) return;
+        if (answer == 0) controller.SelectPrimary();
+        else if (answer == 1) controller.SelectKeep();
+        else controller.Back();
         UpdateBufferingUi();
-        return true;
-    }
-
-    private void OnBufferingPrimaryClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            _bufferingController?.SelectPrimary();
-            UpdateBufferingUi();
-        }
-        catch (Exception ex) { LogFailure("buffering primary", ex); }
-    }
-
-    private void OnBufferingSecondaryClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            _bufferingController?.SelectKeep();
-            UpdateBufferingUi();
-        }
-        catch (Exception ex) { LogFailure("buffering secondary", ex); }
-    }
-
-    /// <summary>Left/Right move between the actions and never leave the card; Up stays; Down brings up the controls.</summary>
-    private void OnBufferingPillKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        try
-        {
-            switch (e.Key)
-            {
-                case VirtualKey.Left or VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft:
-                    e.Handled = true;
-                    FocusOverlay(OverlayFocus.Primary);
-                    break;
-                case VirtualKey.Right or VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight:
-                    e.Handled = true;
-                    if (_bufferingPillShown == BufferingPillKind.Prompt) FocusOverlay(OverlayFocus.Keep);
-                    break;
-                case VirtualKey.Up or VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp:
-                    e.Handled = true;
-                    break;
-                case VirtualKey.Down or VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown:
-                    e.Handled = true;
-                    ShowControls();
-                    break;
-            }
-        }
-        catch (Exception ex) { LogFailure("buffering pill input", ex); }
     }
 
 #if DEBUG_SERVER

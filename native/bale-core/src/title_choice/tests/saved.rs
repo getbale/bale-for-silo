@@ -1,7 +1,7 @@
 //! What the server keeps of a pick, and how long a pick stays over the server's own answers.
 
 use super::*;
-use crate::track_preferences::{PlayedTitle, player_write_for};
+use crate::track_preferences::{PlayedTitle, PlayerTrackPick, player_write_for};
 
 #[test]
 fn page_auto_reset_outlives_its_write_until_the_same_items_effective_audio_changes() {
@@ -185,15 +185,19 @@ fn a_pick_in_the_player_saves_what_the_same_pick_on_the_page_does() {
         let selected =
             json!({ (kind): { "id": format!("file:42:{kind}:{index}"), "index": index } });
         let plan = json!({ "source": { "media_file_id": "42" }, "selected_tracks": selected, "subtitle": { "inventory": inventory } });
-        let pick = json!({ "kind": kind, "index": index, "file_id": "42" });
+        let pick = PlayerTrackPick {
+            kind: serde_json::from_value(json!(kind)).unwrap(),
+            index,
+            file_id: "42".to_owned(),
+        };
         let title = PlayedTitle {
-            owner_id: Some("show"),
+            owner_id: Some("show".to_owned()),
             versions: detail.versions(),
         };
         let write = player_write_for(
-            title,
+            &title,
             &serde_json::from_value(plan).unwrap(),
-            &serde_json::from_value(pick).unwrap(),
+            &pick,
             Some("42"),
         );
         let mut write = serde_json::to_value(write.unwrap()).unwrap();

@@ -24,7 +24,7 @@ public class PlaybackStatsTests
     [InlineData(1250000, "1.3 Mbps")]
     [InlineData(151300000, "151.3 Mbps")]
     public void BitrateMatchesTheOfficialThresholdsAndRounding(long bps, string expected) =>
-        Assert.Equal(expected, PlaybackStats.FormatBitrate(bps));
+        Assert.Equal([("Network throughput", expected)], new PlaybackStats { EstimatedBandwidthBps = bps }.HudRows());
 
     [Theory]
     [InlineData("original_http", "Direct play", "Native Direct")]
@@ -55,7 +55,7 @@ public class PlaybackStatsTests
     [InlineData("", null)]
     [InlineData(null, null)]
     public void DecisionReasonsReadAsText(string? code, string? expected) =>
-        Assert.Equal(expected, PlaybackStats.DescribeDecisionReason(code));
+        Assert.Equal(expected is null ? [] : [expected], PlaybackStats.FromPlan(new() { DecisionReason = code }).Notes);
 
     [Fact]
     public void EveryServerDecisionReasonHasReadableText()
@@ -71,8 +71,8 @@ public class PlaybackStatsTests
         ];
         foreach (var code in codes)
         {
-            var text = PlaybackStats.DescribeDecisionReason(code);
-            Assert.False(string.IsNullOrEmpty(text), code);
+            var text = Assert.Single(PlaybackStats.FromPlan(new() { DecisionReason = code }).Notes);
+            Assert.NotEmpty(text);
             Assert.NotEqual(code.Replace('_', ' '), text);
         }
         Assert.Equal("Direct play", PlaybackStats.FromPlan(new PlaybackPlan
@@ -237,7 +237,7 @@ public class PlaybackStatsTests
             Delivery = "original_http", DecisionReason = "quality_device_limit",
             RequestedMediaFileId = requested, EffectiveMediaFileId = effective,
         };
-        Assert.Null(PlaybackStats.DescribeVersionSwap(plan, SwapFiles));
+        Assert.Equal(["above max resolution"], PlaybackStats.FromPlan(plan, files: SwapFiles).Notes);
         Assert.Equal("Direct play (above max resolution)", PlaybackStats.FromPlan(plan, files: SwapFiles).Decision);
     }
 
