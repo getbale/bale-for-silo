@@ -2,7 +2,6 @@
   "asks": [
     { "ask": "call", "call": "shell_comes" },
     { "ask": "attach", "page": 4, "kind": "title" },
-    { "ask": "session" },
     { "ask": "request", "page": 4, "is_on_screen": true, "is_current": false, "request": { "request": "page", "title": "Movies" } },
     { "ask": "closed", "page": 4 },
     { "ask": "take_focus" },

@@ -45,11 +45,6 @@ internal static unsafe partial class PagesWindow
         {
             case "call":
                 return Call(ask);
-#if DEBUG_SERVER
-            case "session":
-                Session.Follow();
-                break;
-#endif
             case "attach":
                 Attach(Page(ask), Text(ask, "kind")!);
                 break;

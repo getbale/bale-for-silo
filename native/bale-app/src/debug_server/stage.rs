@@ -3,6 +3,7 @@
 use serde_json::Value;
 
 use super::answer::Answer;
+use super::badges::Look;
 use super::screen::Place;
 use crate::host::Told;
 use crate::navigation::Event;
@@ -50,6 +51,8 @@ pub trait Stage {
     /// What the layer over the pages shows. None: it isn't there.
     fn layer(&self) -> Option<Value>;
     fn drawn(&self) -> Drawn;
+    /// How the pages draw the badges on their cards.
+    fn badges(&self) -> Look;
     /// Why what is on screen couldn't be opened.
     fn open_failure(&self) -> Option<String>;
     fn is_failing(&self, part: Part) -> bool;

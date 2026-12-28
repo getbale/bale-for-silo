@@ -71,9 +71,6 @@ struct Window {
     ui: UiThread,
     /// What a server gets to know of this Xbox.
     device: Option<SignInDevice>,
-    /// Whom the debug server goes by.
-    #[cfg(feature = "debug-probes")]
-    told: Option<session::Whose>,
     size: Size,
     /// The accent that the pages draw their focus with, as ARGB; before the first page comes, they have their own.
     highlight: Option<u32>,

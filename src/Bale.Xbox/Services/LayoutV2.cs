@@ -1,4 +1,3 @@
-using Bale.Core.Browse;
 using Bale.Core.Layout;
 using Windows.UI;
 using Windows.UI.Xaml;
@@ -12,9 +11,6 @@ namespace Bale.Xbox.Services;
 internal static class LayoutV2
 {
     internal static LayoutTokens Tokens => LayoutTokens.Xbox;
-
-    // The feeds request artwork in 1080p device pixels; layout tokens are in 540p effective pixels.
-    internal static ArtworkWidths LandingArtwork => ArtworkWidths.Tv1080 with { Backdrop = (int)Math.Ceiling(Tokens.BackdropWidth * 2) };
 
     internal static SolidColorBrush Surface { get; } = new(Color.FromArgb(255, 12, 13, 16));
     // XAML buttons don't inherit the page font, so every v2 button label names Inter Variable (ui-spec §2.2, Font).

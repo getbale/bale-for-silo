@@ -13,17 +13,6 @@
   "video_decode": []
  },
  "display_mode_text": "1920x1080@59.94Hz · SDR",
- "identity": {
-  "client_build": "9058",
-  "client_channel": "sideload",
-  "client_family": "tv",
-  "client_name": "Bale",
-  "client_version": "0.2.9058",
-  "device_id": "0123456789abcdef0123456789abcdef",
-  "device_model": "Xbox Series X",
-  "device_name": "Den",
-  "platform": "xbox"
- },
  "is_rav1g_warm": false,
  "rav1g": {
   "detail": "rav1g.dll usable (interface 4)",

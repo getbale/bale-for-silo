@@ -13,9 +13,6 @@ use crate::navigation::host::Call;
 pub enum Ask<'a> {
     /// Do something for the way between the pages: [`Answer`](crate::navigation::host::Answer).
     Call(Call),
-    /// The open login or its profile is another one, or there is none any more. The host has it from the session, for the debug
-    /// server.
-    Session,
     /// A page comes on screen. `kind`: which, as [`Target::kind`](crate::navigation::target::Target::kind) says it.
     Attach { page: u64, kind: &'a str },
     /// Something that a page wants of the host.
@@ -132,7 +129,6 @@ mod tests {
                 page: 4,
                 kind: &Target::Title(Title::default()).kind(),
             },
-            Ask::Session,
             Ask::Request {
                 page: 4,
                 is_on_screen: true,

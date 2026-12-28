@@ -15,6 +15,8 @@ pub struct Shown {
     /// The player or what the debug server has in its place.
     pub has_player: bool,
     pub is_fading: bool,
+    /// Physical pixels to an epx.
+    pub scale: f32,
     /// The element that has the pages has the window's focus.
     pub has_focus: bool,
 }
@@ -28,6 +30,7 @@ pub fn shown() -> Option<Shown> {
             page: page.map(|page| page.app),
             handle: page.and_then(|page| page.handle),
             has_player: window.stage.has_player(),
+            scale: window.size.scale,
             has_focus: window.focus.has_element(),
             ..Shown::default()
         }

@@ -178,6 +178,8 @@
 //! gone: `bale_ui_stats`, `bale_ui_trueline`, `bale_app_describe`, `_overlays_describe`, `_shell_stats`, `_shell_fail`, `_fail_opens`,
 //! `_fail_next_call`, `bale_app_window_describe`, `_test_connection` and `_describe_connection`. `bale_debug_server_measure` is for the
 //! host's sample of Home, and `bale_player_debug_read` only has the subtitles left: `bale_player_debug_read_subtitles`.
+//! ABI 124: the host has no session any more, not even for the debug server: `bale_core_app_client`, the window's `session`, the
+//! console's `identity` and the calls `app.known` and `look.known` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

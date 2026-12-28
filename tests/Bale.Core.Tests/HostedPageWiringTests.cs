@@ -7,7 +7,6 @@ public sealed class HostedPageWiringTests
 {
     private static readonly string Page = Read("Services/HostedPage.cs");
     private static readonly string Calls = Read("Services/PagesWindow.Calls.cs");
-    private static readonly string Session = Read("Services/Session.cs");
 
     /// <summary>host.rs's requests that reach the host: what a screen reader reads. The others are Rust's own.</summary>
     [Theory]
@@ -32,18 +31,15 @@ public sealed class HostedPageWiringTests
 
     /// <summary>
     /// Who is signed in, on which server and with which profile is decided in Rust alone (native/bale-app/src/session_calls, with
-    /// its tests): the app's client is made from the session that is open there, and goes with it.
+    /// its tests): nothing here signs in, nor has a client.
     /// </summary>
     [Fact]
-    public void TheClientFollowsTheOpenSession()
+    public void NobodySignsInHere()
     {
-        InOrder(Read("Services/PagesWindow.Asks.cs"), "case \"session\":", "Session.Follow();");
-        InOrder(Method(Session, "internal static void Follow("), "Client = SiloClient.OfApp(before,", "if (!ReferenceEquals(before, Client)) before?.Dispose();");
-        var client = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SiloClient.AppPages.cs.txt"));
-        // The same login with another profile: what was read for the one before isn't the next one's.
-        InOrder(Method(client, "public static SiloClient? OfApp("), "return null;", "IsSameAs(native)", "native.Dispose();", "before.ForgetReadChoices();", "return before;");
         foreach (var change in new[] { ".SignIn(", ".UseProfile(", ".ForgetSession(", ".SignOutAsync(", ".RestoreSession(", "new SiloClient(" })
-            Assert.DoesNotContain(change, Page + Calls + Session);
+            Assert.DoesNotContain(change, Page + Calls);
+        Assert.DoesNotContain("SiloClient", string.Concat(Directory
+            .GetFiles(Path.Combine(AppContext.BaseDirectory, "xbox-src"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText)));
     }
 
     [Fact]

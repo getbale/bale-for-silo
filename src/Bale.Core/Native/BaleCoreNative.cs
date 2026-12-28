@@ -115,7 +115,6 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(Connection.ClientIdentity))]
 [JsonSerializable(typeof(SavedAccountDto[]))]
 [JsonSerializable(typeof(KnownListDto))]
-[JsonSerializable(typeof(KnownSessionDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]
 [JsonSerializable(typeof(string[][]))]
 [JsonSerializable(typeof(PageSectionsOptions))]

@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 
 use bale_app::debug_server::answer::Answer;
+use bale_app::debug_server::badges::Look;
 use bale_app::debug_server::screen::Place;
 use bale_app::debug_server::stage::{Drawn, Notice, Part, Stage, Staged};
 use bale_app::host::Told;
@@ -111,6 +112,14 @@ impl Stage for OnScreen {
             pane,
             app_memory: MemoryManager::AppMemoryUsage().ok(),
             handles: counted.is_ok().then_some(handles),
+        }
+    }
+
+    fn badges(&self) -> Look {
+        let session = session::open();
+        Look {
+            preferences: session.and_then(|session| session.memory.look.known().1.badges),
+            scale: window().scale.into(),
         }
     }
 

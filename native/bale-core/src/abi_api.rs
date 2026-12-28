@@ -231,8 +231,6 @@ fn ask_server(session: &ApiSession, start: &Start, api: Api) -> Result<Answer, F
             &memory.calendar_art,
             &arguments(start)?,
         )?),
-        #[cfg(feature = "debug-probes")]
-        "look.known" => plain(&memory.look.known().1.badges),
         "device.capability" => plain(&account_calls::device::capability(api)?),
         "device.start" => plain(&account_calls::device::start(api, &arguments(start)?)?),
         "device.poll" => plain(&account_calls::device::poll(api, &arguments(start)?)?),
@@ -311,19 +309,11 @@ pub unsafe extern "C" fn bale_core_api_open(json: *const u8, json_len: usize) ->
     Arc::into_raw(Arc::new(session))
 }
 
-/// The session of the server that the app works with (app_session.rs), as another reference to it that the caller closes
-/// likewise. Null when there is none.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_app_client() -> *const ApiSession {
-    let client = crate::app_session::here().and_then(|app| app.client());
-    client.map_or(std::ptr::null(), Arc::into_raw)
-}
-
 /// Releases the caller's session. Calls under way keep it until they end.
 ///
 /// # Safety
 ///
-/// A non-null `session` must come from [`bale_core_api_open`] or [`bale_core_app_client`] and be closed once.
+/// A non-null `session` must come from [`bale_core_api_open`] and be closed once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_core_api_close(session: *const ApiSession) {
     if !session.is_null() {

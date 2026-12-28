@@ -77,8 +77,6 @@ pub unsafe extern "C" fn bale_app_window_open(
                 assets: assets.into(),
                 ui: UiThread::current()?,
                 device: None,
-                #[cfg(feature = "debug-probes")]
-                told: None,
                 size,
                 highlight: None,
                 stage: Stage::new(container.cast::<ContainerVisual>()?),

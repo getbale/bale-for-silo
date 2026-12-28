@@ -171,7 +171,9 @@ impl State {
             ("hls-resumes", self.hls_resumes),
             ("hls-given-up", self.hls_given_up),
         ];
-        numbers.map(|(name, number)| format!("{name}: {number}\n")).concat()
+        numbers
+            .map(|(name, number)| format!("{name}: {number}\n"))
+            .concat()
     }
 }
 

@@ -110,7 +110,6 @@ const HOSTS: &[&str] = &[
     "/mem-pressure",
     "/memprobe",
     "/output-depth",
-    "/overlays",
     "/playtest",
     "/playtest-engine",
     "/playtest-ffmpeg",

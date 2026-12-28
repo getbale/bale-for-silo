@@ -14,6 +14,7 @@ use super::stage::Stage;
 use super::*;
 use crate::player_flow::debug::Command;
 
+mod badges;
 mod drawn;
 mod player;
 mod samples;

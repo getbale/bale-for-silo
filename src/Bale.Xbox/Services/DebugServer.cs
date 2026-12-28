@@ -80,8 +80,6 @@ namespace Bale.Xbox.Services;
 ///                         grain=dav1d|d3d11|off|on|default (production default=GPU, on/dav1d=dav1d; off=export-only; wrapper 2.1.0-bale.10+)
 ///   GET  /layout          active and saved layout previews
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
-///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
-///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
 ///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
 ///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
@@ -256,10 +254,6 @@ internal sealed partial class DebugServer
 
             case ("POST", "/layout"):
                 return ("200 OK", $"layout: {NoXamlMenus}\n");
-
-            case ("GET", "/overlays"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
-                return ("200 OK", await DebugCardOverlays.DescribeAsync());
 
             case ("GET", "/reentry"):
             case ("POST", "/reentry"):

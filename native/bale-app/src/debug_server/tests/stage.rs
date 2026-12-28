@@ -2,8 +2,10 @@
 
 use std::mem::take;
 
+use bale_core::card_overlay::CardOverlayPreferencesData;
 use serde_json::{Value, json};
 
+use crate::debug_server::badges::Look;
 use crate::debug_server::screen::Place;
 use crate::debug_server::stage::{Drawn, Notice, Part, Stage};
 use crate::host::Told;
@@ -19,6 +21,7 @@ pub struct FakeStage {
     pub has_shell: bool,
     pub layer: Option<Value>,
     pub drawn: Drawn,
+    pub badges: Option<CardOverlayPreferencesData>,
     pub open_failure: Option<&'static str>,
     pub failing: Vec<Part>,
     pub trueline: Option<&'static str>,
@@ -79,6 +82,13 @@ impl Stage for FakeStage {
 
     fn drawn(&self) -> Drawn {
         self.drawn.clone()
+    }
+
+    fn badges(&self) -> Look {
+        Look {
+            preferences: self.badges.clone(),
+            scale: 2.0,
+        }
     }
 
     fn open_failure(&self) -> Option<String> {

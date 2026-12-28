@@ -1,4 +1,4 @@
-//! What C# asks: the app what it is to a server, the debug server the rest. As JSON: the question is `{"ask": name, ...}`, the
+//! What C# asks for the debug server. As JSON: the question is `{"ask": name, ...}`, the
 //! answers are those of tests/data/console.json, which the .NET tests hold the C# code to (ConsoleFactsTests).
 
 use serde_json::{Value, json};
@@ -18,7 +18,6 @@ impl Console {
                 "is_usable": self.is_rav1g_usable(),
                 "detail": self.rav1g_detail(),
             }),
-            "identity" => json!(self.identity()?),
             "display_hdr" => json!(self.display_hdr()),
             "display_mode_text" => json!(self.display_mode_text()),
             #[cfg(feature = "debug-probes")]

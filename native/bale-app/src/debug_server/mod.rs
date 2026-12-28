@@ -4,6 +4,7 @@
 
 pub mod answer;
 pub mod artwork_loads;
+pub mod badges;
 mod connection;
 pub mod drawn;
 mod faults;
@@ -137,6 +138,7 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("POST", "/toast") => samples::toast(&request.query, around),
         (_, "/speed") => connection::answer(request, around),
         ("GET", "/storage") => readings::storage(&request.query),
+        ("GET", "/overlays") => badges::answer(&request.query, around),
         ("GET", "/tree") => look::is_gone("tree"),
         ("POST", "/goto") => look::is_gone("goto"),
         ("POST", "/type") => press::text(request.query.get("text").unwrap_or_default(), around),

@@ -17,8 +17,6 @@ use bale_core::app_session::{self, Listener, News};
 use bale_core::app_storage;
 use bale_core::connection_speed::Why;
 use bale_core::sign_in::SignIn;
-#[cfg(feature = "debug-probes")]
-use bale_core::sign_in::Viewer as WhoActs;
 use ui::log;
 use ui::win::UiThread;
 
@@ -30,10 +28,6 @@ use crate::abi::player;
 use crate::console;
 
 pub struct Session;
-
-/// The login that is open and who acts with it, by their numbers. Another viewer has others.
-#[cfg(feature = "debug-probes")]
-pub type Whose = Option<(u64, Option<WhoActs>)>;
 
 /// Everything that is signed in, or made up.
 pub fn sessions() -> Sessions {
@@ -197,8 +191,6 @@ pub fn finish(done: Done) -> Answer {
     for note in &done.notes {
         log::write(note);
     }
-    #[cfg(feature = "debug-probes")]
-    follow();
     for (page, told) in done.tells {
         tell(page, told);
     }
@@ -215,18 +207,6 @@ pub fn finish(done: Done) -> Answer {
         }
     }
     done.answer
-}
-
-/// Says to the host whom the debug server goes by now, when that is somebody else.
-#[cfg(feature = "debug-probes")]
-fn follow() {
-    let whose = open().map(|session| {
-        let viewer = session.sign_in().map(|sign_in| sign_in.known().viewer);
-        (session.id(), viewer)
-    });
-    if with(|window| window.told.replace(whose) != Some(whose)) == Some(true) {
-        super::ask(&Ask::Session);
-    }
 }
 
 // ---- What happens to it
@@ -269,8 +249,6 @@ fn login_over(sign_in: &Arc<SignIn>) {
         return;
     };
     let is_over = app.expire(sign_in);
-    #[cfg(feature = "debug-probes")]
-    follow();
     match is_over {
         Ok(true) => happen(Event::LoginOver),
         Ok(false) => {}
