@@ -1,0 +1,212 @@
+//! The end of a film, and the next episode.
+
+use std::collections::VecDeque;
+
+use super::bench::Bench;
+use super::plans::{self, Delivery};
+use crate::player_face::facts::Media;
+use crate::player_face::request::{NextPlay, Request};
+use crate::player_flow::films::{FilmNews, ForwardReads, Reads};
+use crate::player_flow::order::{Event, Leave};
+
+fn next() -> Request {
+    Request::PlayNext(Box::new(NextPlay {
+        title: plans::title(None),
+        launch: plans::launch(),
+        episode_number_end: None,
+    }))
+}
+
+#[test]
+fn a_film_that_ends_goes_back_to_the_page_behind() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.hear(FilmNews::Ended);
+    bench.assert_order(&[
+        "player: plan summary",
+        "controls FilmEnds",
+        "controls RecordReturn",
+        "film 1 close",
+        "ask stop session-1",
+        "LeaveWindow",
+    ]);
+    bench.pass(1_000);
+    assert!(bench.has_ended());
+}
+
+#[test]
+fn the_controls_can_go_on_from_the_end() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.world.controls_take = true;
+    bench.hear(FilmNews::Ended);
+    bench.pass(30_000);
+    bench.assert_never("controls RecordReturn");
+    bench.assert_never("film 1 close");
+    bench.assert_never("LeaveWindow");
+}
+
+#[test]
+fn a_skip_to_the_end_ends_the_film_where_it_is() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.world.controls_take = true;
+    bench.ask(Request::EndAt(plans::LENGTH));
+    bench.assert_order(&[
+        "film 1 pause",
+        "ask post 3600 paused",
+        "player: plan summary",
+    ]);
+    bench.assert_never("film 1 seek");
+    // From then on every place that is read is the end.
+    bench.pass(1_000);
+    assert!(bench.did("note 3600"));
+    bench.send(Event::Back);
+    bench.world.controls_take = false;
+    bench.send(Event::Back);
+    assert!(bench.did("ask stop session-1 3600"));
+}
+
+#[test]
+fn a_skip_to_the_end_drops_the_seek_that_waits() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.hold("film seek").ask(Request::SeekTo(900.0));
+    bench.ask(Request::SeekTo(1_800.0));
+    bench.ask(Request::EndAt(plans::LENGTH));
+    bench.let_go("film seek");
+    bench.pass(1_000);
+    bench.assert_never("film 1 seek 1800");
+    assert_eq!(bench.film().now.media, Media::Paused);
+}
+
+#[test]
+fn there_is_no_end_without_a_picture() {
+    let mut bench = Bench::default();
+    bench.world.obeys = false;
+    bench.send(Event::Loaded);
+    bench.ask(Request::EndAt(plans::LENGTH));
+    bench.assert_never("ask post 3600");
+}
+
+#[test]
+fn nothing_behind_the_place_is_the_films_end() {
+    let empty = Reads {
+        forward: Some(ForwardReads {
+            is_complete: true,
+            has_no_media: true,
+            ..ForwardReads::default()
+        }),
+        ..Reads::default()
+    };
+    // Its own end needs no words.
+    for (news, comes) in [(FilmNews::Broke, true), (FilmNews::Ended, false)] {
+        let mut bench = Bench::delivering(Delivery::Hls);
+        bench.world.obeys = false;
+        bench.send(Event::Loaded);
+        bench.film().reads = empty;
+        bench.hear(news);
+        let line = "player: HLS mount opened past the media's end (no media to the playlist's end); ending playback";
+        assert_eq!(bench.did(line), comes);
+        bench.assert_order(&["controls FilmEnds", "LeaveWindow"]);
+        bench.assert_never("error");
+        bench.assert_never("player: failed");
+        bench.assert_never("ask plan");
+    }
+}
+
+#[test]
+fn the_next_episode_takes_the_place_of_this_player() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.world.controls_take = true;
+    bench.hear(FilmNews::Ended);
+    // The card asks for what every start needs as soon as it is there.
+    bench.ask(Request::BeginStart);
+    bench.ask(next());
+    bench.assert_order(&[
+        "BeginNextHeadStart(",
+        "film 1 close",
+        "ask stop session-1",
+        "release idle",
+        "next film Some(",
+    ]);
+    bench.assert_never("LeaveWindow");
+    // The page behind hears nothing before the last episode ends.
+    bench.assert_never("controls RecordReturn");
+}
+
+#[test]
+fn an_episode_follows_without_a_head_start_too() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.ask(next());
+    assert!(bench.did("next film None"));
+}
+
+#[test]
+fn no_next_episode_follows_once_the_app_or_the_screen_was_left() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.send(Event::Suspend(Leave::Suspended));
+    bench.ask(next());
+    bench.assert_never("next film");
+    bench.send(Event::Resume {
+        is_in_background: false,
+    });
+    assert!(bench.did("LeaveWindow"));
+
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.hold("stop").ask(next());
+    bench.send(Event::LeaveScreen);
+    bench.let_go("stop");
+    bench.pass(1_000);
+    bench.assert_never("next film");
+    bench.assert_never("LeaveWindow");
+}
+
+#[test]
+fn an_episode_that_cannot_be_had_goes_back_to_the_page_behind() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.world.controls_take = true;
+    bench.hear(FilmNews::Ended);
+    bench.ask(Request::GiveUp);
+    assert!(bench.did("LeaveWindow"));
+    // The window then takes the player's page away.
+    bench.send(Event::LeaveScreen);
+    bench.assert_order(&["LeaveWindow", "film 1 close", "ask stop session-1"]);
+}
+
+/// The card goes, but the episode that was being read starts all the same.
+#[test]
+fn an_episode_read_during_back_still_starts_as_it_was() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.world.controls_take = true;
+    bench.hear(FilmNews::Ended);
+    bench.send(Event::Back);
+    assert!(bench.did("controls Back"));
+    bench.ask(next());
+    assert!(bench.did("next film"));
+}
+
+/// The start screen doesn't come back after a retry or a renewed session.
+#[test]
+fn a_visit_begins_once_as_it_was() {
+    let mut bench = Bench::default();
+    bench.send(Event::Loaded);
+    bench.pass(1_000);
+    assert!(bench.did("controls FilmBegan"));
+    bench.forget();
+    bench.end_session(None);
+    bench.pass(1_000);
+    assert!(bench.did("player: opened"));
+    bench.assert_never("controls FilmBegan");
+}
+
+/// What the controls ask for when the film ends is done before anything else.
+#[test]
+fn the_controls_wishes_at_the_end_come_first() {
+    let mut bench = Bench::playing(Delivery::Original);
+    let wishes = VecDeque::from([vec![Request::BeginStart, next()]]);
+    bench.world.controls_ask.insert("FilmEnds", wishes);
+    bench.world.controls_take = true;
+    bench.hear(FilmNews::Ended);
+    bench.assert_order(&[
+        "controls FilmEnds",
+        "BeginNextHeadStart(",
+        "next film Some(",
+    ]);
+}
