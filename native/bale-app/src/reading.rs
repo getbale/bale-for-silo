@@ -234,7 +234,10 @@ impl Items {
             Request::Names { names, append } => {
                 if !append {
                     self.names.clear();
-                    self.focused = Focused::Nothing;
+                    // A field isn't one of the list: it stays where the viewer types while its results come.
+                    if !matches!(self.focused, Focused::Field(_)) {
+                        self.focused = Focused::Nothing;
+                    }
                 }
                 self.names.extend_from_slice(names);
             }

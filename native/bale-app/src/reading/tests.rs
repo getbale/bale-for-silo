@@ -97,6 +97,28 @@ fn a_password_is_never_read() {
 }
 
 #[test]
+fn a_field_keeps_the_focus_while_its_results_come() {
+    let mut reading = on_a_page();
+    let field = Request::FocusedField {
+        name: "Search".into(),
+        text: "b".into(),
+        is_password: false,
+        takes_text: true,
+    };
+    says(&mut reading, 4, &field);
+    lists(&mut reading, &["Three"], false);
+    assert_eq!(reading.focused_name(), "Search");
+    let expected = [
+        "  List \"Home\"",
+        "  Item \"Three\"",
+        "* Edit \"Search\" = \"b\"",
+    ];
+    assert_eq!(shown(&reading), expected);
+    focuses(&mut reading, Some(0), "Three");
+    assert_eq!(shown(&reading)[1..], ["* Item \"Three\""]);
+}
+
+#[test]
 fn only_the_page_on_screen_is_read() {
     let mut reading = on_a_page();
     let title = |title: &str| Request::Page {
