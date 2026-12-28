@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
+using Bale.Core.Native;
 using Windows.Devices.Enumeration;
 using Windows.Foundation.Collections;
 using Windows.Foundation.Metadata;

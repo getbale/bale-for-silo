@@ -1,6 +1,7 @@
 #if DEBUG_SERVER
 using System.Globalization;
 using System.Text;
+using Bale.Core.Native;
 using Windows.System;
 
 namespace Bale.Xbox.Services;
