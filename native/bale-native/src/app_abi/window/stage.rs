@@ -6,7 +6,7 @@
 
 use ui::win::{ground, page_fade};
 use windows::UI::Composition::{
-    Compositor, ContainerVisual, LayerVisual, SpriteVisual, Visual, VisualCollection,
+    Compositor, ContainerVisual, SpriteVisual, Visual, VisualCollection,
 };
 use windows_core::{Interface, Result};
 use windows_numerics::Vector2;
@@ -43,9 +43,10 @@ pub struct PagePlace {
     ground: SpriteVisual,
     /// The accent's gradient, for a page that has it behind it.
     gradient: Option<SpriteVisual>,
-    /// The page in one picture. Composition applies the opacity of a fade to each visual on its own: a page's scrims would
-    /// fade over its backdrop instead of with it.
-    layer: LayerVisual,
+    /// The page itself. In XAML's window, composition applies the opacity of a fade to each visual on its own, so its parts fade
+    /// over each other; a `LayerVisual` around it changes nothing about that (measured on the Xbox, 2026-12-27). In a window
+    /// without XAML the page fades as one picture.
+    drawn: ContainerVisual,
 }
 
 impl PagePlace {
@@ -58,14 +59,14 @@ impl PagePlace {
             gradient: has_gradient
                 .then(|| compositor.CreateSpriteVisual())
                 .transpose()?,
-            layer: compositor.CreateLayerVisual()?,
+            drawn: compositor.CreateContainerVisual()?,
         };
         let parts = place.visual.Children()?;
         parts.InsertAtTop(&place.ground)?;
         if let Some(gradient) = &place.gradient {
             parts.InsertAtTop(gradient)?;
         }
-        parts.InsertAtTop(&place.layer)?;
+        parts.InsertAtTop(&place.drawn)?;
         place.resize(size)?;
         Ok(place)
     }
@@ -76,7 +77,7 @@ impl PagePlace {
         if let Some(gradient) = &self.gradient {
             gradient.SetSize(units)?;
         }
-        self.layer.SetSize(units)
+        Ok(())
     }
 
     /// Until it fades in.
@@ -90,9 +91,9 @@ impl PagePlace {
 
     /// An empty container for the page, in the place of what was drawn there.
     pub fn clear(&self) -> Result<ContainerVisual> {
-        let drawn = self.layer.Children()?;
+        let drawn = self.drawn.Children()?;
         drawn.RemoveAll()?;
-        let container = self.layer.Compositor()?.CreateContainerVisual()?;
+        let container = self.drawn.Compositor()?.CreateContainerVisual()?;
         drawn.InsertAtTop(&container)?;
         Ok(container)
     }
