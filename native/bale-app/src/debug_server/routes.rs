@@ -88,7 +88,6 @@ const ROUTES: &[&str] = &[
 const HOSTS: &[&str] = &[
     "/asstest",
     "/dts-probe",
-    "/engine-events",
     "/ffmpeg",
     "/frame-trace",
     "/gc",

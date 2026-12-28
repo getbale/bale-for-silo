@@ -1,6 +1,6 @@
 //! What the debug server changes of the next films' decoders, picture and frames: `ffmpeg-tune`, `rav1g-tune`, `av1-decoder`,
-//! `av1-claim`, `display-match`, `hdr`, `frame-log`, `engine-target` and `output-depth`. In memory only, and as in a viewer's
-//! build at first. An attempt reads them once, as it begins; those of the picture hold for the next film.
+//! `av1-claim`, `display-match`, `hdr`, `frame-log`, `engine-events`, `engine-target` and `output-depth`. In memory only, and as
+//! in a viewer's build at first. An attempt reads them once, as it begins; those of the picture hold for the next film.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -8,7 +8,7 @@ use bale_core::engine_output::Ceiling;
 use bale_core::film_opening::overrides::ForcedTarget;
 
 use super::Around;
-use super::answer::Answer;
+use super::answer::{Answer, FAILED};
 use super::av1::Av1Claim;
 use super::ffmpeg_tune::{FfmpegTune, on_off};
 use super::rav1g_tune::Rav1gTune;
@@ -32,6 +32,8 @@ pub struct Set {
     pretends_hdr: bool,
     /// The log has a line for each frame.
     logs_frames: bool,
+    /// The log has what the engine says, but for its clock. bale_gpu knows it too, and an open film's engine goes by it at once.
+    logs_engine_events: bool,
     /// `gpu-timing`: the statistics have the time of the tone map's stage. bale_gpu knows it too.
     pub times_stage: bool,
     target: EngineTarget,
@@ -169,6 +171,25 @@ pub fn frame_log(request: &Request, around: &impl Around) -> Answer {
     }
     let mode = on_off(films.read(|set| set.logs_frames));
     Answer::ok(format!("frame-log={mode}\n"))
+}
+
+pub fn engine_events(request: &Request, around: &impl Around) -> Answer {
+    let films = around.media().film_switches();
+    if !request.query.is_empty() {
+        let is_on = match only(request, "on") {
+            Some("1") => true,
+            Some("0") => false,
+            _ => return Answer::bad("usage: GET /engine-events[?on=1|0]\n"),
+        };
+        if let Err(why) = around.media().log_engine_events(is_on) {
+            let code = why.code();
+            return Answer::text(FAILED, format!("engine-events failed hr=0x{code:08X}\n"));
+        }
+        films.set(|set| set.logs_engine_events = is_on);
+        around.log(&format!("Debug engine-events: {}", on_off(is_on)));
+    }
+    let word = on_off(films.read(|set| set.logs_engine_events));
+    Answer::ok(format!("engine-events={word}\n"))
 }
 
 pub fn engine_target(request: &Request, around: &impl Around) -> Answer {

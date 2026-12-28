@@ -54,7 +54,7 @@ pub use films::{Film, OpenRequest, Screen, close, create, film};
 pub use parts::Reads;
 #[cfg(all(windows, feature = "debug-probes"))]
 pub use probes::Tuning;
-#[cfg(windows)]
-#[cfg(feature = "debug-probes")]
+#[cfg(all(windows, feature = "debug-probes"))]
 pub use shared::performance_counter;
+#[cfg(windows)]
 pub use shared::{Closed, Listener, Moment, Pointer, seconds};

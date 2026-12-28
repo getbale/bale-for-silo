@@ -27,13 +27,16 @@ impl NoGpu {
         }
     }
 
-    pub fn exception(self) -> String {
-        let code = match self {
+    pub fn code(self) -> i32 {
+        match self {
             Self::Library => 0x8013_1524_u32 as i32,
             Self::Function => 0x8013_1523_u32 as i32,
             Self::Refused(code) => code,
-        };
-        format!("{} 0x{code:08X}", self.exception_name())
+        }
+    }
+
+    pub fn exception(self) -> String {
+        format!("{} 0x{:08X}", self.exception_name(), self.code())
     }
 }
 

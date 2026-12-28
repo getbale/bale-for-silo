@@ -157,6 +157,7 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET" | "POST", "/display-match") => film_switches::display_match(request, around),
         ("GET" | "POST", "/hdr") => film_switches::hdr(request, around),
         ("GET" | "POST", "/frame-log") => film_switches::frame_log(request, around),
+        ("GET", "/engine-events") => film_switches::engine_events(request, around),
         ("GET" | "POST", "/engine-target") => film_switches::engine_target(request, around),
         ("GET" | "POST", "/output-depth") => film_switches::output_depth(request, around),
         ("GET" | "POST", "/mem") => memory::answer(request, around),

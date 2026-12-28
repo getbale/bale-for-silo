@@ -37,6 +37,47 @@ fn the_statistics_are_every_row() {
     assert_eq!(ask(&busy, "GET /stats"), said(UNAVAILABLE, "busy\n"));
 }
 
+// ---- What the engine says
+
+#[test]
+fn the_engines_events_are_logged() {
+    let around = Fake::default();
+    let events = |rest: &str| ask(&around, &format!("GET /engine-events{rest}"));
+    let (off, on) = ("engine-events=off\n", "engine-events=on\n");
+    assert_eq!(events(""), said(OK, off));
+    assert_eq!(events("?on=1"), said(OK, on));
+    assert_eq!(events(""), said(OK, on));
+    assert_eq!(events("?on=0"), said(OK, off));
+    let lines = ["Debug engine-events: on", "Debug engine-events: off"];
+    assert_eq!(log(&around), lines);
+    let told = ["log engine events true", "log engine events false"];
+    assert_eq!(*around.media.done.borrow(), told);
+    let usage = said(BAD_REQUEST, "usage: GET /engine-events[?on=1|0]\n");
+    for query in ["?on=", "?on=on", "?on=1&x=1", "?x=1"] {
+        assert_eq!(events(query), usage);
+    }
+    let twice = said(BAD_REQUEST, "query keys must appear at most once\n");
+    assert_eq!(events("?on=1&on=1"), twice);
+}
+
+#[test]
+fn a_library_that_cannot_log_events_leaves_the_switch() {
+    for (why, code) in [
+        (NoGpu::Library, "0x80131524"),
+        (NoGpu::Function, "0x80131523"),
+        (NoGpu::Refused(0x8000_FFFF_u32 as i32), "0x8000FFFF"),
+    ] {
+        let mut around = Fake::default();
+        around.media.no_gpu = Some(why);
+        let text = format!("engine-events failed hr={code}\n");
+        let failed = said(FAILED, &text);
+        assert_eq!(ask(&around, "GET /engine-events?on=1"), failed);
+        assert_eq!(log(&around), [""; 0]);
+        let off = said(OK, "engine-events=off\n");
+        assert_eq!(ask(&around, "GET /engine-events"), off);
+    }
+}
+
 // ---- The tone map's stage
 
 #[test]

@@ -85,6 +85,11 @@ impl Media for FakeMedia {
         self.no_gpu.map_or(Ok(()), Err)
     }
 
+    fn log_engine_events(&self, is_on: bool) -> Result<(), NoGpu> {
+        self.did(&format!("log engine events {is_on}"));
+        self.no_gpu.map_or(Ok(()), Err)
+    }
+
     fn bench_stage(&self, frames: u32) -> Result<String, NoGpu> {
         let report = format!("frames={frames}\r\n\n  4K: 1 ms\n");
         self.no_gpu.map_or(Ok(report), Err)

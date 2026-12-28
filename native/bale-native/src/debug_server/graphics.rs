@@ -9,7 +9,9 @@ use windows::Win32::Foundation::HMODULE;
 use crate::film::gpu::ENGINE_ABI;
 use crate::gpu_layer::{Export, Missing};
 use crate::gpu_library::{export, library};
-use crate::gpu_probes::{BenchFunctions, PeakFunctions, SubtitleEventFunctions, TimingFunctions};
+use crate::gpu_probes::{
+    BenchFunctions, EventFunctions, PeakFunctions, SubtitleEventFunctions, TimingFunctions,
+};
 
 const BENCH_BYTES: usize = 16 * 1024;
 const EVENT_BYTES: usize = 128 * 1024;
@@ -44,6 +46,18 @@ fn timing() -> Result<TimingFunctions, NoGpu> {
 pub fn time_stage(is_on: bool) -> Result<(), NoGpu> {
     // SAFETY: it takes any number, at any time.
     match unsafe { (timing()?.bale_tonemap_debug_timing_enable)(is_on.into()) } {
+        failed if failed < 0 => Err(NoGpu::Refused(failed)),
+        _ => Ok(()),
+    }
+}
+
+/// Every engine keeps what it says from now on, and the film's own thread writes it to the log (`film/probes.rs`).
+pub fn log_engine_events(is_on: bool) -> Result<(), NoGpu> {
+    static FOUND: OnceLock<Result<EventFunctions, NoGpu>> = OnceLock::new();
+    // SAFETY: the library is bale_gpu.dll, in the version whose functions these are.
+    let gpu = find(&FOUND, |export| unsafe { EventFunctions::find(export) })?;
+    // SAFETY: it takes any number, at any time.
+    match unsafe { (gpu.bale_gpu_engine_notify_log)(is_on.into()) } {
         failed if failed < 0 => Err(NoGpu::Refused(failed)),
         _ => Ok(()),
     }

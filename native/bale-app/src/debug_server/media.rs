@@ -34,6 +34,8 @@ pub trait Media {
     fn time_stage(&self, is_on: bool) -> Result<(), NoGpu>;
     /// bale_gpu's report of it, which takes seconds.
     fn bench_stage(&self, frames: u32) -> Result<String, NoGpu>;
+    /// bale_gpu keeps what the engines say, those that are open and those to come.
+    fn log_engine_events(&self, is_on: bool) -> Result<(), NoGpu>;
     /// The last so many pictures that came to the subtitles' layer, in lines.
     fn subtitle_events(&self, count: u32) -> Result<String, NoGpu>;
     /// A file of somebody's choice.

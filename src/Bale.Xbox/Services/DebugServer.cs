@@ -41,8 +41,6 @@ namespace Bale.Xbox.Services;
 ///                         (native/bale-core/src/language_names_table.rs)
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
-///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
-///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
 /// </summary>
 internal sealed partial class DebugServer
 {
@@ -102,17 +100,6 @@ internal sealed partial class DebugServer
             case ("GET", "/subtest"):
                 return await SubtitleProbeAsync(query.GetValueOrDefault("url"), query.GetValueOrDefault("route"), query.GetValueOrDefault("seconds"),
                     query.GetValueOrDefault("sidecar"), query.GetValueOrDefault("index"), query.GetValueOrDefault("show"));
-
-            case ("GET", "/engine-events"):
-                if (query.Count > 1 || query.Count == 1 && query.GetValueOrDefault("on") is not ("1" or "0"))
-                    return ("400 Bad Request", "usage: GET /engine-events[?on=1|0]\n");
-                if (query.Count == 1)
-                {
-                    var notifyHr = DebugEngineEventsSwitch.Set(query["on"] == "1");
-                    if (notifyHr < 0) return ("500 Internal Server Error", $"engine-events failed hr=0x{unchecked((uint)notifyHr):X8}\n");
-                    Log.Info($"Debug engine-events: {(DebugEngineEventsSwitch.Enabled ? "on" : "off")}");
-                }
-                return ("200 OK", $"engine-events={(DebugEngineEventsSwitch.Enabled ? "on" : "off")}\n");
 
             case ("POST", "/ffmpeg"):
                 var ffmpegMode = query.GetValueOrDefault("mode");

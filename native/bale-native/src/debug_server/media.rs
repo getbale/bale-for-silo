@@ -98,6 +98,10 @@ impl Media for Server {
         graphics::time_stage(is_on)
     }
 
+    fn log_engine_events(&self, is_on: bool) -> Result<(), NoGpu> {
+        graphics::log_engine_events(is_on)
+    }
+
     fn bench_stage(&self, frames: u32) -> Result<String, NoGpu> {
         graphics::bench_stage(frames)
     }

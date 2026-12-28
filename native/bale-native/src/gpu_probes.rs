@@ -40,6 +40,12 @@ functions! {
 }
 
 functions! {
+    EventFunctions {
+        bale_gpu_engine_notify_log: fn(u32) -> i32;
+    }
+}
+
+functions! {
     PeakFunctions {
         bale_tonemap_peak_read: fn(*mut tone_map_peak::Info) -> i32;
     }
@@ -171,6 +177,7 @@ mod tests {
         compare(TONE_MAP, PeakFunctions::SIGNATURES);
         compare(BENCH, BenchFunctions::SIGNATURES);
         compare(GPU, SubtitleEventFunctions::SIGNATURES);
+        compare(GPU, EventFunctions::SIGNATURES);
         compare(SOUND_PROBE, SoundProbeFunctions::SIGNATURES);
         let (output, variants) = SoundOutputFunctions::SIGNATURES.split_at(7);
         compare(SOUND_OUTPUT, output);
