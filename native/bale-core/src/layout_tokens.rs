@@ -861,6 +861,8 @@ pub fn compute(platform: LayoutPlatform) -> Result<LayoutTokensTable, LayoutErro
 }
 
 #[cfg(test)]
+mod spec_tests;
+#[cfg(test)]
 pub(crate) mod test_spec;
 
 #[cfg(test)]
