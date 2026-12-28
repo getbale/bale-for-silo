@@ -94,6 +94,20 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 7d began with what goes instead of moving (owner, 2026-12-27): `MediaPlayer` as the way out when the engine refuses a film, and the
 debug tools `present-engine`, `idle-test`, `player-backend` and `frame-delivery`. `frame-log` stays: the rav1g project reads its lines.
 
+### Step 9 in parts
+
+What is left of C# once the player is Rust asks Windows something, keeps something, or only serves XAML. The first two kinds move while
+the C# app still runs, so that the switch itself is small.
+
+| Part | What | Why there |
+|---|---|---|
+| 9a | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
+| 9b | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test | each of them goes from Rust to C# and often back to Rust today |
+| 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
+| 9d | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
+
+C# that only serves XAML (elements, focus helpers, Narrator's stand-ins, the memory collection around a film) isn't ported: it goes.
+
 ## The proof (step 0)
 
 The same clips from the same computer, on the same Xbox, in the test app without XAML and in Bale 0.2.9032.388. Nothing was
