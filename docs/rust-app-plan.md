@@ -1,6 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 6 and the player's first four parts (7a to 7d) are done; 7e is under way. When a step is done, its row gets the date and the readings. docs/rust-port.md
+Status: approved by the owner on 2026-12-26. Steps 0 to 6 and the player's first four parts (7a to 7d) are done; 7e is under way, and beside it a first part of
+step 9 (9a): what this Xbox can decode, show and pass on as sound, found out in Rust. When a step is done, its row gets the date and the readings. docs/rust-port.md
 holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
@@ -220,6 +221,9 @@ and 173 MiB (142, 601 and 176), half the keys 1.02 ms and at most 8.07. Tested o
 skips in a row, sound switched in place, text and picture subtitles, quality lowered after a stall, twelve seconds without a network, a film that
 fails twice and Retry, an episode running into the next, the Guide over a film, Bale left for Edge during a film. Not tested
 there: Dolby Vision, HDR output (our TV has none), a media remote. The app has 3,900 lines of C# less.
+
+0.2.9032.431 mends what Home's quicker start (6c) had brought: its cards were often drawn before the profile's badges were known, and got
+them three seconds later. In eight starts they had them at once, and the last picture came after 0.74 to 0.93 s.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
