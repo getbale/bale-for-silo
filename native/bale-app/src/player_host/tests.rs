@@ -25,6 +25,8 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
         Ask::CloseLayer,
         Ask::ShowPicture { film: 7 },
         Ask::HidePicture { film: 7 },
+        Ask::OpenError,
+        Ask::CloseError,
         Ask::DebugSettings,
         Ask::TakeHang,
         Ask::TakeSeekHang,
@@ -56,13 +58,21 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
             film: 7,
             format: 24,
         },
+        Ask::ObserveFrames {
+            film: 7,
+            observer: 4096,
+        },
+        Ask::NoteSeek {
+            film: 7,
+            runs: true,
+        },
         Ask::Smoothness {
             begins: "player: smoothness summary",
             ends: "Playback time: 1.0 s for 1.0 s of media",
             frame_rate: Some(24.0),
         },
     ];
-    assert_eq!(json!(asks), samples()["asks"]);
+    assert_eq!(json!(asks.to_vec()), samples()["asks"]);
 }
 
 #[test]

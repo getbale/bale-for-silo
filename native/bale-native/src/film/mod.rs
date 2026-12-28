@@ -44,4 +44,4 @@ pub use films::{Film, OpenRequest, Screen, close, create, film};
 #[cfg(windows)]
 pub use parts::Reads;
 #[cfg(windows)]
-pub use shared::{HostCalls, Moment, Pointer};
+pub use shared::{Closed, Listener, Moment, Pointer};

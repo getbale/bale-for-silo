@@ -9,6 +9,8 @@
     { "ask": "close_layer" },
     { "ask": "show_picture", "film": 7 },
     { "ask": "hide_picture", "film": 7 },
+    { "ask": "open_error" },
+    { "ask": "close_error" },
     { "ask": "debug_settings" },
     { "ask": "take_hang" },
     { "ask": "take_seek_hang" },
@@ -31,6 +33,8 @@
     { "ask": "film_comes" },
     { "ask": "rav1g_comes" },
     { "ask": "picture_there", "film": 7, "format": 24 },
+    { "ask": "observe_frames", "film": 7, "observer": 4096 },
+    { "ask": "note_seek", "film": 7, "runs": true },
     { "ask": "smoothness", "begins": "player: smoothness summary", "ends": "Playback time: 1.0 s for 1.0 s of media", "frame_rate": 24.0 }
   ],
   "answers": ["done", { "is": true }, { "is": false }, { "failed": -2147467259 }],

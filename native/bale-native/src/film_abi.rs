@@ -22,11 +22,51 @@ use windows_core::{IInspectable, Interface};
 
 use super::app_abi::give;
 use super::{E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, S_FALSE, text};
-use crate::film::{self, Film, HostCalls, Moment, OpenRequest, Pointer, Reads, Screen};
+use crate::film::notice::{News, Notice};
+use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Pointer, Reads, Screen};
 
 #[cfg(feature = "debug-probes")]
 #[path = "film_debug_abi.rs"]
 mod debug;
+
+/// The host's functions. They take a film's number and stay callable until the process ends.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct HostCalls {
+    log: Option<extern "C" fn(*const u8, usize)>,
+    notice: Option<extern "C" fn(*const Notice)>,
+    closed: Option<extern "C" fn(u64, i32, i32)>,
+}
+
+struct Host {
+    log: extern "C" fn(*const u8, usize),
+    notice: extern "C" fn(*const Notice),
+    closed: extern "C" fn(u64, i32, i32),
+}
+
+impl Host {
+    fn of(calls: HostCalls) -> Option<Self> {
+        Some(Self {
+            log: calls.log?,
+            notice: calls.notice?,
+            closed: calls.closed?,
+        })
+    }
+}
+
+impl Listener for Host {
+    fn log(&self, lines: &str) {
+        (self.log)(lines.as_ptr(), lines.len());
+    }
+
+    fn hear(&self, film: u64, news: News) {
+        news.give(film, self.notice);
+    }
+
+    fn closed(&self, film: u64, closed: Closed, held_device: bool) {
+        (self.closed)(film, closed as i32, held_device.into());
+    }
+}
 
 /// Where a film's reader begins, and which one it is.
 #[repr(C)]
@@ -93,10 +133,10 @@ fn begins(film: &Film, media: Media, login: Arc<dyn Login>, reading: &Reading) -
 pub unsafe extern "C" fn bale_film_create(calls: *const HostCalls, film: *mut u64) -> i32 {
     // SAFETY: the caller's promise.
     let (calls, film) = unsafe { (calls.as_ref(), film.as_mut()) };
-    let (Some(calls), Some(film)) = (calls, film) else {
+    let (Some(host), Some(film)) = (calls.copied().and_then(Host::of), film) else {
         return E_POINTER;
     };
-    guarded(|| match film::create(*calls) {
+    guarded(|| match film::create(Arc::new(host)) {
         Some(number) => {
             *film = number;
             OK
@@ -154,7 +194,9 @@ pub unsafe extern "C" fn bale_film_ask(
     };
     let ask = || {
         let question = serde_json::from_str::<Question>(json);
-        question.and_then(|question| film.ask(question, title)).ok()
+        film.ask(question.ok()?, title, |opening| {
+            serde_json::to_string(opening).ok()
+        })
     };
     // SAFETY: the caller's promise.
     unsafe { give(answer, answer_length, ask) }

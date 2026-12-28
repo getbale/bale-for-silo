@@ -20,7 +20,7 @@ use super::parts::{PlayingFile, Reads, Wants};
 use super::picture;
 #[cfg(feature = "debug-probes")]
 use super::probes::Tuning;
-use super::shared::{HostCalls, Moment, Shared, lock};
+use super::shared::{Listener, Moment, Shared, lock};
 use super::worker::{self, Command};
 
 /// One film, from its reader's opening to the host's close.
@@ -41,15 +41,15 @@ struct Asked {
 /// What the host knows only as the film opens.
 #[derive(Deserialize)]
 pub struct OpenRequest {
-    title: String,
-    subtitle: Option<String>,
+    pub title: String,
+    pub subtitle: Option<String>,
     /// The film's own stream of pictures for the subtitles, and where they go. 0: nowhere.
-    subtitle_stream: Option<i32>,
-    subtitle_token: u64,
-    caption_token: u64,
-    begins: f64,
+    pub subtitle_stream: Option<i32>,
+    pub subtitle_token: u64,
+    pub caption_token: u64,
+    pub begins: f64,
     #[cfg(feature = "debug-probes")]
-    tuning: Tuning,
+    pub tuning: Tuning,
 }
 
 /// The film's place on the screen: a visual of the page's, and its size in pixels.
@@ -67,12 +67,12 @@ pub fn turn() -> Turn {
 }
 
 /// A film that has nothing yet. Its number is never 0 and never comes twice: the subtitles know their film by it as well.
-/// None: a callback is missing, or there is no thread for it.
-pub fn create(calls: HostCalls) -> Option<u64> {
+/// None: there is no thread for it.
+pub fn create(listener: Arc<dyn Listener>) -> Option<u64> {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let ui = UiThread::current().ok()?;
     let number = LAST.fetch_add(1, Ordering::Relaxed) + 1;
-    let shared = Arc::new(Shared::new(number, calls, ui)?);
+    let shared = Arc::new(Shared::new(number, listener, ui));
     let film = Film {
         commands: worker::start(&shared)?,
         shared,
@@ -87,7 +87,7 @@ pub fn film(number: u64) -> Option<Film> {
     lock(&FILMS).get(&number).cloned()
 }
 
-/// Ends the film, whatever it is doing. The host hears no more news of it; `HostCalls::closed` tells it how far the close
+/// Ends the film, whatever it is doing. The host hears no more news of it; [`Listener::closed`] tells it how far the close
 /// is. Whether the next mount has to go without the library that hands over packets.
 pub fn close(number: u64) -> Option<bool> {
     let film = lock(&FILMS).remove(&number)?;
@@ -110,10 +110,10 @@ impl Film {
         self.send(Command::Read(reads));
     }
 
-    /// What the film will be opened with, for the host as JSON.
-    pub fn ask(&self, question: Question, title: &Title) -> serde_json::Result<String> {
+    /// Settles what the film will be opened with, and gives what `read` finds in that.
+    pub fn ask<T>(&self, question: Question, title: &Title, read: impl FnOnce(&Opening) -> T) -> T {
         let opening = question.answer(title.versions());
-        let answer = serde_json::to_string(&opening);
+        let answer = read(&opening);
         let file = title.version(question.file.as_deref());
         let file = file.map(|file| PlayingFile {
             audio: file.audio_tracks.clone(),

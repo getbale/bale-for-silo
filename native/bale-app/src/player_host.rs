@@ -40,6 +40,9 @@ pub enum Ask<'a> {
     HidePicture {
         film: u64,
     },
+    /// Makes the element for an error screen, above the film, and lends its visual (`bale_player_open_error`).
+    OpenError,
+    CloseError,
     /// The debug server's switches (`bale_player_debug_settings`).
     #[cfg(any(test, feature = "debug-probes"))]
     DebugSettings,
@@ -105,6 +108,19 @@ pub enum Ask<'a> {
     PictureThere {
         film: u64,
         format: u32,
+    },
+    /// bale_gpu's own observer of its samples, by its address. The page reads it, and destroys it before the film's picture
+    /// goes.
+    #[cfg(any(test, feature = "debug-probes"))]
+    ObserveFrames {
+        film: u64,
+        observer: u64,
+    },
+    /// A seek runs in it, or is over: the frames of one don't count.
+    #[cfg(any(test, feature = "debug-probes"))]
+    NoteSeek {
+        film: u64,
+        runs: bool,
     },
     /// Its engine is closed. The line about how smoothly it played, but for what only .NET read of the decoders, which goes
     /// between the two.
