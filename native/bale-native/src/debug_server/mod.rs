@@ -1,6 +1,7 @@
 //! The debug server (`bale_app::debug_server`): what of it needs Windows. One thread listens, and each request has one of its own,
 //! so that a command that takes long keeps no other from its answer. For a console on a trusted network: it has no sign-in.
 
+mod going;
 pub mod host;
 mod injector;
 mod listener;
@@ -16,6 +17,7 @@ use bale_app::debug_server::Around;
 use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::history::{History, player_step};
 use bale_app::debug_server::keys::Input;
+use bale_app::debug_server::network_limits::NetworkLimits;
 use bale_app::debug_server::request::Request;
 use bale_app::debug_server::screen::Screen;
 use ui::win::{UiThread, ms_since_process_start};
@@ -25,10 +27,16 @@ use crate::app_log;
 
 /// What `navlog` tells.
 static HISTORY: History = History::new();
+static NETWORK_LIMITS: NetworkLimits = NetworkLimits::new();
 
 /// An entry for `navlog`: ids and names only. From any thread.
 pub fn note(kind: &str, detail: &str) {
     HISTORY.add(app_log::utc_now(), kind, detail);
+}
+
+/// `network-limits`, which every attempt goes by.
+pub fn network_limits() -> &'static NetworkLimits {
+    &NETWORK_LIMITS
 }
 
 /// What the log is told of the player belongs in the history too.
@@ -77,6 +85,10 @@ impl Around for Server {
 
     fn artwork_loads(&self, clears: bool) -> Result<String, Answer> {
         ui_thread::ask(&self.ui, move || notes::artwork_loads(clears))
+    }
+
+    fn network_limits(&self) -> &NetworkLimits {
+        &NETWORK_LIMITS
     }
 
     fn now_ms(&self) -> u64 {

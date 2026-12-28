@@ -1,11 +1,15 @@
 use std::cell::{Cell, RefCell};
+use std::sync::{Arc, Mutex};
 
 use bale_core::app_log::Moment;
+use bale_core::catalog::title::Title;
 
 use super::answer::{BAD_REQUEST, FAILED, OK, TIMEOUT};
+use super::going::{Act, NoTitle, Scene};
 use super::keys::{Button, Key};
 use super::screen::{Focus, Place};
 use super::*;
+use crate::player_flow::debug::Command;
 
 const NOW: Moment = Moment {
     ticks: 0,
@@ -14,6 +18,8 @@ const NOW: Moment = Moment {
 
 #[derive(Default)]
 struct Fake {
+    way: Mutex<()>,
+    limits: NetworkLimits,
     history: History,
     asked: RefCell<Vec<String>>,
     has_no_host: bool,
@@ -26,6 +32,29 @@ struct Fake {
     clock: Cell<u64>,
     /// How often the player's rows were read.
     rows_read: Cell<u32>,
+}
+
+/// Going somewhere has tests of its own (going/tests.rs).
+impl Window for Fake {
+    fn way(&self) -> &Mutex<()> {
+        &self.way
+    }
+
+    fn scene(&self, _: u64) -> Result<Scene, Answer> {
+        Ok(Scene::default())
+    }
+
+    fn act(&self, _: Act, _: u64) -> Result<(), Answer> {
+        Ok(())
+    }
+
+    fn command_player(&self, _: u64, _: Command, _: u64) -> Option<Answer> {
+        None
+    }
+
+    fn read_title(&self, _: u64, _: &str, _: u64) -> Result<Arc<Title>, NoTitle> {
+        Err(NoTitle::Failed)
+    }
 }
 
 impl Around for Fake {
@@ -63,6 +92,10 @@ impl Around for Fake {
 
     fn artwork_loads(&self, clears: bool) -> Result<String, Answer> {
         Ok(format!("clears={clears}\n"))
+    }
+
+    fn network_limits(&self) -> &NetworkLimits {
+        &self.limits
     }
 
     fn now_ms(&self) -> u64 {
@@ -354,4 +387,54 @@ fn the_pictures_of_the_last_pages_are_read_and_cleared() {
     );
     let refused = said(BAD_REQUEST, "usage: POST /artwork-loads\n");
     assert_eq!(ask(&around, "POST /artwork-loads?x=1"), refused);
+}
+
+#[test]
+fn the_commands_that_go_somewhere_are_answered_here() {
+    let around = Fake::default();
+    let nobody = said("409 Conflict", "no profile selected\n");
+    for target in ["home", "open?id=a", "play?id=a", "play-url?url=http://a/b"] {
+        assert_eq!(ask(&around, &format!("POST /{target}")), nobody);
+    }
+    assert_eq!(
+        noted(&around),
+        [
+            "command home HTTP=409 focus=none",
+            "command open content=a HTTP=409 focus=none",
+            "command play content=a HTTP=409 focus=none",
+            "command play-url [redacted-url] HTTP=409 focus=none",
+        ]
+    );
+    let routes = said(NOT_FOUND, &routes::unknown());
+    assert_eq!(ask(&around, "GET /home"), routes);
+    assert!(around.asked.borrow().is_empty());
+}
+
+#[test]
+fn the_network_limits_are_read_and_set() {
+    let around = Fake::default();
+    let mode = |mode: &str| {
+        let text = format!("Network limits: {mode}; applies to the next playback attempt\n");
+        said(OK, &text)
+    };
+    assert_eq!(ask(&around, "GET /network-limits"), mode("on"));
+    let refused = said(BAD_REQUEST, "network-limits requires mode=on|off|default\n");
+    for query in ["", "?mode=x", "?mode=", "?on=1", "?mode=off&x=1"] {
+        assert_eq!(
+            ask(&around, &format!("POST /network-limits{query}")),
+            refused
+        );
+    }
+    assert_eq!(ask(&around, "POST /network-limits?mode=off"), mode("off"));
+    assert_eq!(ask(&around, "GET /network-limits"), mode("off"));
+    assert_eq!(
+        ask(&around, "POST /network-limits?mode=default"),
+        mode("on")
+    );
+    ask(&around, "POST /play?id=a");
+    assert_eq!(ask(&around, "GET /network-limits"), mode("off"));
+    assert_eq!(
+        ask(&around, "PUT /network-limits"),
+        said(NOT_FOUND, &routes::unknown())
+    );
 }

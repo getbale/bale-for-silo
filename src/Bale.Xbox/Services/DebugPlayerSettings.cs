@@ -30,7 +30,6 @@ internal static class DebugPlayerSettings
             json.WriteBoolean("matches_frame_rate", DebugDisplayMatch.Enabled);
             json.WriteBoolean("forces_ffmpeg", DebugFfmpegPlayback.Mode == "direct");
             json.WriteString("delivery", DebugPlaybackDelivery.Mode);
-            json.WriteBoolean("ignores_limits", DebugNetworkLimits.Ignored);
             WriteClaims(json);
             json.WriteStartObject("overrides");
             tuning.WriteOverrides(json);

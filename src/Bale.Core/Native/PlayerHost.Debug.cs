@@ -3,8 +3,6 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using Bale.Core.Detail;
-using Bale.Core.Playback;
 
 namespace Bale.Core.Native;
 
@@ -152,17 +150,10 @@ public sealed unsafe partial class PlayerHost
         fixed (byte* json = settings) Marshal.ThrowExceptionForHR(bale_player_debug_settings(Id, json, (nuint)settings.Length));
     }
 
-    /// <summary>The next player opens with this file, which no server knows.</summary>
-    public static void DebugPrepare(ItemDetail title, byte[] file)
+    /// <summary>What the file is that plays without a server.</summary>
+    public void DebugProbed(ulong number, byte[] facts)
     {
-        fixed (byte* json = file)
-            Marshal.ThrowExceptionForHR(bale_player_debug_prepare(title.Files.Title, json, (nuint)file.Length));
-    }
-
-    /// <summary>What that file turned out to be.</summary>
-    public void DebugProbed(ulong number, ItemDetail title, byte[] probed)
-    {
-        fixed (byte* json = probed) bale_player_debug_probed(Id, number, title.Files.Title, json, (nuint)probed.Length);
+        fixed (byte* json = facts) Marshal.ThrowExceptionForHR(bale_player_debug_probed(Id, number, json, (nuint)facts.Length));
     }
 
     /// <param name="reason">One of Bale's own texts, never one of an exception.</param>
@@ -213,35 +204,10 @@ public sealed unsafe partial class PlayerHost
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_pane(ulong player, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_rows(ulong player, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_settings(ulong player, byte* json, nuint length);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_prepare(BaleCorePage title, byte* json, nuint length);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_probed(ulong player, ulong number, BaleCorePage title, byte* json, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_probed(ulong player, ulong number, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_refused(ulong player, ulong number, byte* reason, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_subtitles(ulong player, uint format, byte* script, nuint length, Font* fonts, nuint count);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
 }
 
-/// <summary>What the debug server says to the player beside its settings (native/bale-app/src/player_host/debug.rs).</summary>
-public static class PlayerDebugAnswer
-{
-    /// <summary>A file to play without a server.</summary>
-    /// <param name="subtitle">The subtitle stream that is shown.</param>
-    /// <param name="claim">The AV1 height that is claimed, for the figures.</param>
-    public static byte[] File(string file, double? place, PlaybackPlan plan, int? subtitle, int claim) => PlayerAnswer.Json(json =>
-    {
-        json.WriteString("file", file);
-        if (place is { } seconds) json.WriteNumber("place", seconds);
-        json.WritePropertyName("plan");
-        JsonSerializer.Serialize(json, plan, PlaybackPlanJson.Default.PlaybackPlan);
-        if (subtitle is { } stream) json.WriteNumber("subtitle", stream);
-        json.WriteNumber("claim", claim);
-    });
-
-    /// <summary>What it turned out to be.</summary>
-    public static byte[] Probed(PlaybackPlan plan, string words) => PlayerAnswer.Json(json =>
-    {
-        json.WritePropertyName("plan");
-        JsonSerializer.Serialize(json, plan, PlaybackPlanJson.Default.PlaybackPlan);
-        json.WriteString("words", words);
-    });
-}
 #endif

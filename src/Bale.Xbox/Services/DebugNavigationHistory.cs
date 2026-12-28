@@ -9,9 +9,6 @@ internal static unsafe class DebugNavigationHistory
 {
     private const string Library = "bale_native";
 
-    // A final allowlist protects against URLs/tokens arriving in route parameters or control names.
-    internal static string Identity(string? value) => DebugNavigationRequest.IsId(value) ? value! : "redacted";
-
     internal static void Add(string kind, string detail)
     {
         byte[] kindText = Encoding.UTF8.GetBytes(kind), detailText = Encoding.UTF8.GetBytes(detail);

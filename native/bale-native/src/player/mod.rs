@@ -12,6 +12,8 @@ mod controls_abi;
 mod debug;
 #[cfg(feature = "debug-probes")]
 mod debug_abi;
+#[cfg(feature = "debug-probes")]
+pub mod debug_commands;
 mod drawing;
 mod error_screen;
 mod films;
@@ -39,7 +41,7 @@ use ui::log;
 
 use super::app_abi::window::coming_back;
 #[cfg(feature = "debug-probes")]
-pub use debug::{is_there, shown};
+pub use debug::{coming, is_there, shown};
 use visit::Visit;
 
 #[derive(Default)]
@@ -93,6 +95,8 @@ fn add(visit: Rc<Visit>) {
 /// Nothing more comes of this one.
 fn forget(number: u64) {
     let visit = VISITS.with_borrow_mut(|visits| visits.open.remove(&number));
+    #[cfg(feature = "debug-probes")]
+    debug_commands::over(number);
     // Outside the borrow: what it still holds may have something to say as it goes.
     drop(visit);
 }

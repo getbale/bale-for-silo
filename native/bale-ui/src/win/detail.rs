@@ -502,7 +502,8 @@ impl DetailView {
         self.request_pictures()
     }
 
-    /// Focus on action `index` of the row (the status pill takes none).
+    /// Focus on action `index` of the row (the status pill takes none), for the debug server.
+    #[cfg(feature = "debug-probes")]
     pub fn focus_action(&mut self, index: usize) -> Result<()> {
         let place = FocusPlace::Action(index);
         if place_focus(&mut self.model, &self.page.actions, place) {

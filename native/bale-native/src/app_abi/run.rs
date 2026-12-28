@@ -551,7 +551,7 @@ pub fn is_failed(app: u64) -> bool {
 }
 
 /// The drawn page's handle while `app` is on screen.
-fn handle_of(app: u64) -> Option<u64> {
+pub fn handle_of(app: u64) -> Option<u64> {
     shown(app, |shown| (!shown.is_failed).then_some(shown.handle)).flatten()
 }
 

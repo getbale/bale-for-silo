@@ -4,10 +4,12 @@
 
 pub mod answer;
 pub mod artwork_loads;
+pub mod going;
 pub mod history;
 pub mod ids;
 pub mod keys;
 mod look;
+pub mod network_limits;
 pub mod notes;
 mod press;
 mod readings;
@@ -20,14 +22,16 @@ mod tests;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use self::answer::{Answer, NOT_FOUND, UNAVAILABLE};
+use self::going::Window;
 use self::history::History;
 use self::ids::identity;
 use self::keys::Input;
+use self::network_limits::NetworkLimits;
 use self::request::Request;
 use self::screen::Screen;
 
 /// What the server has around it.
-pub trait Around {
+pub trait Around: Window {
     /// The log's lines after number `since`, and the number to ask from next.
     fn log_since(&self, since: i64) -> (Vec<String>, i64);
     fn history(&self) -> &History;
@@ -40,6 +44,7 @@ pub trait Around {
     fn press(&self, input: Input) -> Result<bool, Answer>;
     /// What the pictures of the last pages took, and with `clears` an end to it and to the pictures on this Xbox.
     fn artwork_loads(&self, clears: bool) -> Result<String, Answer>;
+    fn network_limits(&self) -> &NetworkLimits;
     /// A clock that only goes forward.
     fn now_ms(&self) -> u64;
     fn sleep(&self, ms: u64);
@@ -86,6 +91,10 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET", "/targets") => look::targets(around),
         ("GET", "/wait") => look::wait(&request.query, around),
         ("GET" | "POST", "/artwork-loads") => readings::artwork_loads(request, around),
+        ("POST", "/home") => going::home(&request.query, around),
+        ("POST", "/open" | "/play") => going::title(request, around),
+        ("POST", "/play-url") => going::file(&request.query, around),
+        (_, "/network-limits") => network_limits::answer(request, around),
         ("GET", "/tree") => look::is_gone("tree"),
         ("POST", "/goto") => look::is_gone("goto"),
         ("POST", "/type") => press::text(request.query.get("text").unwrap_or_default(), around),
@@ -113,5 +122,7 @@ fn noted_as(request: &Request) -> Option<String> {
             identity(Some(name))
         ))
     };
-    named(PRESS).or_else(|| named(KEY))
+    named(PRESS)
+        .or_else(|| named(KEY))
+        .or_else(|| going::noted_as(request))
 }

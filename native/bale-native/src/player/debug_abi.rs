@@ -1,23 +1,17 @@
 //! The debug server's way into the player that is open. Only in test builds (`debug-probes`).
 
-use std::sync::Arc;
-
 use bale_app::player_face::PlayerFace;
-use bale_app::player_flow::debug::{Command, DebugFile, ProbedFile};
+use bale_app::player_flow::debug::Command;
 use bale_app::player_flow::order::Event;
 use bale_app::player_flow::playback_control::Control;
-use bale_app::player_flow::request::PlayRequest;
-use bale_app::player_host::debug::{FileToPlay, Probed, Settings};
-use bale_core::catalog::Page;
-use bale_core::catalog::title::Title;
-use bale_core::title_choice::Launch;
+use bale_app::player_host::debug::Settings;
+use bale_app::player_host::debug_file::FileFacts;
 use serde::de::DeserializeOwned;
 
 use super::super::app_abi::give;
 use super::super::{E_HANDLE, E_INVALIDARG, E_POINTER, OK, S_FALSE, text};
 use super::controls::FaceWork;
 use super::debug::Text;
-use super::prepared::{self, Prepared};
 use super::{happen, visit, with};
 
 /// What `bale_player_debug_command` can say, with C#'s numbers (`PlayerDebugCommand`).
@@ -182,77 +176,22 @@ pub unsafe extern "C" fn bale_player_debug_settings(
     with(player, |visit| visit.attempts.hear_settings(settings)).map_or(E_HANDLE, |()| OK)
 }
 
-/// # Safety
-/// `title` is null, or an open page of bale-core's.
-unsafe fn title_of(title: *const Page) -> Option<Arc<Title>> {
-    // SAFETY: the caller's promise.
-    match unsafe { title.as_ref() }? {
-        Page::Title(title) => Some(Arc::clone(title)),
-        _ => None,
-    }
-}
-
-/// The next player opens with this file, which no server knows ([`FileToPlay`]).
+/// The answer to `Ask::ProbeFile`: what the file is ([`FileFacts`]).
 ///
 /// # Safety
-/// `title` is an open title of bale-core's; `json` points to `length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_player_debug_prepare(
-    title: *const Page,
-    json: *const u8,
-    length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (title, file) = unsafe { (title_of(title), parsed::<FileToPlay>(json, length)) };
-    let (Some(title), Some(file)) = (title, file) else {
-        return E_INVALIDARG;
-    };
-    let mut request = PlayRequest::new(Launch {
-        file_id: Some(file.file),
-        edition_id: None,
-        audio_index: None,
-        subtitle_index: None,
-        starts_over: false,
-    });
-    request.place = file.place;
-    request.keeps_place = true;
-    request.debug_file = Some(Arc::new(DebugFile {
-        plan: file.plan,
-        subtitle: file.subtitle,
-        claim: file.claim,
-    }));
-    prepared::put(Prepared {
-        title,
-        library: None,
-        request,
-        episode_number_end: None,
-    });
-    OK
-}
-
-/// The answer to `Ask::ProbeFile`: the title that the file is now, and its plan ([`Probed`]).
-///
-/// # Safety
-/// `title` is an open title of bale-core's; `json` points to `length` bytes.
+/// `json` points to `length` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_player_debug_probed(
     player: u64,
     number: u64,
-    title: *const Page,
     json: *const u8,
     length: usize,
 ) -> i32 {
     // SAFETY: the caller's promise.
-    let (title, probed) = unsafe { (title_of(title), parsed::<Probed>(json, length)) };
-    let (Some(title), Some(probed)) = (title, probed) else {
+    let Some(facts) = (unsafe { parsed::<FileFacts>(json, length) }) else {
         return E_INVALIDARG;
     };
-    let file = ProbedFile {
-        title,
-        plan: probed.plan,
-        words: probed.words,
-    };
-    with(player, |visit| visit.probed(number, Ok(file))).map_or(E_HANDLE, |()| OK)
+    with(player, |visit| visit.probed(number, Ok(facts))).map_or(E_HANDLE, |()| OK)
 }
 
 /// The same when the file can't be played, with the reason.

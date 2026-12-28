@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 120;
+    internal const uint ExpectedAbi = 121;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -31,7 +31,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_describe(ulong app, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_call(byte* name, nuint length, int isEmpty);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_detail_focus_action(ulong handle, int index);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
 #endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
@@ -187,8 +186,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     }
 
     /// <summary>Focus goes to the first button of a title's page.</summary>
-    internal static void FocusFirstAction(ulong page) => Check("focus action", bale_ui_detail_focus_action(page, 0));
-
     /// <summary>The shell's bar ends as if it had failed, and no other opens until this is off again.</summary>
     internal static void FailShell(bool isOn) => bale_app_shell_fail(isOn ? 1 : 0);
 

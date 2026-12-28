@@ -30,7 +30,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Bale.Core/Bale.Core.csproj" AdditionalProperties="BaleDebugServer=true" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugPlayUrlRequest.cs" Link="DebugPlayUrlRequest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFileProbe.cs" Link="DebugFileProbe.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSubtitleEvents.cs" Link="DebugSubtitleEvents.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
@@ -47,11 +46,8 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugRustMemory.cs" Link="DebugRustMemory.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Stats.cs" Link="DebugServer.Stats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Gc.cs" Link="DebugServer.Gc.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationRequest.cs" Link="DebugNavigationRequest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationHistory.cs" Link="DebugNavigationHistory.cs" />
     <!-- The debug server's file refresh/selection on a stand-in for the page. -->
-    <Compile Include="../../src/Bale.Xbox/Services/DebugTitleNavigation.cs" Link="DebugTitleNavigation.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.Navigation.cs" Link="DebugServer.Navigation.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/Log.cs" Link="Log.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugCodecNames.cs" Link="DebugCodecNames.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlaytest.cs" Link="DebugPlaytest.cs" />
@@ -167,7 +163,6 @@
     <None Include="../../scripts/run-wack.ps1" Link="run-wack.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugStartBudget.cs" Link="DebugStartBudget.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugSeekWatchdog.cs" Link="DebugSeekWatchdog.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugNetworkLimits.cs" Link="DebugNetworkLimits.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlayerSettings.cs" Link="DebugPlayerSettings.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugEngineTargetSwitch.cs" Link="DebugEngineTargetSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFilmOverrides.cs" Link="DebugFilmOverrides.cs" />

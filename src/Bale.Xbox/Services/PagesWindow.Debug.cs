@@ -17,9 +17,8 @@ internal static unsafe partial class PagesWindow
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_shell_stats(ulong app, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
 
-    // What the pages and their elements were called when each was XAML's: scripts read these.
+    // What the pages were called when each was XAML's: scripts read these.
     internal const string DebugShell = "ShellPage", DebugPage = "RustAppPage";
-    private const string DebugShellElement = "ShellFocusHost#RustShellFocus", DebugPageElement = "RustGridHost#Host";
 
     /// <summary>The page that the viewer sees, or the shell while it has none.</summary>
     internal static string? DebugPageName =>
@@ -68,26 +67,6 @@ internal static unsafe partial class PagesWindow
 
     // ---- The shell
 
-    private static string DebugShellLine(int line) =>
-        _shell is { } shell && RustUi.Describe(shell.Page).Split('\n') is var lines && line < lines.Length ? lines[line] : string.Empty;
-
-    /// <summary>One of the values in the second line of the shell's description, or none.</summary>
-    private static string DebugShellValue(string name, string? before)
-    {
-        var line = DebugShellLine(1);
-        var start = line.IndexOf(name, StringComparison.Ordinal);
-        if (start < 0) return "none";
-        var end = before is null ? line.Length : line.LastIndexOf(before, StringComparison.Ordinal);
-        return end > start + name.Length ? line[(start + name.Length)..end] : "none";
-    }
-
-    /// <summary>The title of the selected tab, or none.</summary>
-    internal static string DebugTab => DebugShellValue("tab=", " tabs=");
-
-    /// <summary>A new shell has asked for Home, which is on screen and read.</summary>
-    internal static bool DebugHomeReady => DebugHasShell && DebugShellValue("root=", null) == "home" && DebugDrawnPage is { Kind: "home" }
-        && DebugDescribePage() is { Length: > 0 } shown && !shown.Contains("state=loading", StringComparison.Ordinal);
-
     /// <summary>What the shell draws and what has focus in it.</summary>
     internal static string DebugShellStats()
     {
@@ -115,35 +94,7 @@ internal static unsafe partial class PagesWindow
     internal static void DebugOffline(bool isOffline) =>
         _shell?.Page.Tell("reachability", json => json.WriteBoolean("is_offline", isOffline));
 
-    // ---- Focus
-
-    /// <summary>The element of all that is drawn, by what has the focus in it; null when it is another element's.</summary>
-    internal static string? DebugFocusElement =>
-        ReferenceEquals(FocusManager.GetFocusedElement(), _element) ? _element!.Reads == DrawnPart.Bar ? DebugShellElement : DebugPageElement : null;
-
-    /// <summary>Where focus is in the shell's bar; null when it isn't there.</summary>
-    internal static string? DebugBarFocus =>
-        DebugFocusElement == DebugShellElement && DebugShellLine(0) is { Length: > 0 } focus ? focus : null;
-
-    /// <summary>What an element is called in the debug server's texts.</summary>
-    internal static string DebugNameOf(FrameworkElement element) => !ReferenceEquals(element, _element)
-        ? element.GetType().Name + (string.IsNullOrEmpty(element.Name) ? string.Empty : "#" + element.Name)
-        : element is PagesElement { Reads: DrawnPart.Bar } ? DebugShellElement : DebugPageElement;
-
-    /// <summary>False for a player that was left, which can still fade out in the window's tree.</summary>
-    internal static bool DebugIsOnScreen(FrameworkElement element) => element is not Frame frame || !LeftPlayers.Contains(frame);
-
     // ---- Where the debug server goes
-
-    /// <summary>Opens the player with a file that no server knows, whatever is on screen.</summary>
-    internal static void DebugOpenFile(DebugPlayUrlRequest file)
-    {
-        PlayerHost.DebugPrepare(file.Detail(), PlayerDebugAnswer.File(DebugPlayUrlRequest.FileId, file.StartSeconds, file.Plan(),
-            file.SubtitleStream, DebugAv1ClaimSwitch.MaxHeight));
-        PlayerPage.DebugFile = file;
-        try { Tell(WindowEvent.DebugPlayer()); }
-        finally { PlayerPage.DebugFile = null; }
-    }
 
     /// <summary>What comes into the player's place is <see cref="RustHomePage"/>.</summary>
     private static bool _debugComesHome;
@@ -157,21 +108,6 @@ internal static unsafe partial class PagesWindow
 
     /// <summary>`rust-home close`.</summary>
     internal static void DebugCloseRustHome() => Tell(WindowEvent.PlayerLeft());
-
-    /// <summary>Opens a title, as the pages do. Null: no title's page came.</summary>
-    internal static HostedPage? DebugOpenTitle(string id)
-    {
-        Tell(WindowEvent.DebugTitle(id));
-        return DebugDrawnPage is { IsTitle: true } page ? page : null;
-    }
-
-    /// <summary>For a title's page: the debug server's `open` and `play` on it.</summary>
-    internal static DebugTitleNavigation DebugTitle(HostedPage page, SiloClient client)
-    {
-        string Shown() => ReferenceEquals(_page, page) && InPlayersPlace is null && ReferenceEquals(Session.Client, client)
-            ? RustUi.Describe(page.Page) : string.Empty;
-        return new(client, library: null, Shown, page.Page.Tell, () => RustUi.FocusFirstAction(DebugPageHandle));
-    }
 
     /// <summary>The page hears that the host couldn't open another account. False: this isn't Change account.</summary>
     internal static bool DebugFailAccountChange()

@@ -11,10 +11,18 @@ use ui::win::UiThread;
 /// The script gives most commands five seconds: the client is to hear why there is no answer.
 const LIMIT: Duration = Duration::from_secs(4);
 
-/// Does `work` in turn with input. A thread that is busy for too long never does it: nothing may happen after the client was told
-/// that nothing did.
 pub fn ask<T: Send + 'static>(
     ui: &UiThread,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Answer> {
+    ask_within(ui, LIMIT, work)
+}
+
+/// Does `work` in turn with input. A thread that is busy for too long never does it: nothing may happen after the client was told
+/// that nothing did.
+pub fn ask_within<T: Send + 'static>(
+    ui: &UiThread,
+    limit: Duration,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Answer> {
     let work = Arc::new(Mutex::new(Some(work)));
@@ -29,7 +37,7 @@ pub fn ask<T: Send + 'static>(
             _ = sender.send(catch_unwind(AssertUnwindSafe(work)));
         }
     });
-    match done.recv_timeout(LIMIT) {
+    match done.recv_timeout(limit) {
         Ok(Ok(answer)) => Ok(answer),
         Ok(Err(_)) => Err(Answer::panicked()),
         Err(RecvTimeoutError::Disconnected) => Err(busy("the window takes no more work")),

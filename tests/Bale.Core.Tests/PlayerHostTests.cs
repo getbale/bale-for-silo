@@ -87,14 +87,6 @@ public sealed class PlayerHostTests
     public void AVisitOpensWithTheRegionsClock() => SaysAs("opening", PlayerAnswer.Opening(CultureInfo.InvariantCulture));
 
     [Fact]
-    public void AFileOfTheDebugServerIsReadWhole()
-    {
-        var plan = new PlaybackPlan { Delivery = "original_http" };
-        SaysAs("debug_file", PlayerDebugAnswer.File("debug-file", 12.5, plan, 2, 2160));
-        SaysAs("debug_probed", PlayerDebugAnswer.Probed(plan, "av1 3840x2160"));
-    }
-
-    [Fact]
     public void TheDebugServersSwitchesAreReadWhole()
     {
         var sample = Samples["debug_settings"]!.AsObject();
@@ -104,7 +96,6 @@ public sealed class PlayerHostTests
             DebugDisplayMatch.TrySet("on");
             DebugFfmpegPlayback.TrySet("direct");
             DebugPlaybackDelivery.TrySet("hls");
-            DebugNetworkLimits.TrySet("off");
             DebugAv1ClaimSwitch.TrySet("1080");
             DebugAv1DecoderSwitch.TrySet("dav1d");
             DebugRav1gTuning.TrySet("perf", "on");
@@ -137,7 +128,6 @@ public sealed class PlayerHostTests
             DebugDisplayMatch.TrySet("off");
             DebugFfmpegPlayback.TrySet("policy");
             DebugPlaybackDelivery.TrySet("auto");
-            DebugNetworkLimits.TrySet("default");
             DebugAv1ClaimSwitch.TrySet("2160");
             DebugAv1DecoderSwitch.TrySet("rav1g");
             DebugRav1gTuning.TrySet("perf", "default");

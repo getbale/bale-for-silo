@@ -4,12 +4,15 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use bale_app::debug_server::going::Player;
 use bale_app::debug_server::screen;
 use bale_app::player_face::PlayerFace;
 use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
 use bale_app::player_flow::described::Comes;
+use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number};
 use bale_app::player_host::Ask;
+use bale_app::player_host::debug_file::{self, FileFacts};
 use bale_core::catalog::title::Title;
 use bale_core::player_subtitles::Moment;
 
@@ -87,6 +90,20 @@ pub fn shown(with_rows: bool) -> Option<screen::Player> {
         .or_else(|| Some(screen::Player::default()))
 }
 
+/// The player on screen, for a command that goes somewhere.
+pub fn coming() -> Option<Player> {
+    let visit = visit(on_screen()?)?;
+    let read =
+        visit.at_once(|visit| visit.flow(|flow, _| (flow.comes(), flow.debug_start_failure())));
+    // One that is at work isn't there yet.
+    let (comes, failure) = read.unwrap_or((Comes::NotYet, Default::default()));
+    Some(Player {
+        number: visit.number,
+        comes,
+        failure,
+    })
+}
+
 impl Visit {
     fn describe(self: &Rc<Self>, with_rows: bool) -> screen::Player {
         let read = |text| self.read_text(text).unwrap_or_default();
@@ -108,6 +125,8 @@ impl Visit {
                 .read_text(Text::SkipMarkers)
                 .unwrap_or_else(|| "none".to_owned()),
             captions: read(Text::Captions),
+            delivery: self.read_text(Text::Delivery),
+            diagnostics: read(Text::Diagnostics),
         }
     }
 
@@ -240,8 +259,23 @@ impl Visit {
         self.subtitles.describe_captions(film.as_deref())
     }
 
-    /// What the page read of the debug server's file.
-    pub fn probed(self: &Rc<Self>, number: Number, probed: Result<ProbedFile, String>) {
-        self.answer(number, Answer::Probed(probed.map(Box::new)));
+    /// What the page read of the debug server's file, or why it can't be played.
+    pub fn probed(self: &Rc<Self>, number: Number, facts: Result<FileFacts, String>) {
+        let answer = match facts.map(|facts| self.probed_file(&facts)) {
+            Ok(Some(file)) => Answer::Probed(Ok(Box::new(file))),
+            Ok(None) => Answer::Failed(Trouble::impossible("No debug file plays.")),
+            Err(reason) => Answer::Probed(Err(reason)),
+        };
+        self.answer(number, answer);
+    }
+
+    fn probed_file(&self, facts: &FileFacts) -> Option<ProbedFile> {
+        let file = self.request.debug_file.as_ref()?;
+        let address = file.plan.stream.as_ref()?.url.as_deref()?;
+        Some(ProbedFile {
+            title: debug_file::title(Some(facts))?,
+            plan: debug_file::plan(address, Some(facts)),
+            words: facts.words(),
+        })
     }
 }

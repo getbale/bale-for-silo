@@ -11,6 +11,15 @@ use crate::abi::app_abi::{overlays, run};
 use crate::abi::player;
 
 pub fn look(with_rows: bool) -> Screen {
+    Screen {
+        player: player::shown(with_rows),
+        names: reads::read(|reading| lines(&reading.tree())).unwrap_or_default(),
+        ..outline()
+    }
+}
+
+/// Without what the player says and the names of what is on screen, which take more to read.
+pub fn outline() -> Screen {
     let window = shown::shown().unwrap_or_default();
     let shell = window.shell.map(description);
     let place = if window.has_player {
@@ -33,11 +42,10 @@ pub fn look(with_rows: bool) -> Screen {
         is_home: window.kind.as_deref() == Some("home"),
         is_fading: window.is_fading,
         server_version: app_session::here().and_then(|app| app.known().server_version),
-        player: player::shown(with_rows),
         open: open(&serde_json::from_str(&overlays::describe()).unwrap_or_default()),
         focus: reads::read(focus).unwrap_or_default(),
-        names: reads::read(|reading| lines(&reading.tree())).unwrap_or_default(),
         shell,
+        ..Screen::default()
     }
 }
 

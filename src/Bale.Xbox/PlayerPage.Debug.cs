@@ -111,23 +111,12 @@ public sealed partial class PlayerPage
         ? DebugServer.DrawnLine("error", error.IsDrawn, error.Text) : string.Empty;
 
 
-    internal string DebugPlayback => DebugRead(PlayerDebugText.Playback);
     internal string DebugCaptions => DebugRead(PlayerDebugText.Captions);
     internal string? DebugAudioTracks => _player?.DebugRead(PlayerDebugText.AudioTracks);
     internal string DebugStartBudgetState => DebugRead(PlayerDebugText.StartBudget, "mount: none\n");
     internal string DebugSeekWatchdogState => DebugRead(PlayerDebugText.SeekWatchdog, "seek: none\n");
     internal string DebugBuffering => DebugRead(PlayerDebugText.Buffering);
     internal string DebugSubtitleStats => DebugRead(PlayerDebugText.Subtitles);
-
-    internal string DebugPlanDelivery =>
-        $"Plan: delivery={DebugNavigationHistory.Identity(DebugRead(PlayerDebugText.Delivery, "none"))}\n" + DebugRead(PlayerDebugText.Diagnostics);
-
-    internal bool DebugNavigationReady => DebugRead(PlayerDebugText.Comes) == "there";
-    internal bool DebugNavigationFailed => DebugRead(PlayerDebugText.Comes) == "failed";
-
-    internal (string Status, string Body) DebugNavigationFailure =>
-        DebugRead(PlayerDebugText.Failure).Split('\n', 2) is [var status, var body] ? (status, body)
-            : ("500 Internal Server Error", "Playback failed\n");
 
     // ---- What it has the player do
 
@@ -137,9 +126,6 @@ public sealed partial class PlayerPage
         if (_player is null) return ("409 Conflict", without);
         return await _player.DebugCommandAsync(command, value, flag) ?? ("409 Conflict", without);
     }
-
-    // Use the same shutdown as Back; do not leave a decoder/session alive behind another page.
-    internal Task DebugStopForNavigationAsync() => DebugCommandAsync(PlayerDebugCommand.Stop);
 
     internal Task<(string Status, string Body)> DebugSetPlaybackAsync(DebugPlaybackControl request) => DebugCommandAsync(request switch
     {
@@ -190,29 +176,22 @@ public sealed partial class PlayerPage
 
     // ---- A file without a server
 
-    /// <summary>The file that the next player opens with was asked for as this.</summary>
-    internal static DebugPlayUrlRequest? DebugFile { get; set; }
-
     /// <summary>Looks into the file through the film's own reader, before the film opens on it.</summary>
     private async Task ProbeFileAsync(ulong number, ulong film)
     {
         try
         {
-            var file = _debugFile ?? throw new InvalidOperationException("No debug file plays.");
             FfmpegLogging.Configure(); // Native libavformat logging must go through the same redacting filter.
             var probe = await Task.Run(() =>
             {
                 using var bytes = DebugFilm.OpenFile(film);
                 return DebugFileProbeReader.Read(bytes, CancellationToken.None);
             });
-            _player?.DebugProbed(number, file.Detail(probe), PlayerDebugAnswer.Probed(file.Plan(probe), probe.Describe()));
+            _player?.DebugProbed(number, probe.Facts());
         }
         catch (DebugPlayUrlException ex) { _player?.DebugRefused(number, ex.Message); }
         // The player logs it.
         catch (Exception ex) { _player?.Answer(number, PlayerAnswer.Failed(ex.HResult)); }
     }
-
-    /// <summary>The one that this player opened with.</summary>
-    private readonly DebugPlayUrlRequest? _debugFile = DebugFile;
 }
 #endif

@@ -5,13 +5,9 @@ using Bale.Core.Connection;
 using Bale.Core.Native;
 using Bale.Xbox.Controls;
 using Windows.ApplicationModel.Core;
-using Windows.Foundation;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox.Services;
@@ -21,11 +17,6 @@ namespace Bale.Xbox.Services;
 /// (scripts/bale-debug.sh) instead of a controller. Rust has the server and answers what it can (native/bale-app/src/debug_server);
 /// these commands are still answered here:
 ///
-///   POST /home            fresh Home for the active profile; clears Back/Forward history
-///   POST /open?id=...&file=...  open Detail, optionally select an exact file; wait until loaded
-///   POST /play?id=...&file=...&start=...  Detail's normal Play path; wait for player ready/error
-///   POST /play-url?url=...&start=...&sub=N  HTTP file through the real player; no Silo session; sub= mounts embedded
-///                         image subtitle stream N (FFmpeg index) through the bitmap sink (FFmpeg route only)
 ///   GET  /stats           all active player stat rows, with [hidden] on overlay-hidden rows
 ///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
@@ -166,8 +157,6 @@ namespace Bale.Xbox.Services;
 ///                                 pipeline compiles) off the UI thread
 ///   GET  /av1-claim       memory-only AV1 claim; default 2160 (the release claim: rav1g's 2160p60 40 Mbps entry with a usable rav1g.dll), dav1d capped at 1080p60
 ///   POST /av1-claim?height=2160  1080|2160|2160-dav1d; next playback attempt; 2160 adds rav1g's 2160p60 entry only with rav1g, 2160-dav1d with dav1d too (memory tests); 1080 forces 1080p60
-///   GET  /network-limits  whether the server's connection limits apply; off from the first debug play until restart
-///   POST /network-limits?mode=off  on|off|default; applies to the next playback attempt
 ///   GET  /display-match   memory-only content frame-rate matching; default off
 ///   POST /display-match?mode=on  on|off; applies to the next playback attempt
 ///   GET  /hdr             memory-only HDR comparison mode; default off
@@ -222,33 +211,14 @@ internal sealed partial class DebugServer
 
     private async Task<(string Status, string Body)> RouteAsync(string method, string path, Dictionary<string, string> query, string raw)
     {
-        (string Status, string Body) response;
-        try { response = await RouteCoreAsync(method, path, query, raw); }
-        catch (Exception ex) { response = ("500 Internal Server Error", Failed(ex)); }
-        await RecordCommandAsync(path, query, response.Status);
-        return response;
+        try { return await RouteCoreAsync(method, path, query, raw); }
+        catch (Exception ex) { return ("500 Internal Server Error", Failed(ex)); }
     }
 
     private async Task<(string Status, string Body)> RouteCoreAsync(string method, string path, Dictionary<string, string> query, string raw)
     {
         switch (method, path)
         {
-            case ("POST", "/home"):
-                if (query.Count != 0) return ("400 Bad Request", "home takes no arguments\n");
-                return await NavigateDebugAsync(null);
-
-            case ("POST", "/open"):
-            case ("POST", "/play"):
-                if (!DebugNavigationRequest.TryParse(query, path == "/play", out var navigation))
-                    return ("400 Bad Request", DebugNavigationRequest.Usage + "\n");
-                if (path == "/play") DebugNetworkLimits.DebugPlayRequested();
-                return await NavigateDebugAsync(navigation, path == "/play");
-
-            case ("POST", "/play-url"):
-                if (!DebugPlayUrlRequest.TryParse(query, out var urlPlayback))
-                    return ("400 Bad Request", DebugPlayUrlRequest.Usage + "\n");
-                return await NavigateDebugUrlAsync(urlPlayback);
-
             case ("GET", "/stats"):
                 return await StatsAsync();
 
@@ -602,14 +572,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", "usage: GET /seek-watchdog or POST /seek-watchdog?seconds={1..120|default}&hang={none|once}\n");
                 return ("200 OK", DebugSeekWatchdog.Describe()
                     + await OnUiAsync(() => PagesWindow.Player is { } watchdogPlayer ? watchdogPlayer.DebugSeekWatchdogState : "seek: none\n"));
-
-            case ("GET", "/network-limits"):
-                return ("200 OK", $"Network limits: {DebugNetworkLimits.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/network-limits"):
-                if (query.Count != 1 || !DebugNetworkLimits.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "network-limits requires mode=on|off|default\n");
-                return ("200 OK", $"Network limits: {DebugNetworkLimits.Mode}; applies to the next playback attempt\n");
 
             case ("POST", "/seek-watchdog"):
                 // Another budget and a one-shot stuck seek, to watch the same-plan remount at
@@ -988,124 +950,14 @@ internal sealed partial class DebugServer
             + $"rav1g={loaded ?? "not loaded yet"}\n";
     }
 
-    private static string DescribeFocus()
-    {
-        if (FocusManager.GetFocusedElement() is not FrameworkElement element)
-        {
-            return "nothing focused";
-        }
-        if (PagesWindow.DebugBarFocus is { } shell) return shell;
-
-        var name = AutomationProperties.GetName(element);
-        return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\""
-            + (string.IsNullOrEmpty(name) ? string.Empty : $" name=\"{EscapeText(name)}\"");
-    }
-
     private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";
     private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
-
-    private static string DescribePage()
-    {
-        var route = PagesWindow.DebugDescribePage();
-        return DebugScreenText.Compact((PagesWindow.DebugPageName ?? "none")
-            + (PagesWindow.DebugHasShell ? " tab=" + PagesWindow.DebugTab : string.Empty)
-            + (route.Length == 0 ? string.Empty : " " + route), 320);
-    }
 
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()
             .Where(popup => popup.IsOpen && popup.IsHitTestVisible && popup.Visibility == Visibility.Visible && popup.Opacity != 0)
             .Where(popup => popup.Child is FrameworkElement)
             .Select(popup => (popup, (FrameworkElement)popup.Child)).ToList();
-
-    private static IEnumerable<FrameworkElement> VisibleElements(FrameworkElement element, int depth = 0)
-    {
-        if (element.Visibility != Visibility.Visible || element.Opacity <= 0 || depth > 60) yield break;
-        yield return element;
-        if (element is PasswordBox) yield break; // Never read native/revealed credential template parts.
-        // A player that was left still fades out in the window's tree.
-        if (!PagesWindow.DebugIsOnScreen(element)) yield break;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-        {
-            if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-                foreach (var descendant in VisibleElements(child, depth + 1)) yield return descendant;
-        }
-    }
-
-    private static IEnumerable<DependencyObject> Ancestors(DependencyObject element)
-    {
-        for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
-            yield return node;
-    }
-
-    private static bool IsOnScreen(FrameworkElement element)
-    {
-        if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return false;
-        // A null target transforms to the window's coordinate space, including popup offsets.
-        var bounds = Bounds(element, null);
-        bounds.Intersect(new Rect(0, 0, Window.Current.Bounds.Width, Window.Current.Bounds.Height));
-        foreach (var scroller in Ancestors(element).Skip(1).OfType<ScrollViewer>())
-            bounds.Intersect(Bounds(scroller, null));
-        return !bounds.IsEmpty && bounds.Width > 0 && bounds.Height > 0;
-    }
-
-    private static string EscapeText(string text) =>
-        text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
-
-    private static string Describe(FrameworkElement element)
-    {
-        var content = element is ContentControl { Content: { } value and not UIElement } ? $" content={value}" : string.Empty;
-        var focus = element is Control { FocusState: not FocusState.Unfocused } ? " (focused)" : string.Empty;
-        return $"{PagesWindow.DebugNameOf(element)}{content}{focus}";
-    }
-
-    /// <summary>The first few TextBlock texts under an element, joined: what a person would read on it.</summary>
-    private static string TextOf(DependencyObject element, int limit, bool visibleOnly = false) => string.Join(" | ", TextsOf(element, limit, visibleOnly));
-
-    private static List<string> TextsOf(DependencyObject element, int limit, bool visibleOnly = false)
-    {
-        if (visibleOnly && element is FrameworkElement root)
-        {
-            // Focus/text inspection can start midway down a tree, beneath a hidden ancestor.
-            if (Ancestors(root).OfType<UIElement>().Any(ancestor => ancestor.Visibility != Visibility.Visible
-                || ancestor.Opacity <= 0 || ancestor is PasswordBox)) return [];
-            return VisibleElements(root).OfType<TextBlock>().Where(block => IsOnScreen(block) && !string.IsNullOrWhiteSpace(block.Text))
-                .Select(block => block.Text).Take(limit).ToList();
-        }
-        var texts = new List<string>();
-        void Collect(DependencyObject node)
-        {
-            if (texts.Count >= limit || node is PasswordBox)
-            {
-                return;
-            }
-
-            if (node is TextBlock { Text.Length: > 0 } block)
-            {
-                texts.Add(block.Text);
-            }
-
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            {
-                Collect(VisualTreeHelper.GetChild(node, i));
-            }
-        }
-
-        Collect(element);
-        return texts;
-    }
-
-    private static Rect Bounds(FrameworkElement element, FrameworkElement? root)
-    {
-        try
-        {
-            return element.TransformToVisual(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-        }
-        catch (ArgumentException)
-        {
-            return Rect.Empty;
-        }
-    }
 
     internal static async Task<string> OnUiAsync(Func<string> action)
     {

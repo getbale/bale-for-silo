@@ -124,10 +124,7 @@
 //!
 //! ## The Detail page (ABI 8)
 //!
-//! What a title's page and that of a requested title are drawn with (ui-pages.md B.1 Detail). Both are pages of ABI 63; of
-//! their own they need only focus on a button:
-//!
-//! - `bale_ui_detail_focus_action(handle, index)`: focus on a button, without a slide.
+//! What a title's page and that of a requested title are drawn with: ui-pages.md B.1 Detail. Both are pages of ABI 63.
 //!
 //! ABI 83: what stands over a page is drawn here too: Bale's start screen, an error or a warning with Retry, a notice, and that
 //! the page couldn't be drawn at all. `bale_app_open` answers S_FALSE for that, and the page's bar is there; `open_again` asks
@@ -170,6 +167,9 @@
 //! to the host, which answers by number (`bale_debug_server_answer`).
 //! ABI 120: the debug server presses keys and says what is on screen itself. It hears of the pages, the player and the keys here, and only
 //! of Back from the host (`bale_debug_server_note_back`); the host completes the player's figures (`bale_player_debug_rows`).
+//! ABI 121: the debug server goes home, to a title and into a film itself, and has `network-limits`: `bale_player_debug_settings` leaves
+//! it out. The host only says what a file is that plays without a server (`bale_player_debug_probed` takes its facts);
+//! `bale_player_debug_prepare` and `bale_ui_detail_focus_action` are gone.
 //! `bale_core_pictures_stats` and `_clear` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]

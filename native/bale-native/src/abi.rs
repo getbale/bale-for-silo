@@ -77,7 +77,7 @@ mod debug_server_abi;
 mod film_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 120;
+const ABI_VERSION: u32 = 121;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -941,27 +941,19 @@ fn is_artwork_pending(handle: u64) -> bool {
     code == S_FALSE
 }
 
-/// Runs `work` on `handle`'s Detail page.
-fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
+/// Puts the focus on the first button of a title's page, without a slide, for the debug server.
+#[cfg(feature = "debug-probes")]
+fn focus_first_action(handle: u64) {
+    const WHAT: &str = "focus action";
+    let hresult = page(handle, WHAT, |open| {
         if open.kind != Kind::Detail {
             return E_HANDLE;
         }
-        if detail::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// Puts focus on action `index` without a slide (a return from the player or a menu).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_detail_focus_action(handle: u64, index: i32) -> i32 {
-    let Ok(index) = usize::try_from(index) else {
-        return E_INVALIDARG;
-    };
-    on_detail(handle, "focus action", |view| view.focus_action(index))
+        detail::with(WHAT, |view| view.focus_action(0)).map_or(E_UNEXPECTED, |()| OK)
+    });
+    if hresult < 0 {
+        log::write(&format!("{WHAT} failed 0x{hresult:08X}"));
+    }
 }
 
 /// Measurements as UTF-8 JSON, of the page if `handle` is an open one's. Give the text back to `bale_ui_free`.

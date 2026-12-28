@@ -74,7 +74,7 @@ fn what_the_host_says_is_understood() {
     }
     let samples = include_str!("../../../tests/data/navigation.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 15);
+    assert_eq!(samples.events.len(), 13);
     assert!(samples.answers[0].is_done && !samples.answers[1].is_done);
     let calls: Vec<_> = every_call().iter().map(json).collect();
     assert_eq!(samples.calls, calls);

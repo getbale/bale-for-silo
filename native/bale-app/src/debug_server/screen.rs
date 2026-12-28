@@ -59,6 +59,10 @@ pub struct Player {
     pub error: String,
     pub skip_markers: String,
     pub captions: String,
+    /// The plan's word for how the film is delivered.
+    pub delivery: Option<String>,
+    /// What there is to know of a file that plays without a server, a line for each.
+    pub diagnostics: String,
 }
 
 /// Something over the page.

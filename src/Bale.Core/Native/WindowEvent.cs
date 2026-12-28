@@ -20,13 +20,8 @@ public static class WindowEvent
 
     // Only for the debug server: a release build doesn't know these.
 
-    /// <summary>Opens a title, whatever is on screen.</summary>
-    public static byte[] DebugTitle(string id) => Json("debug_title", json => json.WriteString("id", id));
-
     /// <summary>Opens the player that was made ready.</summary>
     public static byte[] DebugPlayer() => Json("debug_player");
-
-    public static byte[] DebugHome() => Json("debug_home");
 
     /// <summary>Opens a page with made-up content.</summary>
     /// <param name="write">Writes what else belongs to it.</param>

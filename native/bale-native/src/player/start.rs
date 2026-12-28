@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use bale_app::player_flow::debug::DEBUG_FILE;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number, StartQuestion, Started};
 use bale_app::player_flow::request::PlayRequest;
@@ -21,9 +22,6 @@ use super::attempt::Attempt;
 use super::visit::Visit;
 use super::{session, with};
 use crate::console::{self, Console};
-
-/// The id of a file that no server knows.
-pub const DEBUG_FILE: &str = "debug-file";
 
 const NO_CONSOLE: &str = "Nobody has said how to ask the console.";
 

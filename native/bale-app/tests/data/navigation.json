@@ -2,9 +2,7 @@
   "events": [
     { "event": "start" },
     { "event": "player_left" },
-    { "event": "debug_title", "id": "film" },
     { "event": "debug_player" },
-    { "event": "debug_home" },
     { "event": "debug_preview", "preview": { "of": "profiles", "opens_pad": true } },
     { "event": "debug_preview", "preview": { "of": "new_profile" } },
     { "event": "debug_preview", "preview": { "of": "edit_profile" } },

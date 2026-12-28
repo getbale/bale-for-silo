@@ -9,6 +9,8 @@ use crate::player_stats::plan_frame_rate;
 
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod debug;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod debug_file;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "ask", rename_all = "snake_case")]

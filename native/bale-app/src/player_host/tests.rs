@@ -153,6 +153,7 @@ fn the_debug_servers_switches_reach_the_flows() {
     assert_eq!(switches.start_budget_ms, 5000);
     assert_eq!(switches.seek_watchdog_ms, 15_000);
     assert_eq!(switches.opens_near, Some(false));
+    assert_eq!(switches.av1_claim, 1080);
     assert!(switches.pretends_hdr && switches.matches_frame_rate);
     assert!(!settings.is_ffmpeg_on() && settings.forces_ffmpeg);
     assert_eq!(settings.packets.unwrap().functions, 4096);
@@ -162,17 +163,6 @@ fn the_debug_servers_switches_reach_the_flows() {
         settings.rav1g_trouble.as_deref(),
         Some("the device was lost")
     );
-}
-
-#[test]
-fn a_file_of_the_debug_servers_comes_without_a_server() {
-    let file: debug::FileToPlay = serde_json::from_value(samples()["debug_file"].clone()).unwrap();
-    assert_eq!((file.file.as_str(), file.place), ("debug-file", Some(12.5)));
-    assert_eq!((file.subtitle, file.claim), (Some(2), 2160));
-    assert_eq!(file.plan.delivery.as_deref(), Some("original_http"));
-    let probed: debug::Probed = serde_json::from_value(samples()["debug_probed"].clone()).unwrap();
-    assert_eq!(probed.words, "av1 3840x2160");
-    assert_eq!(probed.plan.delivery.as_deref(), Some("original_http"));
 }
 
 #[test]

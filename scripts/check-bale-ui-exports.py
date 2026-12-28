@@ -49,7 +49,6 @@ REQUIRED = frozenset("""
     bale_player_suspend
     bale_ui_abi_version
     bale_ui_close
-    bale_ui_detail_focus_action
     bale_ui_focus
     bale_ui_free
     bale_ui_key
@@ -79,7 +78,6 @@ DEBUG_ONLY = frozenset("""
     bale_player_debug_command
     bale_player_debug_do
     bale_player_debug_pane
-    bale_player_debug_prepare
     bale_player_debug_probed
     bale_player_debug_read
     bale_player_debug_refused

@@ -486,7 +486,7 @@ impl PlayerFlow {
         self.set_position(place);
         self.debug.diagnostics = format!(
             "Debug file: [redacted-url]; no Silo session; av1-claim={}; server claim limits are not negotiated\n",
-            debug_file.claim
+            self.debug.switches.av1_claim
         );
         self.say(
             turn,
