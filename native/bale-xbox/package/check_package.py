@@ -19,6 +19,7 @@ from pathlib import Path
 from xml.etree import ElementTree as Xml
 
 import pins
+from gpu_exports import GPU_DEBUG_EXPORTS, GPU_EXPORTS, GPU_REMOVED_EXPORTS
 from pe_image import PeImage
 
 # AppxManifest.xml; docs/store-readiness.md has the reasons for Partner Center.
@@ -189,7 +190,17 @@ def check_classes(package: Package, asked_for: set[str]) -> None:
         raise Refused(f"{WRAPPER} does not have the listed classes: {', '.join(unknown)}")
 
 
-def check_libraries(package: Package) -> None:
+def check_gpu_exports(exports: set[str], kind: Kind) -> None:
+    """Whoever calls an export that is missing goes without it, and a debug one is no business of a release package."""
+    required, refused = {*GPU_EXPORTS}, {*GPU_REMOVED_EXPORTS}
+    (required if kind.is_debug else refused).update(GPU_DEBUG_EXPORTS)
+    if missing := required - exports:
+        raise Refused(f"The {kind.name} bale_gpu.dll is missing exports: {', '.join(sorted(missing))}")
+    if found := refused & exports:
+        raise Refused(f"The {kind.name} bale_gpu.dll must not export: {', '.join(sorted(found))}")
+
+
+def check_libraries(package: Package, kind: Kind) -> None:
     if RUNTIME not in package.named("PackageDependency"):
         raise Refused(f"{WRAPPER}, FFmpeg and rav1g need the app CRT: the MSIX must declare {RUNTIME}")
     names = [name for name in package.files if name.endswith((".dll", ".exe"))]
@@ -202,6 +213,8 @@ def check_libraries(package: Package) -> None:
             raise Refused(f"{name} imports the desktop CRT, which the console's app container lacks: {desktop[0]}")
         if name == "rav1g.dll" and (missing := set(pins.RAV1G_EXPORTS) - set(image.exports())):
             raise Refused(f"rav1g.dll is missing exports: {', '.join(sorted(missing))}")
+        if name == "bale_gpu.dll":
+            check_gpu_exports(set(image.exports()), kind)
 
 
 def check_licenses(package: Package) -> None:
@@ -276,7 +289,7 @@ def main() -> None:
         package = Package(options.package)
         check_store_rules(package, kind)
         check_classes(package, classes_asked_for(BINDINGS.read_text(encoding="utf-8")))
-        check_libraries(package)
+        check_libraries(package, kind)
         check_dav1d(package, parts.dav1d_version)
         check_unchanged(package, parts, options.cache)
     except Refused as refused:
