@@ -52,7 +52,7 @@ public sealed partial class PlaybackClient
     }
 
     /// <summary>
-    /// What the player draws for this plan, in a word for bale-cli: the kind of its file ("ass"), a track of the film itself
+    /// What the player draws for this plan, in a word for the tests: the kind of its file ("ass"), a track of the film itself
     /// ("bitmap stream=3") or "none" (native/bale-core/src/player_subtitles/drawn.rs).
     /// </summary>
     public string DescribeSubtitles(PlaybackPlan plan) => BaleCoreNative.Call("subtitles.in_brief", writer =>
@@ -169,10 +169,10 @@ public sealed partial class PlaybackClient
 /// <param name="Attempt">Null when the server doesn't let it play; <paramref name="Decision"/> says why.</param>
 public sealed record PlaybackStarted(PlaybackDecision Decision, PlaybackAttempt? Attempt);
 
-/// <summary>The answer to <c>offer</c> (head_start.rs), as far as bale-cli reads it.</summary>
+/// <summary>The answer to <c>offer</c> (head_start.rs), as far as the tests read it.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 internal sealed record PlaybackOffer(ServerPlaybackCapabilities Capabilities);
 
-/// <summary>The answer to <c>start</c> (plays.rs's <c>Started</c>), as far as bale-cli reads it.</summary>
+/// <summary>The answer to <c>start</c> (plays.rs's <c>Started</c>), as far as the tests read it.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 internal sealed record PlaybackStartAnswer(PlaybackDecision Decision, ulong? Attempt);

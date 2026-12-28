@@ -22,7 +22,7 @@ public sealed record SubtitlePreferences(string Language = "", SubtitleMode Mode
 public sealed record SubtitleAppearanceSetting(SubtitleAppearance Value, bool DeviceOverride = false, bool Known = false);
 
 /// <summary>
-/// The subtitle settings, for bale-cli and the tests: a view of what Rust remembers (viewer_settings.rs), which reads them and
+/// The subtitle settings, for the tests: a view of what Rust remembers (viewer_settings.rs), which reads them and
 /// changes them for the Settings page.
 /// </summary>
 public sealed class SubtitleSettingsFeed

@@ -202,7 +202,7 @@ public sealed record SpannedEpisodeInfo(string ContentId, long EpisodeNumber, st
 public static class PlayLabel
 {
     /// <summary>
-    /// "Play S01E02" / "Resume S01E02" for a series' active episode, else "Play" or "Resume 12:34" (bale-cli). A series' own
+    /// "Play S01E02" / "Resume S01E02" for a series' active episode, else "Play" or "Resume 12:34" (in the tests). A series' own
     /// progress must never leak into its episode's Play (TvItemDetailScreen.HeroActionRow).
     /// </summary>
     public static string For(ItemDetail detail, EpisodeCard? episode)

@@ -5,7 +5,7 @@ using Bale.Core.Native;
 namespace Bale.Core.Playback;
 
 /// <summary>
-/// One play as the server knows it, for bale-cli. What it asked for, its plan and the plans that failed are in Rust
+/// One play as the server knows it, for the tests. What it asked for, its plan and the plans that failed are in Rust
 /// (native/bale-core/src/player_session/attempt.rs), which makes every request for another plan of them. The answer to such a
 /// request changes nothing until it is taken (<see cref="Take"/>).
 /// </summary>
@@ -53,7 +53,7 @@ public sealed class PlaybackAttempt
     }
 }
 
-/// <summary>The server's answer to a request for another plan, as far as bale-cli reads it.</summary>
+/// <summary>The server's answer to a request for another plan, as far as the tests read it.</summary>
 /// <param name="AttemptCount">How many plans were opened, as the server heard it.</param>
 /// <param name="KeepsRoute">A seek's plan is the same route, so the seek may use it.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]

@@ -6,7 +6,4 @@
   <Folder Name="/tests/">
     <Project Path="tests/Bale.Core.Tests/Bale.Core.Tests.csproj" />
   </Folder>
-  <Folder Name="/tools/">
-    <Project Path="tools/Bale.Cli/Bale.Cli.csproj" />
-  </Folder>
 </Solution>

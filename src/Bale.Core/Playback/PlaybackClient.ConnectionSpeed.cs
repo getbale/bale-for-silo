@@ -13,7 +13,7 @@ public sealed record ConnectionSpeedTestOutcome(ConnectionSpeedResult? Result, T
 }
 
 /// <summary>
-/// What is known about this server's speed test on the current connection, for bale-cli and the tests; the app's is
+/// What is known about this server's speed test on the current connection, for the tests; the app's is
 /// native/bale-core/src/connection_speed.rs. Each start reads the schedule anew.
 /// </summary>
 public sealed class ConnectionSpeedState

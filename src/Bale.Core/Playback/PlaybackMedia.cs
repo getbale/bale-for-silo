@@ -54,7 +54,7 @@ public sealed partial class PlaybackMedia
     /// <summary>
     /// Every header a media request carries except Range: the client's (bearer token, profile proof,
     /// device) for this media's captured profile, then the plan's stream headers. For the Rust
-    /// transport, which sends them itself, and bale-cli. Credentials: never log them. <paramref name="rejectedAccessToken"/>:
+    /// transport, which sends them itself. Credentials: never log them. <paramref name="rejectedAccessToken"/>:
     /// the bearer a 401 rejected, refreshed first (once) as for the calls of <see cref="BaleCoreApi"/>.
     /// </summary>
     public async Task<IReadOnlyList<KeyValuePair<string, string>>> NativeHeadersAsync(CancellationToken ct,

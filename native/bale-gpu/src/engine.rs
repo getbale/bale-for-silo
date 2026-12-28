@@ -1245,11 +1245,12 @@ impl Drop for SurfaceHandle {
 
 /// Rendering mode: sets the output rectangle, waits for the engine's swap chain handle (starting
 /// playback after a second if a caller media source needs that), hands it to `present.attach` and
-/// sizes the video to the panel. Shared by the probe and the session.
+/// gives the video `size`. Shared by the probe and the session.
 pub(crate) unsafe fn attach_present(
     engine: &IMFMediaEngine,
     engine_ex: &IMFMediaEngineEx,
     present: &Present,
+    size: (u32, u32),
     report: &mut String,
 ) -> Result<(), Step> {
     // SAFETY: calls on the caller's borrowed engine interfaces (live for the call, this unsafe fn's contract); the
@@ -1261,7 +1262,7 @@ pub(crate) unsafe fn attach_present(
             right: width as i32,
             bottom: height as i32,
         };
-        let destination = rect(present.width, present.height);
+        let destination = rect(size.0, size.1);
         let border = MFARGB {
             rgbBlue: 0,
             rgbGreen: 0,
@@ -1331,7 +1332,8 @@ unsafe fn present_loop(
     // SAFETY: calls on the caller's borrowed engine interfaces, live for the whole loop (this unsafe fn's contract);
     // attach_present has the same requirements.
     unsafe {
-        attach_present(engine, engine_ex, present, report)?;
+        let whole = (present.width, present.height);
+        attach_present(engine, engine_ex, present, whole, report)?;
         let rect = |width: u32, height: u32| RECT {
             left: 0,
             top: 0,

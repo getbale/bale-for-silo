@@ -38,6 +38,7 @@ unused-license-exception = "allow"
 # Bale's own crates are AGPL-3.0-only; the exception covers them and nothing else.
 exceptions = [
     { crate = "bale-app", allow = ["AGPL-3.0-only"] },
+    { crate = "bale-cli", allow = ["AGPL-3.0-only"] },
     { crate = "bale-core", allow = ["AGPL-3.0-only"] },
     { crate = "bale-gpu", allow = ["AGPL-3.0-only"] },
     { crate = "bale-gradient", allow = ["AGPL-3.0-only"] },

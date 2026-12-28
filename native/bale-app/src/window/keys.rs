@@ -71,6 +71,11 @@ impl Keys {
     }
 
     pub fn route(&mut self, key: Key, holder: Holder) -> Goes {
+        if key.is_down && !key.is_repeat && is_back(key.key) {
+            // Back without a key belongs to this press from now on, however soon it is after the one before.
+            self.used_back_at = None;
+            self.closed_layer_at = None;
+        }
         match holder {
             Holder::Layer => Goes::To(key.press(key.original)),
             Holder::Bar => of_bar(key),
@@ -223,6 +228,37 @@ mod tests {
         keys.layer_closed(press, 2000);
         keys.page_comes();
         assert!(keys.layer_used_back(2100) && !keys.page_used_back(1100));
+    }
+
+    #[test]
+    fn a_second_back_right_after_the_first_is_another_press() {
+        let mut keys = Keys::default();
+        let key = down(ESCAPE, GAMEPAD_B);
+        let press = key.press(GAMEPAD_B);
+        for holder in [Holder::Page, Holder::Bar] {
+            // The first closes something of the page's, the second is for what is behind the page.
+            keys.route(key, Holder::Page);
+            keys.page_did(press, true, 1000);
+            keys.route(up(key), Holder::Page);
+            assert!(keys.page_used_back(1200));
+            keys.route(key, holder);
+            assert!(!keys.page_used_back(1200));
+            // The same after what was open over the page.
+            keys.route(key, Holder::Layer);
+            keys.layer_closed(press, 2000);
+            keys.route(up(key), holder);
+            assert!(keys.layer_used_back(2200));
+            keys.route(key, holder);
+            assert!(!keys.layer_used_back(2200));
+        }
+        // One that is held is still the same.
+        keys.page_did(press, true, 3000);
+        let held = Key {
+            is_repeat: true,
+            ..key
+        };
+        keys.route(held, Holder::Page);
+        assert!(keys.page_used_back(3200));
     }
 
     #[test]

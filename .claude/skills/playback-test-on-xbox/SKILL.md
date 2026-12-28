@@ -20,7 +20,8 @@ Needs `XBOX_HOST`, a development build (debug server on 8790) and the `Bale Test
 ## 1. Pick the clip with the CLI, not by guessing
 
 ```sh
-C=tools/Bale.Cli/bin/Debug/net10.0/bale-cli; export BALE_PROFILE="Bale Test"
+(cd native/bale-cli && cargo build --release --locked)
+C=native/bale-cli/target/release/bale-cli; export BALE_PROFILE="Bale Test"
 $C search "<title>"                      # ids
 $C detail <id>                           # versions: "1080P · HDR · HEVC · MKV"
 $C play-plan <id> [--file <fileId>]      # source line: codec, profile, bits, range=hdr10|hdr10_plus|dv..., audio

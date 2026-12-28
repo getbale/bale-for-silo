@@ -12,8 +12,7 @@ use super::title::Title;
 use super::wire::Date;
 use crate::card_overlay::CardOverlayPreferencesData;
 
-pub use actions::Action;
-use actions::actions;
+pub use actions::{Action, actions};
 pub use sections::{
     CollectionsSection, EXPLORE_COLLECTION_KEY, EpisodesSection, GapFace, SeasonTab, Section,
     SectionCard, SectionKind, Sections, TitleArt, cast_key,

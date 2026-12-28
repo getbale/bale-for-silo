@@ -1,7 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 7 and, of step 9, 9a and the first half of 9b are done. When a step is done, its
-row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 7 and, of step 9, 9a and 9b are done; the first part of 8 and 9c are being
+built. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -68,10 +68,10 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 6a (done 2026-12-27) | The shell's top bar with its menus, what they read, the offline pill, and the back bar of the pushed pages | the bar's pictures are the same as before in every state |
 | 6b (done 2026-12-27) | The way between pages, Back, one place in the window for everything Rust draws, and the last things XAML draws: the start screen, a page that couldn't open, errors with Retry | XAML holds one element and the player |
 | 6c (done 2026-12-27) | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
-| 7 | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
-| 8 | The debug server, with the same commands, so the scripts keep working | |
+| 7 (done 2026-12-28) | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
+| 8 | The debug server, with the same commands, so the scripts keep working. In two parts: first the log, the listener and the commands that stay in any case; then the tools for films, sound and memory, once the owner has said which of them may go | |
 | 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
-| 10 | Clean-up: the C# code and its tests go, `bale-cli` becomes Rust, building and documents follow | no C# in the repository |
+| 10 | Clean-up: the C# code and its tests go, building and documents follow. `bale-cli` is Rust since 2026-12-28 (`native/bale-cli`) | no C# in the repository |
 
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
 needs everything.
@@ -101,7 +101,7 @@ the C# app still runs, so that the switch itself is small.
 | Part | What | Why there |
 |---|---|---|
 | 9a (done 2026-12-28) | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
-| 9b (first half done 2026-12-28) | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test. Second half, after 7e: the settings that the player shares (audio language, buffering quality, the Xbox's caption style) | each of them goes from Rust to C# and often back to Rust today |
+| 9b (done 2026-12-28) | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test. Second half, after 7e: the settings that the player shares (audio language, buffering quality, the Xbox's caption style) | each of them goes from Rust to C# and often back to Rust today |
 | 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
 | 9d | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
 
@@ -270,6 +270,13 @@ start and during Up Next, leaving Bale during a start, a film, the error and the
 film opens after 787 ms (median of nine; 816 before), an AV1 film after 745 ms; four films without a missed frame or a stall; the tour 148 →
 565 → 159 MiB (150 → 585 → 173 on 0.2.9032.428); after twelve films the app still gets as much memory as after six. Not tried: HDR output,
 Dolby Vision and a receiver. The app has 10,400 lines of C# less.
+
+The second half of 9b (0.2.9032.450) moved the last three settings that the player shares and the connection's debug text. It found one
+mistake of 7e: a film started before the first read of the settings (a moment after signing in) didn't know the remembered buffering
+quality. On the Xbox: the buffering quality changed, kept over a restart and used by the next film, "Use Xbox caption settings" on and off
+(this Xbox leaves every caption setting at its default, so Bale's own look stays, as intended), subtitles chosen and turned off in the
+player, the speed test, leaving Bale for Edge. Readings: the bar after 0.14 to 0.17 s in four starts of six (0.47 in the other two), the last
+picture after 0.78 to 0.82 s; the tour 132 → 575 → 159 MiB; four films without a missed frame or a stall. The app has 400 lines of C# less.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without

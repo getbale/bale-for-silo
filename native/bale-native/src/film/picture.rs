@@ -28,7 +28,7 @@ const E_POINTER: i32 = 0x8000_4003_u32.cast_signed();
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32.cast_signed();
 const E_ABORT: i32 = 0x8000_4004_u32.cast_signed();
 
-/// UI thread. The film fills `place`, whatever size the page gives it.
+/// UI thread. The film is as large as `place` has room for, whatever size the page gives it, and in its middle.
 pub fn show_in(film: u64, place: ContainerVisual) {
     PLACES.with_borrow_mut(|places| places.insert(film, place));
 }
@@ -46,7 +46,9 @@ fn put(place: &ContainerVisual, handle: HANDLE) -> windows_core::Result<()> {
     // SAFETY: the handle is a swap chain's and open for this call, as `attach`'s caller promised.
     let surface = unsafe { interop.CreateCompositionSurfaceForHandle(handle) }?;
     let brush = compositor.CreateSurfaceBrushWithSurface(&surface)?;
-    brush.SetStretch(CompositionStretch::Fill)?;
+    // The swap chain is only as large as the picture: around it stays what is behind the place.
+    brush.SetStretch(CompositionStretch::Uniform)?;
+    brush.SetSnapToPixels(true)?;
     let video = compositor.CreateSpriteVisual()?;
     video.SetRelativeSizeAdjustment(Vector2 { X: 1.0, Y: 1.0 })?;
     video.SetBrush(&brush)?;

@@ -61,7 +61,7 @@ public sealed record NextEpisodeSetting(NextEpisodeMode Mode = NextEpisodeMode.A
 public sealed record AudioLanguageSetting(string Language = "", bool DeviceOverride = false, bool Known = false);
 
 /// <summary>
-/// The playback settings, for bale-cli and the tests: a view of what Rust remembers (viewer_settings.rs), which also reads and
+/// The playback settings, for the tests: a view of what Rust remembers (viewer_settings.rs), which also reads and
 /// changes them.
 /// </summary>
 public sealed partial class PlaybackSettingsFeed

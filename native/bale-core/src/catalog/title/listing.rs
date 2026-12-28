@@ -6,7 +6,7 @@ use crate::formatting::version_labels::{compact_label, detail_label, join_tokens
 use crate::models::FileVersion;
 
 impl Title {
-    pub(super) fn listing(&self) -> Vec<String> {
+    pub fn listing(&self) -> Vec<String> {
         let files = self.versions().iter();
         files.flat_map(|file| self.listed(file)).collect()
     }

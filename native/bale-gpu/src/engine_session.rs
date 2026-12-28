@@ -20,6 +20,7 @@ use crate::engine::{
     Input, MF_VERSION, Opened, Present, Shared, Step, StepResult, append_error, append_events,
     attach_present, open_engine, stat_count,
 };
+use crate::engine_fit::{fitted, shape};
 use crate::engine_open::GiveUp;
 use crate::engine_target::Target;
 
@@ -78,9 +79,40 @@ struct Inner {
     engine_ex: IMFMediaEngineEx,
     shared: Arc<Shared>,
     _device: Option<Arc<crate::lifecycle::Device>>,
-    width: u32,
-    height: u32,
+    /// The room for the picture, its shape as last told, and the size it has.
+    place: (u32, u32),
+    shape: Option<(u32, u32)>,
+    picture: (u32, u32),
     closed: bool,
+}
+
+impl Inner {
+    /// Gives the picture the size it has in its place now, if that isn't the one it has.
+    fn fit(&mut self) -> windows::core::Result<()> {
+        self.shape = shape(&self.engine).or(self.shape);
+        let picture = fitted_in(self.place, self.shape);
+        if picture == self.picture {
+            return Ok(());
+        }
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: picture.0.cast_signed(),
+            bottom: picture.1.cast_signed(),
+        };
+        // SAFETY: live engine; locals outlive the call.
+        unsafe {
+            self.engine_ex
+                .UpdateVideoStream(None, Some(&rect), Some(&border()))?;
+        }
+        self.picture = picture;
+        Ok(())
+    }
+}
+
+/// The whole place, as long as the shape isn't known.
+fn fitted_in(place: (u32, u32), shape: Option<(u32, u32)>) -> (u32, u32) {
+    shape.map_or(place, |shape| fitted(place, shape))
 }
 
 pub struct Session {
@@ -112,7 +144,7 @@ impl Session {
         give_up: GiveUp<'_>,
     ) -> (Option<Box<Session>>, String) {
         let mut report = String::from(
-            "Engine session (Rust bale_gpu.dll; rendering mode: windowless swap chain on a SwapChainPanel)\n",
+            "Engine session (Rust bale_gpu.dll; rendering mode: windowless swap chain)\n",
         );
         if target != Target::Bgra {
             // bale_gpu_engine_session_open_target (per mount; bit-depth rule).
@@ -161,9 +193,15 @@ impl Session {
                 height,
                 ..
             })) => {
+                let place = (present.width, present.height);
+                let shape = shape(&engine);
+                let picture = fitted_in(place, shape);
+                let _ = writeln!(report, "Picture: {picture:?} in {place:?}, shape {shape:?}");
                 // SAFETY: live engine interfaces; `present` is valid for this call.
                 let attached = unsafe {
-                    attach_present(&engine, &engine_ex, present, &mut report).and_then(|()| {
+                    let attached =
+                        attach_present(&engine, &engine_ex, present, picture, &mut report);
+                    attached.and_then(|()| {
                         if start > 0.0 {
                             engine
                                 .SetCurrentTime(start)
@@ -177,7 +215,7 @@ impl Session {
                     })
                 };
                 match attached {
-                    Ok(()) => Ok((engine, engine_ex, width, height)),
+                    Ok(()) => Ok((engine, engine_ex, (width, height), shape, picture)),
                     Err(step) => Err(step),
                 }
             }
@@ -188,7 +226,7 @@ impl Session {
             Err(step) => Err(step),
         };
         match result {
-            Ok((engine, engine_ex, width, height)) => {
+            Ok((engine, engine_ex, (width, height), shape, picture)) => {
                 // SAFETY: live engine.
                 let at = unsafe { engine.GetCurrentTime() };
                 let _ = writeln!(
@@ -201,8 +239,9 @@ impl Session {
                         engine_ex,
                         shared,
                         _device: device,
-                        width: present.width,
-                        height: present.height,
+                        place: (present.width, present.height),
+                        shape,
+                        picture,
                         closed: false,
                     }),
                     _input_keepalive: keepalive,
@@ -280,29 +319,15 @@ impl Session {
             return HRESULT(0x8007_0057u32 as i32);
         }
         hr(self.with(|inner| {
-            if (inner.width, inner.height) == (width, height) {
-                return Ok(());
-            }
-            let rect = RECT {
-                left: 0,
-                top: 0,
-                right: width as i32,
-                bottom: height as i32,
-            };
-            // SAFETY: live engine; locals outlive the call.
-            unsafe {
-                inner
-                    .engine_ex
-                    .UpdateVideoStream(None, Some(&rect), Some(&border()))?;
-            }
-            inner.width = width;
-            inner.height = height;
-            Ok(())
+            inner.place = (width, height);
+            inner.fit()
         }))
     }
 
     pub fn state(&self, out: &mut SessionState) -> HRESULT {
         hr(self.with(|inner| {
+            // A film can change its pictures' shape on the way. One that can't be fitted now is with the next reading.
+            let _ = inner.fit();
             // SAFETY: live engine; GetStatistics owns nothing for numeric variants.
             unsafe {
                 let engine = &inner.engine;

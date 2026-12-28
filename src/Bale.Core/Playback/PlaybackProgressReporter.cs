@@ -4,7 +4,7 @@ using Bale.Core.Native;
 namespace Bale.Core.Playback;
 
 /// <summary>
-/// Tells the server where a play of bale-cli is and where it ended, one thing after the other. The journal, the reports'
+/// Tells the server where a play of the tests is and where it ended, one thing after the other. The journal, the reports'
 /// numbers and what is sent again are in Rust (native/bale-core/src/player_session/reporter.rs). There is one for a viewer
 /// at a time.
 /// </summary>
