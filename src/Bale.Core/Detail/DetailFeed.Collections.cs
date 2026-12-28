@@ -3,7 +3,7 @@ using Bale.Core.Native;
 
 namespace Bale.Core.Detail;
 
-/// <summary>A title page's collections row, as bale-cli lists it.</summary>
+/// <summary>A title page's collections row, as the tests read it.</summary>
 /// <param name="Title">The collection's name, or "Also in".</param>
 /// <param name="IsPreview">The cards are one collection's other titles, which Explore all follows; else each is a collection.</param>
 public sealed record TitleCollectionsRow(string Title, bool IsPreview, IReadOnlyList<PageCard> Cards);

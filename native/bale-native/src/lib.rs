@@ -1,5 +1,5 @@
-//! Bale's one Rust library for its C# app: `bale_native.dll` on the Xbox, `libbale_native.so` for the .NET tests and
-//! bale-cli. It holds bale-core, whose exports (`bale_core_*`, `native/bale-core/src/abi*.rs`) pass through unchanged,
+//! Bale's one Rust library for its C# app: `bale_native.dll` on the Xbox, `libbale_native.so` for the .NET
+//! tests. It holds bale-core, whose exports (`bale_core_*`, `native/bale-core/src/abi*.rs`) pass through unchanged,
 //! and this crate's own exports (`bale_ui_*`, Windows only): the pages of bale-ui, to which the C# app gives a container
 //! visual and its keys; and `bale_app_*` (Windows only), the pages whose logic is bale-app's (ABI 63).
 //!

@@ -41,10 +41,10 @@ reference (owner, 2026-12-01)**; use Android TV as the second source, and for D-
 |---|---|
 | `src/Bale.Core` | Sign-in, sessions, browse/search models, C# wrappers of the Rust logic |
 | `tests/Bale.Core.Tests` | xUnit tests for Core. `Reference/`: what Rust is compared with, such as the generated C# client (Kiota) of the Silo API |
-| `tools/Bale.Cli` | `bale-cli`: runs Core against a real server (keeps a dev session) |
 | `src/Bale.Xbox` | The Xbox app: UWP on .NET 11, Native AOT; its pages host the Rust UI |
 | `native/bale-ui` | The UI, drawn in Rust on the system compositor |
 | `native/bale-core` | Every request to the server, and logic, in Rust (`docs/rust-port.md`) |
+| `native/bale-cli` | `bale-cli`: runs Bale's requests against a real server from a terminal (keeps a dev session) |
 | `native/bale-native` | The one Rust library of the C# app, made of those two (`bale_native.dll` / `libbale_native.so`), and the C ABI of the pages |
 | `native/bale-gpu` | Rust GPU/media layer (`bale_gpu.dll`, C ABI, static CRT) |
 | `scripts/` | Deploy, logs, screenshots, remote control, generating the tests' API client |
@@ -58,9 +58,9 @@ client in `tests/Bale.Core.Tests/Reference/Api` is only the tests' reference: do
 
 ```sh
 export PATH=$HOME/.dotnet:$PATH          # .NET 11 SDK
-(cd native/bale-native && cargo build --release --locked --features debug-probes)   # the tests and bale-cli load it
+(cd native/bale-native && cargo build --release --locked --features debug-probes)   # the tests load it
 dotnet test tests/Bale.Core.Tests
-dotnet run --project tools/Bale.Cli -- home   # real home rows (after `bale-cli login <server>`)
+cargo run --release --manifest-path native/bale-cli/Cargo.toml -- home   # real home rows (after `login <server>`)
 ```
 
 - Warnings are errors in every project. Lint Rust with `cargo clippy --all-targets --locked -- -D warnings`; plain

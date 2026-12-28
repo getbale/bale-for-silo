@@ -20,8 +20,8 @@ project. *Silo* and the Silo logo are trademarks of Silo Media L.L.C.
 |---|---|---|
 | `src/Bale.Core` | Sign-in, session handling, and the C# side of what `native/bale-core` does | Linux, macOS, Windows |
 | `tests/Bale.Core.Tests` | Unit tests for Core | Linux, macOS, Windows |
-| `tools/Bale.Cli` | Developer tool that runs Core against a real server | Linux, macOS, Windows |
-| `native/bale-core` | Every request to the Silo server and Core's logic in Rust, loaded as a library by the tests, `bale-cli` and the Xbox app ([docs/rust-port.md](docs/rust-port.md)) | Linux, Windows |
+| `native/bale-core` | Every request to the Silo server and Core's logic in Rust, loaded as a library by the tests and the Xbox app ([docs/rust-port.md](docs/rust-port.md)) | Linux, Windows |
+| `native/bale-cli` | `bale-cli`, a developer tool that makes the app's requests to a real server from a terminal | Linux |
 | `src/Bale.Xbox` | The Xbox app: UWP on .NET 11 with Native AOT | Windows (CI does this for you) |
 | `native/bale-gpu` | Rust GPU and media layer that the Xbox app loads: tone mapping, film grain, the subtitle and caption overlay, the player's engine session | Windows (CI does this for you) |
 
@@ -30,14 +30,14 @@ Keep logic in `Bale.Core` wherever possible so it can be developed and tested wi
 ## Developing on Linux
 
 You need the [.NET 11 SDK](https://dotnet.microsoft.com/download), [Rust](https://rustup.rs), `gh`, `curl` and `jq`.
-The tests and `bale-cli` load the library that cargo builds in `native/bale-native`, so build it first.
+The tests load the library that cargo builds in `native/bale-native`, so build it first.
 
 ```sh
 (cd native/bale-native && cargo build --release --locked --features debug-probes)
 dotnet test tests/Bale.Core.Tests
 
 # Try sign-in against your own server: prints a code to approve in Silo.
-dotnet run --project tools/Bale.Cli -- login https://silo.example.com
+cargo run --release --manifest-path native/bale-cli/Cargo.toml -- login https://silo.example.com
 ```
 
 ### Requests to the Silo server

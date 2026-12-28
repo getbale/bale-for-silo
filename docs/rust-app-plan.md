@@ -71,7 +71,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 7 (done 2026-12-28) | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 | The debug server, with the same commands, so the scripts keep working. In two parts: first the log, the listener and the commands that stay in any case; then the tools for films, sound and memory, once the owner has said which of them may go | |
 | 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
-| 10 | Clean-up: the C# code and its tests go, `bale-cli` becomes Rust, building and documents follow | no C# in the repository |
+| 10 | Clean-up: the C# code and its tests go, building and documents follow. `bale-cli` is Rust since 2026-12-28 (`native/bale-cli`) | no C# in the repository |
 
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
 needs everything.

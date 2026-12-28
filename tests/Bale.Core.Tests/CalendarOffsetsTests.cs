@@ -2,7 +2,7 @@ using Bale.Core.Browse;
 
 namespace Bale.Core.Tests;
 
-/// <summary>The time zone that bale-cli's Calendar and the tests give Rust.</summary>
+/// <summary>The time zone that the tests give Rust.</summary>
 public class CalendarOffsetsTests
 {
     /// <summary>The offsets are looked for a week at a time. Hour by hour finds the same changes.</summary>

@@ -8,8 +8,8 @@
     <DefineConstants Condition="'$(BaleDebugServer)' == 'true'">$(DefineConstants);DEBUG_SERVER</DefineConstants>
   </PropertyGroup>
 
-  <!-- Bale's Rust library (native/bale-native: bale-core, bale-app and bale-ui; docs/rust-port.md). Linux builds (tests,
-       bale-cli) copy the library cargo builds there (release, locked); the Xbox package carries bale_native.dll
+  <!-- Bale's Rust library (native/bale-native: bale-core, bale-app and bale-ui; docs/rust-port.md). Linux builds (the
+       tests) copy the library cargo builds there (release, locked); the Xbox package carries bale_native.dll
        itself (Bale.Xbox.csproj). -->
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
     <BaleCoreNativeLibrary>$(MSBuildThisFileDirectory)../../native/bale-native/target/release/libbale_native.so</BaleCoreNativeLibrary>

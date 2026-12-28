@@ -1434,7 +1434,7 @@ validation field names/codes. Detail, instance, unknown metadata and dynamic fie
 never printed.
 
 The CLI can exercise the server contract without a console:
-`dotnet run --project tools/Bale.Cli -- play-plan <content-id> --delivery hls --start 0 --reanchor 900 --reanchor 890 --inspect-hls`.
+`cargo run --release --manifest-path native/bale-cli/Cargo.toml -- play-plan <content-id> --delivery hls --start 0 --reanchor 900 --reanchor 890 --inspect-hls`.
 It uses only the test profile and stops the session on exit. Repeat with a nonzero `--start` to
 check resume timelines. Inspection prints playlist shape and produced duration, never manifest
 URIs. The server normally serves copied video as real variable-duration fMP4 EVENT segments

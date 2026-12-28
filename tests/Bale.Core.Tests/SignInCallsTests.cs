@@ -7,7 +7,7 @@ namespace Bale.Core.Tests;
 
 /// <summary>
 /// The calls of native/bale-core/src/account_calls/device.rs against the generated client they replaced: the same requests,
-/// results and failures, whatever the server answers. bale-cli signs in with them; the app's page is Rust, with the recorded
+/// results and failures, whatever the server answers. native/bale-cli signs in with the same calls; the app's page is Rust, with the recorded
 /// answers of a name and a password (native/bale-app/src/sign_in_page/tests/recorded_sign_ins.rs).
 /// </summary>
 public sealed class SignInCallsTests

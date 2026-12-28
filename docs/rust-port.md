@@ -26,7 +26,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
 
 1. Moves into a pure-Rust crate, `native/bale-core` (no Windows dependencies), which `native/bale-native`
    builds, with the pages, as a cdylib for `x86_64-pc-windows-msvc` (packaged as `bale_native.dll`, static CRT like
-   bale-gpu) and for Linux (`libbale_native.so`), so `tools/Bale.Cli` and the Linux test run keep working. (Until
+   bale-gpu) and for Linux (`libbale_native.so`), so the Linux test run (and `bale-cli`, until it became a Rust program on 2026-12-28) keeps working. (Until
    2026-12-26 there were two libraries, `bale_core.dll` and `bale_ui.dll`.)
 2. Keeps its C# public surface as a thin wrapper, so callers and the existing C# tests do not
    change. The existing tests become the parity suite: a slice is done when they pass against Rust.
@@ -885,7 +885,7 @@ or of another type counts as absent. One odd field must never cost the whole pag
 **Step 2, what stayed and what changed.** Since 2026-12-26 Home, a library's Recommended and For You are Rust altogether:
 `native/bale-app` (`landing_page.rs`) has their states, card menu, quiet reads and the hero's details, `home_follow.rs` in
 bale-core holds the events socket, and `PagesWindow` in C# passes keys and answers on (docs/rust-app-plan.md). `LandingFeed`
-remains for bale-cli. The C# loaders, cards, rows and wide-card art live on in
+remains for the .NET tests. The C# loaders, cards, rows and wide-card art live on in
 `tests/Bale.Core.Tests/Reference` (`LandingLoaderReference`, `BrowseFeedReference`, `LandingRowsReference`), where the
 differential tests read them. What was compared through questions only the C# page asked (the drawn rows, badges, focus,
 edits and a library's refills) is kept as samples that Rust's tests read (`native/bale-core/tests/fixtures/landing-questions.json`
@@ -896,7 +896,7 @@ own row's art back.
 **Step 3, what stayed and what changed.** Since 2026-12-26 the grid pages, a person's page, Search and the Calendar are Rust altogether:
 `native/bale-app` (`grid_page.rs`, `person_page.rs`, `search_page.rs`, `calendar_page.rs`, `title_page.rs`) has their queries, states, menus and texts, and
 `PagesWindow` in C# only passes keys and answers on (docs/rust-app-plan.md). `GridFeed`
-remains for bale-cli. The C# loaders and the grid's JSON live on in the tests (`GridLoaderReference`,
+remains for the .NET tests. The C# loaders and the grid's JSON live on in the tests (`GridLoaderReference`,
 `RustGridItemsReference`), like that of a library's collections (`LibraryLoaderReference`). Two differences: coming back to History, Watchlist or Favorites reads the list again behind the cards on screen and redraws it
 only if something changed, and a person's later pages are asked for with the audiobook setting of the first.
 
@@ -1005,7 +1005,7 @@ language's usual calendar.
 
 What the player goes by too, the audio language, the buffering quality and whether subtitles look as the console's captions, is in
 `in_session/player_settings.rs`. A film never waits for the server's settings: until they are read, the buffering quality of the last time
-counts. bale-cli and the .NET tests keep C#'s `PlaybackSettingsFeed` and `SubtitleSettingsFeed`, which remember nothing on the device.
+counts. The .NET tests keep C#'s `PlaybackSettingsFeed` and `SubtitleSettingsFeed`, which remember nothing on the device.
 
 ### The player's flows (docs/rust-app-plan.md, part 7e)
 
