@@ -13,7 +13,7 @@ internal sealed partial class DebugServer
     /// <summary>A focus decision worth tracing (navlog kind "focus"): where a page put focus on its return, and why.</summary>
     internal static void RecordFocus(string detail)
     {
-        DebugNavigationHistory.Shared.Add("focus", detail);
+        DebugNavigationHistory.Add("focus", detail);
         Log.Info("Focus: " + detail);
     }
 
@@ -37,7 +37,7 @@ internal sealed partial class DebugServer
         };
         if (command is null) return;
         var focus = await OnFfmpegUiAsync(NavigationFocus);
-        DebugNavigationHistory.Shared.Add("command", $"{command} HTTP={status.Split(' ')[0]} focus={focus}");
+        DebugNavigationHistory.Add("command", $"{command} HTTP={status.Split(' ')[0]} focus={focus}");
     }
 
     private static async Task<(string Status, string Body)> NavigateDebugAsync(DebugNavigationRequest? request, bool play = false)

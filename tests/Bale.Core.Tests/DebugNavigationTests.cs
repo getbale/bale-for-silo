@@ -86,51 +86,6 @@ public class DebugNavigationTests
     }
 
     [Fact]
-    public void HistoryEvictsOldestEntriesKeepsOrderAndHasTimestamps()
-    {
-        var history = new DebugNavigationHistory();
-        Assert.Empty(history.Last(50));
-        for (var i = 0; i < 240; i++) history.Add("page", "DetailPage content=movie-" + i);
-        var lines = history.Last(200).Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(200, lines.Length);
-        Assert.EndsWith("content=movie-40", lines[0]);
-        Assert.EndsWith("content=movie-239", lines[^1]);
-        Assert.True(DateTimeOffset.TryParse(lines[0].Split(' ')[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
-        Assert.Equal(lines.TakeLast(2), history.Last(2).Split('\n', StringSplitOptions.RemoveEmptyEntries));
-    }
-
-    [Fact]
-    public void HistoryIsThreadSafeAndRefusesUnsafeRouteIdentities()
-    {
-        var history = new DebugNavigationHistory();
-        Parallel.For(0, 500, i => history.Add("command", "key enter HTTP=200 focus=Button#PlayButton"));
-        Assert.Equal(200, history.Last(200).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
-        foreach (var value in new[] { "https://example.org/?token=private", "a\nb", "token=private", "a/b", new string('x', 257) })
-            Assert.Equal("redacted", DebugNavigationHistory.Identity(value));
-    }
-
-    [Fact]
-    public void PlayerEventsDistinguishOpeningFromMediaOpenedAndIgnoreArbitraryLogMessages()
-    {
-        DebugNavigationHistory.PlayerEvent("player: start");
-        Assert.EndsWith("player opening\n", DebugNavigationHistory.Shared.Last(1));
-        DebugNavigationHistory.PlayerEvent("player: opened");
-        Assert.EndsWith("player open\n", DebugNavigationHistory.Shared.Last(1));
-        // A real start's line, and others that begin like it.
-        DebugNavigationHistory.PlayerEvent("player: start | prepare=3ms");
-        Assert.EndsWith("player opening\n", DebugNavigationHistory.Shared.Last(1));
-        DebugNavigationHistory.PlayerEvent("player: opened");
-        var afterOpening = DebugNavigationHistory.Shared.Last(1);
-        DebugNavigationHistory.PlayerEvent("player: start timeline request=0");
-        Assert.Equal(afterOpening, DebugNavigationHistory.Shared.Last(1));
-        var opened = DebugNavigationHistory.Shared.Last(1);
-        DebugNavigationHistory.PlayerEvent("native failure https://example.org/?token=private");
-        Assert.Equal(opened, DebugNavigationHistory.Shared.Last(1));
-        DebugNavigationHistory.PlayerEvent("player: stop");
-        Assert.EndsWith("player stop\n", DebugNavigationHistory.Shared.Last(1));
-    }
-
-    [Fact]
     public void NavigationUsesNormalPlayAndShutdownAndCannotPickAProfileOrInjectInput()
     {
         var server = Read("DebugServer.Navigation.cs.txt");
@@ -151,7 +106,6 @@ public class DebugNavigationTests
         Assert.Contains("var failure = player.DebugNavigationFailure", server);
         Assert.Contains("return (failure.Status, failure.Body + NavigationSummary())", server);
         // What is refused, and when it counts: native/bale-app/src/player_flow/tests/debug.rs.
-        Assert.Contains("DebugNavigationHistory.PlayerEvent(message)", Read("Log.cs.txt"));
         Assert.DoesNotContain("ex.Message", server + page + title);
         // Only the probe's own fixed words.
         Assert.Equal(1, player.Split("ex.Message").Length - 1);

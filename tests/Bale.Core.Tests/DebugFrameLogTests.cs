@@ -129,17 +129,8 @@ public sealed class DebugFrameLogTests
     }
 
     [Fact]
-    public void DebugLogsMoveToBale1InsteadOfDroppingLinesAndXboxLogsReadsIt()
+    public void XboxLogsReadsBothFiles()
     {
-        var log = Read("Log.cs.txt");
-        Assert.Contains("public static void Lines(IReadOnlyList<string> messages)", log);
-        var rotate = log.IndexOf("File.Move(FilePath, PreviousPath, overwrite: true);", StringComparison.Ordinal);
-        var delete = log.IndexOf("File.Delete(FilePath);", StringComparison.Ordinal);
-        Assert.True(rotate >= 0 && delete > rotate);
-        Assert.True(log.LastIndexOf("#if DEBUG_SERVER", rotate, StringComparison.Ordinal) > log.LastIndexOf("#endif", rotate, StringComparison.Ordinal));
-        Assert.True(log.LastIndexOf("#else", delete, StringComparison.Ordinal) > rotate);
-        Assert.Contains("log: bale.log passed {MaxBytes / 1024} KiB; earlier lines are in bale.1.log", log);
-        Assert.Contains("A file in use (Device Portal reading it): append past the limit", log);
         var script = Read("xbox-logs.sh");
         Assert.Contains("[[ \"$FILE\" == bale.log || \"$FILE\" == bale.1.log ]]", script);
         Assert.Contains("--data-urlencode \"filename=$FILE\"", script);

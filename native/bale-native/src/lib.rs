@@ -164,6 +164,8 @@
 //! `match_xbox_captions`, `connection` and `read_playback_settings` are gone from what it asks. The debug server gets what is known of
 //! the connection as text (`bale_app_window_describe_connection`). bale-core's calls `storage.read_setting`, `storage.write_setting` and
 //! `storage.journal_path` are gone.
+//! ABI 118: `bale.log` is written here (`app_log.rs`), and C# writes to it with `bale_app_log_write`. So neither `bale_console_begin`
+//! nor `bale_player_open` is given a function for lines any more, and bale-core's `bale_core_log_*` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -172,10 +174,14 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
+#[cfg(windows)]
+mod app_log;
 #[cfg(any(windows, test))]
 mod busy;
 #[cfg(any(windows, test))]
 mod console;
+#[cfg(all(windows, feature = "debug-probes"))]
+mod debug_server;
 #[cfg(any(windows, test))]
 mod film;
 #[cfg(any(windows, test))]

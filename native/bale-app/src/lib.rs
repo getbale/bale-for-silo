@@ -14,6 +14,8 @@ pub mod card_play;
 pub mod cards;
 pub mod change_account_page;
 pub mod coming_back;
+#[cfg(feature = "debug-probes")]
+pub mod debug_server;
 pub mod detail_cards;
 mod drawn_focus;
 pub mod failure_text;

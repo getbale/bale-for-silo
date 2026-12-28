@@ -20,7 +20,7 @@ use ui::log;
 
 use super::super::app_abi::calls;
 use super::super::app_abi::window::session as login;
-use crate::console;
+use crate::app_log;
 
 /// The film's first requests go out at once: its beginning, its index and the place it plays from.
 const CONNECTIONS_OF_A_START: usize = 3;
@@ -62,10 +62,7 @@ impl Around for App {
 
 /// A line for the app's log. From any thread.
 pub fn write(line: &str) {
-    match console::here() {
-        Some(console) => console.log(line),
-        None => log::write(line),
-    }
+    app_log::info(line);
 }
 
 pub fn keeper() -> &'static Keeper {

@@ -1,8 +1,8 @@
-//! What bale.log may hold: port of `src/Bale.Core/Text/LogRedaction.cs` (slice 27 of `docs/rust-port.md`).
+//! What bale.log may hold (`app_log.rs` sends every line through here).
 //!
-//! Each pass replaces one of the C# original's regular expressions (quoted above it) with a scanner that reads the
-//! line once. They work on UTF-16 units, as .NET's regex does, so a lone surrogate passes through. A pass returns
-//! `None` when nothing matched, and the next one reads its result.
+//! Each pass does what the .NET regular expression above it does, with a scanner that reads the line once. They work on UTF-16
+//! units, as .NET's regex does, so a lone surrogate passes through. A pass returns `None` when nothing matched, and the next one
+//! reads its result. What .NET made of about a thousand lines is recorded in tests/fixtures/log-redaction.txt.
 //!
 //! Nothing here may log, panic with, or return as an error any part of a line.
 
@@ -504,7 +504,6 @@ mod tests {
         String::from_utf16(&pass(&units).unwrap_or(units)).unwrap()
     }
 
-    // RustPortLogRedactionDifferentialTests compares every pass with .NET's regex; these pin the odd cases.
     #[test]
     fn credentials_go_in_every_form() {
         for (line, masked) in [
@@ -561,5 +560,227 @@ mod tests {
         assert_eq!(masked[0], 0xD800);
         assert_eq!(mask_credentials(&line[..3]), None);
         assert_eq!(for_production(&[]), None);
+    }
+
+    /// What only a build with the debug server may keep, and what no build may.
+    #[test]
+    fn credentials_go_in_every_build() {
+        for (line, masked) in [
+            (
+                "stream https://media.example.com/api/v2/stream/s/f?st=abc123&start=5",
+                "stream https://media.example.com/api/v2/stream/s/f?st=[redacted]&start=5",
+            ),
+            (
+                "hls /api/v2/playback/transcode/s1/st/abc123/master.m3u8 404",
+                "hls /api/v2/playback/transcode/s1/st/[redacted]/master.m3u8 404",
+            ),
+            (
+                "retry ?access_token=eyJ.x.y;refresh_token=r1 id_token=i2",
+                "retry ?access_token=[redacted];refresh_token=[redacted] id_token=[redacted]",
+            ),
+            (
+                "Authorization: Bearer eyJhbGciOi.payload.signature",
+                "Authorization: [redacted]",
+            ),
+            (
+                "headers authorization=abc, accept=*/*",
+                "headers authorization=[redacted], accept=*/*",
+            ),
+            (
+                "rejected Bearer abc.DEF-ghi_9~+/= after refresh",
+                "rejected Bearer [redacted] after refresh",
+            ),
+            (
+                r#"{"access_token":"abc","refresh_token": "def","expires_in":3600}"#,
+                r#"{"access_token":"[redacted]","refresh_token":"[redacted]","expires_in":3600}"#,
+            ),
+            (
+                "sig=1 signature=2 api_key=3 apikey=4 password=5 secret=6",
+                "sig=[redacted] signature=[redacted] api_key=[redacted] apikey=[redacted] password=[redacted] secret=[redacted]",
+            ),
+        ] {
+            assert_eq!(apply(mask_credentials, line), masked);
+            // A release build keeps no more.
+            let release = apply(for_production, line).replace(REDACTED, "");
+            assert!(!release.contains("abc"), "{release}");
+        }
+    }
+
+    #[test]
+    fn ordinary_diagnostics_stay_as_they_are() {
+        for line in [
+            "back: key=GamepadB original=GamepadB",
+            "player: transport key=179 play-pause",
+            "frame: t=1234.5 pts=20000000 dur=417083 pos=1.958 lead=12 kind=video flags=0",
+            "first=3 last=7 start=12 tokens are fine",
+            "Launched 812 on Windows.Xbox, package 0.1.812.0, OS 10.0.26100.4652",
+            "player: seek target=12.5 player=10.0 ranges=1 action=native",
+            "HTTP 404 Not Found at 12:30:45",
+            "at Bale.Xbox.PlayerPage.OnSeek() in PlayerPage.Seek.cs:line 42",
+        ] {
+            assert_eq!(apply(mask_credentials, line), line);
+            assert_eq!(apply(for_production, line), line);
+        }
+    }
+
+    #[test]
+    fn a_release_build_drops_addresses_queries_and_servers() {
+        for (line, redacted) in [
+            (
+                "Artwork 404 (https://media.example.com:8096/api/v2/images/item/abc/poster.jpg)",
+                "Artwork 404 (https://[redacted])",
+            ),
+            (
+                "open ms-appx:///Assets/x.png and http://192.0.2.20/x",
+                "open ms-appx://[redacted] and http://[redacted]",
+            ),
+            (
+                "range /api/v2/stream/s/f?st=abc&start=5 failed",
+                "range /api/v2/stream/s/f?[redacted] failed",
+            ),
+            (
+                "No connection could be made because the target machine actively refused it. (192.0.2.20:8096)",
+                "No connection could be made because the target machine actively refused it. ([redacted]:8096)",
+            ),
+            (
+                "No such host is known. (silo.example.com:443)",
+                "No such host is known. ([redacted]:443)",
+            ),
+            (
+                "discovered 198.51.100.7 and fe80 link",
+                "discovered [redacted] and fe80 link",
+            ),
+            ("Was it /api/x? No.", "Was it /api/x? No."),
+        ] {
+            assert_eq!(apply(for_production, line), redacted);
+        }
+    }
+
+    /// The fixture has a line for each: the text, then what is left of it in every build and in a release build. "=" stands for
+    /// the same text, and \uXXXX for a unit that isn't printable ASCII.
+    #[test]
+    fn every_recorded_line_is_masked_as_dotnet_did() {
+        let read = |text: &str| {
+            let mut units = Vec::new();
+            let mut parts = text.split("\\u");
+            units.extend(parts.next().unwrap().encode_utf16());
+            for part in parts {
+                units.push(u16::from_str_radix(&part[..4], 16).unwrap());
+                units.extend(part[4..].encode_utf16());
+            }
+            units
+        };
+        let mut lines = 0;
+        for line in include_str!("../tests/fixtures/log-redaction.txt").lines() {
+            let [text, credentials, production] =
+                line.split('\t').collect::<Vec<_>>().try_into().unwrap();
+            let text = read(text);
+            for (rule, expected) in [
+                (mask_credentials as fn(&[u16]) -> _, credentials),
+                (for_production, production),
+            ] {
+                let expected = (expected != "=").then(|| read(expected));
+                assert_eq!(
+                    rule(&text).filter(|masked| *masked != text),
+                    expected,
+                    "{line}"
+                );
+            }
+            lines += 1;
+        }
+        assert_eq!(lines, 1096);
+    }
+
+    /// FNV-1a over whole texts, as the recording made it.
+    struct Sum(u64);
+
+    impl Sum {
+        fn new() -> Self {
+            Self(0xCBF2_9CE4_8422_2325)
+        }
+
+        fn add_unit(&mut self, unit: u64) {
+            self.0 = (self.0 ^ unit).wrapping_mul(0x0100_0000_01B3);
+        }
+
+        fn add(&mut self, line: &[u16]) {
+            for rule in [mask_credentials, for_production] {
+                let masked = rule(line);
+                for &unit in masked.as_deref().unwrap_or(line) {
+                    self.add_unit(unit.into());
+                }
+                self.add_unit(0xF_FFFF);
+            }
+        }
+    }
+
+    /// Each unit where it decides: in and beside names, values, white space, digits and word boundaries.
+    fn sum_of_units(units: impl Iterator<Item = u16>) -> u64 {
+        let mut sum = Sum::new();
+        for unit in units {
+            for pattern in [
+                "@st=a@b \"@token\"@:\"x\" to@en=1 authorization:@Ab@c @bearer@a@=",
+                "@http://a@b /a@?b@ @1.2.3.@ @1.2.3.1@ @a.b:@ @a.b:1@ a.b@c:1",
+            ] {
+                let mark = u16::from(b'@');
+                let line: Vec<u16> = pattern
+                    .encode_utf16()
+                    .map(|c| if c == mark { unit } else { c })
+                    .collect();
+                sum.add(&line);
+            }
+        }
+        sum.0
+    }
+
+    #[test]
+    fn every_unit_is_classed_as_dotnet_did() {
+        // One for each eighth of the units.
+        const RECORDED: [u64; 8] = [
+            0x4647_5BAB_4EFD_5610,
+            0x3B37_F76E_C27F_2C39,
+            0xB08B_A3DA_2C87_0BA5,
+            0x1892_96D7_B910_2325,
+            0x642E_4C05_A810_A325,
+            0x419F_9CFC_F8CB_45E5,
+            0x7716_1AF4_979C_60D1,
+            0x0224_0BF0_424E_1364,
+        ];
+        std::thread::scope(|threads| {
+            for (eighth, recorded) in RECORDED.into_iter().enumerate() {
+                threads.spawn(move || {
+                    let first = eighth as u16 * 0x2000;
+                    let sum = sum_of_units(first..=first + 0x1FFF);
+                    assert_eq!(sum, recorded, "from {first:X}");
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn very_long_lines_are_masked_as_dotnet_did() {
+        let mut sum = Sum::new();
+        for part in [
+            "token",
+            "\"token\" ",
+            "authorization",
+            "authorization ",
+            "bearer ",
+            "a://",
+            "/?",
+            "1.",
+            "1.1.1.1 ",
+            "a.",
+            "a.b:1 ",
+            "st=1 ",
+            "/st",
+            "/st/a",
+            "\"",
+            " ",
+        ] {
+            let line: Vec<u16> = part.repeat(20_000 / part.len()).encode_utf16().collect();
+            sum.add(&line);
+        }
+        assert_eq!(sum.0, 0xC999_B324_18F8_06ED);
     }
 }

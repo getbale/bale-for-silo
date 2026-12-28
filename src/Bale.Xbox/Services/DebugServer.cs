@@ -307,8 +307,7 @@ internal sealed partial class DebugServer
         switch (method, path)
         {
             case ("GET", "/log"):
-                var (lines, next) = Log.Since(long.TryParse(query.GetValueOrDefault("since"), out var since) ? since : 0);
-                return ("200 OK", next + "\n" + string.Join("\n", lines) + (lines.Count > 0 ? "\n" : string.Empty));
+                return ("200 OK", DebugNavigationHistory.Log(long.TryParse(query.GetValueOrDefault("since"), out var since) ? since : 0));
 
             case ("POST", var press) when press.StartsWith("/press/", StringComparison.Ordinal):
                 var button = press.Substring("/press/".Length);
@@ -351,7 +350,7 @@ internal sealed partial class DebugServer
             case ("GET", "/navlog"):
                 if (query.Keys.Any(key => key != "n") || !DebugNavigationRequest.TryCount(query.GetValueOrDefault("n"), out var count))
                     return ("400 Bad Request", "navlog n must be 1 to 200 (default 50)\n");
-                return ("200 OK", DebugNavigationHistory.Shared.Last(count));
+                return ("200 OK", DebugNavigationHistory.Last(count));
 
             case ("GET", "/stats"):
                 return await StatsAsync();

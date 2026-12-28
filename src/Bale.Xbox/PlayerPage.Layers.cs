@@ -93,7 +93,7 @@ public sealed partial class PlayerPage
 #if DEBUG_SERVER
         // navlog "key": what reached the controls, and whether they took it.
         if (isFirst || !isDown)
-            DebugNavigationHistory.Shared.Add("key", $"player controls {e.OriginalKey} {(isDown ? "down" : "up")} taken={isTaken}");
+            DebugNavigationHistory.Add("key", $"player controls {e.OriginalKey} {(isDown ? "down" : "up")} taken={isTaken}");
 #endif
         if (isTaken) e.Handled = true;
     }

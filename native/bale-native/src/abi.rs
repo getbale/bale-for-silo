@@ -62,13 +62,18 @@ mod app_abi;
 #[path = "player/mod.rs"]
 mod player;
 
+#[path = "app_log_abi.rs"]
+mod app_log_abi;
 #[path = "console_abi.rs"]
 mod console_abi;
+#[cfg(feature = "debug-probes")]
+#[path = "debug_server_abi.rs"]
+mod debug_server_abi;
 #[path = "film_abi.rs"]
 mod film_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 117;
+const ABI_VERSION: u32 = 118;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;

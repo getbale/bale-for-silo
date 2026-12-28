@@ -87,7 +87,7 @@ public sealed class ConsoleFactsTests
 
     /// <summary>The order that console/system/windows.rs's <c>HostCalls</c> has.</summary>
     [Fact]
-    public void TheCallsAreInRustsOrder() => InOrder(Read("Services/ConsoleFacts.cs"), "[StructLayout(LayoutKind.Sequential)]", " Log;", " Av1;", " DisplayMatch;");
+    public void TheCallsAreInRustsOrder() => InOrder(Read("Services/ConsoleFacts.cs"), "[StructLayout(LayoutKind.Sequential)]", " Av1;", " DisplayMatch;");
 
     [Fact]
     public void OnlyTheDebugServersSwitchesAreItsOwn()

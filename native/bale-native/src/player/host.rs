@@ -8,9 +8,8 @@ use bale_app::player_host::Ask;
 use ui::log;
 
 use crate::abi::app_abi::window::reads;
+use crate::app_log;
 
-/// A line for the app's log, or several that belong together. From any thread.
-pub type Log = extern "C" fn(text: *const u8, length: usize);
 /// [`Ask`] as JSON. `number` is 0, or comes back with the answer (`bale_player_answer`).
 type Asks = extern "C" fn(context: *mut c_void, number: u64, json: *const u8, length: usize) -> i32;
 type Reads = extern "C" fn(context: *mut c_void, facts: *mut HostFacts);
@@ -20,7 +19,6 @@ type Reads = extern "C" fn(context: *mut c_void, facts: *mut HostFacts);
 #[derive(Clone, Copy)]
 pub struct HostCalls {
     context: *mut c_void,
-    log: Option<Log>,
     ask: Option<Asks>,
     facts: Option<Reads>,
 }
@@ -36,7 +34,7 @@ pub struct HostFacts {
 }
 
 // C# declares them again (Native/PlayerHost.cs in Bale.Core).
-const _: () = assert!(size_of::<HostCalls>() == 32 && size_of::<HostFacts>() == 16);
+const _: () = assert!(size_of::<HostCalls>() == 24 && size_of::<HostFacts>() == 16);
 
 const ANIMATIONS: u32 = 1;
 const HOST_FOCUSED: u32 = 2;
@@ -56,7 +54,6 @@ impl HostFacts {
 #[derive(Clone, Copy)]
 pub struct Host {
     context: *mut c_void,
-    log: Log,
     ask: Asks,
     facts: Reads,
 }
@@ -65,7 +62,6 @@ impl Host {
     pub fn of(calls: HostCalls) -> Option<Self> {
         Some(Self {
             context: calls.context,
-            log: calls.log?,
             ask: calls.ask?,
             facts: calls.facts?,
         })
@@ -94,17 +90,13 @@ impl Host {
         }
     }
 
-    pub fn log(&self) -> Log {
-        self.log
-    }
-
+    /// A line for the app's log, or several that belong together.
     pub fn write(&self, line: &str) {
-        (self.log)(line.as_ptr(), line.len());
+        app_log::lines(line);
     }
 
     /// The same for the subtitles, whose lines come from any thread.
     pub fn writer(&self) -> Arc<dyn Fn(&str) + Send + Sync> {
-        let log = self.log;
-        Arc::new(move |line: &str| log(line.as_ptr(), line.len()))
+        Arc::new(app_log::lines)
     }
 }

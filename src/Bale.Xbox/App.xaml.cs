@@ -144,7 +144,7 @@ public sealed partial class App : Application
         // Names the source of an unexpected stop (a remote, HDMI-CEC or a controller).
         Log.Info("back: system");
 #if DEBUG_SERVER
-        DebugNavigationHistory.Shared.Add("back", "system page=" + PagesWindow.DebugScreenName);
+        DebugNavigationHistory.Add("back", "system page=" + PagesWindow.DebugScreenName);
 #endif
         // Unhandled, the system would close the app at its root: ask first (BK-1 item 5).
         args.Handled = PagesWindow.GoBack();
@@ -174,7 +174,7 @@ public sealed partial class App : Application
             }
             Log.Info($"back: key={args.Key} original={args.OriginalKey}");
 #if DEBUG_SERVER
-            DebugNavigationHistory.Shared.Add("back", $"key {args.OriginalKey} page={PagesWindow.DebugScreenName}");
+            DebugNavigationHistory.Add("back", $"key {args.OriginalKey} page={PagesWindow.DebugScreenName}");
 #endif
             args.Handled = PagesWindow.GoBack();
             if (args.Key == VirtualKey.Escape && !args.Handled)

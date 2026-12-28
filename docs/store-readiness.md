@@ -15,7 +15,7 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 | Manifest: Windows.Xbox only (MinVersion 10.0.19041.0, at least the 10.0.14393.0 Xbox needs), exactly internetClient, privateNetworkClientServer and hevcPlayback in the source, inputInjectionBrokered only when the transform gets `debugServer=true`, BaleDebugServer off by default, production revision 0, client channel `release` / `sideload` | `StoreManifestTests` | every push (Linux) |
 | Every `src/**/*Debug*.cs` is wholly `#if DEBUG_SERVER` (no `#else`; allow-list empty) | `DebugSourceGuardTests` | every push |
 | bale_gpu's and bale_core's debug-only exports are exactly the ones the `debug-probes` / `stage-timing` features gate, and CI's lists agree | `BaleGpuDebugExportTests` | every push |
-| Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | `LogRedactionTests` | every push |
+| Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | the tests of `app_log.rs` and `log_redaction.rs` in native/bale-core, `LogRedactionTests` | every push |
 | The production package scan's own fixtures, and the WACK report summary | `scripts/test-production-package-checks.ps1` | every push (Windows job) |
 | Packaged bale_gpu.dll exports: common list in both builds, debug-only list only in debug-server builds | ci.yml, "Check FFmpeg native activation and package contents" | each package |
 | Packaged bale_native.dll: frame exports only in debug-server builds (ci.yml), and the debug JSON call `media_fault.set` answers only in debug-server builds | `scripts/check-bale-core-calls.ps1` | each package |

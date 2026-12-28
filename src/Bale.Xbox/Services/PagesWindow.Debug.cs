@@ -152,7 +152,7 @@ internal static unsafe partial class PagesWindow
         {
             var element = FocusManager.GetFocusedElement() as FrameworkElement;
             var name = element is null ? "nothing" : ReferenceEquals(element, _element) ? nameof(RustGridHost) : element.GetType().Name;
-            DebugNavigationHistory.Shared.Add("focus", "shell left to " + name);
+            DebugNavigationHistory.Add("focus", "shell left to " + name);
         }
         _debugBarHasFocus = isBar;
     }
@@ -182,7 +182,7 @@ internal static unsafe partial class PagesWindow
             "recommended" => "LibraryLanding",
             _ => name,
         } + "/" + mode);
-        DebugNavigationHistory.Shared.Add("page", $"{name} mode={mode} {(page.IsShell ? string.Empty : page.IsTitle ? DebugTitleParameters(page) : page.Kind)}".TrimEnd());
+        DebugNavigationHistory.Add("page", $"{name} mode={mode} {(page.IsShell ? string.Empty : page.IsTitle ? DebugTitleParameters(page) : page.Kind)}".TrimEnd());
     }
 
     private static string DebugTitleParameters(HostedPage page)
@@ -198,7 +198,7 @@ internal static unsafe partial class PagesWindow
         DebugArtworkLoads.Begin(name + "/New");
         var film = page is PlayerPage { DebugPlays: var (content, file) }
             ? $"content={DebugNavigationHistory.Identity(content)} file={DebugNavigationHistory.Identity(file)}" : string.Empty;
-        DebugNavigationHistory.Shared.Add("page", $"{name} mode=New {film}".TrimEnd());
+        DebugNavigationHistory.Add("page", $"{name} mode=New {film}".TrimEnd());
     }
 
     /// <param name="whose">Who had the key: 1 the page, 2 the bar, 3 what is open over them (window/abi.rs's <c>key_code</c>).</param>
@@ -213,7 +213,7 @@ internal static unsafe partial class PagesWindow
             3 => $"over the page {e.OriginalKey} {way} reply={(reply == RustUi.KeyReply.NotHandled ? "NotHandled" : "Handled")}",
             _ => null,
         };
-        if (line is not null) DebugNavigationHistory.Shared.Add("key", line);
+        if (line is not null) DebugNavigationHistory.Add("key", line);
     }
 
     /// <summary>A press in the bar says where focus is after it: <c>shell Right -> tab2 menu=none reply=1</c>.</summary>

@@ -20,9 +20,9 @@ use bale_core::route::RouteDecision;
 use ui::win::UiThread;
 use windows::UI::Composition::ContainerVisual;
 
-use super::host::Log;
 use super::visit::{Happened, Visit};
 use super::{happen, with};
+use crate::app_log;
 use crate::film::notice::{self, News, Picked};
 use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Pointer, Screen};
 
@@ -208,7 +208,6 @@ impl Visit {
         let listener = Hears {
             visit: self.number,
             ui: self.ui.clone(),
-            log: self.host.log(),
             #[cfg(feature = "debug-probes")]
             end: Arc::clone(&end),
         };
@@ -392,14 +391,13 @@ fn lock(end: &Mutex<End>) -> std::sync::MutexGuard<'_, End> {
 struct Hears {
     visit: u64,
     ui: UiThread,
-    log: Log,
     #[cfg(feature = "debug-probes")]
     end: Arc<Mutex<End>>,
 }
 
 impl Listener for Hears {
     fn log(&self, lines: &str) {
-        (self.log)(lines.as_ptr(), lines.len());
+        app_log::lines(lines);
     }
 
     fn hear(&self, film: u64, news: News) {

@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 117;
+    internal const uint ExpectedAbi = 118;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -149,14 +149,14 @@ internal sealed unsafe partial class RustUi : IDisposable
         else if (!_pressed.Remove(key))
         {
 #if DEBUG_SERVER
-            DebugNavigationHistory.Shared.Add("key", $"rust page {key} up dropped (press went elsewhere)");
+            DebugNavigationHistory.Add("key", $"rust page {key} up dropped (press went elsewhere)");
 #endif
             return KeyReply.NotHandled;
         }
         var reply = bale_ui_key(_handle, (int)key, down ? 1 : 0, repeat ? 1 : 0);
         // navlog "key": what reached the Rust page and what it did (a release from the page before shows here).
 #if DEBUG_SERVER
-        if (!repeat) DebugNavigationHistory.Shared.Add("key", $"rust page {key} {(down ? "down" : "up")} reply={reply}");
+        if (!repeat) DebugNavigationHistory.Add("key", $"rust page {key} {(down ? "down" : "up")} reply={reply}");
 #endif
         return reply >= 0 ? (KeyReply)reply : KeyReply.NotHandled;
     }
