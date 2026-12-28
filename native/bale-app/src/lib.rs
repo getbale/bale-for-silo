@@ -39,6 +39,7 @@ pub mod profile_editor_page;
 pub mod profile_faces;
 pub mod profile_picture_page;
 pub mod profiles_page;
+pub mod program;
 mod qr_code;
 pub mod reading;
 mod request_texts;
