@@ -10,11 +10,13 @@ use serde::Deserialize;
 use super::asks::{Answer, Asks, json};
 use super::attempt::Asked;
 use super::connection::Connection;
+use super::ended::ServerEnd;
 use super::error::SessionError;
 use super::journal::{Journal, Owner};
 use super::plays::{Note, Plays, Request};
 use super::reporter::Reporter;
-use super::reporter_queue::{Job, ReporterQueue};
+use super::reporter_queue::{Job, Reported, ReporterQueue};
+use crate::api::Stop;
 use crate::models::PlaybackPlan;
 use crate::player_subtitles::served_play::ServedPlay;
 use crate::track_preferences::{PlayedTitle, PlayerTrackPlayed};
@@ -80,12 +82,17 @@ impl Viewer {
             Ok(Question::Report(job)) => {
                 let reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
                 if let Some(reports) = reports.as_ref() {
-                    return reports.ask(number, job, stop);
+                    let asks = self.asks.clone();
+                    return reports.ask(job, stop, move |reported| {
+                        asks.answer(number, reported.and_then(json_of));
+                    });
                 }
                 Err(SessionError::Impossible("the journal is not open"))
             }
             Ok(Question::Note(note)) => self.plays.note(number, note),
-            Ok(Question::Journal(journal)) => self.open_journal(journal),
+            Ok(Question::Journal(OpenJournal { journal_of, path })) => {
+                (self.open_journal(journal_of, path)).and_then(|()| json(&()))
+            }
             Err(_) => Err(SessionError::Broken("the player's question is unknown")),
         };
         self.asks.answer(number, answer);
@@ -111,29 +118,53 @@ impl Viewer {
         self.plays.played_tracks(attempt, title)
     }
 
-    fn open_journal(&self, opened: OpenJournal) -> Answer {
+    /// What a report's owner in Rust has done, as [`ReporterQueue::ask`] says it. The journal must be open.
+    pub fn report(
+        &self,
+        job: Job,
+        stop: Arc<Stop>,
+        hear: impl FnOnce(Result<Reported, SessionError>) + Send + 'static,
+    ) {
+        let reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+        match reports.as_ref() {
+            Some(reports) => reports.ask(job, stop, hear),
+            None => hear(Err(SessionError::Impossible("the journal is not open"))),
+        }
+    }
+
+    /// The viewer's plays. What they ask the server waits on the caller's thread.
+    pub fn plays(&self) -> &Arc<Plays> {
+        &self.plays
+    }
+
+    /// Once: a session can be reported from then on. Without a path the journal is forgotten with the viewer.
+    pub fn open_journal(
+        &self,
+        journal_of: Owner,
+        path: Option<PathBuf>,
+    ) -> Result<(), SessionError> {
         let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
         if reports.is_some() {
             return Err(SessionError::Impossible("the journal is open"));
         }
-        let journal = Journal::new(opened.path);
-        let reporter = Reporter::new(
-            self.server.clone(),
-            journal,
-            opened.journal_of,
-            self.interval,
-        );
-        *reports = Some(ReporterQueue::start(
-            reporter,
-            self.interval,
-            self.asks.clone(),
-        )?);
-        json(&())
+        let journal = Journal::new(path);
+        let reporter = Reporter::new(self.server.clone(), journal, journal_of, self.interval);
+        *reports = Some(ReporterQueue::start(reporter, self.interval)?);
+        Ok(())
     }
 
     pub fn call_off(&self, number: u64) {
         self.asks.call_off(number);
         self.plays.call_off(number);
+    }
+}
+
+/// As C# reads it.
+fn json_of(reported: Reported) -> Answer {
+    match reported {
+        Reported::Done => json(&()),
+        Reported::Replayed(count) => json(&count),
+        Reported::Over(end) => json(&serde_json::json!({ "end": end.map(ServerEnd::name) })),
     }
 }
 

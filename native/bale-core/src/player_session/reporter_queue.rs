@@ -3,16 +3,15 @@
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SendError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use serde_json::{Value, json};
 
-use super::asks::{Answer, Asks, json};
 use super::connection::Patience;
-use super::ended;
+use super::ended::{self, ServerEnd};
 use super::error::SessionError;
 use super::journal::Place;
 use super::reporter::Reporter;
@@ -60,14 +59,29 @@ pub enum Job {
     Replay {},
 }
 
+/// What came of a job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reported {
+    Done,
+    /// How many stops from before are settled.
+    Replayed(usize),
+    /// The watched session is over. None: the server lost it.
+    Over(Option<ServerEnd>),
+}
+
+type Answer = Result<Reported, SessionError>;
+/// Hears what came of a job, once and on the queue's thread.
+type Hear = Box<dyn FnOnce(Answer) + Send>;
+
 struct Asked {
     number: u64,
     job: Job,
     stop: Arc<Stop>,
+    hear: Hear,
 }
 
 struct Watch {
-    number: u64,
+    hear: Hear,
     session: String,
     renews: bool,
     next: Instant,
@@ -80,41 +94,59 @@ type NewestPosts = Arc<Mutex<HashMap<String, u64>>>;
 pub struct ReporterQueue {
     jobs: Sender<Asked>,
     newest: NewestPosts,
+    asked: AtomicU64,
 }
 
 struct Worker {
     reporter: Reporter,
     interval: Duration,
-    asks: Arc<Asks>,
     newest: NewestPosts,
     watches: Vec<Watch>,
 }
 
 impl ReporterQueue {
     /// It ends with this queue, after what was asked until then.
-    pub fn start(reporter: Reporter, interval: Duration, asks: Arc<Asks>) -> std::io::Result<Self> {
+    pub fn start(reporter: Reporter, interval: Duration) -> std::io::Result<Self> {
         let (jobs, asked) = channel();
         let newest = NewestPosts::default();
         let worker = Worker {
             reporter,
             interval,
-            asks,
             newest: newest.clone(),
             watches: Vec::new(),
         };
         std::thread::Builder::new()
             .name("bale-sessions".into())
             .spawn(move || worker.run(&asked))?;
-        Ok(ReporterQueue { jobs, newest })
+        Ok(ReporterQueue {
+            jobs,
+            newest,
+            asked: AtomicU64::new(0),
+        })
     }
 
-    /// `number` must have begun. Never waits.
-    pub fn ask(&self, number: u64, job: Job, stop: Arc<Stop>) {
+    /// Never waits. `hear` is called once, whatever comes of the job.
+    pub fn ask(
+        &self,
+        job: Job,
+        stop: Arc<Stop>,
+        hear: impl FnOnce(Result<Reported, SessionError>) + Send + 'static,
+    ) {
+        let number = self.asked.fetch_add(1, Ordering::Relaxed) + 1;
         if let Job::Post { session, .. } = &job {
             let mut newest = self.newest.lock().unwrap_or_else(PoisonError::into_inner);
             newest.insert(session.clone(), number);
         }
-        let _ = self.jobs.send(Asked { number, job, stop });
+        let hear = Box::new(hear);
+        let asked = Asked {
+            number,
+            job,
+            stop,
+            hear,
+        };
+        if let Err(SendError(asked)) = self.jobs.send(asked) {
+            (asked.hear)(Err(SessionError::STOPPED));
+        }
     }
 }
 
@@ -134,16 +166,21 @@ impl Worker {
             self.report_due();
         }
         for watch in self.watches {
-            self.asks.answer(watch.number, Err(SessionError::STOPPED));
+            (watch.hear)(Err(SessionError::STOPPED));
         }
     }
 
     fn job(&mut self, asked: Asked) {
-        let Asked { number, job, stop } = asked;
+        let Asked {
+            number,
+            job,
+            stop,
+            hear,
+        } = asked;
         let job = match job {
             Job::Watch { session, renews } => {
                 self.watches.push(Watch {
-                    number,
+                    hear,
                     session,
                     renews,
                     next: Instant::now() + self.interval,
@@ -155,7 +192,7 @@ impl Worker {
         };
         let run = AssertUnwindSafe(|| self.done(number, job, stop));
         let answer = catch_unwind(run).unwrap_or(Err(SessionError::Broken("a report panicked")));
-        self.asks.answer(number, answer);
+        hear(answer);
     }
 
     fn done(&mut self, number: u64, job: Job, stop: Arc<Stop>) -> Answer {
@@ -176,33 +213,29 @@ impl Worker {
             }
             Job::Abandon { session } => reporter.abandon(&session)?,
             Job::Stop { session, place } => reporter.stop(&session, place, &patience)?,
-            Job::Replay {} => return json(&reporter.replay(&patience)?),
+            Job::Replay {} => return Ok(Reported::Replayed(reporter.replay(&patience)?)),
             Job::Watch { .. } => {}
         }
-        json(&())
+        Ok(Reported::Done)
     }
 
     fn report_due(&mut self) {
-        let mut watches = std::mem::take(&mut self.watches);
-        watches.retain_mut(|watch| {
+        for mut watch in std::mem::take(&mut self.watches) {
             if watch.stop.is_stopped() {
-                self.asks.answer(watch.number, Err(SessionError::STOPPED));
-                return false;
+                (watch.hear)(Err(SessionError::STOPPED));
+                continue;
             }
             if watch.next > Instant::now() {
-                return true;
+                self.watches.push(watch);
+                continue;
             }
-            let over = self.report(watch);
+            let over = self.report(&watch);
             watch.next = Instant::now() + self.interval;
             match over {
-                None => true,
-                Some(answer) => {
-                    self.asks.answer(watch.number, answer);
-                    false
-                }
+                None => self.watches.push(watch),
+                Some(answer) => (watch.hear)(answer),
             }
-        });
-        self.watches = watches;
+        }
     }
 
     /// What the watch's owner hears, if it is over.
@@ -219,10 +252,10 @@ impl Worker {
             return Some(Err(error));
         }
         if let Some(end) = ended::server_end(&error) {
-            return Some(json(&json!({ "end": end.name() })));
+            return Some(Ok(Reported::Over(Some(end))));
         }
         let is_over = watch.renews && ended::is_lost(&error);
-        is_over.then(|| json(&json!({ "end": Value::Null })))
+        is_over.then_some(Ok(Reported::Over(None)))
     }
 }
 
