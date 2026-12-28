@@ -22,6 +22,7 @@ use crate::test_http::{Reply, Request, TestServer};
 mod account;
 mod pages;
 mod settings;
+mod titles;
 
 /// What a call comes to: its result as JSON, and the page it made.
 type Outcome = Result<(Value, Option<Page>), ApiError>;
