@@ -18,10 +18,11 @@ debug-probes = [
     "windows/UI_Input_Preview_Injection",
 ]
 
-# bale_native.dll on the Xbox, libbale_native.so for the .NET tests (without the UI, which is Windows code).
+# bale_native.dll on the Xbox, libbale_native.so for the .NET tests (without the UI, which is Windows code); and a library of
+# native/bale-xbox, the program in Rust.
 [lib]
 name = "bale_native"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 bale-core = { path = "../bale-core" }

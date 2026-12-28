@@ -48,6 +48,11 @@ pub fn lines(text: &str) {
     log().lines(&lines);
 }
 
+/// Every panic is in the log from now on.
+pub fn install_panic_hook() {
+    ui::log::install_panic_hook(|line| log().panicked(line));
+}
+
 fn folder() -> Option<PathBuf> {
     let path = || ApplicationData::Current()?.LocalFolder()?.Path();
     path().ok().map(|path| PathBuf::from(path.to_os_string()))

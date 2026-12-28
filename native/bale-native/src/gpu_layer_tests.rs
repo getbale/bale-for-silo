@@ -9,7 +9,7 @@ use bale_core::player_subtitles::layer::{
 };
 use bale_core::player_subtitles::layout::{Layout, Panel};
 
-use super::{CaptionFunctions, GpuLayer, Libraries, Missing, Pointer, SubtitleFunctions};
+use super::{CaptionFunctions, GpuLayer, Libraries, Missing, Pointer, SubtitleFunctions, Target};
 
 thread_local! {
     static CALLS: RefCell<Vec<String>> = RefCell::default();
@@ -217,11 +217,15 @@ const BOTH: Libraries = Libraries {
 type Lines = Arc<Mutex<Vec<String>>>;
 
 fn layer(panel: usize, libraries: Libraries) -> (GpuLayer, Lines) {
+    layer_on(Target::Panel(panel as *mut c_void), libraries)
+}
+
+fn layer_on(target: Target, libraries: Libraries) -> (GpuLayer, Lines) {
     let lines = Lines::default();
     let log = lines.clone();
     let log = Arc::new(move |line: &str| log.lock().unwrap().push(line.to_owned()));
-    // SAFETY: the functions above only take the panel's number.
-    let layer = unsafe { GpuLayer::new(panel as *mut c_void, libraries, log) };
+    // SAFETY: the functions above only take the target's number.
+    let layer = unsafe { GpuLayer::new(target, libraries, log) };
     (layer, lines)
 }
 
@@ -248,6 +252,42 @@ fn style() -> Style {
         },
         font: "Inter".to_owned(),
     }
+}
+
+/// The program shows the swap chain in a visual, which scales nothing. What the controls cover is as high as on the panel.
+#[test]
+fn an_overlay_in_a_visual_has_its_sizes_in_pixels() {
+    let (layer, _) = layer_on(Target::Pixels(6 as *mut c_void), BOTH);
+    let overlay = layer.overlay(&hd()).unwrap();
+    let cover = Cover {
+        reach: 216.0,
+        rise: 190.0,
+    };
+    overlay.set_cover(cover, 120);
+    assert_eq!(
+        calls(),
+        [
+            "create 6 1920x1080",
+            "layout 7 1920x1080 1 1 240 0 1440 1080",
+            "cover 7 432 380 120"
+        ]
+    );
+    // HDMI goes to 4K while the controls are up; the same size again says nothing new of them.
+    let mut larger = Layout::of(&Panel {
+        width: 960.0,
+        height: 540.0,
+        scale_x: 4.0,
+        scale_y: 4.0,
+        ..Panel::default()
+    });
+    overlay.set_layout(&larger);
+    assert_eq!(
+        calls(),
+        ["layout 7 3840x2160 1 1 0 0 3840 2160", "cover 7 864 760 0"]
+    );
+    larger.video = [0.0, 100.0, 3840.0, 1960.0];
+    overlay.set_layout(&larger);
+    assert_eq!(calls().len(), 1);
 }
 
 #[test]

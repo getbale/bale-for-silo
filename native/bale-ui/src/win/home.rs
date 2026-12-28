@@ -37,6 +37,28 @@ use crate::input::Action;
 use crate::layout::{Layout, Slots, XBOX, color, scale_for, timing};
 use crate::log;
 
+/// For the UI Automation provider: the page that is open ([`with`]).
+pub const NARRATOR: narrator::Drawer = narrator::Drawer {
+    publish: || {
+        with("narrator", |view| {
+            view.publish();
+            Ok(())
+        });
+    },
+    can_focus: |id| Place::of(id).is_some(),
+    can_press: |id| Place::of(id).is_some(),
+    go_to: |id, press| {
+        if let Some(place) = Place::of(id) {
+            with("narrator", |view| view.go_to(place, press));
+        }
+    },
+    set_text: |id, text| {
+        if let Some(Place::Field(field)) = Place::of(id) {
+            with("narrator", |view| view.set_field(field, text));
+        }
+    },
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shape {
     Poster,

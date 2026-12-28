@@ -1,0 +1,5 @@
+# As native/bale-gpu: UWP packages have no desktop vcruntime140.dll, so the CRT is linked statically. The linker is the
+# one that comes with rustup's toolchain, so the app links on Linux without a Windows tool.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+rustflags = ["-C", "target-feature=+crt-static"]

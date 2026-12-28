@@ -4,7 +4,6 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::Path;
-use std::rc::Rc;
 
 use bale_app::player_host::Ask;
 use ui::log;
@@ -14,7 +13,7 @@ use windows_core::{IInspectable, Interface, Result};
 
 use super::super::{E_HANDLE, E_POINTER, OK, pixels, text, to_host_units};
 use super::visit::Visit;
-use super::with;
+use super::{from_host, with};
 
 const RETRY: &str = "Retry";
 
@@ -43,6 +42,17 @@ impl Drop for Place {
 }
 
 impl ErrorScreen {
+    pub fn open(
+        &self,
+        compositor: &Compositor,
+        root: ContainerVisual,
+        assets: &Path,
+    ) -> Result<()> {
+        let surface = Surface::new(compositor, &root, &assets.join("Fonts"))?;
+        *self.place.borrow_mut() = Some(Place { root, surface });
+        Ok(())
+    }
+
     /// `size`: of the page's element in its own units, each `scale` pixels. Before it is known nothing is drawn.
     fn draw(&self, (width, height): (f32, f32), scale: f32) -> Result<()> {
         let mut place = self.place.borrow_mut();
@@ -119,16 +129,12 @@ pub unsafe extern "C" fn bale_player_open_error(
     let (Some(compositor), Some(root), Some(assets)) = (compositor, root, assets) else {
         return E_POINTER;
     };
-    let opened = with(player, |visit: &Rc<Visit>| {
-        let compositor: Compositor = compositor.cast()?;
-        let root: ContainerVisual = root.cast()?;
-        let surface = Surface::new(&compositor, &root, &Path::new(assets).join("Fonts"))?;
-        *visit.error.place.borrow_mut() = Some(Place { root, surface });
-        Ok(())
+    let place = || Result::Ok((compositor.cast::<Compositor>()?, root.cast()?));
+    let place = place().map_err(|error| error.code().0);
+    let opened = place.and_then(|(compositor, root)| {
+        from_host::open_error(player, &compositor, root, Path::new(assets))
     });
-    opened.map_or(E_HANDLE, |opened: Result<()>| {
-        opened.map_or_else(|error| error.code().0, |()| OK)
-    })
+    opened.err().unwrap_or(OK)
 }
 
 /// The page's element for the error has a size, or another one.

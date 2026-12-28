@@ -17,23 +17,17 @@
 use std::ffi::c_void;
 
 use bale_app::navigation::Event;
-use bale_app::overlays::host::Ask as LayerAsk;
 use bale_app::window::host::Holder;
 use bale_app::window::keys::Key;
 use ui::log;
-use ui::win::UiThread;
 use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{IInspectable, Interface};
 
+use super::from_host::{self, Place};
+use super::host::{Asks, Host};
 use super::keys::Done;
-use super::stage::{Size, Stage};
-use super::{
-    Asks, WINDOW, Window, colours, coming_back, connection, fades, focus, ground, guarded, happen,
-    keys, screens, way, with,
-};
-use crate::abi::app_abi::overlays;
-use crate::abi::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, pixels, text};
-use crate::console::rest;
+use super::with;
+use crate::abi::{E_INVALIDARG, E_POINTER, OK, text};
 
 /// Gives everything that is drawn its place: a container over the whole window that nothing else draws in, `width` by `height`
 /// of the host's units, each `scale` pixels.
@@ -55,62 +49,32 @@ pub unsafe extern "C" fn bale_app_window_open(
     let Some(asks) = asks else {
         return E_POINTER;
     };
-    export("open", || {
-        // SAFETY: the caller's promise; borrowed for the call.
-        let (compositor, container, assets) = unsafe {
-            (
-                IInspectable::from_raw_borrowed(&compositor),
-                IInspectable::from_raw_borrowed(&container),
-                text(assets, assets_length),
-            )
-        };
-        let (Some(compositor), Some(container), Some(assets)) = (compositor, container, assets)
-        else {
-            return Err(E_POINTER);
-        };
-        let size = size(width, height, scale).ok_or(E_INVALIDARG)?;
-        let made = || {
-            windows_core::Result::Ok(Window {
-                asks,
-                answer: None,
-                compositor: compositor.cast::<Compositor>()?,
-                assets: assets.into(),
-                ui: UiThread::current()?,
-                device: None,
-                size,
-                highlight: None,
-                stage: Stage::new(container.cast::<ContainerVisual>()?),
-                gradient: ground::Gradient::default(),
-                fades: fades::Fades::default(),
-                focus: bale_app::window::focus::Focus::default(),
-                keys: bale_app::window::keys::Keys::default(),
-                reads: None,
-            })
-        };
-        let window = made().map_err(|error| error.code().0)?;
-        connection::begin(window.ui.clone());
-        WINDOW.set(Some(window));
-        colours::follow();
-        Ok(())
-    })
+    // SAFETY: the caller's promise; borrowed for the call.
+    let (compositor, container, assets) = unsafe {
+        (
+            IInspectable::from_raw_borrowed(&compositor),
+            IInspectable::from_raw_borrowed(&container),
+            text(assets, assets_length),
+        )
+    };
+    let (Some(compositor), Some(container), Some(assets)) = (compositor, container, assets) else {
+        return E_POINTER;
+    };
+    let place = || {
+        windows_core::Result::Ok(Place {
+            compositor: compositor.cast::<Compositor>()?,
+            container: container.cast::<ContainerVisual>()?,
+            size: (width, height),
+            scale,
+            assets: assets.into(),
+        })
+    };
+    let place = place().map_err(|error| error.code().0);
+    code(place.and_then(|place| from_host::open(place, Host::App(asks))))
 }
 
-/// Runs an export. A panic ends here.
-fn export(what: &str, work: impl FnOnce() -> Result<(), i32>) -> i32 {
-    match guarded(what, work) {
-        Some(Ok(())) => OK,
-        Some(Err(code)) => code,
-        None => E_UNEXPECTED,
-    }
-}
-
-fn size(width: f32, height: f32, scale: f32) -> Option<Size> {
-    pixels(width, height, scale)?;
-    Some(Size {
-        width,
-        height,
-        scale,
-    })
+fn code(done: Result<(), i32>) -> i32 {
+    done.err().unwrap_or(OK)
 }
 
 /// Something happened that the way between the pages follows.
@@ -125,10 +89,7 @@ pub unsafe extern "C" fn bale_app_window_tell(json: *const u8, length: usize) ->
         log::write("the host told the window something it doesn't know");
         return E_INVALIDARG;
     };
-    export("an event", || {
-        happen(event);
-        Ok(())
-    })
+    code(from_host::tell(event))
 }
 
 /// What the host says to what it is being asked.
@@ -156,19 +117,13 @@ pub extern "C" fn bale_app_window_key(
         is_down: is_down != 0,
         is_repeat: is_repeat != 0,
     };
-    let done = guarded("a key", || keys::key(key));
-    #[cfg(feature = "debug-probes")]
-    if let Some(done) = done {
-        let reply = done.reply as i32;
-        crate::abi::debug_server::notes::key(key, done.whose, reply, done.is_dropped);
-    }
-    done.map_or(0, key_code)
+    from_host::key(key).map_or(0, key_code)
 }
 
 /// A key goes down, whoever gets it: a page, the player or a text field.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_pressed() {
-    rest::pressed(super::now());
+    from_host::pressed();
 }
 
 /// The lowest eight bits are the reply (`Reply`), the next eight who had the key: 1 the page, 2 the shell's bar, 3 what is open
@@ -186,38 +141,27 @@ fn key_code(done: Done) -> i32 {
 /// Back. 1: something had a use for it, or asks whether to leave Bale.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_back() -> i32 {
-    i32::from(super::back())
+    i32::from(from_host::back())
 }
 
 /// 1 while a key goes nowhere, because one page fades into another. Back still reaches a player that fades in.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_drops_key(is_back: i32) -> i32 {
-    way(|way| way.drops_key(is_back != 0)).map_or(0, i32::from)
+    i32::from(from_host::drops_key(is_back != 0))
 }
 
 /// The host's element has the window's focus, or hasn't any more.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_focus(has_focus: i32) {
-    guarded("the focus", || focus::element_changed(has_focus != 0));
+    from_host::focus(has_focus != 0);
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_size(width: f32, height: f32, scale: f32) -> i32 {
-    export("a size", || {
-        let size = size(width, height, scale).ok_or(E_INVALIDARG)?;
-        screens::resize(size);
-        overlays::guarded(|| {
-            overlays::ask(LayerAsk::Window {
-                width,
-                height,
-                scale,
-            })
-        });
-        Ok(())
-    })
+    code(from_host::resized((width, height), scale))
 }
 
-/// What the system says of the app, and what became of what the host does about it, as [`coming_back`]'s `Event`. 0 when there
+/// What the system says of the app, and what became of what the host does about it, as `bale_app::coming_back::Event`. 0 when there
 /// is no window: then nothing is done, and the system needn't wait.
 ///
 /// # Safety
@@ -230,13 +174,13 @@ pub unsafe extern "C" fn bale_app_window_system(json: *const u8, length: usize) 
         log::write("the system says something that the window doesn't know");
         return 0;
     };
-    guarded("the system", || coming_back::hear(event)).map_or(0, i32::from)
+    i32::from(from_host::system(event))
 }
 
 /// 1 while another app is in front, or Bale is suspended. On any thread.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_is_away() -> i32 {
-    i32::from(coming_back::is_away())
+    i32::from(from_host::is_away())
 }
 
 /// The player that was opened last is laid out, and fades in now.
@@ -245,17 +189,14 @@ pub extern "C" fn bale_app_window_is_away() -> i32 {
 /// `visual` points to a live Composition `Visual`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_app_window_player(visual: *mut c_void) -> i32 {
-    export("the player", || {
-        // SAFETY: the caller's promise; borrowed for the call.
-        let visual = unsafe { IInspectable::from_raw_borrowed(&visual) }.ok_or(E_POINTER)?;
-        let visual = visual.cast::<Visual>().map_err(|error| error.code().0)?;
-        fades::player_is_there(visual);
-        Ok(())
-    })
+    // SAFETY: the caller's promise; borrowed for the call.
+    let visual = unsafe { IInspectable::from_raw_borrowed(&visual) }.ok_or(E_POINTER);
+    let visual = visual.and_then(|visual| visual.cast::<Visual>().map_err(|error| error.code().0));
+    code(visual.and_then(from_host::player_is_there))
 }
 
 /// Opens again what couldn't be drawn at all.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_open_again() {
-    guarded("opening again", screens::open_all_again);
+    from_host::open_again();
 }

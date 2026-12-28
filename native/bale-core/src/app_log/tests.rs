@@ -63,6 +63,29 @@ fn a_time_is_written_as_dotnet_does() {
 }
 
 #[test]
+fn a_panic_is_written_and_never_waits_for_a_line_that_cannot_end() {
+    let folder = Folder::new("panic");
+    let log = folder.log(Build::Release);
+    log.panicked("PANIC: one");
+    {
+        // As when the panic came while this thread was writing.
+        let _line = log.gate.lock().unwrap();
+        log.panicked("PANIC: two");
+    }
+    let broke = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _line = log.gate.lock().unwrap();
+        panic!("while a line was written");
+    }));
+    assert!(broke.is_err());
+    log.panicked("PANIC: three");
+    let text = folder.read(FILE).unwrap();
+    assert_eq!(
+        text,
+        format!("{TIME} ERROR PANIC: one\r\n{TIME} ERROR PANIC: three\r\n")
+    );
+}
+
+#[test]
 fn a_line_has_its_time_and_level_and_ends_as_windows_does() {
     let folder = Folder::new("form");
     let log = folder.log(Build::Release);
@@ -92,6 +115,20 @@ fn each_build_has_its_own_redaction() {
         );
         assert_eq!(folder.read(FILE), Some(expected));
     }
+}
+
+#[test]
+fn a_line_that_cannot_be_masked_is_withheld() {
+    let folder = Folder::new("withheld");
+    let log = AppLog {
+        rule: |_| panic!("no rule"),
+        ..folder.log(Build::Release)
+    };
+    log.write(Level::Error, "open https://media.example.com/x?st=abc");
+    log.lines(&["one", "two"]);
+    let expected =
+        format!("{TIME} ERROR {WITHHELD}\r\n{TIME} INFO {WITHHELD}\r\n{TIME} INFO {WITHHELD}\r\n");
+    assert_eq!(folder.read(FILE), Some(expected));
 }
 
 #[test]

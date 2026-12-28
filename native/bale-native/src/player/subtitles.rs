@@ -1,4 +1,4 @@
-//! The visit's subtitles, which bale-core reads and bale_gpu.dll draws on the page's own panel.
+//! The visit's subtitles, which bale-core reads and bale_gpu.dll draws in the place that the host has for them.
 
 use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -15,9 +15,9 @@ use bale_core::player_subtitles::play::Play;
 use bale_core::player_subtitles::{Host, Job, Moment, PlayerSubtitles, Start};
 use bale_core::windows_threads;
 use ui::win::UiThread;
-use windows_core::{IInspectable, Interface};
 
 use super::host;
+use super::subtitle_place::SubtitlePlace;
 use super::visit::Visit;
 use super::with;
 use crate::console;
@@ -25,9 +25,9 @@ use crate::gpu_layer::GpuLayer;
 use crate::gpu_library::BALE_GPU;
 
 pub struct Subtitles {
-    /// None once the visit has ended. It goes before the panel on which it draws.
+    /// None once the visit has ended. It goes before the place in which it draws.
     core: RefCell<Option<PlayerSubtitles<GpuLayer>>>,
-    _panel: Option<IInspectable>,
+    _place: SubtitlePlace,
     /// The page's, as it was told last, without the film's size.
     size: Cell<Panel>,
 }
@@ -45,12 +45,12 @@ fn work(job: Job) {
 }
 
 impl Subtitles {
-    /// Of the visit with this number. `panel`: the page's SwapChainPanel.
+    /// Of the visit with this number.
     pub fn new(
         visit: u64,
         ui: UiThread,
         host: host::Host,
-        panel: Option<IInspectable>,
+        place: SubtitlePlace,
         size: Panel,
     ) -> Self {
         let log = host.writer();
@@ -63,14 +63,11 @@ impl Subtitles {
                 });
             }),
         };
-        let pointer = panel
-            .as_ref()
-            .map_or(std::ptr::null_mut(), Interface::as_raw);
-        // SAFETY: the panel is kept longer than what draws on it.
-        let layer = unsafe { GpuLayer::new(pointer, BALE_GPU, log) };
+        // SAFETY: the place is kept longer than what draws in it.
+        let layer = unsafe { GpuLayer::new(place.target(), BALE_GPU, log) };
         Self {
             core: RefCell::new(Some(PlayerSubtitles::new(layer, around))),
-            _panel: panel,
+            _place: place,
             size: Cell::new(size),
         }
     }

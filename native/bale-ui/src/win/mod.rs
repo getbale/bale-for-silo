@@ -24,7 +24,6 @@ pub mod home_sections;
 pub mod landing;
 mod mark;
 mod motion;
-#[cfg(feature = "debug-probes")]
 pub mod narrator;
 pub mod over_page;
 pub mod overlay;

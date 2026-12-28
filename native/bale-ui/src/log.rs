@@ -57,24 +57,24 @@ pub fn lines() -> Vec<String> {
     log().lines.iter().cloned().collect()
 }
 
-/// Logs every panic. In Bale's library the message is only for the UI's own: another crate's (bale-core, the network
+/// Logs every panic, here and with `also`. In Bale the message is only for the UI's own: another crate's (bale-core, the network
 /// crates) may quote what a server sent.
-pub fn install_panic_hook() {
+pub fn install_panic_hook(also: fn(&str)) {
     LazyLock::force(&START);
-    std::panic::set_hook(Box::new(|info| {
-        let place = info.location();
-        if place.is_none_or(|place| is_ours(place.file())) {
-            write(&format!("PANIC: {info}"));
-        } else if let Some(place) = place {
-            write(&format!("PANIC: panicked at {place}"));
-        }
+    std::panic::set_hook(Box::new(move |info| {
+        let line = match info.location() {
+            Some(place) if !is_ours(place.file()) => format!("PANIC: panicked at {place}"),
+            _ => format!("PANIC: {info}"),
+        };
+        write(&line);
+        also(&line);
     }));
 }
 
-/// Whether a panic's source file is the UI's or its host's: cargo names the package it builds by "src/…", the others by
+/// Whether a panic's source file is the UI's or its host's (native/bale-native): cargo names the package it builds by "src/…", the others by
 /// their folder.
 fn is_ours(file: &str) -> bool {
-    file.starts_with("src") || file.contains("bale-ui")
+    file.starts_with("src") || file.contains("bale-ui") || file.contains("bale-native")
 }
 
 #[cfg(test)]
@@ -85,6 +85,7 @@ mod tests {
     fn only_the_uis_own_panics_keep_their_message() {
         assert!(is_ours("src/abi.rs"));
         assert!(is_ours("/checkout/native/bale-ui/src/win/grid.rs"));
+        assert!(is_ours("/checkout/native/bale-native/src/film.rs"));
         assert!(!is_ours("/checkout/native/bale-core/src/http.rs"));
         assert!(!is_ours(
             "/registry/src/index/serde_json-1.0.0/src/value/index.rs"

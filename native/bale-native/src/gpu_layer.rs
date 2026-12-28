@@ -4,7 +4,7 @@
 
 use std::ffi::c_void;
 use std::marker::PhantomData;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bale_core::player_subtitles::layer::{
     CaptionStats, Captions, Cover, DecodeWindow, DrawingLayer, Look, Overlay, OverlayStats, Style,
@@ -128,18 +128,27 @@ pub struct Libraries {
     pub captions: fn() -> Result<CaptionFunctions, Missing>,
 }
 
+/// Where an overlay shows its swap chain, by the object that takes it.
+#[derive(Clone, Copy)]
+pub enum Target {
+    /// XAML's SwapChainPanel. It scales the swap chain as the window is, which the overlay takes back.
+    Panel(Pointer),
+    /// Something that takes it as a panel does, and shows it pixel for pixel.
+    Pixels(Pointer),
+}
+
 pub struct GpuLayer {
-    panel: Pointer,
+    target: Target,
     libraries: Libraries,
     log: Log,
 }
 
 impl GpuLayer {
     /// # Safety
-    /// `panel` is null or the `IInspectable` of the player's SwapChainPanel, which outlives the layer.
-    pub unsafe fn new(panel: Pointer, libraries: Libraries, log: Log) -> Self {
+    /// The target's pointer is null or a live object, which outlives the layer.
+    pub unsafe fn new(target: Target, libraries: Libraries, log: Log) -> Self {
         GpuLayer {
-            panel,
+            target,
             libraries,
             log,
         }
@@ -166,19 +175,18 @@ impl DrawingLayer for GpuLayer {
         let functions = (self.libraries.subtitles)()
             .map_err(|missing| (self.log)(&missing.line(OVERLAY, SUBTITLES_ABI)))
             .ok()?;
-        if self.panel.is_null() {
+        let (taker, pixels) = match self.target {
+            Target::Panel(panel) => (panel, None),
+            Target::Pixels(taker) => (taker, Some(Mutex::default())),
+        };
+        if taker.is_null() {
             (self.log)("Subtitle overlay: panel pointer unavailable; disabled");
             return None;
         }
         let mut overlay = std::ptr::null_mut();
-        // SAFETY: the panel is live (see `new`) and the output writable.
+        // SAFETY: the target is live (see `new`) and the output writable.
         let result = unsafe {
-            (functions.bale_sub_overlay_create)(
-                self.panel,
-                layout.width,
-                layout.height,
-                &mut overlay,
-            )
+            (functions.bale_sub_overlay_create)(taker, layout.width, layout.height, &mut overlay)
         };
         if result < 0 || overlay.is_null() {
             (self.log)(&format!("{OVERLAY}: create FAILS 0x{result:08X}"));
@@ -192,6 +200,7 @@ impl DrawingLayer for GpuLayer {
             overlay,
             functions,
             log: self.log.clone(),
+            pixels,
         };
         overlay.set_layout(layout);
         Some(overlay)
@@ -242,6 +251,17 @@ pub struct GpuOverlay {
     overlay: Pointer,
     functions: SubtitleFunctions,
     log: Log,
+    /// Of an overlay that is shown pixel for pixel: it knows no scale, so its sizes are made pixels here.
+    pixels: Option<Mutex<Pixels>>,
+}
+
+/// What the overlay was told last.
+#[derive(Default)]
+struct Pixels {
+    /// To an effective one.
+    scale: f32,
+    /// In effective pixels.
+    cover: Option<Cover>,
 }
 
 // SAFETY: bale_gpu.dll takes an overlay's calls from any thread, also several at once. Only making and destroying it
@@ -254,32 +274,55 @@ impl GpuOverlay {
     fn checked(&self, call: &str, result: i32) -> i32 {
         checked(&self.log, OVERLAY, call, result)
     }
+
+    fn pixels(&self) -> Option<MutexGuard<'_, Pixels>> {
+        let pixels = self.pixels.as_ref()?;
+        Some(pixels.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The scale that it is told, and the cover to tell it again: in pixels that is another one after a change of scale.
+    fn scale_for(&self, layout: &Layout) -> ((f32, f32), Option<Cover>) {
+        let Some(mut pixels) = self.pixels() else {
+            return (layout.scale, None);
+        };
+        let is_other = std::mem::replace(&mut pixels.scale, layout.scale.1) != layout.scale.1;
+        ((1.0, 1.0), pixels.cover.filter(|_| is_other))
+    }
 }
 
 impl Overlay for GpuOverlay {
     fn set_layout(&self, layout: &Layout) -> i32 {
         let [left, top, width, height] = layout.video;
+        let (scale, cover) = self.scale_for(layout);
         // SAFETY: the overlay is live.
         let result = unsafe {
             (self.functions.bale_sub_overlay_set_layout)(
                 self.overlay,
                 layout.width,
                 layout.height,
-                layout.scale.0,
-                layout.scale.1,
+                scale.0,
+                scale.1,
                 left,
                 top,
                 width,
                 height,
             )
         };
+        if let Some(cover) = cover {
+            self.set_cover(cover, 0);
+        }
         self.checked("layout", result)
     }
 
     fn set_cover(&self, cover: Cover, milliseconds: u32) -> i32 {
+        let scale = self.pixels().map_or(1.0, |mut pixels| {
+            pixels.cover = Some(cover);
+            pixels.scale
+        });
+        let (reach, rise) = (cover.reach * scale, cover.rise * scale);
         let set_cover = self.functions.bale_sub_overlay_set_cover;
         // SAFETY: the overlay is live.
-        let result = unsafe { set_cover(self.overlay, cover.reach, cover.rise, milliseconds) };
+        let result = unsafe { set_cover(self.overlay, reach, rise, milliseconds) };
         self.checked("cover", result)
     }
 

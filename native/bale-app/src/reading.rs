@@ -81,6 +81,7 @@ struct Field {
     /// Empty for a password.
     text: String,
     is_password: bool,
+    takes_text: bool,
 }
 
 #[derive(Debug, Default)]
@@ -162,6 +163,11 @@ impl Reading {
     }
 
     // ---- What it says
+
+    /// The number of the page on screen, which a text for its field goes to.
+    pub fn page(&self) -> Option<u64> {
+        self.page_id
+    }
 
     pub fn part(&self) -> Part {
         if self.is_layer_open {
@@ -246,7 +252,7 @@ impl Items {
                 name,
                 text,
                 is_password,
-                ..
+                takes_text,
             } => {
                 self.focused = Focused::Field(Field {
                     name: name.clone(),
@@ -256,6 +262,7 @@ impl Items {
                         text.clone()
                     },
                     is_password: *is_password,
+                    takes_text: *takes_text,
                 });
             }
             _ => {}
@@ -286,6 +293,7 @@ impl Items {
                 tree.nodes.push(Node {
                     value: field.text.clone(),
                     password: field.is_password,
+                    read_only: !field.takes_text,
                     ..Node::new(ROOT, part.id(FIELD), Role::Edit, &field.name)
                 });
                 Some(FIELD)

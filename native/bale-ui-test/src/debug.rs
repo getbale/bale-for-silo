@@ -358,7 +358,7 @@ fn search(fields: Vec<entry::Shown>) -> Value {
 
 /// The page as its UI Automation provider tells it.
 fn accessible(ui: &UiThread) -> Result<Value, Failure> {
-    let (seen, stale) = narrator::dump(ui).map_err(|error| {
+    let (seen, stale) = narrator::dump(ui, home::NARRATOR).map_err(|error| {
         log::write(&format!("the provider failed: {error}"));
         UNAVAILABLE
     })?;

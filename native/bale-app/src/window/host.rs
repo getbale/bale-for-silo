@@ -52,9 +52,10 @@ pub enum Ask<'a> {
 }
 
 /// Who has what a screen reader reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Holder {
+    #[default]
     Page,
     Bar,
     /// What is open over the pages.

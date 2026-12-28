@@ -32,3 +32,11 @@ built by the main thread outside this repo. The console is shared with other pro
 and `scripts/bale-debug.sh` drives and inspects the app (keys, focus, `where`, `targets`, `open`/`play` by content id,
 screenshots, logs, debug switches). Full command reference and navigation advice: `docs/debug-tools.md`. Use
 `home`/`open` by content id rather than long key sequences, and stop after two navigation failures in a row.
+
+## The program in Rust
+
+`native/bale-xbox/package/build.sh` makes the package of `bale.exe`, Bale without .NET and XAML, on Linux: with an identity of
+its own (`Bale.RustTest`), so that it installs beside Bale. It takes the libraries, fonts, pictures and licences from a finished
+Bale package. How to call it is in `native/bale-xbox/README.md`. The pre-push hook lints the crate as it does the others, for
+Linux and for Windows, with and without `debug-probes`; its rules have their tests in `native/bale-app/src/program`. GitHub CI
+doesn't build it.

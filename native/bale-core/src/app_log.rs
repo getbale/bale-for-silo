@@ -14,7 +14,9 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::panic::catch_unwind;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
+use std::thread;
+use std::time::Duration;
 
 use crate::calendar_view::civil;
 use crate::log_redaction::{for_production, mask_credentials};
@@ -24,6 +26,9 @@ const PREVIOUS_FILE: &str = "bale.1.log";
 /// Past this the file starts again.
 const MAX_BYTES: u64 = 1024 * 1024;
 const NEW_LINE: &str = "\r\n";
+/// How often, and how long, a panic's line waits for another thread's.
+const PANIC_TRIES: u32 = 50;
+const PANIC_WAIT: Duration = Duration::from_millis(1);
 /// Stands for a line that can't be checked.
 const WITHHELD: &str = "[line withheld: log masking unavailable]";
 
@@ -91,8 +96,12 @@ impl Moment {
     }
 }
 
+/// What has to go from a line. None: nothing.
+type Rule = fn(&[u16]) -> Option<Vec<u16>>;
+
 pub struct AppLog {
     build: Build,
+    rule: Rule,
     /// LocalState. None: there is no file, only what is kept in memory.
     folder: Option<PathBuf>,
     now: fn() -> Moment,
@@ -110,6 +119,10 @@ impl AppLog {
     pub fn new(build: Build, folder: Option<PathBuf>, now: fn() -> Moment) -> Self {
         Self {
             build,
+            rule: match build {
+                Build::Release => for_production,
+                Build::Debug => mask_credentials,
+            },
             folder,
             now,
             gate: Mutex::default(),
@@ -134,13 +147,38 @@ impl AppLog {
         }
     }
 
+    /// A panic, for the panic hook: it may have come while this thread was writing a line, which then never ends. The line is lost
+    /// in that case.
+    pub fn panicked(&self, message: &str) {
+        let line = vec![self.masked(message)];
+        for _ in 0..PANIC_TRIES {
+            match self.gate.try_lock() {
+                Ok(kept) => return self.append_masked(kept, Level::Error, line),
+                Err(TryLockError::Poisoned(kept)) => {
+                    return self.append_masked(kept.into_inner(), Level::Error, line);
+                }
+                // Another thread's line, most likely.
+                Err(TryLockError::WouldBlock) => thread::sleep(PANIC_WAIT),
+            }
+        }
+    }
+
     fn append(&self, level: Level, messages: &[&str]) {
-        let masked: Vec<String> = messages.iter().map(|line| self.masked(line)).collect();
+        let masked = messages.iter().map(|line| self.masked(line)).collect();
+        let kept = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
+        self.append_masked(kept, level, masked);
+    }
+
+    fn append_masked(
+        &self,
         #[cfg_attr(
             not(any(test, feature = "debug-probes")),
             expect(unused_mut, unused_variables)
         )]
-        let mut kept = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
+        mut kept: MutexGuard<'_, Kept>,
+        level: Level,
+        masked: Vec<String>,
+    ) {
         let start = format!("{} {} ", (self.now)().text(), level.name());
         let mut text = String::new();
         for message in masked {
@@ -158,11 +196,7 @@ impl AppLog {
 
     fn masked(&self, message: &str) -> String {
         let units: Vec<u16> = message.encode_utf16().collect();
-        let rule = match self.build {
-            Build::Release => for_production,
-            Build::Debug => mask_credentials,
-        };
-        match catch_unwind(|| rule(&units)) {
+        match catch_unwind(|| (self.rule)(&units)) {
             Ok(Some(masked)) => String::from_utf16_lossy(&masked),
             Ok(None) => message.to_owned(),
             Err(_) => WITHHELD.to_owned(),

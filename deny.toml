@@ -45,6 +45,7 @@ exceptions = [
     { crate = "bale-ui", allow = ["AGPL-3.0-only"] },
     { crate = "bale-native", allow = ["AGPL-3.0-only"] },
     { crate = "bale-ui-test", allow = ["AGPL-3.0-only"] },
+    { crate = "bale-xbox", allow = ["AGPL-3.0-only"] },
     { crate = "bale-gpu-fuzz", allow = ["AGPL-3.0-only"] },
     # The film reader of the HuitzilAV media engine: changes to its own files stay under the MPL, Bale's code isn't touched by it.
     { crate = "huitzil-core", allow = ["MPL-2.0"] },

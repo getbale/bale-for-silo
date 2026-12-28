@@ -22,7 +22,7 @@ mod film;
 #[cfg(windows)]
 fn main() {
     use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
-    bale_ui::log::install_panic_hook();
+    bale_ui::log::install_panic_hook(|_| {});
     // SAFETY: the main thread's first call into the Windows Runtime, which it uses until the process ends.
     let started = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
     if let Err(error) = started.and_then(|()| app::run()) {

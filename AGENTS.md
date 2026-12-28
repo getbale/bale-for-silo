@@ -46,6 +46,7 @@ reference (owner, 2026-12-01)**; use Android TV as the second source, and for D-
 | `native/bale-core` | Every request to the server, and logic, in Rust (`docs/rust-port.md`) |
 | `native/bale-cli` | `bale-cli`: runs Bale's requests against a real server from a terminal (keeps a dev session) |
 | `native/bale-native` | The one Rust library of the C# app, made of those two (`bale_native.dll` / `libbale_native.so`), and the C ABI of the pages |
+| `native/bale-xbox` | Bale as a program in Rust, without .NET and XAML; a test package beside the C# app so far (its `README.md`) |
 | `native/bale-gpu` | Rust GPU/media layer (`bale_gpu.dll`, C ABI, static CRT) |
 | `scripts/` | Deploy, logs, screenshots, remote control, generating the tests' API client |
 

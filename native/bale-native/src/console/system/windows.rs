@@ -50,19 +50,29 @@ const _: () = assert!(size_of::<HostCalls>() == 16);
 pub struct Windows {
     ui: UiThread,
     av1: Option<extern "C" fn() -> i32>,
-    display_match: extern "C" fn(*const u8, usize),
+    /// None: nobody but Rust wants to know it.
+    display_match: Option<extern "C" fn(*const u8, usize)>,
     region: WindowsRegion,
 }
 
 impl Windows {
-    /// None: a function is missing.
+    /// For the app in C#. None: a function is missing.
     pub fn new(ui: UiThread, calls: HostCalls) -> Option<Self> {
         Some(Self {
-            ui,
             av1: calls.av1,
-            display_match: calls.display_match?,
-            region: WindowsRegion::default(),
+            display_match: Some(calls.display_match?),
+            ..Self::of_program(ui)
         })
+    }
+
+    /// For the program in Rust, which has none of the debug server's switches.
+    pub fn of_program(ui: UiThread) -> Self {
+        Self {
+            ui,
+            av1: None,
+            display_match: None,
+            region: WindowsRegion::default(),
+        }
     }
 }
 
@@ -101,10 +111,13 @@ impl System for Windows {
     }
 
     fn show_match(&self, found: Option<&VersionMatch>) {
+        let Some(display_match) = self.display_match else {
+            return;
+        };
         let json = found.and_then(|found| serde_json::to_vec(found).ok());
         match json {
-            Some(json) => (self.display_match)(json.as_ptr(), json.len()),
-            None => (self.display_match)(std::ptr::null(), 0),
+            Some(json) => display_match(json.as_ptr(), json.len()),
+            None => display_match(std::ptr::null(), 0),
         }
     }
 
