@@ -1,8 +1,8 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 6 and the player's first four parts (7a to 7d) are done; 7e is under way, and beside it a first part of
-step 9 (9a): what this Xbox can decode, show and pass on as sound, found out in Rust. When a step is done, its row gets the date and the readings. docs/rust-port.md
-holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 6, the player's first four parts (7a to 7d) and the first part of step 9 (9a) are done; 7e is under
+way. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply
+here too.
 
 ## Where Bale stands
 
@@ -101,7 +101,7 @@ the C# app still runs, so that the switch itself is small.
 
 | Part | What | Why there |
 |---|---|---|
-| 9a | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
+| 9a (done 2026-12-28) | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
 | 9b | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test | each of them goes from Rust to C# and often back to Rust today |
 | 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
 | 9d | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
@@ -238,6 +238,17 @@ there: Dolby Vision, HDR output (our TV has none), a media remote. The app has 3
 
 0.2.9032.431 mends what Home's quicker start (6c) had brought: its cards were often drawn before the profile's badges were known, and got
 them three seconds later. In eight starts they had them at once, and the last picture came after 0.74 to 0.93 s.
+
+Part 9a (0.2.9032.438) changes nothing that a viewer sees. The Xbox answers the same questions as before: what it decodes, what it tells
+a server, its display and sound output, the versions Auto takes. Six kinds of film leave the same log and statistics as on 428, four
+films missed no frame, and half the keys take 1 ms. Also tested there: what is made ready once Home rests (a key delays it, leaving Home
+ends it, an AV1 title's page makes its own decoder ready), Hardware decoding changed, kept over a restart and changed back, Bale left for
+Edge. Not tested there: a display with HDR, a receiver that takes Dolby. The app has 900 lines of C# less.
+
+Its starts showed two older mistakes. Home's rows came 0.35 s later in nine of ten: twelve requests leave when a profile is chosen, only
+four connections were open, and which request had to open one was up to chance. They are opened now while Who's watching is on screen: the
+bar comes after 0.14 s (0.55 before), the first picture after 0.55 s (0.69), the last after 0.74 to 0.81 s, in five starts of five. And
+when nothing at all can be drawn, the window's own "This page couldn't open" with its Retry shows again instead of a black screen.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without

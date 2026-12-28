@@ -415,3 +415,27 @@ fn the_badges_are_asked_for_as_the_profile() {
     late().unwrap_err();
     assert_eq!(server.requests().len(), 2);
 }
+
+#[test]
+fn the_connections_that_a_choice_needs_are_open_before_it() {
+    let all_at_once = std::sync::Barrier::new(AT_ONCE);
+    let server = TestServer::start(move |request| {
+        if request.path() == "/api/v2/system/info" {
+            all_at_once.wait();
+        }
+        usual(request)
+    });
+    let session = session(&server);
+    open_connections(&session);
+    let opened = server.requests();
+    assert_eq!(opened.len(), AT_ONCE);
+    for request in &opened {
+        assert_eq!(sent(request, "Authorization"), None);
+    }
+    asks_early(&session).unwrap();
+    read_badges_early(session.clone()).unwrap()().unwrap();
+    let requests = server.requests();
+    assert!(requests.len() > AT_ONCE);
+    let is_new = |request: &&Request| request.connection >= AT_ONCE;
+    assert_eq!(requests.iter().filter(is_new).count(), 0);
+}
