@@ -8,7 +8,7 @@ use bale_core::abi_api::ApiSession;
 use bale_core::api::ApiError;
 use bale_core::app_storage::server;
 use bale_core::artwork_settings::read_contract_early;
-use bale_core::landing_calls::{read_badges_early, read_home_early};
+use bale_core::landing_calls::{open_connections, read_badges_early, read_home_early};
 use bale_core::page_calls::Widths;
 use bale_core::saved_servers::to_base_url;
 
@@ -17,13 +17,18 @@ use crate::failure_text::failure_kind;
 use crate::navigation::target::Target;
 
 /// Nobody is chosen yet. Of what Home asks first, the server answers only this without a profile: the number of cards that a
-/// row may have (`home/capabilities`) is refused then.
+/// row may have (`home/capabilities`) is refused then. Then the connections are opened that the choice will need, after the
+/// list of profiles has had the line.
 pub fn prepare_home(sessions: &Sessions) -> Done {
-    let session = sessions.app.as_ref().and_then(|app| app.client());
-    later(
-        "what the settings are",
-        session.and_then(read_contract_early),
-    )
+    let Some(session) = sessions.app.as_ref().and_then(|app| app.client()) else {
+        return Done::well();
+    };
+    let contract = read_contract_early(session.clone());
+    Done::well().later(move || {
+        let done = contract.map_or_else(Done::well, |read| said("what the settings are", read()));
+        open_connections(&session);
+        done
+    })
 }
 
 /// The profile that is open is one that the viewer chose, or that opens by itself.
@@ -69,14 +74,16 @@ fn later(
     let Some(read) = read else {
         return Done::well();
     };
-    Done::well().later(move || {
-        let end = match read() {
-            Ok(()) => "read",
-            Err(ApiError::Stopped) => return Done::well(),
-            Err(error) => &failure_kind(&error),
-        };
-        Done::well().note(format!("Early, {what}: {end}"))
-    })
+    Done::well().later(move || said(what, read()))
+}
+
+fn said(what: &str, end: Result<(), ApiError>) -> Done {
+    let end = match &end {
+        Ok(()) => "read",
+        Err(ApiError::Stopped) => return Done::well(),
+        Err(error) => &failure_kind(error),
+    };
+    Done::well().note(format!("Early, {what}: {end}"))
 }
 
 /// A page is made. Before Home is there, the viewer can open one from the avatar's menu and change there what Home shows: then

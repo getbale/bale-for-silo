@@ -74,7 +74,8 @@ fn while_nobody_is_chosen_only_what_needs_no_profile_is_asked_for() {
     assert_eq!(home.paths(), [CONTRACT]);
     assert!(home.does(Call::ReadHome).later.is_none(), "nobody acts");
     // Again for the next choice: it is known.
-    assert!(home.does(Call::PrepareHome).later.is_none());
+    home.does(Call::PrepareHome).rest();
+    assert_eq!(home.paths(), [CONTRACT]);
 }
 
 #[test]
