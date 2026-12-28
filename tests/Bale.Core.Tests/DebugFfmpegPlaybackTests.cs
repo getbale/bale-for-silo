@@ -171,7 +171,8 @@ public class DebugFfmpegPlaybackTests
     public void PlayerUsesTheCachedDolbyAnswerAndSharesTheRouteWithAudioReopens()
     {
         Assert.Contains("PlaybackClaims.RefreshVersionMatch();\n        DolbyOutputProbe.Start();", Read("App.cs.txt"));
-        Assert.Contains("DolbyOutputProbe.Refresh();", Read("App.cs.txt"));
+        // Back in the app it is asked again (native/bale-app/src/coming_back.rs).
+        Assert.Contains("case \"read_audio_output\":\n                DolbyOutputProbe.Refresh();", XboxSource.Read("Services/PagesWindow.Asks.cs"));
         var player = Read("PlayerPage.Media.cs.txt");
         var cached = player.IndexOf("var dolbyOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
         var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);

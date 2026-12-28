@@ -75,7 +75,7 @@ fn what_the_host_says_is_understood() {
     }
     let samples = include_str!("../../../tests/data/navigation.json");
     let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 24);
+    assert_eq!(samples.events.len(), 23);
     assert!(matches!(
         &samples.events[2],
         Event::SignOutAnswered {

@@ -7,14 +7,15 @@
 //! - `bale_app_window_key(key, original, is_down, is_repeat)`: a key while the host's element has the focus; [`key_code`].
 //! - `bale_app_window_back()`: Back. 0: Bale is to close.
 //! - `bale_app_window_drops_key(is_back)`: 1 while keys go nowhere, because one page fades into another.
-//! - `bale_app_window_focus(has_focus)`, `_size(width, height, scale)`, `_power(is_on)`, `_foreground(is_on)` and
-//!   `_colours(highlight, backdrop)`: what changed for everything that is drawn.
+//! - `bale_app_window_focus(has_focus)`, `_size(width, height, scale)` and `_colours(highlight, backdrop)`: what changed for everything
+//!   that is drawn.
+//! - `bale_app_window_system(json, length)`: the app leaves the screen, is suspended or comes back; `coming_back.rs`.
+//!   `bale_app_window_is_away()`: whether it has left.
 //! - `bale_app_window_player(visual)`: the player can be seen, in this visual of the host's, which is clear until then.
 //! - `bale_app_window_open_again()`: Retry, where the host has to say that nothing could be drawn.
 
 use std::ffi::c_void;
 
-use bale_app::host::Told;
 use bale_app::navigation::Event;
 use bale_app::overlays::host::Ask as LayerAsk;
 use bale_app::window::host::Holder;
@@ -27,17 +28,15 @@ use windows_core::{IInspectable, Interface};
 use super::keys::Done;
 use super::stage::{Size, Stage};
 use super::{
-    Asks, WINDOW, Window, fades, focus, ground, guarded, happen, keys, screens, way, with,
+    Asks, WINDOW, Window, coming_back, fades, focus, ground, guarded, happen, keys, screens, way,
+    with,
 };
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::give;
+use crate::abi::app_abi::overlays;
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::run;
-use crate::abi::app_abi::{overlays, tell};
-use crate::abi::{
-    E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, bale_ui_resume, bale_ui_set_accent, bale_ui_suspend,
-    pixels, text,
-};
+use crate::abi::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, bale_ui_set_accent, pixels, text};
 
 /// Gives everything that is drawn its place: a container over the whole window that nothing else draws in, `width` by `height`
 /// of the host's units, each `scale` pixels.
@@ -210,38 +209,26 @@ pub extern "C" fn bale_app_window_size(width: f32, height: f32, scale: f32) -> i
     })
 }
 
-/// The app is being suspended, or it is back.
+/// What the system says of the app, and what became of what the host does about it, as [`coming_back`]'s `Event`. 0 when there
+/// is no window: then nothing is done, and the system needn't wait.
+///
+/// # Safety
+/// `json` points to `length` bytes.
 #[unsafe(no_mangle)]
-pub extern "C" fn bale_app_window_power(is_on: i32) {
-    let is_on = is_on != 0;
-    guarded("power", || {
-        for handle in with(|window| window.stage.handles()).unwrap_or_default() {
-            if is_on {
-                bale_ui_resume(handle);
-            } else {
-                bale_ui_suspend(handle);
-            }
-        }
-        overlays::guarded(|| overlays::ask(LayerAsk::Power { is_on }));
-    });
+pub unsafe extern "C" fn bale_app_window_system(json: *const u8, length: usize) -> i32 {
+    // SAFETY: the caller's promise.
+    let event = unsafe { text(json, length) }.map(serde_json::from_str);
+    let Some(Ok(event)) = event else {
+        log::write("the system says something that the window doesn't know");
+        return 0;
+    };
+    guarded("the system", || coming_back::hear(event)).map_or(0, i32::from)
 }
 
-/// The app leaves the foreground, or it is there again.
+/// 1 while another app is in front, or Bale is suspended. On any thread.
 #[unsafe(no_mangle)]
-pub extern "C" fn bale_app_window_foreground(is_on: i32) {
-    let is_on = is_on != 0;
-    guarded("the foreground", || {
-        if !is_on {
-            fades::cut_short();
-            happen(Event::LeftForeground);
-        }
-        with(|window| window.gradient.is_away = !is_on);
-        ground::show();
-        let shell = with(|window| window.stage.shell().map(|shell| shell.app)).flatten();
-        if let Some(shell) = shell.filter(|_| is_on) {
-            tell(shell, Told::Foreground);
-        }
-    });
+pub extern "C" fn bale_app_window_is_away() -> i32 {
+    i32::from(coming_back::is_away())
 }
 
 /// The colours of the viewer who is here, as ARGB: what the focus is drawn with, and what the gradient behind the pages is made of.

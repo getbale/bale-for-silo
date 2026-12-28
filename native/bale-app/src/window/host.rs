@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use crate::coming_back::Why;
 use crate::host::Request;
 use crate::navigation::Visit;
 use crate::navigation::host::Call;
@@ -33,11 +34,15 @@ pub enum Ask<'a> {
         request: &'a Request,
     },
     /// The page is not on screen any more: nothing is to be told to it, nor watched for it.
-    Closed { page: u64 },
+    Closed {
+        page: u64,
+    },
     /// The element that has the pages takes the window's focus.
     TakeFocus,
     /// A screen reader is to find this in that element.
-    Reads { whose: Holder },
+    Reads {
+        whose: Holder,
+    },
     /// The player that was made ready opens over the pages. The host says when it is there to be seen.
     PlayerComes,
     /// The player on screen ends now, whatever it does: something else takes its place.
@@ -48,9 +53,34 @@ pub enum Ask<'a> {
     PlayerBack,
     /// Nothing of this page can be drawn, not even that it can't: the host has to say so, with a Retry, until the page is
     /// closed. None: it isn't about one page.
-    CannotDraw { page: Option<u64> },
+    CannotDraw {
+        page: Option<u64>,
+    },
     /// The fade that was going on is over.
     Settled,
+    /// Leaving Bale and coming back ([`Step`](crate::coming_back::Step)): a test of the connection ends.
+    EndSpeedTest,
+    /// The player closes. The host says when it has, as [`Event`](crate::coming_back::Event).
+    ClosePlayer {
+        leave: u64,
+    },
+    /// The host frees what the last film left in its own memory, and says when it has, after `wait_ms` at the latest.
+    Collect {
+        leave: u64,
+        wait_ms: u64,
+    },
+    /// The graphics devices that nobody uses go.
+    ReleaseIdle {
+        why: Why,
+    },
+    /// The system needn't wait for this leave any longer.
+    Left {
+        leave: u64,
+    },
+    ReadConnection,
+    ReadAudioOutput,
+    /// A player that was closed goes back to its page.
+    PlayerGoesBack,
 }
 
 /// Who has what a screen reader reads.
@@ -270,6 +300,17 @@ mod tests {
             Ask::PlayerBack,
             Ask::CannotDraw { page: Some(4) },
             Ask::Settled,
+            Ask::EndSpeedTest,
+            Ask::ClosePlayer { leave: 1 },
+            Ask::Collect {
+                leave: 1,
+                wait_ms: 3000,
+            },
+            Ask::ReleaseIdle { why: Why::Suspend },
+            Ask::Left { leave: 1 },
+            Ask::ReadConnection,
+            Ask::ReadAudioOutput,
+            Ask::PlayerGoesBack,
         ];
         assert_eq!(json!(asks), samples["asks"]);
         let device: SignInDevice = serde_json::from_value(samples["device"].clone()).unwrap();

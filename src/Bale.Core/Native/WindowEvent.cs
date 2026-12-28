@@ -17,8 +17,6 @@ public static class WindowEvent
     /// <summary>The app was launched.</summary>
     public static byte[] Start() => Json("start");
 
-    public static byte[] LeftForeground() => Json("left_foreground");
-
     /// <summary>The viewer stays in Bale.</summary>
     public static byte[] LeaveDeclined() => Json("leave_declined");
 

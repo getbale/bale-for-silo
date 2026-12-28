@@ -12,6 +12,7 @@ pub mod card_grid;
 pub mod card_menu;
 pub mod cards;
 pub mod change_account_page;
+pub mod coming_back;
 pub mod detail_cards;
 mod drawn_focus;
 pub mod failure_text;

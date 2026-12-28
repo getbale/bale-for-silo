@@ -84,6 +84,30 @@ internal static unsafe partial class PagesWindow
             case "settled":
                 Settled();
                 break;
+            case "end_speed_test":
+                ConnectionSpeedService.CancelTest();
+                break;
+            case "close_player":
+                ClosePlayer(ask.GetProperty("leave").GetUInt64());
+                break;
+            case "collect":
+                Collect(ask.GetProperty("leave").GetUInt64(), TimeSpan.FromMilliseconds(ask.GetProperty("wait_ms").GetUInt64()));
+                break;
+            case "release_idle":
+                PlaybackResources.ReleaseIdle(Text(ask, "why")!);
+                break;
+            case "left":
+                EndLeave(ask.GetProperty("leave").GetUInt64());
+                break;
+            case "read_connection":
+                ConnectionSpeedService.Check("foreground");
+                break;
+            case "read_audio_output":
+                DolbyOutputProbe.Refresh();
+                break;
+            case "player_goes_back":
+                PlayerGoesBack();
+                break;
         }
         return null;
     }

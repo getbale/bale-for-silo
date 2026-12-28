@@ -95,8 +95,8 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use crate::models::{Checked, DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
-        buffering, card_overlay, connection_settings, display, dolby_vision7, evidence,
-        film_reader, hardware, route, saved_servers, software_decode, tone_map, track_preferences,
+        buffering, card_overlay, connection_settings, display, dolby_vision7, evidence, hardware,
+        route, saved_servers, software_decode, tone_map, track_preferences,
     };
     use serde::Deserialize;
 
@@ -182,7 +182,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "software_decode.normalize_codec" => with_json(name, input, |codec: Option<String>| {
             software_decode::normalize_codec(codec.as_deref())
         }),
-        "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
         "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
             software_decode::software_video_supported(a.avx2, a.device_form.as_deref())

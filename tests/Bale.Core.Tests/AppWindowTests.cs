@@ -17,7 +17,6 @@ public sealed class AppWindowTests
         WindowEvent.Start(),
         WindowEvent.SignOutAnswered(null),
         WindowEvent.SignOutAnswered(true),
-        WindowEvent.LeftForeground(),
         WindowEvent.LeaveDeclined(),
         WindowEvent.PlayReady(4),
         WindowEvent.Played(null),
@@ -53,6 +52,16 @@ public sealed class AppWindowTests
         Assert.All(new[] { WindowAnswer.NotDone, WindowAnswer.Done(false) },
             answer => Assert.Equal("{}", Encoding.UTF8.GetString(answer)));
     }
+
+    [Fact]
+    public void WhatTheSystemSaysIsAsRustReadsIt() => Same(Samples("window.json")["system"]!,
+        SystemEvent.EnteredBackground(1),
+        SystemEvent.Suspending(2, TimeSpan.FromSeconds(5)),
+        SystemEvent.Resuming(isVisible: false),
+        SystemEvent.LeftBackground(),
+        SystemEvent.Visible(true),
+        SystemEvent.PlayerClosed(1),
+        SystemEvent.Collected(1));
 
     [Fact]
     public void AServerGetsToKnowThisXboxAsTheWindowReadsIt() => Same(new JsonArray(Samples("window.json")["device"]!.DeepClone()),

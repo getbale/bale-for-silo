@@ -3,7 +3,6 @@
     { "event": "start" },
     { "event": "sign_out_answered", "removes_server": null },
     { "event": "sign_out_answered", "removes_server": true },
-    { "event": "left_foreground" },
     { "event": "leave_declined" },
     { "event": "play_ready", "page": 4 },
     { "event": "played", "series": null },

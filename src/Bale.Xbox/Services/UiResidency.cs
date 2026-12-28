@@ -99,10 +99,6 @@ internal static class UiResidency
     internal static void Release(UiResidencyReason reason = UiResidencyReason.Background)
     {
         _hasReleased = true;
-        // A start waits for the outgoing fade while holding the player's lifecycle lock. A
-        // hidden compositor may stop completing animations: settle that fade now so suspend
-        // shutdown can acquire the lock, rather than waiting on an offscreen animation forever.
-        if (reason == UiResidencyReason.Background) PagesWindow.TellForeground(isOn: false);
         // Discover XAML/package ImageBrushes as well as Artwork's registered model bitmaps. The
         // weak page list includes a player that still fades out.
         if (_root is not null) CaptureSources(_root);

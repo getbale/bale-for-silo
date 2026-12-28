@@ -52,6 +52,7 @@ pub enum Event {
     #[serde(skip)]
     LoginOver,
     /// Bale isn't in the foreground any more: a switch of the profile can't be called off after that.
+    #[serde(skip)]
     LeftForeground,
     /// The answer to [`Call::CheckClosedProfile`].
     #[serde(skip)]

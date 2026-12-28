@@ -18,7 +18,24 @@
     { "ask": "player_is_gone" },
     { "ask": "player_back" },
     { "ask": "cannot_draw", "page": 4 },
-    { "ask": "settled" }
+    { "ask": "settled" },
+    { "ask": "end_speed_test" },
+    { "ask": "close_player", "leave": 1 },
+    { "ask": "collect", "leave": 1, "wait_ms": 3000 },
+    { "ask": "release_idle", "why": "suspend" },
+    { "ask": "left", "leave": 1 },
+    { "ask": "read_connection" },
+    { "ask": "read_audio_output" },
+    { "ask": "player_goes_back" }
+  ],
+  "system": [
+    { "event": "entered_background", "leave": 1 },
+    { "event": "suspending", "leave": 2, "time_left_ms": 5000 },
+    { "event": "resuming", "is_visible": false },
+    { "event": "left_background" },
+    { "event": "visible", "is_visible": true },
+    { "event": "player_closed", "leave": 1 },
+    { "event": "collected", "leave": 1 }
   ],
   "device": { "name": "Living Room", "platform": "xbox", "headers": [
     ["User-Agent", "Bale/0.1.0 (Test Xbox; dev)"], ["X-Silo-Device-Id", "device"], ["X-Device-ID", "device"],

@@ -19,13 +19,13 @@ REQUIRED = frozenset("""
     bale_app_window_colours
     bale_app_window_drops_key
     bale_app_window_focus
-    bale_app_window_foreground
+    bale_app_window_is_away
     bale_app_window_key
     bale_app_window_open
     bale_app_window_open_again
     bale_app_window_player
-    bale_app_window_power
     bale_app_window_size
+    bale_app_window_system
     bale_app_window_tell
     bale_player_accepts_system_toggle
     bale_player_back

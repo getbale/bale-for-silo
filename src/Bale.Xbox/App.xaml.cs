@@ -1,6 +1,4 @@
 using Bale.Xbox.Services;
-using Bale.Core.Playback;
-using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.System;
 using Windows.UI.Core;
@@ -27,79 +25,13 @@ public sealed partial class App : Application
             Log.Error($"Unhandled ({e.Message})", e.Exception);
         };
         DebugSettings.BindingFailed += (_, e) => Log.Info($"XAML binding failed: {e.Message}");
-        Suspending += OnSuspending;
-        Resuming += async (_, _) =>
-        {
-            // Resuming may be raised away from the UI thread, before LeavingBackground. Do
-            // not restore artwork into an app that has resumed but is still off screen.
-            if (_uiDispatcher is { } dispatcher)
-                await dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-                {
-                    PagesWindow.TellPower(isOn: true);
-                    PagesWindow.SetForeground(Window.Current?.Visible == true);
-                    if (Window.Current?.Visible == true)
-                    {
-                        _inBackground = false;
-                        UiResidency.Resume();
-                    }
-                });
-        };
-        EnteredBackground += OnEnteredBackground;
-        LeavingBackground += async (_, _) =>
-        {
-            _inBackground = false;
-            UiResidency.Resume();
-            ConnectionSpeedService.Check("foreground");
-            // The console's audio settings may have changed meanwhile.
-            DolbyOutputProbe.Refresh();
-            PagesWindow.TellForeground(isOn: true);
-            if (PagesWindow.Player is { } player) await player.RestoreAfterBackgroundAsync();
-        };
+        Suspending += (_, e) => PagesWindow.OnSuspending(e.SuspendingOperation);
+        Resuming += (_, _) => PagesWindow.OnResuming();
+        EnteredBackground += (_, e) => PagesWindow.OnEnteredBackground(e);
+        LeavingBackground += (_, _) => PagesWindow.OnLeftBackground();
     }
 
-    private bool _inBackground;
-    private CoreDispatcher? _uiDispatcher;
-    internal bool IsInBackground => _inBackground;
-
-    private async void OnEnteredBackground(object sender, EnteredBackgroundEventArgs e)
-    {
-        // No speed test runs in the background; a running one measured nothing.
-        ConnectionSpeedService.CancelTest();
-        var deferral = e.GetDeferral();
-        _inBackground = true;
-        PagesWindow.SetForeground(false);
-        try { await ReleaseBackgroundResourcesAsync("background"); }
-        catch (Exception ex) { Log.Info($"background cleanup hr=0x{unchecked((uint)ex.HResult):X8}"); }
-        finally { deferral.Complete(); }
-    }
-
-    private async void OnSuspending(object sender, SuspendingEventArgs e)
-    {
-        var deferral = e.SuspendingOperation.GetDeferral();
-        _inBackground = true;
-        PagesWindow.TellPower(isOn: false);
-        PagesWindow.SetForeground(false);
-        try { await ReleaseBackgroundResourcesAsync("suspend", e.SuspendingOperation.Deadline); }
-        catch (Exception ex) { Log.Info($"suspend cleanup hr=0x{unchecked((uint)ex.HResult):X8}"); }
-        finally { deferral.Complete(); }
-    }
-
-    private async Task ReleaseBackgroundResourcesAsync(string reason, DateTimeOffset? deadline = null)
-    {
-        // Close the UI gate synchronously, before player shutdown can yield. Downloads/decode
-        // callbacks must not refill a cached page while the app is waiting for media Close.
-        UiResidency.Release();
-        var generation = UiResidency.Generation;
-        if (PagesWindow.Player is { } player) await player.SuspendPlaybackAsync();
-        // Windows may end the app without another word.
-        await Task.Run(FilmServers.Save);
-        // A quick return can race asynchronous shutdown. Never trim the resumed foreground UI.
-        if (!_inBackground || generation != UiResidency.Generation) return;
-        _ = PlaybackMemoryRelease.Shared.Schedule();
-        var wait = UiResidencyState.CollectionWait(deadline, DateTimeOffset.UtcNow, PlaybackMemoryRelease.StartWaitLimit);
-        await PlaybackMemoryRelease.Shared.WaitAsync(wait);
-        if (_inBackground && generation == UiResidency.Generation) PlaybackResources.ReleaseIdle(reason);
-    }
+    internal bool IsInBackground => PagesWindow.IsAway;
 
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
@@ -121,10 +53,9 @@ public sealed partial class App : Application
 
             var root = PagesWindow.Create();
             Window.Current.Content = root;
-            _uiDispatcher = root.Dispatcher;
             UiResidency.Attach(root);
             UiCollection.Start();
-            Window.Current.VisibilityChanged += (_, args) => PagesWindow.SetForeground(args.Visible);
+            Window.Current.VisibilityChanged += (_, args) => PagesWindow.OnVisible(args.Visible);
             root.PreviewKeyDown += OnPreviewKeyDown;
             root.PreviewKeyUp += OnPreviewKeyUp;
             root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) => OnBackKey(args)), handledEventsToo: false);
@@ -144,7 +75,7 @@ public sealed partial class App : Application
         PagesWindow.Start();
 
         Window.Current.Activate();
-        PagesWindow.SetForeground(Window.Current.Visible);
+        PagesWindow.OnVisible(Window.Current.Visible);
         // The HDMI modes belong to the view, so read them once the window is active.
         PlaybackClaims.RefreshVersionMatch();
         DolbyOutputProbe.Start();

@@ -12,7 +12,4 @@ public static class AppSession
 
     /// <summary>The address of the server that is open; null when there is none.</summary>
     internal static Uri? Server => BaleCoreConnection.KnownSession()?.Server is { } server ? new Uri(server) : null;
-
-    /// <summary>Only on screen the app looks whether its server is there.</summary>
-    public static void SetOnScreen(bool isOnScreen) => BaleCoreConnection.Ask("app.set_on_screen", isOnScreen);
 }

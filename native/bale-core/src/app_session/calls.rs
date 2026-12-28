@@ -145,10 +145,6 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "saved_list.known" => known_list(&argument(name, input)?),
         // Without a list the app has no session, and nobody misses what it would say.
         "app.known" => answer(here().map(|session| session.known())),
-        "app.set_on_screen" => {
-            set_on_screen(argument(name, input)?);
-            answer(())
-        }
         _ => Err(format!("unknown function {name}")),
     }
 }
