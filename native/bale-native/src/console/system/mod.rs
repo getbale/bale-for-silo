@@ -3,7 +3,13 @@
 #[cfg(windows)]
 mod display;
 #[cfg(windows)]
+mod icu;
+#[cfg(windows)]
 mod libraries;
+#[cfg(windows)]
+mod region;
+#[cfg(windows)]
+mod registry;
 #[cfg(windows)]
 mod windows;
 
@@ -11,6 +17,8 @@ use bale_core::client_identity::DeviceFacts;
 use bale_core::evidence::VersionMatch;
 use bale_core::hardware::Report;
 use bale_core::models::DisplayMode;
+use bale_core::region_formats::Languages;
+use bale_core::time_zone::{LocalZone, Registry};
 
 #[cfg(windows)]
 pub use self::windows::{HostCalls, Windows};
@@ -76,6 +84,22 @@ pub trait System: Send + Sync {
     fn display_mode(&self) -> Result<Option<CurrentMode>, i32>;
     /// It shows HDR now. None: that can't be read.
     fn is_display_hdr(&self) -> Option<bool>;
+
+    fn region(&self) -> &dyn Region;
+}
+
+/// The viewer's language, region and time zone. From any thread.
+pub trait Region: Languages + Registry {
+    /// The region that Windows is set to: "de-AT".
+    fn name(&self) -> Option<String>;
+    /// The languages of Windows' own texts, each with a NUL behind it, and one more at the end.
+    fn preferred_languages(&self) -> Option<String>;
+    /// The time it is, in milliseconds since 1970.
+    fn unix_ms(&self) -> i64;
+    /// None: it can't say.
+    fn time_zone(&self) -> Option<LocalZone>;
+    /// The internet's name for a time zone of Windows'. None: ICU knows none.
+    fn iana_zone(&self, windows: &str) -> Option<String>;
 }
 
 /// Which AV1 decoder the next film gets. Only the debug server changes it.

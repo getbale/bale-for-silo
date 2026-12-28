@@ -3,6 +3,7 @@
 //! year ([`years`]).
 
 mod rules;
+mod server_time;
 #[cfg(test)]
 mod tests;
 mod windows;
@@ -59,7 +60,11 @@ impl TimeZone {
     /// The moment in Unix milliseconds at which a day begins there. When its first hour comes twice, the second one counts;
     /// when it is left out, the time that would have been.
     pub fn midnight(&self, day: i64) -> i64 {
-        let local = day * DAY;
+        self.at_local(day * DAY)
+    }
+
+    /// The same for any time that the clock shows there, in milliseconds since 1970.
+    fn at_local(&self, local: i64) -> i64 {
         let year = years::year_of(local);
         let spans = self.spans(year);
         let is_in = |span: &years::Span| span.has(local - (self.base + span.offset) * MINUTE);

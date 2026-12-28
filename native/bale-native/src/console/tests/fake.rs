@@ -12,8 +12,9 @@ use bale_core::hardware::{Profile, Report};
 use bale_core::models::DisplayMode;
 use serde_json::{Value, json};
 
-use super::super::system::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, System};
+use super::super::system::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System};
 use super::super::{Console, lock};
+use super::region::Austria;
 
 type Later = Box<dyn FnOnce() + Send>;
 type Changed = Box<dyn Fn() + Send + Sync>;
@@ -129,6 +130,7 @@ pub struct Fake {
     /// While a test holds this, the decoders don't answer.
     pub decoders_wait: Mutex<()>,
     clock: AtomicU64,
+    pub region: Austria,
     later: Mutex<Sender<Later>>,
 }
 
@@ -164,6 +166,7 @@ pub fn of_wrapper(facts: Facts, wrapper: &str) -> (&'static Console, Arc<Fake>, 
         changed: Mutex::default(),
         decoders_wait: Mutex::default(),
         clock: AtomicU64::new(0),
+        region: Austria::default(),
         later: Mutex::new(later),
     });
     let console = Console::new(Box::new(Shared(Arc::clone(&fake))), wrapper.to_owned());
@@ -312,5 +315,9 @@ impl System for Shared {
 
     fn is_display_hdr(&self) -> Option<bool> {
         self.facts(|facts| facts.is_hdr)
+    }
+
+    fn region(&self) -> &dyn Region {
+        &self.0.region
     }
 }

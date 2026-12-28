@@ -1,6 +1,7 @@
 //! Every answer, line and order of the console against a made-up one ([`fake`]).
 
 mod fake;
+mod region;
 
 use bale_core::av1_decoder::HomeTitle;
 use bale_core::evidence::Asked;

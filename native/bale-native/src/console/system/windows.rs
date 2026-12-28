@@ -16,7 +16,8 @@ use windows::Win32::System::Threading::{
     THREAD_PRIORITY_BELOW_NORMAL,
 };
 
-use super::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, System, display, libraries};
+use super::region::WindowsRegion;
+use super::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System, display, libraries};
 
 /// The C# side of the app. The functions stay callable until the process ends.
 #[repr(C)]
@@ -41,6 +42,7 @@ pub struct Windows {
     film_runs: extern "C" fn() -> i32,
     av1: Option<extern "C" fn() -> i32>,
     display_match: extern "C" fn(*const u8, usize),
+    region: WindowsRegion,
 }
 
 impl Windows {
@@ -52,6 +54,7 @@ impl Windows {
             film_runs: calls.film_runs?,
             av1: calls.av1,
             display_match: calls.display_match?,
+            region: WindowsRegion::default(),
         })
     }
 }
@@ -168,6 +171,10 @@ impl System for Windows {
 
     fn is_display_hdr(&self) -> Option<bool> {
         display::is_hdr()
+    }
+
+    fn region(&self) -> &dyn Region {
+        &self.region
     }
 }
 

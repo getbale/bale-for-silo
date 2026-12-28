@@ -12,6 +12,7 @@ mod identity;
 mod once;
 mod questions;
 mod rav1g;
+mod region;
 pub mod rest;
 mod sound;
 mod stage;
@@ -28,6 +29,7 @@ use bale_core::tone_map::StageAbilities;
 
 use self::claims::Match;
 use self::once::Once;
+use self::region::Viewers;
 use self::sound::Sound;
 use self::stage::Shaders;
 use self::system::System;
@@ -46,6 +48,7 @@ pub struct Console {
     shaders: Shaders,
     sound: Sound,
     found: Mutex<Match>,
+    viewers: Viewers,
 }
 
 static HERE: OnceLock<Console> = OnceLock::new();
@@ -75,6 +78,7 @@ impl Console {
             shaders: Shaders::default(),
             sound: Sound::default(),
             found: Mutex::default(),
+            viewers: Viewers::default(),
         }
     }
 

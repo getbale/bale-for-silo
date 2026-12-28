@@ -781,7 +781,8 @@ impl Wire for Date {
 }
 
 impl Date {
-    fn parse(text: &str) -> Option<(Self, &str)> {
+    /// "2026-01-31" at the start of `text`, and what follows it.
+    pub fn parse(text: &str) -> Option<(Self, &str)> {
         let (year, rest) = digits(text, 4)?;
         let (month, rest) = digits(rest.strip_prefix('-')?, 2)?;
         let (day, rest) = digits(rest.strip_prefix('-')?, 2)?;

@@ -47,9 +47,12 @@ features = [
     "System_Profile",
     "UI_Composition",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",
+    "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_System_WinRT",
     "Win32_System_WinRT_Composition",
 ]
