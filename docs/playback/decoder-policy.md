@@ -73,7 +73,7 @@
   the fork's in-open dav1d fallback (at most 1080 lines) → one same-plan dav1d remount after a rav1g failure at a known
   source height of at most 1080 (`Rav1gPolicy.RemountOnDav1d`) → the ordinary replan or server transcode. rav1g takes a
   software AV1 mount only where Bale's once-per-process check finds rav1g.dll usable (`native/bale-native/src/console/rav1g.rs`,
-  `av1_decoder::library_status`: packaged, loads, has the 12 exports the fork resolves and interface 3, as the fork's
+  `av1_decoder::library_status`: packaged, loads, has the 14 exports the fork resolves and interface 4, as the fork's
   loader judges it); otherwise AV1 stays on dav1d at 1080p60 exactly as before. **Claim:** with a usable library every
   build claims AV1 Main 8/10-bit up to **2160p60** at a **40 Mbps soft ceiling** (`max_bitrate_kbps` 40 000, which
   silo-server's `videoDecodeTakesSourceV3` holds the source's bitrate to; owner: tested to 4K60, reliable to about
