@@ -1,59 +1,23 @@
-//! `DeviceNaming`: the name this device gives itself to a server (slice 27 of `docs/rust-port.md`).
+//! The name this device gives itself to a server.
 
-use serde::Serialize;
-
-/// `TvDeviceName.MAX_UTF8_BYTES`, as `DeviceNaming.MaxUtf8Bytes`.
+/// The most that Silo's official TV app sends too, well inside the server's limits. One cut keeps every place showing the same
+/// name.
 const MAX_UTF8_BYTES: usize = 63;
-
-/// Which name was picked and the part of it to show, in UTF-16 units.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct FittedName {
-    pub index: usize,
-    pub start: usize,
-    pub length: usize,
-}
-
-/// The first name with anything left once trimmed and cut to [`MAX_UTF8_BYTES`] without splitting a character. A lone
-/// surrogate arrives as U+FFFD, which has the length .NET counts for one: one UTF-16 unit, three UTF-8 bytes.
-pub fn first_fitted(names: &[Option<String>]) -> Option<FittedName> {
-    names.iter().enumerate().find_map(|(index, name)| {
-        let name = name.as_deref()?;
-        let trimmed = name.trim();
-        let end = trimmed
-            .char_indices()
-            .map(|(at, c)| at + c.len_utf8())
-            .take_while(|&end| end <= MAX_UTF8_BYTES)
-            .last()
-            .unwrap_or(0);
-        let fitted = trimmed[..end].trim_end();
-        let before = &name[..name.len() - name.trim_start().len()];
-        (!fitted.is_empty()).then(|| FittedName {
-            index,
-            start: utf16_length(before),
-            length: utf16_length(fitted),
-        })
-    })
-}
 
 /// The name the owner gave the device, else the hardware's, else "Xbox", so that the sign-in's approval page, the account's
 /// device list and the TV's own screen agree.
 pub fn device_name(own: &str, hardware: Option<&str>) -> String {
-    let names = [Some(own.to_owned()), hardware.map(str::to_owned)];
-    let Some(FittedName {
-        index,
-        start,
-        length,
-    }) = first_fitted(&names)
-    else {
-        return "Xbox".to_owned();
-    };
-    let name = names[index].as_deref().unwrap_or_default();
-    let units: Vec<_> = name.encode_utf16().skip(start).take(length).collect();
-    String::from_utf16_lossy(&units)
+    fitted(own)
+        .or_else(|| fitted(hardware?))
+        .unwrap_or("Xbox")
+        .to_owned()
 }
 
-fn utf16_length(text: &str) -> usize {
-    text.encode_utf16().count()
+/// The name without the blanks around it, cut to [`MAX_UTF8_BYTES`] without splitting a character. None: nothing is left.
+fn fitted(name: &str) -> Option<&str> {
+    let name = name.trim();
+    let end = name.floor_char_boundary(MAX_UTF8_BYTES);
+    Some(name[..end].trim_end()).filter(|name| !name.is_empty())
 }
 
 #[cfg(test)]
@@ -61,17 +25,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cut_never_splits_a_character_and_blank_names_are_passed_over() {
-        let fitted = |names: &[&str]| {
-            let names: Vec<_> = names.iter().map(|name| Some((*name).to_owned())).collect();
-            first_fitted(&names).map(|name| (name.index, name.start, name.length))
-        };
-        assert_eq!(fitted(&["\u{3000}😀 a "]), Some((0, 1, 4)));
-        assert_eq!(fitted(&["  ", " Den "]), Some((1, 1, 3)));
+    fn a_name_is_trimmed_and_cut_without_splitting_a_character() {
+        assert_eq!(fitted("  Living Room TV "), Some("Living Room TV"));
+        assert_eq!(fitted("\u{3000}\u{1F600} a "), Some("\u{1F600} a"));
+        // As silo-android's TvDeviceNameTest.kt has them.
+        for (count, unit, left) in [(129, "a", 63), (84, "\u{96FB}", 21), (40, "\u{1F4FA}", 15)] {
+            assert_eq!(fitted(&unit.repeat(count)), Some(&*unit.repeat(left)));
+        }
         // 62 bytes, then a character of two; and 62 bytes, a space at the cut.
-        assert_eq!(fitted(&[&("a".repeat(62) + "éb")]), Some((0, 0, 62)));
-        assert_eq!(fitted(&[&("a".repeat(62) + " b")]), Some((0, 0, 62)));
-        assert_eq!(fitted(&["", " "]), None);
-        assert_eq!(first_fitted(&[None]), None);
+        let long = "a".repeat(62);
+        assert_eq!(fitted(&format!("{long}\u{e9}b")), Some(&*long));
+        assert_eq!(fitted(&format!("{long} b")), Some(&*long));
+        assert_eq!(fitted(" "), None);
+        assert_eq!(fitted(""), None);
+    }
+
+    #[test]
+    fn the_hardware_names_a_device_without_a_name() {
+        assert_eq!(device_name(" Den ", Some("Xbox Series X")), "Den");
+        assert_eq!(device_name("  ", Some("Xbox Series X")), "Xbox Series X");
+        assert_eq!(device_name("", Some("")), "Xbox");
+        assert_eq!(device_name("", None), "Xbox");
+    }
+
+    /// What `string.Trim` takes away, which decided the name before: a server keeps the device under it.
+    #[test]
+    fn every_character_is_kept_or_trimmed_as_dotnet_did() {
+        let blank = |c: char| {
+            matches!(c, '\u{9}'..='\u{D}' | ' ' | '\u{85}' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}'
+                | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}')
+        };
+        for c in '\0'..=char::MAX {
+            let name = format!("{c}a{c}");
+            let expected = if blank(c) { "a" } else { &name };
+            assert_eq!(fitted(&name), Some(expected), "{:04X}", c as u32);
+        }
     }
 }

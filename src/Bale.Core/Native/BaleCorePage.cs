@@ -226,9 +226,6 @@ public sealed record PageCard(string ContentId, string Type, string Title, strin
     string? ProgressUpdatedAt, string? PlayContentId, string? SeriesId, bool InWatchlist, bool Favorite, bool Played,
     string? Resolution, string? AudioChannels, string? VideoCodec, PageMetadata? Metadata, CollectionTarget? Collection);
 
-/// <summary>An AV1 title as the badges of its best file name it ("4K", "HDR10"; <paramref name="Hdr"/> null for SDR).</summary>
-public sealed record Av1Title(string? Resolution, string? Hdr);
-
 /// <param name="Kind">"still", "wide", "logo" or "poster".</param>
 /// <param name="PosterUrl">The poster behind a logo.</param>
 public sealed record PageArt(string Kind, Uri Url, Uri? PosterUrl);

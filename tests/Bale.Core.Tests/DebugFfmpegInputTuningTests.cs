@@ -467,14 +467,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     [Fact]
     public void PlayerSharesTheSoftwareDeviceGateWithDisplayMatchingWithoutD3d12()
     {
-        // The gate lives in the claims helper the player shares with Auto's display matching.
-        var claims = Read("PlaybackClaims.cs.txt");
-        Assert.Contains("private static bool SoftwareVideo() => DeviceIdentity.SoftwareVideoSupported;", claims);
-        Assert.DoesNotContain("ZeroCopyRuntime.Register()", claims);
-        Assert.Contains("SoftwareDecodePolicy.ForSoftwareVideo(capabilities, softwareVideo)", claims);
-        Assert.Contains("SoftwareDecodePolicy.ForSoftwareVideo(claims, softwareVideo)", claims);
-        Assert.Contains("var softwareVideo = SoftwareVideo();", claims);
-        Assert.DoesNotContain("#if", claims);
+        // The gate is in the claims, which Auto's display matching shares (native/bale-core/src/evidence/console.rs).
         var player = Read("PlayerPage.cs.txt");
         var detect = player.IndexOf("var capabilities = await DetectClaimsAsync(attempt);", StringComparison.Ordinal);
         var build = player.IndexOf("PlaybackStart.Of(request.Detail", StringComparison.Ordinal);

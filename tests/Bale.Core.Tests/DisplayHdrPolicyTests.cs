@@ -7,62 +7,20 @@ namespace Bale.Core.Tests;
 
 public class DisplayHdrPolicyTests
 {
-    [Theory]
-    [InlineData(false, false, false, false)]
-    [InlineData(false, true, false, false)]
-    [InlineData(true, false, false, true)]
-    [InlineData(true, true, false, true)]
-    [InlineData(false, false, true, false)]
-    [InlineData(false, true, true, false)]
-    [InlineData(true, false, true, false)]
-    [InlineData(true, true, true, false)]
-    public void OnlyNonStereoPqModesClaimHdr10(bool pq, bool metadata, bool stereo, bool expected)
-    {
-        var (hdr, evidence) = DisplayHdrPolicy.FromModes(true, [new(pq, metadata, stereo)]);
-        Assert.Equal(expected, hdr.Hdr10);
-        Assert.False(hdr.Hdr10Plus);
-        Assert.False(hdr.Hlg);
-        Assert.Empty(hdr.DolbyVisionProfiles);
-        Assert.Equal("exact", evidence);
-    }
-
     [Fact]
-    public void AnyUsableModeIsEnoughEvenWhenTheCurrentOutputIsSdr()
+    public void TheBaselineIsUnknown()
     {
-        var (hdr, evidence) = DisplayHdrPolicy.FromModes(true,
-            [new(false, false, false), new(true, true, true), new(true, false, false)]);
-        Assert.True(hdr.Hdr10);
-        Assert.Equal("exact", evidence);
-    }
-
-    [Theory]
-    [InlineData(true, "exact")]
-    [InlineData(false, "unknown")]
-    public void EmptyModesNeverClaimHdr(bool succeeded, string expectedEvidence)
-    {
-        var (hdr, evidence) = DisplayHdrPolicy.FromModes(succeeded, []);
-        AssertNoHdr(hdr);
-        Assert.Equal(expectedEvidence, evidence);
-    }
-
-    [Fact]
-    public void AFailedReadDiscardsEvenHdrFactsAndTheBaselineIsUnknown()
-    {
-        var (hdr, evidence) = DisplayHdrPolicy.FromModes(false, [new(true, true, false)]);
-        AssertNoHdr(hdr);
-        Assert.Equal("unknown", evidence);
         AssertNoHdr(ConsoleEvidence.Default.Hdr);
         Assert.Equal("unknown", ConsoleEvidence.Default.DisplayHdrEvidence);
     }
 
     [Theory]
-    [InlineData(true, true, "exact", true)]
-    [InlineData(true, false, "exact", false)]
-    [InlineData(false, true, "unknown", false)]
-    public void DetectedDisplayIsSerializedInAllCapabilityLocations(bool succeeded, bool pq, string evidence, bool expectedHdr)
+    [InlineData("exact", true)]
+    [InlineData("exact", false)]
+    [InlineData("unknown", false)]
+    public void DetectedDisplayIsSerializedInAllCapabilityLocations(string evidence, bool expectedHdr)
     {
-        var display = DisplayHdrPolicy.FromModes(succeeded, [new(pq, true, false)]);
-        var device = ConsoleEvidence.Default with { Hdr = display.Hdr, DisplayHdrEvidence = display.Evidence };
+        var device = ConsoleEvidence.Default with { Hdr = ConsoleEvidence.Default.Hdr with { Hdr10 = expectedHdr }, DisplayHdrEvidence = evidence };
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", 0, PlaybackSelection.Auto,
             device, PlaybackTestSupport.Identity);
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(start, PlaybackJson.Default.PlaybackStartRequestV3));

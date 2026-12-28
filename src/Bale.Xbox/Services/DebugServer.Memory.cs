@@ -63,7 +63,7 @@ internal sealed partial class DebugServer
         builder.Append("Playback resources: ").Append(PlaybackResources.Describe()).Append('\n');
         builder.Append("UI residency: ").Append(NoXamlMenus).Append('\n');
         builder.Append("UI lifetime: ").Append(NoXamlMenus)
-            .Append("; rav1g-prewarm=").Append(Rav1gPrewarm.Requested ? "requested" : "not-requested").Append('\n');
+            .Append("; rav1g-prewarm=").Append(ConsoleFacts.Read("is_rav1g_warm", ConsoleAnswer.YesOrNo) ? "requested" : "not-requested").Append('\n');
         builder.Append("UI activity: ").Append(NoXamlMenus).Append('\n');
         builder.Append("Reentry: ").Append(NoReentry).Append('\n');
         var ledger = DebugGpuMemory.Describe(out var videoBytes);

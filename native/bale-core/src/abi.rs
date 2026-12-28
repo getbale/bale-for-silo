@@ -93,6 +93,7 @@ pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
+    use crate::client_identity::ClientIdentity;
     use crate::models::{DisplayMode, HdrCapabilities, PlaybackPlan};
     use crate::{
         buffering, card_overlay, display, dolby_vision7, evidence, film_reader, hardware,
@@ -101,28 +102,14 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
     use serde::Deserialize;
 
     #[derive(Deserialize)]
-    struct VideoSupported {
-        avx2: bool,
-        device_form: Option<String>,
-    }
-    #[derive(Deserialize)]
     struct Child {
         base: String,
         reference: String,
         server: String,
     }
     #[derive(Deserialize)]
-    struct FromModes {
-        read_succeeded: bool,
-        modes: Vec<DisplayMode>,
-    }
-    #[derive(Deserialize)]
     struct Plan {
         plan: PlaybackPlan,
-    }
-    #[derive(Deserialize)]
-    struct Sizes {
-        sizes: Vec<hardware::AcceptedSize>,
     }
     #[derive(Deserialize)]
     struct VideoDecodeArgs {
@@ -163,9 +150,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "buffering.step_down_estimate" => with_json(name, input, buffering::step_down_estimate),
         "film_servers.save" => with_json(name, input, |(): ()| film_reader::known_servers::save()),
         "software_decode.lists" => with_json(name, input, |(): ()| software_decode::lists()),
-        "software_decode.video_supported" => with_json(name, input, |a: VideoSupported| {
-            software_decode::software_video_supported(a.avx2, a.device_form.as_deref())
-        }),
         "software_decode.filter_device" => with_json(name, input, software_decode::filter_device),
         "evidence.hardware_preference_decode" => {
             with_json(name, input, |(): ()| evidence::hardware_preference_decode())
@@ -204,31 +188,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "av1_decoder.describe" => with_json(name, input, |a: crate::av1_decoder::DescribeArgs| {
             crate::av1_decoder::describe(&a)
         }),
-        "av1_decoder.library_status" => {
-            with_json(name, input, |a: crate::av1_decoder::LibraryArgs| {
-                crate::av1_decoder::library_status(&a)
-            })
-        }
-        "av1_decoder.library_exports" => {
-            with_json(name, input, |(): ()| crate::av1_decoder::LIBRARY_EXPORTS)
-        }
-        "av1_decoder.library_abi_version" => with_json(name, input, |(): ()| {
-            crate::av1_decoder::LIBRARY_ABI_VERSION
-        }),
-        "av1_decoder.prewarm_supported" => with_json(name, input, |v: String| {
-            crate::av1_decoder::prewarm_supported(&v)
-        }),
-        "av1_decoder.prewarm_result" => with_json(name, input, |code: i32| {
-            crate::av1_decoder::prewarm_result(code)
-        }),
-        "av1_decoder.prewarm_prepare_supported" => with_json(name, input, |v: String| {
-            crate::av1_decoder::prewarm_prepare_supported(&v)
-        }),
-        "av1_decoder.prewarm_home" => {
-            with_json(name, input, |a: crate::av1_decoder::HomePrewarmArgs| {
-                crate::av1_decoder::prewarm_home(&a)
-            })
-        }
         // Test hook: the HLS reader's child-URI rule against PlaybackMediaUrl.IsAllowedChild.
         "hls.resolve_child" => with_json(name, input, |c: Child| {
             crate::hls::resolve_child(&c.base, &c.reference, &c.server)
@@ -236,20 +195,11 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "tone_map.has_hdr_output" => with_json(name, input, |h: HdrCapabilities| {
             tone_map::has_hdr_output(&h)
         }),
-        "tone_map.wrapper_supported" => {
-            with_json(name, input, |v: String| tone_map::wrapper_supported(&v))
-        }
         "tone_map.software_stage_wrapper_supported" => with_json(name, input, |v: String| {
             tone_map::software_stage_wrapper_supported(&v)
         }),
-        "tone_map.compute_pass_wrapper_supported" => with_json(name, input, |v: String| {
-            tone_map::compute_pass_wrapper_supported(&v)
-        }),
         "dolby_vision7.requires_base_layer" => with_json(name, input, |a: Plan| {
             dolby_vision7::requires_base_layer(&a.plan)
-        }),
-        "display.from_modes" => with_json(name, input, |a: FromModes| {
-            display::from_modes(a.read_succeeded, &a.modes)
         }),
         "display.pick_hdr10_mode" => with_json(name, input, |a: Hdr10Mode| {
             display::pick_hdr10_mode(&a.current, &a.modes)
@@ -285,10 +235,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
         #[cfg(feature = "debug-probes")]
         "media_fault.set" => with_json(name, input, crate::media_fault::set),
-        "hardware.profile_name" => with_json(name, input, |p: String| hardware::profile_name(&p)),
-        "hardware.from_accepted_sizes" => with_json(name, input, |a: Sizes| {
-            hardware::from_accepted_sizes(&a.sizes)
-        }),
         "tracks.choice_return_with" => with_json(name, input, |a: ChoiceReturnWithArgs| {
             track_preferences::choice_return_with(a.pending.as_ref(), &a.owner_id, a.kind)
         }),
@@ -348,11 +294,9 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
                 crate::device_code::activate_text(a.uri.as_deref(), &a.complete)
             })
         }
+        "client_identity.headers" => with_json(name, input, |a: ClientIdentity| a.headers()),
         "problem_log.describe" => with_json(name, input, |a: crate::problem_log::ProblemFacts| {
             crate::problem_log::describe(&a)
-        }),
-        "device_naming.first_fitted" => with_json(name, input, |a: DeviceNamesArg| {
-            crate::device_naming::first_fitted(&a.names)
         }),
         // Slice 25: the playback stats.
         "playback_stats.hud_rows" => {
@@ -372,11 +316,6 @@ struct ChoiceReturnWithArgs {
     pending: Option<crate::track_preferences::PlayerTrackChoiceReturn>,
     owner_id: String,
     kind: crate::track_preferences::PlayerTrackKind,
-}
-
-#[derive(serde::Deserialize)]
-struct DeviceNamesArg {
-    names: Vec<Option<String>>,
 }
 
 #[derive(serde::Deserialize)]

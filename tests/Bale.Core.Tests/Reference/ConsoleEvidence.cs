@@ -42,13 +42,15 @@ internal static class ConsoleEvidence
         ProgressiveSupported = true,
     };
 
+    private static bool IsEmpty(Bale.Core.Playback.HardwareDecodeLimits limits) => limits with { Partial = false } == new Bale.Core.Playback.HardwareDecodeLimits();
+
     /// <summary>
     /// The production claims for what the console's hardware decoders report. Null or empty limits
     /// (the probe failed or found nothing) give <see cref="Default"/>, the fixed 1080p baseline.
     /// </summary>
     public static DeviceCapabilities ForHardware(Bale.Core.Playback.HardwareDecodeLimits? hardware)
     {
-        if (hardware is null || hardware.IsEmpty) return Default;
+        if (hardware is null || IsEmpty(hardware)) return Default;
         var decode = BuildVideoDecode(hardware);
         return Default with
         {
@@ -73,7 +75,7 @@ internal static class ConsoleEvidence
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(av1MaxHeight);
         // Mirror silo-apple's iosApp/iosApp/Shared/AppleDecodeCapabilities.swift bounded attestation.
         var claims = new List<VideoDecodeCapability>();
-        if (hardware is null || hardware.IsEmpty)
+        if (hardware is null || IsEmpty(hardware))
         {
             // No decoder report to go on: the sizes MP4 playback was verified at on the console
             // (docs/player-plan.md), H.264 8-bit and HEVC 8/10-bit.

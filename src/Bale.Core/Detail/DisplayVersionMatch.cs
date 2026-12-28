@@ -16,22 +16,12 @@ public sealed record DisplayVersionMatch(int DisplayMaxHeight, IReadOnlyList<Vid
     private static DisplayVersionMatch? _current;
 
     /// <summary>
-    /// Set by the app from the connected display. Null gives the official highest-first Auto:
-    /// matching turned off, or the display modes could not be read.
+    /// Set by Rust from the connected display (native/bale-native/src/console/claims.rs), on the UI thread. Null gives the
+    /// official highest-first Auto: matching turned off, or the display modes could not be read.
     /// </summary>
     public static DisplayVersionMatch? Current
     {
         get => Volatile.Read(ref _current);
         set => Volatile.Write(ref _current, value);
-    }
-
-    /// <summary>
-    /// The match for a display's supported HDMI modes: its largest mode height. Null (official
-    /// Auto) when there are no modes, as on a failed read.
-    /// </summary>
-    public static DisplayVersionMatch? FromModes(IReadOnlyList<DisplayModeFacts> modes, IReadOnlyList<VideoDecodeCapability> videoDecode)
-    {
-        var height = modes.Count == 0 ? 0 : modes.Max(mode => mode.Height);
-        return height is > 0 and <= int.MaxValue ? new((int)height, videoDecode) : null;
     }
 }

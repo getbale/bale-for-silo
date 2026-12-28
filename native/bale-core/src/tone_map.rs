@@ -362,6 +362,21 @@ mod downscale_tests {
         assert!(!super::downscale_to_display(0, 0, 1920, 1080));
     }
     #[test]
+    fn the_stage_needs_wrapper_bale_29() {
+        for (version, is_supported) in [
+            ("2.1.0-bale.29", true),
+            ("2.1.0-bale.148", true),
+            ("2.1.0-bale.28", false),
+            ("2.1.0-bale.29-beta", false),
+            ("2.1.0-bale.99999999999", false),
+            ("2.1.0-bale.", false),
+            ("2.1.0", false),
+            ("", false),
+        ] {
+            assert_eq!(super::wrapper_supported(version), is_supported, "{version}");
+        }
+    }
+    #[test]
     fn software_frames_take_the_stage_from_wrapper_bale_80() {
         assert!(super::software_stage_wrapper_supported("2.1.0-bale.80"));
         assert!(super::software_stage_wrapper_supported("2.1.0-bale.81"));

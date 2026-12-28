@@ -8,14 +8,6 @@ namespace Bale.Core.Tests.Reference;
 
 internal static class DisplayHdrPolicy
 {
-    public static (HdrCapabilities Hdr, string Evidence) FromModes(bool readSucceeded, IReadOnlyList<DisplayModeFacts> modes)
-    {
-        // HDR10+, HLG and Dolby Vision are unverified. Xbox Dolby Vision is low-latency DV
-        // (profile 5) only; revisit later rather than claiming support from the HDMI flag.
-        var hdr = new HdrCapabilities { Hdr10 = readSucceeded && modes.Any(mode => !mode.Stereo && mode.Smpte2084) };
-        return (hdr, readSucceeded ? "exact" : "unknown");
-    }
-
     /// <summary>Return an index into the supported modes, never a synthesized HDMI mode.</summary>
     public static int? PickHdr10Mode(DisplayModeFacts current, IReadOnlyList<DisplayModeFacts> modes)
     {

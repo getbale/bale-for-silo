@@ -256,3 +256,72 @@ pub fn pick_mode(args: &PickModeArgs) -> Option<usize> {
     });
     tied.first().map(|s| s.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mode(width: u32, height: u32) -> DisplayMode {
+        DisplayMode {
+            width,
+            height,
+            refresh_rate: 60.0,
+            ..DisplayMode::default()
+        }
+    }
+
+    #[test]
+    fn only_a_mode_with_pq_and_without_stereo_claims_hdr10() {
+        for (smpte2084, metadata2086, stereo) in [
+            (false, false, false),
+            (false, true, false),
+            (true, false, false),
+            (true, true, false),
+            (false, false, true),
+            (false, true, true),
+            (true, false, true),
+            (true, true, true),
+        ] {
+            let has_pq = DisplayMode {
+                smpte2084,
+                metadata2086,
+                stereo,
+                ..mode(3840, 2160)
+            };
+            let hdr10 = smpte2084 && !stereo;
+            let expected = DisplayHdr {
+                hdr: HdrCapabilities {
+                    hdr10,
+                    ..HdrCapabilities::default()
+                },
+                evidence: "exact",
+            };
+            assert_eq!(hdr_of(Some(&[has_pq])).0, expected);
+            // One is enough, whatever the display shows now.
+            let found = hdr_of(Some(&[mode(1920, 1080), has_pq]));
+            assert_eq!(found.0, expected);
+            // A failed read claims nothing, whatever it had found.
+            let failed = from_modes(false, &[has_pq]);
+            assert_eq!((failed.hdr.hdr10, failed.evidence), (false, "unknown"));
+        }
+    }
+
+    #[test]
+    fn a_display_without_modes_is_unknown() {
+        let line = "display HDR: read=False modes=0 pq=0 metadata=0 stereo=0 hdr10=False";
+        for modes in [None, Some([].as_slice())] {
+            let (found, said) = hdr_of(modes);
+            assert_eq!(found.hdr, HdrCapabilities::default());
+            assert_eq!((found.evidence, said.as_str()), ("unknown", line));
+        }
+    }
+
+    #[test]
+    fn the_display_is_as_high_as_its_largest_mode() {
+        let modes = [mode(1920, 1080), mode(3840, 2160), mode(1280, 720)];
+        assert_eq!(largest_height(&modes), Some(2160));
+        assert_eq!(largest_height(&modes[..1]), Some(1080));
+        assert_eq!(largest_height(&[]), None);
+        assert_eq!(largest_height(&[mode(0, 0)]), None);
+    }
+}

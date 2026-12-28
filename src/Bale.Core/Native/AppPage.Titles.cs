@@ -15,7 +15,6 @@ public sealed partial class AppPage
         json.WriteStartObject("playback");
         json.Record("audio", playback.Audio, AutoTracksJson.Default.ClientAudioCapabilities);
         json.WriteString("audio_language", playback.AudioLanguage);
-        WriteDisplay(json, playback.Display);
         json.WriteEndObject();
     }
 
@@ -24,9 +23,6 @@ public sealed partial class AppPage
         if (display is null) json.WriteNull("display");
         else json.Record("display", display, BaleCoreJson.Default.DisplayVersionMatch);
     }
-
-    /// <summary>The connected display is known now, or is another one (<see cref="DisplayVersionMatch.Current"/>).</summary>
-    public void TellDisplay(DisplayVersionMatch? display) => Tell("display", json => WriteDisplay(json, display));
 
     /// <summary>Whether an app took the link that the page gave.</summary>
     public void TellLink(bool opened) => Tell("link", json => json.WriteBoolean("opened", opened));
@@ -65,5 +61,4 @@ public sealed partial class AppPage
 
 /// <summary>What decides the file and the tracks a title's page starts, as far as the host knows it.</summary>
 /// <param name="AudioLanguage">What is known of the viewer's setting, empty for no preference; null when it was never read.</param>
-/// <param name="Display">Null: it isn't known.</param>
-public sealed record AppPlayback(ClientAudioCapabilities Audio, string? AudioLanguage, DisplayVersionMatch? Display);
+public sealed record AppPlayback(ClientAudioCapabilities Audio, string? AudioLanguage);

@@ -37,7 +37,7 @@ public sealed record DeviceCapabilities(
     public bool OriginalDynamicRangeMappingSupported { get; init; }
     /// <summary>
     /// AV1 HDR originals can be tone-mapped on the console too: rav1g's display pass (wrapper bale.74+) maps PQ/HLG to SDR
-    /// itself. Set with rav1g's AV1 entry, where rav1g.dll is usable (PlaybackClaims, owner 2026-11-26); without it AV1 is
+    /// itself. Set with rav1g's AV1 entry, where rav1g.dll is usable (evidence::claims_of, owner 2026-11-26); without it AV1 is
     /// dav1d's, 1080p and server tone-mapped.
     /// </summary>
     public bool Av1DynamicRangeMappingSupported { get; init; }

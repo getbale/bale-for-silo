@@ -113,7 +113,7 @@ internal sealed record PlayPlanOptions(bool ClaimAv1, string? UrlFile, int HoldS
     // --claim-av1 remains a compatibility no-op. AV1 is claimed as the app does with a usable rav1g.dll
     // (owner, 2026-11-26: rav1g's 2160p60 entry at 40 Mbps beside dav1d's 1080p60, and its HDR AV1 tone
     // map); --av1-max-height 1080 plans like a build without rav1g (dav1d's 1080p60 alone).
-    // The Series X decoder report (docs/player-plan.md "GPU decode"): what PlaybackClaims.DetectAsync
+    // The Series X decoder report (docs/player-plan.md "GPU decode"): what evidence::claims_of
     // claims after a successful probe on the owner's console.
     internal static HardwareDecodeLimits SeriesXDecoders { get; } = new(H264: new(1920, 1080),
         HevcMain: new(7680, 4320), HevcMain10: new(7680, 4320), Vp9Profile0: new(3840, 2160), Vp9Profile2: new(3840, 2160),

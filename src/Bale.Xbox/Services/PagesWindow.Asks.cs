@@ -46,8 +46,6 @@ internal static unsafe partial class PagesWindow
         {
             case "call":
                 return Call(ask);
-            case "device":
-                return WindowAnswer.Device(DeviceIdentity.Current());
             case "session":
                 Session.Follow();
                 break;
@@ -95,9 +93,6 @@ internal static unsafe partial class PagesWindow
                 break;
             case "left":
                 EndLeave(ask.GetProperty("leave").GetUInt64());
-                break;
-            case "read_audio_output":
-                DolbyOutputProbe.Refresh();
                 break;
             case "player_goes_back":
                 PlayerGoesBack();

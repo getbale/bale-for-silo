@@ -24,9 +24,7 @@ public sealed partial class AppPage
     private static void WriteOnThisXbox(Utf8JsonWriter json, OnThisXbox xbox)
     {
         json.WriteStartObject("on_this_xbox");
-        json.WriteString("app_version", xbox.AppVersion);
         json.WriteBoolean("opens_last_profile", xbox.OpensLastProfile);
-        json.WriteString("hardware_decoding", xbox.HardwareDecoding);
         json.WriteNumber("sdr_white_nits", xbox.SdrWhiteNits);
         json.WriteBoolean("uses_xbox_captions", xbox.UsesXboxCaptions);
         WriteCaptionStyle(json, "xbox_captions", xbox.XboxCaptions);

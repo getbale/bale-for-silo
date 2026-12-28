@@ -63,25 +63,15 @@ public sealed class Rav1gReleaseTests
     [Fact]
     public void AMissingOrUnusableLibraryKeepsDav1dAt1080p60()
     {
-        foreach (var status in new[]
-        {
-            Rav1gPolicy.Library(present: false, loaded: false, null, null),
-            Rav1gPolicy.Library(true, loaded: false, null, null),
-            Rav1gPolicy.Library(true, true, "rav1g_decoder_decode", Rav1gPolicy.LibraryAbiVersion),
-            Rav1gPolicy.Library(true, true, null, Rav1gPolicy.LibraryAbiVersion + 1),
-        })
-        {
-            Assert.False(status.Usable);
-            var plan = Plan(1080);
-            var opens = Opens(plan, Version(1080, 8_000), usable: status.Usable);
-            Assert.False(opens.Av1.Rav1g);
-            Assert.Equal(1000, opens.BufferMs);
-            // The claim stays dav1d's 1080p60 (PlaybackClaims passes the library's verdict).
-            var claims = ConsoleEvidence.ForHardware(Series, status.Usable);
-            var av1 = Assert.Single(claims.VideoDecode, decode => decode.Codec == "av1");
-            Assert.Equal(("dav1d", 1920, 1080, 60.0, (int?)null),
-                (av1.DecoderName!, av1.MaxWidth ?? 0, av1.MaxHeight ?? 0, av1.MaxFrameRate ?? 0, av1.MaxBitrateKbps));
-        }
+        // When it is unusable: native/bale-core/src/av1_decoder.rs and native/bale-native/src/console/tests.
+        var opens = Opens(Plan(1080), Version(1080, 8_000), usable: false);
+        Assert.False(opens.Av1.Rav1g);
+        Assert.Equal(1000, opens.BufferMs);
+        // The claim stays dav1d's 1080p60 (native/bale-core/src/evidence/console.rs passes the library's verdict).
+        var claims = ConsoleEvidence.ForHardware(Series, rav1g: false);
+        var av1 = Assert.Single(claims.VideoDecode, decode => decode.Codec == "av1");
+        Assert.Equal(("dav1d", 1920, 1080, 60.0, (int?)null),
+            (av1.DecoderName!, av1.MaxWidth ?? 0, av1.MaxHeight ?? 0, av1.MaxFrameRate ?? 0, av1.MaxBitrateKbps));
     }
 
     [Fact]
@@ -112,30 +102,17 @@ public sealed class Rav1gReleaseTests
     }
 
     [Fact]
-    public void ReleaseClaimsFollowTheLibraryCheckAndPromiseRav1gsHdrAv1ToneMap()
+    public void TheReleasePlayerAsksForClaimsWithRav1g()
     {
-        var claims = Release("PlaybackClaims.cs.txt");
-        Assert.Contains("internal static async Task<(DeviceCapabilities Capabilities, bool SoftwareVideo, bool Rav1g)> DetectAsync(bool rav1g = true, bool hardwareOnlyAbove1080p = false)", claims);
-        Assert.Contains("rav1g = rav1g && softwareVideo && (await Rav1gLibrary.Status).Usable;", claims);
-        Assert.Contains("DisplayHdrOutput.DetectCapabilities(ConsoleEvidence.ForHardware(hardware, rav1g))", claims);
-        Assert.Contains("Av1DynamicRangeMappingSupported = rav1g,", claims);
-        // Auto's display matching counts what the player's claims admit, rav1g's entry included.
-        Assert.Contains("SetVersionMatch(probe.Result, rav1g.Result.Usable);", claims);
-        Assert.Contains("var claims = ConsoleEvidence.ForHardware(hardware, rav1g && softwareVideo);", claims);
+        // What they are: native/bale-core/src/evidence/console/tests.rs. When the library is looked at: native/bale-native/src/console.
+        Assert.Contains("internal static async Task<(DeviceCapabilities Capabilities, bool SoftwareVideo, bool Rav1g)> DetectAsync(bool rav1g = true, bool hardwareOnlyAbove1080p = false)",
+            Release("PlaybackClaims.cs.txt"));
         var player = Release("PlayerPage.cs.txt");
         Assert.Contains("var (capabilities, softwareVideo, rav1g) = await PlaybackClaims.DetectAsync(hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);", player);
         Assert.Contains("public string Av1Decoder => \"rav1g\";", player);
         Assert.Contains("var capabilities = await DetectClaimsAsync(attempt);", player);
-        // The library check runs in every build, never under DEBUG_SERVER, and frees what it loaded.
-        var library = Read("Rav1gLibrary.cs.txt");
-        Assert.DoesNotContain("#if", library);
-        // LoadPackagedLibrary, as the fork's loader: LoadLibraryEx (NativeLibrary.TryLoad) failed on the console.
-        Assert.Contains("(module = LoadPackaged(\"rav1g.dll\", out var error)) == 0", library);
-        Assert.Contains("[DllImport(\"api-ms-win-core-libraryloader-l2-1-0.dll\", ExactSpelling = true)]", library);
-        Assert.DoesNotContain("NativeLibrary.TryLoad", library);
-        Assert.Contains("Rav1gPolicy.LibraryExports.FirstOrDefault(name => !NativeLibrary.TryGetExport(module, name, out _))", library);
-        Assert.Contains("finally\n        {\n            if (module != 0) FreeLibrary(module);", library);
-        Assert.Contains("private static readonly Lazy<Task<Rav1gLibraryStatus>> StatusValue = new(() => Task.Run(Check));", library);
+        Assert.DoesNotContain("ZeroCopyRuntime.Register()", player);
+        Assert.DoesNotContain("DisplayVersionMatch", player);
     }
 
     [Fact]
@@ -194,105 +171,13 @@ public sealed class Rav1gReleaseTests
         Assert.Contains("private static int _maxHeight = 2160;", Read("DebugAv1ClaimSwitch.cs.txt"));
         Assert.Equal("rav1g", DebugAv1DecoderSwitch.Mode);
         Assert.Equal(2160, DebugAv1ClaimSwitch.MaxHeight);
-        // Neither the switches nor the prewarm reach the release player: Home and the Detail page ask for the prewarm.
-        foreach (var file in new[] { "PlayerPage.cs.txt", "PlayerPage.Media.cs.txt", "PlaybackClaims.cs.txt", "Rav1gPrewarm.cs.txt" })
+        // The switches don't reach the release player or its claims.
+        foreach (var file in new[] { "PlayerPage.cs.txt", "PlayerPage.Media.cs.txt", "PlaybackClaims.cs.txt", "xbox-src/Services/ConsoleFacts.cs" })
         {
             var release = Release(file);
             Assert.DoesNotContain("DebugAv1DecoderSwitch", release);
             Assert.DoesNotContain("DebugAv1ClaimSwitch", release);
-            if (file != "Rav1gPrewarm.cs.txt") Assert.DoesNotContain("Rav1gPrewarm", release);
         }
-    }
-
-    [Fact]
-    public void TheDetailPagePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
-    {
-        // The page names the version it shows, once a visit and only when it is an AV1 one (native/bale-app/src/title_page/tests/
-        // plays.rs), and the host hands it to the prewarm, outside DEBUG_SERVER.
-        Assert.Contains("case \"warm_decoder\":\n                WarmDecoder(Text(request, \"content_id\")!, Text(request, \"file\"));", Release("xbox-src/Services/HostedPage.cs"));
-        Assert.Contains("if (!Rav1gPrewarm.Requested && Page.Title(contentId, library: null) is { } title) Rav1gPrewarm.ForDetail(title.Files, file);",
-            Release("xbox-src/Services/HostedPage.Titles.cs"));
-        // Release code with the release decoder and claim; the debug trigger and switches are gated.
-        var prewarm = Release("Rav1gPrewarm.cs.txt");
-        Assert.Contains("private const string Decoder = \"rav1g\";", prewarm);
-        Assert.Contains("private const bool Rav1gClaim = true;", prewarm);
-        Assert.DoesNotContain("internal static void Start()", prewarm);
-        Assert.Contains("[DllImport(\"FFmpegInteropX.dll\", ExactSpelling = true)]\n    private static extern int bale_rav1g_prewarm();", prewarm);
-        var forDetail = prewarm[prewarm.IndexOf("internal static void ForDetail(TitleFiles files, string? fileId)", StringComparison.Ordinal)..];
-        forDetail = forDetail[..forDetail.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        // The UI thread reads one flag; the rest runs on the pool, in this order: the library check, the decision (Core,
-        // Rust av1_decoder::prewarm_candidate), no playback running, the process's first ask, then the fork.
-        Assert.Contains("if (Requested) return;", forDetail);
-        Assert.Contains("internal static bool Requested => Volatile.Read(ref _requested) != 0;", prewarm);
-        // Then the display facts for rav1g's prepare bits on the UI thread (HdmiDisplayInformation).
-        Assert.Contains("\n        var display = DisplayHdrOutput.CurrentFacts();\n        _ = Task.Run(async () =>", forDetail);
-        var steps = new[]
-        {
-            "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
-            "if (!Rav1gPolicy.PrewarmCandidate(Decoder, Rav1gClaim, library.Usable, DeviceIdentity.SoftwareVideoSupported, files, fileId)) return;",
-            "if (PlaybackResources.Lifetime.Active) return;",
-            "if (Interlocked.Exchange(ref _requested, 1) != 0) return;",
-            "Request(display is { } facts",
-            "? Rav1gPolicy.PrewarmPrepare(files, fileId, facts.Width, facts.Height, facts.SdrDisplay)",
-        };
-        var at = steps.Select(step => forDetail.IndexOf(step, StringComparison.Ordinal)).ToArray();
-        Assert.All(at, index => Assert.True(index > 0));
-        Assert.Equal(at.Order(), at);
-        Assert.Contains("catch (Exception ex) { Log.Info($\"player: rav1g prewarm failed ({ex.GetType().Name})\"); }", forDetail);
-        // One fixed line per answer, as the debug trigger has logged it since wrapper bale.48.
-        Assert.Contains("Log.Info($\"player: rav1g prewarm {Rav1gPolicy.PrewarmResult(code)} (return {code})\");", prewarm);
-        // Wrapper bale.86+: only the prepared states, with the bits in the line.
-        Assert.Contains("[DllImport(\"FFmpegInteropX.dll\", ExactSpelling = true)]\n    private static extern int bale_rav1g_prewarm_prepare(uint prepare);", prewarm);
-        Assert.Contains("if (prepare is { } bits && Rav1gPolicy.PrewarmPrepareSupported(FfmpegWrapperVersion.Value))", prewarm);
-        Assert.Contains("Log.Info($\"player: rav1g prewarm {Rav1gPolicy.PrewarmResult(prepared)} prepare=0x{bits:X8} (return {prepared})\");", prewarm);
-    }
-
-    [Fact]
-    public void ARestingHomePrewarmsRav1gOnceOffTheUiThreadInEveryBuild()
-    {
-        // Home asks once its rows have been on screen, and no button pressed, for two seconds (owner, 2026-12-22): the two
-        // seconds and the title are bale-app's (landing_page/tests/home.rs), the last press is known here.
-        var rest = Release("xbox-src/Services/HostedPage.Titles.cs");
-        Assert.Contains("if (_wasLeft || (Rav1gPrewarm.Requested && !ToneMapPrepare.Wanted)) return;\n        _restSince = Environment.TickCount64;", rest);
-        Assert.Contains("if (Environment.TickCount64 - Math.Max(_restSince, UiCollection.LastInput) < _restMs) return;\n        _rest?.Stop();\n        Rav1gPrewarm.ForHome(_restAv1);", rest);
-        // A Home that is left does not ask any more.
-        var page = Release("xbox-src/Services/HostedPage.cs");
-        var close = page[page.IndexOf("internal void Close()", StringComparison.Ordinal)..];
-        Assert.Contains("_rest?.Stop();", close[..close.IndexOf("\n    }\n", StringComparison.Ordinal)]);
-        // The app's key hook notes every press, the top bar's too.
-        Assert.Contains("UiCollection.NoteInput();", Release("App.cs.txt"));
-        var prewarm = Release("Rav1gPrewarm.cs.txt");
-        var forHome = prewarm[prewarm.IndexOf("internal static void ForHome(Av1Title? title)", StringComparison.Ordinal)..];
-        forHome = forHome[..forHome.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        // As the Detail page's: the decision and everything after it on the pool, once, never beside a playback.
-        var steps = new[]
-        {
-            "if (Requested || title is null) return;",
-            "var display = DisplayHdrOutput.CurrentFacts() ?? default;",
-            "_ = Task.Run(async () =>",
-            "var library = await Rav1gLibrary.Status.ConfigureAwait(false);",
-            "var prepare = Rav1gPolicy.PrewarmHome(Decoder, library.Usable, DeviceIdentity.SoftwareVideoSupported, title,",
-            "if (prepare is null || PlaybackResources.Lifetime.Active) return;",
-            "if (Interlocked.Exchange(ref _requested, 1) != 0) return;",
-            "Request(prepare);",
-        };
-        var at = steps.Select(step => forHome.IndexOf(step, StringComparison.Ordinal)).ToArray();
-        Assert.All(at, index => Assert.True(index > 0));
-        Assert.Equal(at.Order(), at);
-    }
-
-    [Fact]
-    public void OnlyARestingHomeTheDetailPageAndTheDebugSwitchAskForThePrewarm()
-    {
-        // Never at app start: a scan of every Xbox source for calls into Rav1gPrewarm.
-        var root = Path.Combine(AppContext.BaseDirectory, "xbox-src");
-        var files = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories);
-        Assert.True(files.Length >= 150, $"only {files.Length} Xbox sources found");
-        var calls = files.SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"\bRav1gPrewarm\.(\w+)\(")
-            .Select(call => $"{Path.GetRelativePath(root, file).Replace('\\', '/')}: {call.Groups[1].Value}")).Order().ToArray();
-        Assert.Equal(new[] { "Services/DebugServer.cs: Start", "Services/HostedPage.Titles.cs: ForDetail", "Services/HostedPage.Titles.cs: ForHome" }, calls);
-        // The debug server compiles only with DEBUG_SERVER (DebugSourceGuardTests), so release builds have the pages' calls alone.
-        Assert.StartsWith("#if DEBUG_SERVER", Read("DebugServer.cs.txt"));
     }
 
     [Fact]
@@ -376,19 +261,6 @@ public sealed class Rav1gReleaseTests
         var fixtures = Read("test-rav1g-checks.ps1.txt");
         Assert.Contains("Assert-Throws { Restore-Test $test 'false' } 'test builds are for debug-server packages only'", fixtures);
         Assert.Contains("Assert-Throws { Test-Package $testPackaged 'false' -Test $test } 'test builds are for debug-server packages only'", fixtures);
-    }
-
-    [Fact]
-    public void TheLibraryCheckMatchesThePinAndTheForksExportList()
-    {
-        using var pin = JsonDocument.Parse(Read("rav1g.json"));
-        Assert.Equal(Rav1gPolicy.LibraryAbiVersion, pin.RootElement.GetProperty("abi_version").GetUInt32());
-        var common = Read("rav1g-common.ps1.txt");
-        Assert.Contains($"$Rav1gWrapperAbiVersion = {Rav1gPolicy.LibraryAbiVersion}", common);
-        var list = common[common.IndexOf("$Rav1gExports = @(", StringComparison.Ordinal)..];
-        list = list[..list.IndexOf(')')];
-        var exports = System.Text.RegularExpressions.Regex.Matches(list, "'([a-z0-9_]+)'").Select(match => match.Groups[1].Value);
-        Assert.Equal(exports, Rav1gPolicy.LibraryExports);
     }
 
     /// <summary>The source as a release (BaleDebugServer=false) build compiles it: every DEBUG_SERVER region removed.</summary>

@@ -577,10 +577,13 @@ fn auto_follows_the_tv_and_the_setting_at_once() {
 
 // ---- The questions of the C# side
 
+fn samples() -> Value {
+    serde_json::from_str(include_str!("../../../tests/data/console.json")).unwrap()
+}
+
 #[test]
 fn the_player_page_reads_the_answers_as_they_are_in_the_samples() {
-    let samples = include_str!("../../../tests/data/console.json");
-    let samples: Value = serde_json::from_str(samples).unwrap();
+    let samples = samples();
     let (console, _, _) = known(series_x());
     console.follow_sound_output();
     while console.sound_output().is_none() {
@@ -588,7 +591,8 @@ fn the_player_page_reads_the_answers_as_they_are_in_the_samples() {
     }
     let samples = samples.as_object().unwrap();
     for (name, sample) in samples {
-        if name == "decoders_text" && !cfg!(feature = "debug-probes") {
+        // Auto's isn't a question: it is told ([`auto_is_told_in_the_words_of_the_samples`]).
+        if name == "display_match" || (name == "decoders_text" && !cfg!(feature = "debug-probes")) {
             continue;
         }
         let mut question = json!({ "ask": name });
@@ -607,7 +611,22 @@ fn the_player_page_reads_the_answers_as_they_are_in_the_samples() {
         }
         assert_eq!(&answer, sample, "{name}");
     }
-    assert_eq!(samples.len(), 14);
+    assert_eq!(samples.len(), 15);
+}
+
+/// A start claims the same decoders, so the samples have them once.
+#[test]
+fn auto_is_told_in_the_words_of_the_samples() {
+    let samples = samples();
+    let (console, fake, _) = known(series_x());
+    console.refresh_match(|_| {});
+    let mut told = lock(&fake.matched)[0].clone();
+    assert_eq!(
+        told["video_decode"].take(),
+        samples["claims"]["capabilities"]["video_decode"]
+    );
+    told["video_decode"] = json!([]);
+    assert_eq!(told, samples["display_match"]);
 }
 
 #[test]

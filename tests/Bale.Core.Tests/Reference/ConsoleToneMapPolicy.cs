@@ -13,16 +13,6 @@ internal static class ConsoleToneMapPolicy
     public static bool HasHdrOutput(HdrCapabilities hdr) =>
         hdr.Hdr10 || hdr.Hdr10Plus || hdr.Hlg || hdr.DolbyVisionProfiles.Count > 0;
 
-    // bale.29 adds HLG eligibility; earlier stages only promised PQ. Keep the whole production
-    // claim behind that revision and a runtime ABI/export check in the Xbox app.
-    public static bool WrapperSupported(string version)
-    {
-        const string prefix = "2.1.0-bale.";
-        return version.StartsWith(prefix, StringComparison.Ordinal)
-            && int.TryParse(version.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var revision)
-            && revision >= 29;
-    }
-
     public static bool CanManage(FileVersion version, DeviceCapabilities device)
     {
         if (!device.OriginalHttpSupported || !device.OriginalDynamicRangeMappingSupported

@@ -23,9 +23,7 @@ public sealed class HostedPageWiringTests
     [InlineData("keep_artwork")]
     [InlineData("save_filter")]
     [InlineData("preserve")]
-    [InlineData("prepare_at_rest")]
     [InlineData("day")]
-    [InlineData("warm_decoder")]
     [InlineData("prepare_player")]
     [InlineData("link")]
     [InlineData("connect")]
@@ -49,17 +47,18 @@ public sealed class HostedPageWiringTests
 
     /// <summary>What the page follows ends with it. The rest of its visit is Rust's (native/bale-native/src/app_abi/run.rs).</summary>
     [Fact]
-    public void NothingOfThePageOutlastsIt() => InOrder(Method(Page, "internal void Close()"), "_wasLeft = true;",
-        "_rest?.Stop();");
+    public void NothingOfThePageOutlastsIt() => InOrder(Method(Page, "internal void Close()"), "_wasLeft = true;", "_headStart = null;");
 
     // ---- A title
 
-    /// <summary>What the console can do comes with each visit; what the player left is Rust's (navigation/tests/player.rs).</summary>
+    /// <summary>
+    /// The sound and the language come with each visit. The display is the console's (native/bale-native/src/console), and what the
+    /// player left is Rust's too (navigation/tests/player.rs).
+    /// </summary>
     [Fact]
     public void AVisitBringsTheConsolesFacts()
     {
-        InOrder(Method(Titles, "private static AppPlayback Playback("), "PlaybackClaims.RefreshVersionMatch();", "XboxAudioCapabilities.Current",
-            "DisplayVersionMatch.Current");
+        InOrder(Method(Titles, "private static AppPlayback Playback("), "XboxAudioCapabilities.Current", "client.Settings.AudioLanguage");
         Assert.Contains("playback: IsTitle && _client is { } player ? Playback(player) : null", Page);
     }
 
@@ -81,7 +80,6 @@ public sealed class HostedPageWiringTests
     [InlineData("opens_last_profile", "StoredSettings.OpensLastProfile = isOn;")]
     [InlineData("audiobooks", "TopMenuSettings.SetShowAudiobooks(client, profile, isOn)")]
     [InlineData("uses_xbox_captions", "client.SubtitleSettings.SetMatchDevice(isOn)")]
-    [InlineData("hardware_decoding", "StoredSettings.HardwareDecodingMode = HardwareDecoding.FromStored(value);")]
     [InlineData("sdr_white_nits", "StoredSettings.SdrWhiteNits = SdrBrightness.FromId(value)")]
     [InlineData("accent", "ProfileAccent.Save(value)")]
     public void EverySettingOfThisXboxIsKept(string setting, string kept)
@@ -91,13 +89,10 @@ public sealed class HostedPageWiringTests
         Assert.Contains(kept, from[..from.IndexOf("break;", StringComparison.Ordinal)]);
     }
 
-    /// <summary>A choice of decoder counts for the next version that is picked, and one of the launch ends the offer.</summary>
+    /// <summary>A choice of the launch ends the offer.</summary>
     [Fact]
-    public void AKeptSettingCountsAtOnce()
-    {
+    public void AKeptLaunchEndsTheOffer() =>
         InOrder(Settings, "StoredSettings.OpensLastProfile = isOn;", "StoredSettings.RememberOfferAnswered = true;");
-        InOrder(Settings, "StoredSettings.HardwareDecodingMode = ", "PlaybackClaims.RefreshVersionMatch();");
-    }
 
     // ---- The session
 

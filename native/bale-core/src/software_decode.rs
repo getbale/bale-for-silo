@@ -571,6 +571,31 @@ mod tests {
     use super::normalize_codec;
 
     #[test]
+    fn only_a_console_with_avx2_that_is_no_xbox_one_decodes_in_software() {
+        for (avx2, form, expected) in [
+            (true, Some("Xbox Series X"), true),
+            (true, Some("Xbox Series S"), true),
+            (true, Some("Xbox Series X DevKit"), true),
+            // An unknown one keeps the claim.
+            (true, None, true),
+            (true, Some(""), true),
+            (true, Some("Unknown"), true),
+            (true, Some("Xbox One"), false),
+            (true, Some("Xbox One S"), false),
+            (true, Some("Xbox One X"), false),
+            (true, Some(" xbox one x devkit"), false),
+            (false, Some("Xbox Series X"), false),
+            (false, None, false),
+        ] {
+            assert_eq!(
+                super::software_video_supported(avx2, form),
+                expected,
+                "{form:?}"
+            );
+        }
+    }
+
+    #[test]
     fn software_av1_claim_needs_no_zero_copy_capability() {
         let args = serde_json::from_value(serde_json::json!({
             "device": {

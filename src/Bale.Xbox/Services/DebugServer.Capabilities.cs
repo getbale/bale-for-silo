@@ -465,27 +465,16 @@ internal sealed partial class DebugServer
     };
 
     // The formats and sizes the production decode probe checks; the D3D12 walk below asks the same.
-    private static readonly (string Name, int Format)[] GpuDecoderOutputFormats = HardwareDecodeProbe.OutputFormats;
+    // DXGI_FORMAT_NV12 and DXGI_FORMAT_P010: 8-bit and 10-bit 4:2:0 decoder output.
+    private static readonly (string Name, int Format)[] GpuDecoderOutputFormats = [("NV12", 103), ("P010", 104)];
 
-    private static readonly (string Name, uint Width, uint Height)[] GpuDecoderSizes = HardwareDecodeProbe.Sizes;
+    private static readonly (string Name, uint Width, uint Height)[] GpuDecoderSizes =
+        [("1080p", 1920, 1080), ("4K", 3840, 2160), ("8K", 7680, 4320)];
 
     private static void AppendGpuCapabilities(StringBuilder builder)
     {
-        builder.Append("GPU (D3D11 hardware video decode; independent of installed decoders):\n");
-        // The walk production decode claims are built from. Its device is released before it returns.
-        var report = HardwareDecodeProbe.Enumerate(step => Log.Info($"Debug caps: gpu {step}"));
-        if (report.FeatureLevel is { } featureLevel) builder.Append($"  Feature level: 0x{featureLevel:X4}\n");
-        if (report.ProfileCount is { } profileCount) builder.Append($"  Decoder profiles: {profileCount}\n");
-        foreach (var profile in report.Profiles)
-        {
-            builder.Append("  ")
-                .Append(GpuDecoderProfileNames.TryGetValue(profile.Profile, out var name) ? name : profile.Profile.ToString())
-                .Append(": ")
-                .Append(profile.Formats.Count == 0 ? "(no output formats)" : string.Join("; ", profile.Formats.Select(
-                    format => string.Join(' ', format.Sizes.Select(size => size.Name).Prepend(format.Name)))))
-                .Append('\n');
-        }
-        if (report.Error is { } error) builder.Append($"gpu error: 0x{unchecked((uint)error):X8}\n");
+        // The walk production decode claims are built from (native/bale-core/src/hardware/report.rs).
+        builder.Append(ConsoleFacts.Read("decoders_text", ConsoleAnswer.Text));
         // App-mode D3D12 availability is independent of D3D11 video-device support.
         AppendD3D12GpuCapabilities(builder);
     }
@@ -1093,10 +1082,10 @@ internal sealed partial class DebugServer
     private static string DescribeDisplayCapabilities()
     {
         var builder = new StringBuilder();
-        var capabilities = DisplayHdrOutput.DetectCapabilities();
+        var capabilities = DisplayHdrOutput.CurrentHdrClaims();
         builder.Append($"  Bale HDR: Hdr10={capabilities.Hdr.Hdr10} Hdr10Plus={capabilities.Hdr.Hdr10Plus}"
             + $" Hlg={capabilities.Hdr.Hlg} DolbyVisionProfiles={capabilities.Hdr.DolbyVisionProfiles.Count}"
-            + $" hdr_evidence={capabilities.DisplayHdrEvidence}\n");
+            + $" hdr_evidence={capabilities.Evidence}\n");
         try
         {
             var hdmi = HdmiDisplayInformation.GetForCurrentView();

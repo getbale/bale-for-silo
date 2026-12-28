@@ -502,6 +502,10 @@
    "hlg": false
   }
  },
+ "display_match": {
+  "display_max_height": 1080,
+  "video_decode": []
+ },
  "display_mode_text": "1920x1080@59.94Hz · SDR",
  "display_size": {
   "height": 1080,

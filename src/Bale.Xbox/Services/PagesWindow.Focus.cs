@@ -13,6 +13,7 @@ namespace Bale.Xbox.Services;
 internal static partial class PagesWindow
 {
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_key(int key, int original, int isDown, int isRepeat);
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_pressed();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_drops_key(int isBack);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_focus(int hasFocus);
 
@@ -85,6 +86,12 @@ internal static partial class PagesWindow
     }
 
     // ---- Keys
+
+    /// <summary>A key went down anywhere in the app: Home isn't at rest.</summary>
+    internal static void NotePress()
+    {
+        if (_isOpen) bale_app_window_pressed();
+    }
 
     /// <summary>
     /// While one page fades into another, keys go nowhere: one held or let go then was meant for the page before. Only Back

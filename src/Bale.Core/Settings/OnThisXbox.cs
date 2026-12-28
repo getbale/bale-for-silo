@@ -5,5 +5,5 @@ namespace Bale.Core.Settings;
 /// <param name="BufferingQuality">The mode this profile had the last time the server gave it.</param>
 /// <param name="Accent">The viewer's own; null: the server's.</param>
 /// <param name="ServerAccent">Bale's when the server has none.</param>
-public sealed record OnThisXbox(string AppVersion, bool OpensLastProfile, string HardwareDecoding, int SdrWhiteNits, bool UsesXboxCaptions,
+public sealed record OnThisXbox(bool OpensLastProfile, int SdrWhiteNits, bool UsesXboxCaptions,
     SystemCaptionStyle? XboxCaptions, BufferingQualityMode? BufferingQuality, string? Accent, string ServerAccent);
