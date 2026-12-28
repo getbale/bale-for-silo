@@ -150,18 +150,16 @@ impl PlayerFace {
         }
     }
 
-    /// Info and Video are always there; the others while they have something to show.
+    /// Info and Video are always there, and Subtitles as their button is; the others while they have something to show.
     fn visible_tabs(&self, has_figures: bool) -> Vec<Tab> {
         let shelf = &self.shelf;
-        let has_track = |rows: &[TrackRow]| rows.iter().any(TrackRow::is_track);
-        // Off alone is worth a tab only for the button that asked for it.
-        let is_asked = shelf.tab == Tab::Subtitles && !shelf.subtitles.is_empty();
+        let has_audio = shelf.audio.iter().any(TrackRow::is_track);
         let tabs = [
             (Tab::Info, true),
             (Tab::Stats, has_figures),
             (Tab::Video, true),
-            (Tab::Audio, has_track(&shelf.audio)),
-            (Tab::Subtitles, is_asked || has_track(&shelf.subtitles)),
+            (Tab::Audio, has_audio),
+            (Tab::Subtitles, true),
             (Tab::Chapters, !self.chapters().is_empty()),
         ];
         let shown = tabs.into_iter().filter(|(_, is_shown)| *is_shown);

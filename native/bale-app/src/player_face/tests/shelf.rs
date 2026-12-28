@@ -74,15 +74,16 @@ fn its_tabs_are_those_with_something_to_show() {
     assert_eq!(shelf(&visit).opener, "options");
     assert_eq!(visit.said(), "Info");
 
-    // One audio track still has a tab; Off alone has none, unless its button asks for it.
+    // One audio track still has a tab, and so has Off alone: its button is there too.
     let mut visit = Visit::plays(&episode());
     visit.figures = None;
     visit.tap(PAD_MENU);
-    assert_eq!(shelf(&visit).tabs, ["INFO", "VIDEO", "AUDIO"]);
+    let tabs = ["INFO", "VIDEO", "AUDIO", "SUBTITLES"];
+    assert_eq!(shelf(&visit).tabs, tabs);
     visit.tap(PAD_MENU);
     assert!(visit.screen.shelf.is_none());
     open_from(&mut visit, "subtitles");
-    assert_eq!(shelf(&visit).tabs, ["INFO", "VIDEO", "AUDIO", "SUBTITLES"]);
+    assert_eq!(shelf(&visit).tabs, tabs);
     assert_eq!(pills(&visit), ["*Off"]);
 
     let mut bare = film();
@@ -90,7 +91,7 @@ fn its_tabs_are_those_with_something_to_show() {
     let mut visit = Visit::plays(&bare);
     visit.figures = None;
     visit.tap(PAD_MENU);
-    assert_eq!(shelf(&visit).tabs, ["INFO", "VIDEO"]);
+    assert_eq!(shelf(&visit).tabs, ["INFO", "VIDEO", "SUBTITLES"]);
 }
 
 #[test]
@@ -232,15 +233,15 @@ fn closed_captions_have_a_row_for_each_channel_after_the_servers() {
 }
 
 #[test]
-fn captions_alone_are_worth_a_tab() {
+fn captions_alone_are_in_the_subtitles_tab() {
     let mut visit = Visit::plays(&episode());
     let captions = ClosedCaptionsState {
         found: 1,
         ..ClosedCaptionsState::new()
     };
     visit.with(|face, now| face.tracks(captions, now));
-    visit.tap(PAD_MENU);
-    assert!(shelf(&visit).tabs.contains(&"SUBTITLES".to_owned()));
+    go_to(&mut visit, "SUBTITLES");
+    assert_eq!(pills(&visit), ["*Off", "CC"]);
 }
 
 #[test]
