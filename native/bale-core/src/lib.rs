@@ -156,10 +156,10 @@ mod packet_source_net;
 
 #[cfg(windows)]
 #[allow(clippy::undocumented_unsafe_blocks)]
-mod ffmpeginteropx_bindings;
+pub mod ffmpeginteropx_bindings;
 #[cfg(any(test, windows))]
 mod video_output_guard;
 #[cfg(windows)]
 pub mod windows_threads;
 #[cfg(windows)]
-mod winrt_video_output_guard;
+pub mod winrt_video_output_guard;

@@ -18,7 +18,10 @@ use windows::Win32::System::Com::IAgileObject;
 use windows::core::{AgileReference, Error, GUID, IUnknown, Interface, Result};
 
 use crate::av1_decoder::{OutputFacts, SourceFacts};
-use crate::ffmpeginteropx_bindings::{DecoderEngine, IFFmpegMediaSource, VideoStreamInfo};
+use crate::ffmpeginteropx_bindings::{
+    DecoderEngine, FFmpegMediaSource, IFFmpegMediaSource, VideoStreamInfo,
+};
+use crate::film_opening::Guard;
 use crate::video_output_guard::{
     Decision, GuardState, RAV1G_OUTPUT_MARK, Rav1g, Stage, VerdictKind, normalize_subtype,
 };
@@ -55,6 +58,7 @@ const RAV1G: u32 = 32;
 const SDR_DISPLAY: u32 = 64;
 
 type FailureCallback = extern "C" fn(i64);
+type Failed = Box<dyn Fn() + Send + Sync>;
 
 // Keep the exact interface alive so its identity cannot be reused. Cache only agile descriptors.
 struct AgileDescriptor {
@@ -81,10 +85,10 @@ struct State {
     gpu: AtomicI32,
     verdict: AtomicI32,
     logs: Mutex<VecDeque<String>>,
-    id: i64,
-    failed: FailureCallback,
+    failed: Failed,
 }
 
+/// Checks a source's decoded frames until it is dropped.
 pub struct Handle {
     source: MediaStreamSource,
     token: i64,
@@ -214,7 +218,7 @@ impl State {
             if report {
                 self.push_log(log.take());
                 self.push_log(Some(FAILURE_LOG.into()));
-                (self.failed)(self.id);
+                (self.failed)();
             }
         }
         self.push_log(log);
@@ -288,15 +292,61 @@ fn facts(format: &VideoEncodingProperties, rav1g: bool) -> Result<OutputFacts> {
     })
 }
 
-fn subscribe(
-    ffmpeg: &IUnknown,
-    source: &MediaStreamSource,
-    options: &Options,
-    id: i64,
-    failed: FailureCallback,
-) -> Result<Handle> {
+impl Handle {
+    /// Checks every frame that `ffmpeg` gives through its stream source from here on, so make it before anything can ask
+    /// for one. `base_layer`: the only video stream that may play. `failed` is called once, on the thread that asked for
+    /// the frame, and that frame isn't shown.
+    pub fn new(
+        ffmpeg: &FFmpegMediaSource,
+        guard: &Guard,
+        base_layer: Option<i32>,
+        failed: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let rule = match guard {
+            Guard::Rav1g(rav1g) => Rule::Rav1g(Rav1g::new(
+                SourceFacts {
+                    frame_rate: None,
+                    ..rav1g.source.clone()
+                },
+                rav1g.sdr_display,
+                rav1g.nv12_only,
+                rav1g.nv12_requested,
+            )),
+            Guard::Stage(stage) => Rule::Stage(Stage {
+                tone_map: stage.tone_map,
+                allow_nv12: stage.nv12_only,
+                nv12_requested: stage.nv12_requested,
+                software: stage.software_stage,
+                base_layer,
+            }),
+        };
+        let source = ffmpeg.GetMediaStreamSource()?;
+        subscribe(&ffmpeg.cast()?, &source, rule, Box::new(failed))
+    }
+
+    /// The last verdict on rav1g's output in one word, and whether the graphics processor decodes.
+    pub fn rav1g(&self) -> (Option<&'static str>, Option<bool>) {
+        let verdict = match self.state.verdict.load(Ordering::Acquire) {
+            1 => Some("direct"),
+            2 => Some("stage"),
+            3 => Some("dav1d"),
+            4 => Some("reject"),
+            _ => None,
+        };
+        let gpu = self.state.gpu.load(Ordering::Acquire);
+        (verdict, (gpu >= 0).then_some(gpu == 1))
+    }
+
+    /// What it has to say for the log since the last call. The thread that asks for frames never writes a log itself.
+    pub fn take_lines(&self) -> Vec<String> {
+        let mut logs = (self.state.logs.lock()).unwrap_or_else(|err| err.into_inner());
+        logs.drain(..).collect()
+    }
+}
+
+fn rule_of(options: &Options) -> Rule {
     let enabled = |flag| options.flags & flag != 0;
-    let rule = if enabled(RAV1G) {
+    if enabled(RAV1G) {
         let color = |value| u32::try_from(value).ok();
         Rule::Rav1g(Rav1g::new(
             SourceFacts {
@@ -318,7 +368,15 @@ fn subscribe(
             software: enabled(SOFTWARE_STAGE),
             base_layer: enabled(BASE_LAYER).then_some(options.base_layer),
         })
-    };
+    }
+}
+
+fn subscribe(
+    ffmpeg: &IUnknown,
+    source: &MediaStreamSource,
+    rule: Rule,
+    failed: Failed,
+) -> Result<Handle> {
     let state = Arc::new(State {
         ffmpeg: AgileReference::new(&ffmpeg.cast::<IFFmpegMediaSource>()?)?,
         check: Mutex::new(Some(Check {
@@ -328,7 +386,6 @@ fn subscribe(
         verdict: AtomicI32::new(0),
         gpu: AtomicI32::new(-1),
         logs: Mutex::new(VecDeque::new()),
-        id,
         failed,
     });
     let sample_state = Arc::clone(&state);
@@ -349,7 +406,10 @@ fn subscribe(
     })
 }
 
-/// Subscribe after the wrapper's own handler. The borrowed interfaces must be valid for this call.
+/// Subscribe after the wrapper's own handler.
+///
+/// # Safety
+/// The borrowed interfaces must be valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_video_output_guard_create(
     ffmpeg: *mut c_void,
@@ -379,7 +439,12 @@ pub unsafe extern "C" fn bale_video_output_guard_create(
             Ok(source) => source,
             Err(error) => return error.code().0,
         };
-        match subscribe(ffmpeg, &source, options, id, failed) {
+        match subscribe(
+            ffmpeg,
+            &source,
+            rule_of(options),
+            Box::new(move || failed(id)),
+        ) {
             Ok(handle) => {
                 *output = Box::into_raw(Box::new(handle));
                 0
@@ -390,6 +455,7 @@ pub unsafe extern "C" fn bale_video_output_guard_create(
     .unwrap_or(E_FAIL.0)
 }
 
+/// # Safety
 /// The caller serializes handle destruction with any reads.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_video_output_guard_destroy(handle: *mut Handle) {
@@ -405,6 +471,7 @@ pub struct Stats {
     gpu_engine: i32,
 }
 
+/// # Safety
 /// The handle must be valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_video_output_guard_stats(handle: *const Handle) -> Stats {
@@ -421,7 +488,10 @@ pub unsafe extern "C" fn bale_video_output_guard_stats(handle: *const Handle) ->
     }
 }
 
-/// The handle and writable buffer must be valid for this call. Returns the UTF-8 byte count.
+/// Returns the UTF-8 byte count.
+///
+/// # Safety
+/// The handle and writable buffer must be valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_video_output_guard_log(
     handle: *const Handle,

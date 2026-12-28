@@ -26,8 +26,15 @@ fn main() {
 }
 RUST
 
-# TYPES: other wrapper types, separated by spaces, for another output file (native/bale-ui-test).
-read -ra types <<< "${TYPES:-IFFmpegMediaSource IVideoStreamInfo IStreamInfo VideoStreamInfo DecoderEngine}"
+# What the film (native/bale-native/src/film), the output guard (native/bale-core) and native/bale-ui-test use.
+types=(
+    FFmpegMediaSource IFFmpegMediaSource IFFmpegMediaSourceStatics
+    MediaSourceConfig IMediaSourceConfig GeneralConfig IGeneralConfig VideoConfig IVideoConfig AudioConfig IAudioConfig
+    SubtitlesConfig ISubtitlesConfig HdrSupport VideoDecoderMode
+    IStreamInfo VideoStreamInfo IVideoStreamInfo AudioStreamInfo IAudioStreamInfo SubtitleStreamInfo ISubtitleStreamInfo
+    DecoderEngine HardwareDecoderStatus
+    FFmpegInteropLogging IFFmpegInteropLoggingStatics ILogProvider LogLevel
+)
 cargo run --quiet --manifest-path "$tmp/Cargo.toml" -- \
     --in default "$winmd" --out "$tmp/bindings.rs" --flat --no-deps \
     --reference windows_future,flat,Windows.Foundation.IAsync* \
@@ -40,3 +47,4 @@ cargo run --quiet --manifest-path "$tmp/Cargo.toml" -- \
     printf '// FFmpegInteropX.UWP.Lib version: %s\n' "$version"
     cat "$tmp/bindings.rs"
 } > "$output"
+rustfmt --edition 2024 "$output"
