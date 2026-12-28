@@ -7,7 +7,7 @@ use std::sync::{Arc, OnceLock};
 use bale_core::ffmpeginteropx_bindings::{HdrSupport, MediaSourceConfig, VideoDecoderMode};
 use bale_core::film_media::{OlderReader, ReaderFigures};
 use bale_core::film_order::watch::{EngineState, Goes};
-use bale_core::smoothness::NativePlaybackStall;
+use bale_core::smoothness::PlaybackStall;
 use serde::{Deserialize, Serialize};
 
 use super::engine::Events;
@@ -100,12 +100,8 @@ pub fn seek_line(target: f64, position: f64, goes: Goes) -> String {
     format!("engine: app seek target={target:.3} current={position:.3}{skipped}")
 }
 
-pub fn stall_line(stall: &NativePlaybackStall) -> String {
-    let cause = if stall.network != 0 {
-        "network"
-    } else {
-        "decoder"
-    };
+pub fn stall_line(stall: &PlaybackStall) -> String {
+    let cause = if stall.network { "network" } else { "decoder" };
     let duration = (stall.end_seconds - stall.start_seconds) * 1000.0;
     format!("player: stall cause={cause} duration={duration:.0} ms")
 }

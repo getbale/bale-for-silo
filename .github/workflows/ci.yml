@@ -727,8 +727,6 @@ jobs:
             # JSON calls, then the handle ABIs (native/bale-core/src/abi_meters.rs, abi_buffering.rs) the C# wrappers import.
             $coreCommon = @('bale_core_abi_version', 'bale_core_call', 'bale_core_free',
               'bale_core_page_open', 'bale_core_page_call', 'bale_core_page_edit', 'bale_core_page_free',
-              'bale_video_output_guard_create', 'bale_video_output_guard_destroy',
-              'bale_video_output_guard_stats', 'bale_video_output_guard_log',
               'bale_core_throughput_create', 'bale_core_throughput_destroy',
               'bale_core_throughput_sample', 'bale_core_speed_create', 'bale_core_speed_destroy', 'bale_core_speed_add',
               'bale_core_speed_stop_at', 'bale_core_speed_result', 'bale_core_speed_window_kbps',
@@ -746,8 +744,6 @@ jobs:
               'bale_core_signals_note_track_switch', 'bale_core_signals_end_track_switch',
               'bale_core_signals_plan_has_run', 'bale_core_start_budget_create', 'bale_core_start_budget_destroy',
               'bale_core_start_budget_update', 'bale_core_start_budget_remaining',
-              'bale_core_hold_scan_init', 'bale_core_hold_scan_press', 'bale_core_hold_scan_tick', 'bale_core_hold_scan_release',
-              'bale_core_remote_key_action', 'bale_core_chapters_target',
               'bale_core_seek_abi_version', 'bale_core_seek_finite', 'bale_core_seek_map',
               'bale_core_seek_starting_at', 'bale_core_seek_resolve_start', 'bale_core_seek_player_start',
               'bale_core_seek_source_start', 'bale_core_seek_skip_target', 'bale_core_seek_player_position',
@@ -769,16 +765,12 @@ jobs:
               'bale_core_pictures_open', 'bale_core_pictures_get', 'bale_core_pictures_trim',
               'bale_core_player_open', 'bale_core_player_ask', 'bale_core_player_played_tracks', 'bale_core_player_call_off',
               'bale_core_player_close')
-            # Frame delivery/trace and the picture cache's counters are debug-server code only (Cargo feature debug-probes).
+            # Frame delivery and the picture cache's counters are debug-server code only (Cargo feature debug-probes).
             $coreDebugOnly = @(
               'bale_core_debug_heap_bytes',
               'bale_core_frames_create', 'bale_core_frames_destroy', 'bale_core_frames_add_snapshot',
               'bale_core_frames_snapshot_for', 'bale_core_frames_process', 'bale_core_frames_read',
               'bale_core_frames_describe', 'bale_core_frames_reset_trace',
-              'bale_core_delivery_create', 'bale_core_delivery_destroy', 'bale_core_delivery_set_seeking',
-              'bale_core_delivery_invalidate', 'bale_core_delivery_observe', 'bale_core_delivery_read',
-              'bale_core_trace_create', 'bale_core_trace_destroy', 'bale_core_trace_sample', 'bale_core_trace_reset',
-              'bale_core_trace_describe',
               'bale_core_pictures_stats', 'bale_core_pictures_clear')
             if ('${{ matrix.debug_server }}' -eq 'true') { $required = $coreCommon + $coreDebugOnly; $absent = @() }
             else { $required = $coreCommon; $absent = $coreDebugOnly }

@@ -21,7 +21,6 @@ pub mod abi_packet_source;
 pub mod abi_page;
 pub mod abi_pictures;
 pub mod abi_playback_closed_captions;
-pub mod abi_playback_input;
 pub mod abi_playback_seek;
 pub mod abi_player;
 pub mod abi_progressive;

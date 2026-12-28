@@ -48,13 +48,11 @@ public sealed partial class BaleGpuDebugExportTests
         var exports = Exports("core");
         var gated = exports.Where(export => export.Value).Select(export => export.Key).Order().ToArray();
         Assert.Equal(gated, List("coreDebugOnly").Order());
-        Assert.Equal(22, gated.Length);
+        Assert.Equal(11, gated.Length);
         Assert.True(exports["bale_core_debug_heap_bytes"]);
         foreach (var name in List("coreCommon"))
             Assert.False(exports.GetValueOrDefault(name, true), $"{name} must be an ungated bale_core export");
         Assert.True(exports["bale_core_frames_create"]);
-        Assert.True(exports["bale_core_delivery_create"]);
-        Assert.True(exports["bale_core_trace_create"]);
         Assert.False(exports["bale_core_throughput_create"]);
         Assert.False(exports["bale_core_speed_create"]);
     }

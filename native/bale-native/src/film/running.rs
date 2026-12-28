@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use bale_core::film_order::Asked;
 use bale_core::film_order::watch::{Change, Goes, Told, Watch};
-use bale_core::smoothness::{NativePlaybackStall, SmoothnessEvent, SmoothnessMeter};
+use bale_core::smoothness::{PlaybackStall, SmoothnessEvent, SmoothnessMeter};
 
 use super::notice::News;
 #[cfg(feature = "debug-probes")]
@@ -173,7 +173,7 @@ impl Running {
 }
 
 /// Only debug builds log a stall.
-fn stalled(film: &Shared, stall: Option<NativePlaybackStall>) {
+fn stalled(film: &Shared, stall: Option<PlaybackStall>) {
     #[cfg(feature = "debug-probes")]
     if let Some(stall) = stall {
         film.log(&probes::stall_line(&stall));

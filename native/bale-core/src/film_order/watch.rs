@@ -1,7 +1,7 @@
 //! What becomes of a film that is open. Its worker looks at the engine ten times a second and right after each command
 //! ([`Watch::look`]); what changed since the last look is told once.
 
-use crate::smoothness::{NativePlaybackStall, SmoothnessEvent, SmoothnessMeter};
+use crate::smoothness::{PlaybackStall, SmoothnessEvent, SmoothnessMeter};
 
 /// The engine's state, as bale_gpu fills it in (`engine_session.rs`, `SessionState`).
 #[repr(C)]
@@ -170,7 +170,7 @@ impl Watch {
     }
 
     /// The engine hears of the seek now.
-    pub fn seeks(&mut self, now: Now, meter: &mut SmoothnessMeter) -> Option<NativePlaybackStall> {
+    pub fn seeks(&mut self, now: Now, meter: &mut SmoothnessMeter) -> Option<PlaybackStall> {
         self.seek.issued = now.ms;
         self.seek.was_seen = false;
         meter.observe(SmoothnessEvent::Seeking, now.seconds, false)
@@ -192,7 +192,7 @@ impl Watch {
         told: Told<'_>,
         now: Now,
         meter: &mut SmoothnessMeter,
-        mut heard: impl FnMut(NativePlaybackStall),
+        mut heard: impl FnMut(PlaybackStall),
     ) -> Vec<Change> {
         let mut changes = Vec::new();
         self.hear(&state, told, now, meter, &mut heard);
@@ -266,7 +266,7 @@ impl Watch {
         told: Told<'_>,
         now: Now,
         meter: &mut SmoothnessMeter,
-        heard: &mut impl FnMut(NativePlaybackStall),
+        heard: &mut impl FnMut(PlaybackStall),
     ) {
         let offset = *self.clock_offset.get_or_insert(now.seconds - told.seconds);
         meter.note_network_wait(told.waits_for_network);

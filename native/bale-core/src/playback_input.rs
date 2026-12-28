@@ -91,18 +91,16 @@ impl ScrubState {
 pub const HOLD_SCAN_DELAY_MS: i64 = 250;
 pub const HOLD_SCAN_RATE: f64 = 60.0;
 
-/// Held-trigger steady scan state (`PlaybackHoldScan`, owner's map).
-#[repr(C)]
+/// Held-trigger steady scan state (owner's map).
 #[derive(Clone, Copy, Debug)]
 pub struct HoldScanState {
     pub delay_ms: i64,
     pub rate: f64,
     pub pressed_at: i64,
     pub last_tick: i64,
-    pub target: f64,
+    /// The scan's preview; `None` until the hold has lasted the delay.
+    pub target: Option<f64>,
     pub direction: i32,
-    pub has_target: u8,
-    pub _pad: [u8; 3],
 }
 
 impl HoldScanState {
@@ -112,10 +110,8 @@ impl HoldScanState {
             rate,
             pressed_at: 0,
             last_tick: 0,
-            target: 0.0,
+            target: None,
             direction: 0,
-            has_target: 0,
-            _pad: [0; 3],
         }
     }
 
@@ -123,25 +119,20 @@ impl HoldScanState {
         self.direction = if forward { 1 } else { -1 };
         self.pressed_at = now_ms;
         self.last_tick = now_ms;
-        self.has_target = 0;
-        self.target = 0.0;
+        self.target = None;
     }
 
     pub fn tick(&mut self, now_ms: i64, origin: f64, duration: Option<f64>) -> Option<f64> {
         if self.direction == 0 || now_ms.wrapping_sub(self.pressed_at) < self.delay_ms {
             return None;
         }
-        let mut current = if self.has_target == 0 {
-            let seeded = if origin.is_finite() {
-                dotnet_max(0.0, origin)
-            } else {
-                0.0
-            };
-            self.last_tick = now_ms;
-            seeded
-        } else {
-            let dt = now_ms.wrapping_sub(self.last_tick) as f64;
-            self.target + (((self.direction as f64) * self.rate) * dt) / 1000.0
+        let mut current = match self.target {
+            Some(target) => {
+                let dt = now_ms.wrapping_sub(self.last_tick) as f64;
+                target + (((self.direction as f64) * self.rate) * dt) / 1000.0
+            }
+            None if origin.is_finite() => dotnet_max(0.0, origin),
+            None => 0.0,
         };
         self.last_tick = now_ms;
         current = dotnet_max(0.0, current);
@@ -151,21 +142,17 @@ impl HoldScanState {
         {
             current = dotnet_min(current, end);
         }
-        self.has_target = 1;
-        self.target = current;
-        Some(current)
+        self.target = Some(current);
+        self.target
     }
 
     pub fn release(&mut self) -> Option<f64> {
-        let target = (self.has_target != 0).then_some(self.target);
         self.direction = 0;
-        self.has_target = 0;
-        self.target = 0.0;
-        target
+        self.target.take()
     }
 }
 
-/// Matches `Bale.Core.Playback.PlaybackKeyAction`.
+/// What a key does in the player.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyAction {
@@ -211,7 +198,7 @@ const KEY_GAMEPAD_LEFT_THUMBSTICK_DOWN: i32 = 212;
 const KEY_GAMEPAD_LEFT_THUMBSTICK_RIGHT: i32 = 213;
 const KEY_GAMEPAD_LEFT_THUMBSTICK_LEFT: i32 = 214;
 
-/// Maps one controller, remote or keyboard key (`PlaybackRemoteKeys.Action`).
+/// Maps one controller, remote or keyboard key.
 pub fn remote_key_action(
     key: i32,
     key_down: bool,
@@ -262,7 +249,7 @@ pub fn remote_key_action(
 
 pub const CHAPTER_RESTART_WINDOW_SECONDS: f64 = 3.0;
 
-/// Bumper chapter jump target (`PlaybackChapters.Target`).
+/// Bumper chapter jump target.
 ///
 /// `starts` may contain NaN (representing C# `null` or `double.NaN`), infinities, negatives,
 /// duplicates, and `-0.0`.

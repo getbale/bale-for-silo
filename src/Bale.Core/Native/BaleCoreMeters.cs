@@ -18,23 +18,6 @@ internal struct NativeSpeedResult
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativePlaybackStall
-{
-    public double StartSeconds;
-    public double EndSeconds;
-    public byte Network;
-    private byte _pad0;
-    private byte _pad1;
-    private byte _pad2;
-    private byte _pad3;
-    private byte _pad4;
-    private byte _pad5;
-    private byte _pad6;
-
-    public readonly Playback.PlaybackStall ToManaged() => new(StartSeconds, EndSeconds, Network != 0);
-}
-
-[StructLayout(LayoutKind.Sequential)]
 internal struct NativeSmoothnessSnapshot
 {
     public ulong DroppedFrames;
@@ -119,10 +102,5 @@ internal static unsafe partial class BaleCoreMeters
 
     [DllImport(Library, ExactSpelling = true)] public static extern SmoothnessHandle bale_core_smoothness_create();
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_smoothness_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_smoothness_begin_mount(SmoothnessHandle handle, double seconds, NativePlaybackStall* outStall);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_smoothness_observe(SmoothnessHandle handle, int kind, double seconds, byte network, NativePlaybackStall* outStall);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_smoothness_observe_dropped(SmoothnessHandle handle, ulong dropped);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_smoothness_observe_position(SmoothnessHandle handle, double position);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_smoothness_note_network_wait(SmoothnessHandle handle, byte network);
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_smoothness_read(SmoothnessHandle handle, double seconds, double framesPerSecond, byte hasFps, NativeSmoothnessSnapshot* output);
 }

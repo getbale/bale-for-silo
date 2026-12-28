@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::frames::{DeliveryMeter, Environment, LateFrameTrace};
 use crate::playback_input::{HoldScanState, KeyAction, chapter_target, remote_key_action};
-use crate::smoothness::{NativePlaybackStall, SmoothnessEvent, SmoothnessMeter};
+use crate::smoothness::{PlaybackStall, SmoothnessEvent, SmoothnessMeter};
 
 /// A step: its name, its arguments and its answer.
 struct Step<'a>(&'a [Value]);
@@ -87,11 +87,24 @@ fn is_same(a: &Value, b: &Value) -> bool {
     }
 }
 
-fn stall(stall: Option<NativePlaybackStall>) -> Value {
+fn stall(stall: Option<PlaybackStall>) -> Value {
     stall.map_or(Value::Null, |stall| {
-        json!([stall.start_seconds, stall.end_seconds, stall.network != 0])
+        json!([stall.start_seconds, stall.end_seconds, stall.network])
     })
 }
+
+/// By the numbers they were recorded with.
+const EVENTS: [SmoothnessEvent; 9] = [
+    SmoothnessEvent::Play,
+    SmoothnessEvent::Playing,
+    SmoothnessEvent::Waiting,
+    SmoothnessEvent::BufferingStarted,
+    SmoothnessEvent::BufferingEnded,
+    SmoothnessEvent::Pause,
+    SmoothnessEvent::Seeking,
+    SmoothnessEvent::Seeked,
+    SmoothnessEvent::Ended,
+];
 
 #[test]
 fn smoothness_counts_drops_and_stalls_as_it_did() {
@@ -102,7 +115,7 @@ fn smoothness_counts_drops_and_stalls_as_it_did() {
         |meter, step| match step.name() {
             "mount" => stall(meter.begin_mount(step.number(1))),
             "event" => {
-                let event = SmoothnessEvent::from_i32(step.whole(1) as i32).expect("an event");
+                let event = EVENTS[step.whole(1) as usize];
                 stall(meter.observe(event, step.number(2), step.yes(3)))
             }
             "dropped" => {
@@ -241,7 +254,7 @@ fn a_held_trigger_scans_as_it_did() {
             "tick" => Some(scan.tick(step.whole(1), step.number(2), step.known(3))),
             _ => Some(scan.release()),
         };
-        let target = (scan.has_target != 0).then_some(scan.target);
+        let target = scan.target;
         match went {
             Some(went) => json!([went, scan.direction, target]),
             None => json!([scan.direction, target]),

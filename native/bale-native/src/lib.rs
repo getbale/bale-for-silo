@@ -141,7 +141,10 @@
 //! gone. What ABI 63 to 83 say of them is how it was. ABI 87: `bale_ui_surface_set` takes an error only.
 //!
 //! ABI 92: ABI 87 and the film's exports (ABI 90 and 91) in one library. ABI 93: `bale_film_open` takes a ContainerVisual, which
-//! the film fills, instead of a SwapChainPanel.
+//! the film fills, instead of a SwapChainPanel. ABI 94: what a film and the player's controls do by themselves has no export
+//! any more: `bale_video_output_guard_*`, `bale_core_delivery_*`, `bale_core_trace_*`, `bale_core_hold_scan_*`,
+//! `bale_core_remote_key_action`, `bale_core_chapters_target`, and of `bale_core_smoothness_*` all but `_create`, `_read` and
+//! `_destroy`.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

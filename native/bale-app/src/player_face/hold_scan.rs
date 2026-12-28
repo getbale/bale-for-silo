@@ -29,7 +29,7 @@ impl HoldScan {
 
     /// Where it would land; None until it has lasted a moment.
     pub fn target(&self) -> Option<f64> {
-        (self.state.has_target != 0).then_some(self.state.target)
+        self.state.target
     }
 
     pub fn is_of(&self, key: i32) -> bool {

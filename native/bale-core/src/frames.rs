@@ -1,7 +1,6 @@
-//! Ported from `PlaybackFrameDeliveryMeter`, `PlaybackLateFrameTrace` and
-//! `PlaybackFrameRecordProcessor`: per-frame delivery diagnostics. These run for every decoded
-//! video sample, so they keep their state here behind a handle and take plain structs (abi_meters),
-//! never JSON. Times are .NET ticks (100 ns) or milliseconds, as in the C# originals.
+//! Per-frame delivery diagnostics of the debug server. These run for every decoded video sample, so
+//! they keep their state here behind a handle and take plain structs (abi_meters), never JSON. Times
+//! are .NET ticks (100 ns) or milliseconds.
 
 use std::collections::VecDeque;
 
