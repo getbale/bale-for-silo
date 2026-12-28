@@ -16,13 +16,11 @@ REQUIRED = frozenset("""
     bale_app_title
     bale_app_window_answer
     bale_app_window_back
-    bale_app_window_colours
     bale_app_window_drops_key
     bale_app_window_film
     bale_app_window_focus
     bale_app_window_is_away
     bale_app_window_key
-    bale_app_window_network_changed
     bale_app_window_open
     bale_app_window_open_again
     bale_app_window_player
@@ -32,7 +30,9 @@ REQUIRED = frozenset("""
     bale_app_window_tell
     bale_console_begin
     bale_console_is_known
+    bale_console_is_offline
     bale_console_launched
+    bale_console_network_changes
     bale_console_read
     bale_console_read_sound_output
     bale_console_wait
@@ -77,7 +77,6 @@ REQUIRED = frozenset("""
     bale_ui_key
     bale_ui_resize
     bale_ui_resume
-    bale_ui_set_accent
     bale_ui_subtitles_begin_play
     bale_ui_subtitles_captions
     bale_ui_subtitles_clear

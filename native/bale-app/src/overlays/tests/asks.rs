@@ -1,6 +1,5 @@
 //! What the host and the layer say to each other.
 
-use super::*;
 use crate::host::ToastKind;
 use crate::overlays::host::{Ask, Tell};
 
@@ -33,9 +32,6 @@ fn asked() -> Vec<Ask> {
             height: 540.0,
             scale: 2.0,
         },
-        Ask::Accent {
-            accent: 0xFF4C_AF50,
-        },
         Ask::Toast {
             title: "Request sent".into(),
             detail: Some("Soon".into()),
@@ -48,25 +44,6 @@ fn asked() -> Vec<Ask> {
         },
         Ask::IsShowing { toast: 3 },
         Ask::HideToast { toast: 3 },
-        Ask::Leave,
-        Ask::SignOut {
-            title: "Sign out of viewer?".into(),
-            text: "You can sign in again.".into(),
-            confirm: "Sign out".into(),
-        },
-        Ask::CloseQuestion { number: 4 },
-        Ask::Code {
-            number: 4,
-            svg: Some("<svg/>".into()),
-        },
-        Ask::Code {
-            number: 4,
-            svg: None,
-        },
-        Ask::LinkOpened {
-            number: 4,
-            is_opened: true,
-        },
         Ask::FailDialogs { is_on: true },
         Ask::CardStatus {
             text: "Couldn't update that.".into(),
@@ -89,22 +66,6 @@ fn told() -> Vec<Tell> {
         Tell::Focused {
             index: 1,
             name: "Leave".into(),
-        },
-        Tell::Answer {
-            number: 4,
-            answer: Answer::Confirmed,
-        },
-        Tell::Answer {
-            number: 4,
-            answer: Answer::Dismissed,
-        },
-        Tell::MakeCode {
-            number: 4,
-            address: "https://example.org/privacy".into(),
-        },
-        Tell::OpenLink {
-            number: 4,
-            address: "https://example.org/privacy".into(),
         },
     ]
 }

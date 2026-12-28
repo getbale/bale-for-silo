@@ -1,8 +1,6 @@
 using System.Buffers;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Bale.Core.Browse;
 using Bale.Core.Settings;
 
 namespace Bale.Core.Native;
@@ -18,76 +16,23 @@ public sealed partial class AppPage(ulong id)
 
     public ulong Id => id;
 
-    /// <summary>
-    /// How the page goes on screen (host.rs's <c>Attach</c>), but for what Rust knows itself: whose page it is, what is
-    /// around it, and what the session has for it.
-    /// </summary>
-    /// <param name="accentText">The ink of accent text, as ARGB.</param>
-    /// <param name="accent">The viewer's accent for marks, as ARGB.</param>
-    /// <param name="today">Where the viewer is.</param>
-    /// <param name="time">For a page that shows times.</param>
-    /// <param name="artwork">What is known of the settings a card's art follows, for a page that reads art itself.</param>
-    /// <param name="playback">For a page that starts the player; <paramref name="tomorrow"/> as well.</param>
-    /// <param name="tomorrow">When the day after <paramref name="today"/> begins, in Unix seconds.</param>
-    /// <param name="xbox">For Settings.</param>
-    public static byte[] Attach(uint accentText, uint accent, NumberFormatInfo numbers, DateOnly today, LocalTime? time = null, KnownArtwork? artwork = null,
-        AppPlayback? playback = null, long? tomorrow = null, OnThisXbox? xbox = null) => Json(json =>
+    /// <summary>What a page gets of the host as it goes on screen (window/host.rs's <c>KeptByHost</c>).</summary>
+    /// <param name="playback">For a page that starts the player.</param>
+    /// <param name="settings">For Settings.</param>
+    public static byte[] Attach(AppPlayback? playback = null, PlayerSettings? settings = null) => Json(json =>
     {
-        WriteLook(json, accentText, accent);
-        json.WriteStartObject("thousands");
-        json.WriteString("separator", numbers.NumberGroupSeparator);
-        json.WriteStartArray("sizes");
-        foreach (var size in numbers.NumberGroupSizes) json.WriteNumberValue(size);
-        json.WriteEndArray();
+        if (playback is null) json.WriteNull("playback");
+        else WritePlayback(json, playback);
+        if (settings is null)
+        {
+            json.WriteNull("on_this_xbox");
+            return;
+        }
+        json.WriteStartObject("on_this_xbox");
+        json.WriteBoolean("uses_xbox_captions", settings.UsesXboxCaptions);
+        json.WriteString("buffering_quality_mode", settings.BufferingQuality is { } mode ? BufferingQualityModes.Wire(mode) : null);
         json.WriteEndObject();
-        json.WriteString("today", today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        if (time is not null) WriteTime(json, time);
-        if (artwork is not null) CalendarFeed.WriteSettings(json, "artwork", artwork.TitleArt, artwork.EpisodeImages);
-        json.Number("tomorrow", tomorrow);
-        if (playback is not null) WritePlayback(json, playback);
-        if (xbox is not null) WriteOnThisXbox(json, xbox);
     });
-
-    private static void WriteTime(Utf8JsonWriter json, LocalTime time)
-    {
-        json.WriteStartObject("local_time");
-        json.WriteString("zone", time.Zone);
-        CalendarFeed.WriteOffsets(json, time.Offsets);
-        json.WriteStartObject("clock");
-        json.WriteString("pattern", time.Pattern);
-        json.WriteString("separator", time.Separator);
-        json.WriteString("am", time.Am);
-        json.WriteString("pm", time.Pm);
-        json.WriteEndObject();
-        json.WriteEndObject();
-    }
-
-    internal static void WriteLook(Utf8JsonWriter json, uint accentText, uint accent)
-    {
-        json.WriteNumber("accent_text", accentText);
-        json.WriteNumber("accent", accent);
-    }
-
-    /// <summary>The accent is another one now.</summary>
-    public void TellLook(uint accentText, uint accent) => Tell("look", json => WriteLook(json, accentText, accent));
-
-    /// <summary>The day of a moment that the page asked for: the viewer's region and time zone are the console's to know.</summary>
-    /// <param name="time">As the server wrote it.</param>
-    public void TellDay(string time) => Tell("day", json => WriteDay(json, time, TimeZoneInfo.Local, CultureInfo.CurrentCulture));
-
-    internal static void WriteDay(Utf8JsonWriter json, string time, TimeZoneInfo zone, CultureInfo culture)
-    {
-        json.WriteString("time", time);
-        json.WriteString("day", Stamp(time) is { } moment ? TimeZoneInfo.ConvertTime(moment, zone).ToString("MMM d", culture) : null);
-    }
-
-    /// <summary>As the generated client read a time: DateTimeOffset.Parse would round a ninth digit up.</summary>
-    private static DateTimeOffset? Stamp(string text)
-    {
-        var json = new Utf8JsonReader(JsonSerializer.SerializeToUtf8Bytes(text.Trim(), BaleCoreJson.Default.String));
-        json.Read();
-        return json.TryGetDateTimeOffset(out var stamp) ? stamp : null;
-    }
 
     /// <summary>
     /// Tells the page what happened (host.rs's <c>Told</c>). It ignores what comes while it is not on screen, and logs what it
@@ -121,3 +66,8 @@ public sealed partial class AppPage(ulong id)
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_app_tell(ulong page, byte* json, nuint length);
 }
+
+/// <summary>What Settings shows and the player reads too.</summary>
+/// <param name="UsesXboxCaptions">Subtitles look as the console's captions.</param>
+/// <param name="BufferingQuality">The mode this profile had the last time the server gave it.</param>
+public sealed record PlayerSettings(bool UsesXboxCaptions, BufferingQualityMode? BufferingQuality);

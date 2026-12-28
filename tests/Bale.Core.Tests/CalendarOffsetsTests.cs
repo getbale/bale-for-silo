@@ -1,13 +1,10 @@
-using System.Globalization;
 using Bale.Core.Browse;
 
 namespace Bale.Core.Tests;
 
-/// <summary>The time where the viewer is, as a page in Rust gets it.</summary>
-public class LocalTimeTests
+/// <summary>The time zone that bale-cli's Calendar and the tests give Rust.</summary>
+public class CalendarOffsetsTests
 {
-    private static readonly DateOnly First = new(1900, 1, 1), Last = new(2100, 12, 31);
-
     /// <summary>The offsets are looked for a week at a time. Hour by hour finds the same changes.</summary>
     [Fact]
     public void AWeekAtATimeMissesNoChangeOfAnyZone()
@@ -30,17 +27,5 @@ public class LocalTimeTests
                 }
             }
         });
-    }
-
-    [Fact]
-    public void ThePageGetsTheZoneAndTheRegionsClock()
-    {
-        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
-        var clock = CultureInfo.GetCultureInfo("en-US").DateTimeFormat;
-        var time = LocalTime.Of(zone, clock);
-        Assert.Equal(("Europe/Berlin", clock.ShortTimePattern, ":", "AM", "PM"), (time.Zone, time.Pattern, time.Separator, time.Am, time.Pm));
-        Assert.Equal(CalendarOffsets.Of(zone, First, Last), time.Offsets);
-        Assert.Same(time.Offsets, LocalTime.Of(zone, clock).Offsets);
-        Assert.Single(LocalTime.Of(TimeZoneInfo.Utc, clock).Offsets);
     }
 }

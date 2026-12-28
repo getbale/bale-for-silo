@@ -9,12 +9,15 @@ mod picker;
 
 use std::collections::HashSet;
 
+use bale_core::calendar_calls::Offsets;
+use bale_core::calendar_calls::clock::Region;
 use bale_core::catalog::wire::Date;
 use bale_core::test_http::Reply;
 use serde_json::{Value, json};
 use ui::calendar_content::Body;
 
 use super::*;
+use crate::host::LocalTime;
 use crate::test_visit::calendar::CalendarScreen;
 use crate::test_visit::{self, attach};
 
@@ -105,9 +108,16 @@ fn day(date: &str) -> i32 {
 fn at_home(today: &str) -> Attach {
     Attach {
         today: serde_json::from_value(json!(today)).unwrap(),
-        local_time: serde_json::from_value(json!({ "zone": "Europe/Berlin", "offsets": [[0, 60]],
-            "clock": { "pattern": "h:mm tt", "separator": ":", "am": "AM", "pm": "PM" } }))
-        .unwrap(),
+        local_time: Some(LocalTime {
+            zone: "Europe/Berlin".into(),
+            offsets: Offsets::new(vec![(0, 60)]),
+            clock: Region {
+                pattern: "h:mm tt".into(),
+                separator: ":".into(),
+                am: "AM".into(),
+                pm: "PM".into(),
+            },
+        }),
         ..attach()
     }
 }

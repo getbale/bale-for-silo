@@ -17,16 +17,6 @@ public static class WindowEvent
     /// <summary>The app was launched.</summary>
     public static byte[] Start() => Json("start");
 
-    /// <summary>The viewer stays in Bale.</summary>
-    public static byte[] LeaveDeclined() => Json("leave_declined");
-
-    /// <param name="removesServer">Whether the server goes too; null: the viewer stays signed in.</param>
-    public static byte[] SignOutAnswered(bool? removesServer) => Json("sign_out_answered", json =>
-    {
-        if (removesServer is { } removes) json.WriteBoolean("removes_server", removes);
-        else json.WriteNull("removes_server");
-    });
-
     /// <summary>What a card of this page plays is read, and the player is ready to open with it.</summary>
     public static byte[] PlayReady(ulong page) => Json("play_ready", json => json.WriteNumber("page", page));
 

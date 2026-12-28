@@ -1,4 +1,5 @@
-//! What the host and the pages tell each other, as JSON. One vocabulary for all pages: each uses its part of it.
+//! What the pages are told and what they ask for. One vocabulary for all pages: each uses its part of it. What comes from the
+//! host or goes to it has a form as JSON; most of it stays in Rust.
 
 mod on_this_xbox;
 
@@ -13,6 +14,7 @@ use bale_core::catalog::wire::Date;
 use bale_core::formatting::DisplayMatch;
 use bale_core::grid_calls::Filter;
 use bale_core::lan_search::FoundServer;
+use bale_core::region_formats::Grouping;
 use bale_core::saved_servers::SavedServerState;
 use bale_core::server_probe::Branding;
 use bale_core::title_choice::{AudioCapabilities, Launch};
@@ -24,7 +26,6 @@ pub use self::on_this_xbox::{
 };
 use crate::card_menu::{CardAction, Entry};
 use crate::grid_page::source::Source;
-use crate::number::Grouping;
 use crate::shell::root::{Entry as RootEntry, Over, Root};
 use crate::text_fields::Text;
 use crate::{
@@ -70,20 +71,15 @@ impl Start {
 }
 
 /// How a page goes on screen.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct Attach {
-    /// False: the page belongs to a viewer who has left, and shows nothing. Not from the host, like the others that
-    /// [`Visit::complete`](crate::navigation::Visit::complete) sets.
-    #[serde(skip)]
+    /// False: the page belongs to a viewer who has left, and shows nothing.
     pub current: bool,
-    #[serde(flatten)]
     pub look: Look,
-    #[serde(default)]
     pub thousands: Grouping,
     /// The day it is where the viewer is.
     pub today: Date,
-    /// Settings › General › Show Audiobooks, as this Xbox keeps it. Not from the host.
-    #[serde(skip)]
+    /// Settings › General › Show Audiobooks, as this Xbox keeps it.
     pub audiobooks: bool,
     /// For a page that shows times.
     pub local_time: Option<LocalTime>,
@@ -95,28 +91,45 @@ pub struct Attach {
     pub playback: Option<Playback>,
     /// For Settings.
     pub on_this_xbox: Option<OnThisXbox>,
-    /// For Who's watching. Not from the host, like the next one, `viewer` and `sign_in`
-    /// ([`crate::in_session::household::attach`]).
-    #[serde(skip)]
+    /// For Who's watching.
     pub last_viewer: Option<LastViewer>,
     /// The servers and accounts on this Xbox, for a page about them. Their addresses and names are not for the log.
-    #[serde(skip)]
     pub saved: Option<SavedServerState>,
     /// The shell's bar is over the page.
-    #[serde(skip)]
     pub is_under_shell: bool,
     /// For the shell: who may request what, as in [`requests_page::Start`].
-    #[serde(skip)]
     pub viewer: u64,
     /// There is a page behind this one. For a page that is the first of all at times.
-    #[serde(skip)]
     pub can_go_back: bool,
     /// For sign-in.
-    #[serde(skip)]
     pub sign_in: Option<SignIn>,
-    /// The server doesn't answer. Not from the host.
-    #[serde(skip)]
+    /// The server doesn't answer.
     pub is_offline: bool,
+}
+
+impl Attach {
+    /// For a page that needs nothing more than the day it is where the viewer is.
+    pub fn on(today: Date) -> Self {
+        Self {
+            current: false,
+            look: Look::default(),
+            thousands: Grouping::default(),
+            today,
+            audiobooks: false,
+            local_time: None,
+            artwork: None,
+            tomorrow: None,
+            playback: None,
+            on_this_xbox: None,
+            last_viewer: None,
+            saved: None,
+            is_under_shell: false,
+            viewer: 0,
+            can_go_back: false,
+            sign_in: None,
+            is_offline: false,
+        }
+    }
 }
 
 /// What sign-in needs to know of this Xbox.
@@ -180,7 +193,7 @@ pub struct PlayedSeries {
 }
 
 /// How the time is told where the viewer is.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct LocalTime {
     /// The time zone's IANA name, for the server.
     pub zone: String,
@@ -190,19 +203,15 @@ pub struct LocalTime {
 }
 
 /// What is drawn and offered besides the server's answers. It can change while the page is open.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Look {
-    /// The profile's card badges, as the session knows them; None: not yet. Not from the host, like the next one.
-    #[serde(skip)]
+    /// The profile's card badges, as the session knows them; None: not yet.
     pub badges: Option<CardOverlayPreferencesData>,
     /// The rating sources the server shows, which are the ones to sort by.
-    #[serde(skip)]
     pub ratings: Vec<String>,
     /// The ink of accent text, as ARGB: of the viewer's accent, or the system's text in high contrast.
-    #[serde(default)]
     pub accent_text: u32,
     /// The viewer's accent for marks, as ARGB.
-    #[serde(default)]
     pub accent: u32,
 }
 
@@ -210,15 +219,14 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Told {
+    #[serde(skip_deserializing)]
     Look(Box<Look>),
     /// The viewer has left the page. It may still be on screen, fading out.
     #[serde(skip_deserializing)]
     Left,
     /// A row of the menu was chosen.
     #[serde(skip_deserializing)]
-    MenuChosen {
-        row: usize,
-    },
+    MenuChosen { row: usize },
     #[serde(skip_deserializing)]
     MenuBack,
     /// Left in a menu whose title leads back, or that closes with it.
@@ -228,9 +236,7 @@ pub enum Told {
     #[serde(skip_deserializing)]
     MenuFailed,
     /// A screen reader put this text in the field with focus ([`Request::FocusedField`]).
-    FieldText {
-        text: String,
-    },
+    FieldText { text: String },
     /// The page was picked again in the shell while it is on screen, and gets focus with it.
     #[serde(skip_deserializing)]
     Reenter {
@@ -258,25 +264,19 @@ pub enum Told {
     Dismissed,
     /// A row of [`Request::CardMenu`] was chosen. The menu is closed by then.
     #[serde(skip_deserializing)]
-    CardChosen {
-        action: CardAction,
-    },
+    CardChosen { action: CardAction },
     /// It closed without a choice, or was left before it opened ([`Request::CardMenuComes`]).
     #[serde(skip_deserializing)]
     CardMenuLeft,
     /// Retry of [`Request::Warning`], when the page has focus again, or of [`Request::Cover`].
     #[serde(skip_deserializing)]
     WarningRetry,
-    /// The answer to [`Request::ReadAccount`]; None: the server has no name for it. Not from the host.
+    /// The answer to [`Request::ReadAccount`]; None: the server has no name for it.
     #[serde(skip_deserializing)]
-    Account {
-        username: Option<String>,
-    },
+    Account { username: Option<String> },
     /// All digits of a PIN are in the pad ([`Request::AskPin`]). It takes no more until it is told what comes of them.
     #[serde(skip_deserializing)]
-    Pin {
-        digits: Text,
-    },
+    Pin { digits: Text },
     /// The viewer left the pad, which is closed.
     #[serde(skip_deserializing)]
     PinLeft,
@@ -287,33 +287,25 @@ pub enum Told {
     #[serde(skip_deserializing)]
     Stays,
     /// The answer to [`Request::Day`]; None: `time` can't be read.
-    Day {
-        time: String,
-        day: Option<String>,
-    },
-    /// The connected display is known now, or is another one ([`Playback::display`]). Not from the host.
     #[serde(skip_deserializing)]
-    Display {
-        display: Option<DisplayMatch>,
-    },
+    Day { time: String, day: Option<String> },
+    /// The connected display is known now, or is another one ([`Playback::display`]).
+    #[serde(skip_deserializing)]
+    Display { display: Option<DisplayMatch> },
     /// The answer to [`Request::Link`]: whether an app took it.
-    Link {
-        opened: bool,
-    },
+    #[serde(skip_deserializing)]
+    Link { opened: bool },
     /// The player didn't open ([`Request::OpenPlayer`]).
     #[serde(skip_deserializing)]
     PlayFailed,
     /// The debug server picks a file of what Play plays. The session has just read the title.
     #[cfg(any(test, feature = "debug-probes"))]
-    PickFile {
-        file: String,
-    },
+    PickFile { file: String },
     /// The debug server plays what Play plays, from `start` on; None: as Play does.
     #[cfg(any(test, feature = "debug-probes"))]
-    Play {
-        start: Option<f64>,
-    },
+    Play { start: Option<f64> },
     /// The answer to [`Request::SaveSetting`] for a setting whose page says so when it can't be kept.
+    #[serde(skip_deserializing)]
     SettingKept {
         setting: Setting,
         is_kept: bool,
@@ -321,60 +313,41 @@ pub enum Told {
         value: Option<String>,
     },
     /// The console's caption settings were read again; None: they can't be read.
-    CaptionStyle {
-        style: Option<CaptionStyle>,
-    },
-    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]). Not from the host, like the
-    /// next two.
+    #[serde(skip_deserializing)]
+    CaptionStyle { style: Option<CaptionStyle> },
+    /// Something is new about the connection, or it was read again ([`Request::ReadConnection`]).
     #[serde(skip_deserializing)]
     Connection(Box<Connection>),
     /// [`Request::TestSpeed`] is over. None: its result is part of [`Told::Connection`].
     #[serde(skip_deserializing)]
-    SpeedTested {
-        notice: Option<SpeedNotice>,
-    },
+    SpeedTested { notice: Option<SpeedNotice> },
     /// [`Request::ResetLearnedLimit`] is over.
     #[serde(skip_deserializing)]
-    LearnedLimitReset {
-        is_done: bool,
-    },
-    /// [`Attach::saved`] is another one now. Not from the host, like the next one.
+    LearnedLimitReset { is_done: bool },
+    /// [`Attach::saved`] is another one now.
     #[serde(skip_deserializing)]
     Saved(Box<SavedServerState>),
     /// What the page asked for of a server or an account is over, and the page is still on screen. [`Told::Saved`] came
     /// before it.
     #[serde(skip_deserializing)]
-    AccountsChanged {
-        is_done: bool,
-    },
-    /// The servers on the network, as they are now ([`Request::FindServers`]). Not from the host.
+    AccountsChanged { is_done: bool },
+    /// The servers on the network, as they are now ([`Request::FindServers`]).
     #[serde(skip)]
-    ServersFound {
-        servers: Vec<FoundServer>,
-    },
+    ServersFound { servers: Vec<FoundServer> },
     /// The answer to [`Request::UseServer`]: it is the open one, and there is nobody signed in to it.
     #[serde(skip_deserializing)]
     ServerReady(ReadyServer),
     /// The other answer: it can't be saved.
     #[serde(skip_deserializing)]
     ServerRefused,
-    /// The answer to [`Request::QrCode`], as SVG; None: there can be none of that text.
-    QrCode {
-        ticket: u64,
-        svg: Option<String>,
-    },
     /// The answer to [`Request::SignedIn`]. When the login is kept, another page follows.
     #[serde(skip_deserializing)]
-    SignInKept {
-        is_kept: bool,
-    },
+    SignInKept { is_kept: bool },
     /// Bale is in the foreground again.
     #[serde(skip_deserializing)]
     Foreground,
     /// The server doesn't answer any more, or answers again. Only the debug server says so from outside.
-    Reachability {
-        is_offline: bool,
-    },
+    Reachability { is_offline: bool },
     /// Another page came under the shell's bar.
     PageShown,
     /// The page under the shell's bar has nothing above its first line, or nothing that takes focus.
@@ -445,6 +418,7 @@ pub enum Request {
         file: Option<String>,
     },
     /// Give a link to the app that opens it, and answer with [`Told::Link`]. It is not for the log.
+    #[serde(skip_serializing)]
     Link { url: String },
     /// Open a person's page.
     #[serde(skip_serializing)]
@@ -470,10 +444,13 @@ pub enum Request {
         value: Option<String>,
     },
     /// Remember what was read of the settings a card's art follows.
+    #[serde(skip_serializing)]
     KeepArtwork { artwork: ArtworkSettings },
     /// Keep the library's choices.
+    #[serde(skip_serializing)]
     SaveFilter { filter: Filter },
     /// Keep the library's choices from now on, or forget them.
+    #[serde(skip_serializing)]
     Preserve { on: bool, filter: Filter },
     /// The cards' names for a screen reader.
     Names { names: Vec<String>, append: bool },
@@ -568,6 +545,7 @@ pub enum Request {
         av1: Option<Av1Title>,
     },
     /// Answer with [`Told::Day`]: the day of a moment, as the viewer's language and time zone have it.
+    #[serde(skip_serializing)]
     Day { time: String },
     /// Something stands in the page's place while the page has nothing to show.
     #[serde(skip_serializing)]
@@ -721,12 +699,11 @@ pub enum Request {
     #[serde(skip_serializing)]
     ForgetServer { server: String },
     /// Get ready to talk to this server, before anybody is signed in to it.
+    #[serde(skip_serializing)]
     Connect { address: String },
     /// Remember how this server presents itself.
     #[serde(skip_serializing)]
     KeepBranding { address: String, branding: Branding },
-    /// Make a QR code of this text: [`Told::QrCode`]. Neither is for the log.
-    QrCode { ticket: u64, text: Text },
     /// Somebody signed in. Keep the login that waits for whoever has this ticket (bale_core::app_session::handover), and open
     /// Bale with it: [`Told::SignInKept`]. The page has it no more, and the host never sees it.
     #[serde(skip_serializing)]
@@ -889,10 +866,6 @@ pub struct MenuRow {
 
 #[cfg(test)]
 mod tests {
-    use bale_core::artwork_settings::EpisodeImages;
-    use bale_core::viewer_settings::AskMode;
-    use serde_json::Value;
-
     use super::*;
 
     /// The .NET tests hold the host to the same samples (AppPageTests).
@@ -900,106 +873,22 @@ mod tests {
     fn what_the_host_says_is_understood() {
         #[derive(Deserialize)]
         struct Samples {
-            attach: Attach,
-            told: Vec<Value>,
+            told: Vec<Told>,
         }
         let samples = include_str!("../tests/data/host.json");
-        let Samples { attach, told } = serde_json::from_str(samples).unwrap();
-
-        assert_eq!(attach.thousands.count(12_345_678), "1,23,45,678");
-        assert_eq!(
-            attach.today,
-            serde_json::from_str("\"2026-12-26\"").unwrap()
-        );
-        assert_eq!(attach.look.accent_text, 0xFF80_C0FF);
-        assert_eq!(attach.look.accent, 0xFF4C_AF50);
-        let artwork = attach.artwork.unwrap();
-        assert_eq!(artwork.title_art, Some(false));
-        assert_eq!(artwork.episode_images, EpisodeImages::HideUnwatched);
-        let time = attach.local_time.unwrap();
-        assert_eq!(time.zone, "Europe/Berlin");
-        let offsets = serde_json::from_str("[[-2209161600,53],[1711846800,120]]");
-        assert_eq!(time.offsets, offsets.unwrap());
-        assert_eq!(attach.tomorrow, Some(1_798_326_000));
-        let playback = attach.playback.unwrap();
-        assert_eq!(playback.audio_language.as_deref(), Some("de"));
-        let clock = [
-            time.clock.pattern,
-            time.clock.separator,
-            time.clock.am,
-            time.clock.pm,
+        let Samples { told } = serde_json::from_str(samples).unwrap();
+        let expected = [
+            Told::FieldText {
+                text: "a film ".into(),
+            },
+            Told::PickFile {
+                file: "file".into(),
+            },
+            Told::Play { start: Some(12.5) },
+            Told::Play { start: None },
+            Told::Reachability { is_offline: true },
+            Told::PageShown,
         ];
-        assert_eq!(clock, ["h:mm tt", ":", "AM", "PM"]);
-
-        let xbox = attach.on_this_xbox.unwrap();
-        assert!(xbox.opens_last_profile && xbox.uses_xbox_captions);
-        assert_eq!(xbox.sdr_white_nits, 150);
-        let captions = CaptionStyle {
-            font_color: Some("#ffff00".into()),
-            font_opacity: Some(75),
-            font_scale: Some(1.5),
-            font: Some(CaptionFont::Serif),
-            has_outline: true,
-            ..CaptionStyle::default()
-        };
-        assert_eq!(xbox.xbox_captions, Some(captions));
-        assert_eq!(xbox.buffering_quality_mode, Some(AskMode::Ask));
-        assert_eq!(xbox.accent.as_deref(), Some("#e5a00d"));
-        assert_eq!(xbox.server_accent, "#80c0ff");
-
-        let told = told.into_iter().map(serde_json::from_value);
-        let [
-            Ok(Told::FieldText { text }),
-            Ok(Told::Day {
-                time,
-                day: Some(day),
-            }),
-            Ok(Told::Day { day: None, .. }),
-            Ok(Told::Link { opened: true }),
-            Ok(Told::PickFile { file }),
-            Ok(Told::Play { start: Some(12.5) }),
-            Ok(Told::Play { start: None }),
-            Ok(Told::SettingKept {
-                setting: Setting::UsesXboxCaptions,
-                is_kept: false,
-                value: Some(kept),
-            }),
-            Ok(Told::SettingKept {
-                setting: Setting::Accent,
-                is_kept: true,
-                value: None,
-            }),
-            Ok(Told::CaptionStyle { style: Some(style) }),
-            Ok(Told::CaptionStyle { style: None }),
-            Ok(Told::QrCode {
-                ticket: 7,
-                svg: Some(svg),
-            }),
-            Ok(Told::QrCode {
-                ticket: 8,
-                svg: None,
-            }),
-            Ok(Told::Look(look)),
-            Ok(Told::Reachability { is_offline: true }),
-            Ok(Told::PageShown),
-        ] = &told.collect::<Vec<_>>()[..]
-        else {
-            panic!("other events");
-        };
-        assert_eq!((look.accent_text, look.accent), (0xFF80_C0FF, 0xFF4C_AF50));
-        assert_eq!(file, "file");
-        assert_eq!(text, "a film ");
-        assert_eq!(
-            (time.as_str(), day.as_str()),
-            ("2026-11-02T03:00:00Z", "Nov 2")
-        );
-        assert_eq!(kept, "true");
-        let captions = CaptionStyle {
-            background_color: Some("#000000".into()),
-            background_opacity: Some(0),
-            ..CaptionStyle::default()
-        };
-        assert_eq!(*style, captions);
-        assert_eq!(svg, "<svg/>");
+        assert_eq!(told, expected);
     }
 }

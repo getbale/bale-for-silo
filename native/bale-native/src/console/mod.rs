@@ -1,15 +1,20 @@
-//! What this console can decode, show and pass on as sound, and what the app is to a server. [`Console`] finds it out once, and
-//! has the answers for the whole process: the pages and the start of the app ask it here, the player's page through
+//! What Bale asks of this console: what it can decode, show and pass on as sound, what the app is to a server, how the viewer's
+//! region writes numbers and times, and what the viewer set in Windows. [`Console`] has the answers for the whole process, and
+//! finds out only once what can't change: the pages and the start of the app ask it here, the player's page through
 //! `console_abi.rs`. What follows from the answers is bale-core's; what Windows is asked is in `system/`, behind [`System`], so
 //! that everything else runs in the tests.
 //!
 //! What belongs to the view (the display) is asked on the UI thread, and what takes time on a thread of its own.
 
+mod captions;
 mod claims;
 mod decoders;
 mod display;
 mod identity;
+mod look;
+mod network;
 mod once;
+mod pictures;
 mod questions;
 mod rav1g;
 mod region;
@@ -28,6 +33,7 @@ use bale_core::hardware::Limits;
 use bale_core::tone_map::StageAbilities;
 
 use self::claims::Match;
+use self::network::Reach;
 use self::once::Once;
 use self::region::Viewers;
 use self::sound::Sound;
@@ -49,6 +55,7 @@ pub struct Console {
     sound: Sound,
     found: Mutex<Match>,
     viewers: Viewers,
+    reach: Reach,
 }
 
 static HERE: OnceLock<Console> = OnceLock::new();
@@ -60,8 +67,9 @@ pub fn here() -> Option<&'static Console> {
 
 /// The first thing at the app's start. Says in the log whether the console decodes video in software.
 pub fn begin(system: Box<dyn System>, wrapper: String) {
-    HERE.get_or_init(|| Console::new(system, wrapper))
-        .software_video();
+    let console = HERE.get_or_init(|| Console::new(system, wrapper));
+    console.software_video();
+    console.open_pictures();
 }
 
 impl Console {
@@ -79,6 +87,7 @@ impl Console {
             sound: Sound::default(),
             found: Mutex::default(),
             viewers: Viewers::default(),
+            reach: Reach::default(),
         }
     }
 

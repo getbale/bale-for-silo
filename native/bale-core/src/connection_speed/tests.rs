@@ -515,3 +515,53 @@ fn a_reset_forgets_the_limit_before_the_next_read() {
     let last = setting.server.requests().pop().unwrap();
     assert_eq!((&*last.method, last.path()), ("DELETE", LIMIT));
 }
+
+#[test]
+fn a_link_says_what_it_costs_and_how_it_travels() {
+    let ethernet = Link {
+        adapter: Some(6),
+        ..Link::default()
+    };
+    // The kind of the connection counts before its adapter's.
+    let wifi = Link {
+        is_wifi: true,
+        ..ethernet
+    };
+    let cellular = Link {
+        is_cellular: true,
+        ..ethernet
+    };
+    let of = |adapter| Link {
+        adapter,
+        ..Link::default()
+    };
+    for (link, is_metered, transport) in [
+        (wifi, false, Transport::Wifi),
+        (cellular, true, Transport::Cellular),
+        (ethernet, false, Transport::Ethernet),
+        (of(Some(71)), false, Transport::Other),
+        (of(None), false, Transport::Other),
+    ] {
+        let network = Network {
+            is_metered,
+            transport,
+        };
+        assert_eq!(Network::from(link), network, "{link:?}");
+        for costs in [
+            Link {
+                is_limited: true,
+                ..link
+            },
+            Link {
+                is_roaming: true,
+                ..link
+            },
+            Link {
+                is_over_limit: true,
+                ..link
+            },
+        ] {
+            assert!(Network::from(costs).is_metered, "{costs:?}");
+        }
+    }
+}

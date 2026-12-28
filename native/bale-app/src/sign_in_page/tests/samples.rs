@@ -14,7 +14,7 @@ fn open(sample: Sample) -> Visit<NoServer> {
     visit
 }
 
-/// It asks no server, and the host for nothing but the picture of a code.
+/// It asks no server.
 fn is_quiet(visit: &Visit<NoServer>) -> bool {
     let is_harmless = |request: &Request| {
         matches!(
@@ -23,7 +23,6 @@ fn is_quiet(visit: &Visit<NoServer>) -> bool {
                 | Request::BackButton { shown: true }
                 | Request::FocusPage
                 | Request::FocusedField { .. }
-                | Request::QrCode { .. }
                 | Request::Consent { .. }
         )
     };
@@ -74,10 +73,8 @@ fn the_code_is_a_made_up_one() {
     assert_eq!(code.code, "K7Q2\u{2002}XMRT");
     assert_eq!(code.activate, "example.com/activate");
     assert_eq!(code.status, "Waiting for approval");
-    assert!(visit.asked.iter().any(|request| matches!(
-        request,
-        Request::QrCode { text, .. } if text.0 == "https://example.com/activate?code=K7Q2XMRT"
-    )));
+    let link = "https://example.com/activate?code=K7Q2XMRT";
+    assert_eq!(code.qr, crate::qr_code::qr_code(link));
 
     let visit = open(Sample::Expired);
     assert!(is_quiet(&visit));

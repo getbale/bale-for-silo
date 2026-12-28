@@ -25,8 +25,8 @@ use std::time::Duration;
 use ui::input::Action;
 
 pub use self::asked::Asked;
-use self::asked::{Link, Pin};
-use self::dialogs::{Answer, Dialog};
+use self::asked::Pin;
+use self::dialogs::Answer;
 pub use self::open::Asker;
 use self::open::{Open, What};
 use self::pin_pad::PinPad;
@@ -53,8 +53,6 @@ pub struct Overlays {
     open: Option<Open>,
     /// The host's focus is on the layer.
     has_focus: bool,
-    /// A link whose code the host is making ([`Step::MakeCode`]).
-    link: Option<(u64, Asker, Link)>,
     /// A menu whose place is asked for ([`Step::FindButton`]).
     waiting_menu: Option<menu::Waiting>,
     /// A card's menu that isn't open yet.
@@ -78,17 +76,12 @@ pub enum Event {
     },
     /// This page left the screen, or is about to.
     PageLeft(u64),
-    /// The page that this question of the host was for is gone.
+    /// The page that this question of the window was for is gone.
     QuestionLeft {
         number: u64,
     },
     /// The host's focus came to the layer or left it.
     HasFocus(bool),
-    /// The answer to [`Step::MakeCode`], as SVG.
-    Code {
-        number: u64,
-        svg: Option<String>,
-    },
     /// What came of [`Step::OpenDialog`] or [`Step::OpenMenu`].
     Drawn {
         number: u64,
@@ -230,7 +223,7 @@ pub enum Step {
         app: u64,
         told: Told,
     },
-    /// The answer to a question of the host.
+    /// The answer to a question of the window.
     Answer {
         number: u64,
         answer: Answer,
@@ -239,11 +232,6 @@ pub enum Step {
     AnswerSoon {
         number: u64,
         as_label: String,
-    },
-    /// Make a QR code of this address ([`Event::Code`]).
-    MakeCode {
-        number: u64,
-        address: String,
     },
     /// Get this picture ([`Event::Picture`]).
     Picture {
@@ -296,9 +284,8 @@ impl Overlays {
                 asked,
             } => self.asked(number, asker, asked),
             Event::PageLeft(app) => self.asker_left(Asker::Page(app), None),
-            Event::QuestionLeft { number } => self.asker_left(Asker::Host, Some(number)),
+            Event::QuestionLeft { number } => self.asker_left(Asker::Window, Some(number)),
             Event::HasFocus(has_focus) => self.focus_moved(has_focus),
-            Event::Code { number, svg } => self.code_made(number, svg),
             Event::Drawn { number, is_drawn } => self.drawn(number, is_drawn),
             Event::Focused {
                 number,
@@ -347,22 +334,7 @@ impl Overlays {
             Asked::CardMenu(entries) => self.show_card_menu(number, asker, entries),
             Asked::Status(text) => self.status.show(number, asker, text, self.window),
             Asked::ReadOn { title, text } => self.read_on(asker, title, text),
-            Asked::Link(link) => {
-                let address = link.address.clone();
-                self.link = Some((number, asker, link));
-                vec![Step::MakeCode { number, address }]
-            }
         }
-    }
-
-    /// There is nothing to show without a code.
-    fn code_made(&mut self, number: u64, svg: Option<String>) -> Vec<Step> {
-        let link = self.link.take_if(|(waiting, ..)| *waiting == number);
-        let (Some((_, asker, link)), Some(svg)) = (link, svg) else {
-            return Vec::new();
-        };
-        let dialog = Dialog::link(link.title, link.text, link.address, svg);
-        self.show_dialog(number, asker, dialog)
     }
 
     fn resize(&mut self, window: Window) -> Vec<Step> {

@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use bale_core::api::{Api, ApiError, Stop};
+use bale_core::catalog::wire::Date;
 use bale_core::session_memory::Memory;
 use bale_core::test_http::{Reply, TestServer};
 use bale_core::title_calls::{TitleArguments, Write};
@@ -24,7 +25,7 @@ use serde_json::json;
 use ui::input::Action;
 use ui::text_entry::{Field, Notice};
 
-use crate::host::{Attach, Menu, Request, Told};
+use crate::host::{Attach, Look, Menu, Request, Told};
 use crate::page::{self, Call, Page};
 use crate::text_fields::Change;
 
@@ -108,13 +109,21 @@ pub struct Visit<P: Page, S, L> {
     pub said: Vec<(Option<usize>, String)>,
 }
 
+pub fn day(date: &str) -> Date {
+    serde_json::from_value(json!(date)).unwrap()
+}
+
 pub fn attach() -> Attach {
-    let said = json!({ "today": "2026-12-26", "local_time": null, "artwork": null });
-    let mut attach: Attach = serde_json::from_value(said).unwrap();
-    attach.current = true;
-    attach.look.ratings = vec!["imdb".into()];
-    attach.audiobooks = true;
-    attach
+    let look = Look {
+        ratings: vec!["imdb".into()],
+        ..Look::default()
+    };
+    Attach {
+        current: true,
+        look,
+        audiobooks: true,
+        ..Attach::on(day("2026-12-26"))
+    }
 }
 
 impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S, L> {

@@ -1,14 +1,32 @@
+using System.Text.Json.Serialization;
+
 namespace Bale.Core.Settings;
 
-/// <summary>The console's caption font (UWP ClosedCaptionStyle, same order).</summary>
+/// <summary>The console's caption font (UWP ClosedCaptionStyle).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SystemCaptionFont>))]
 public enum SystemCaptionFont
 {
-    Default, MonospacedWithSerifs, ProportionalWithSerifs, MonospacedWithoutSerifs, ProportionalWithoutSerifs, Casual, Cursive,
-    SmallCapitals,
+    [JsonStringEnumMemberName("default")] Default,
+    [JsonStringEnumMemberName("monospaced_with_serifs")] MonospacedWithSerifs,
+    [JsonStringEnumMemberName("proportional_with_serifs")] ProportionalWithSerifs,
+    [JsonStringEnumMemberName("monospaced_without_serifs")] MonospacedWithoutSerifs,
+    [JsonStringEnumMemberName("proportional_without_serifs")] ProportionalWithoutSerifs,
+    [JsonStringEnumMemberName("casual")] Casual,
+    [JsonStringEnumMemberName("cursive")] Cursive,
+    [JsonStringEnumMemberName("small_capitals")] SmallCapitals,
 }
 
-/// <summary>The console's caption edge (UWP ClosedCaptionEdgeEffect, same order).</summary>
-public enum SystemCaptionEdge { Default, None, Raised, Depressed, Uniform, DropShadow }
+/// <summary>The console's caption edge (UWP ClosedCaptionEdgeEffect).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<SystemCaptionEdge>))]
+public enum SystemCaptionEdge
+{
+    [JsonStringEnumMemberName("default")] Default,
+    [JsonStringEnumMemberName("none")] None,
+    [JsonStringEnumMemberName("raised")] Raised,
+    [JsonStringEnumMemberName("depressed")] Depressed,
+    [JsonStringEnumMemberName("uniform")] Uniform,
+    [JsonStringEnumMemberName("drop_shadow")] DropShadow,
+}
 
 /// <summary>
 /// The console's own caption settings (Settings › Accessibility › Closed captions; UWP ClosedCaptionProperties), each

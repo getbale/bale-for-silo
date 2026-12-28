@@ -118,28 +118,6 @@ Gaussian sequence in `tables.c`. Ported files retain the original copyright noti
 2-Clause licence text; `native/bale-gpu/NOTICE` records their provenance. The wrapper applies grain
 only through the GPU shaders; the CPU port is kept as their test and self-check reference.
 
-## QRCoder
-
-Bale uses [QRCoder](https://github.com/codebude/QRCoder) 1.6.0 to generate the phone sign-in QR
-as PNG bytes, without System.Drawing. QRCoder is distributed under the MIT License.
-
-Copyright (c) 2013-2018 Raffael Herrmann
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
-associated documentation files (the "Software"), to deal in the Software without restriction,
-including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
-and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial
-portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
-LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
 ## windows-rs (Rust for Windows)
 
 Bale's native GPU/media layer (`native/bale-gpu`, shipped as `bale_gpu.dll`) and its Rust library (`bale_native.dll`,
@@ -179,6 +157,7 @@ crates (exact versions in `native/bale-native/Cargo.lock`):
 - `memchr` (Copyright (c) 2015 Andrew Gallant): dual-licensed Unlicense or MIT, used here under MIT.
 - `unicode-general-category` (Copyright YesLogic Pty. Ltd.): Apache-2.0. The Apache License 2.0 text
   is packaged as `Licenses/FFmpegInteropX.txt`; the crate ships no NOTICE file.
+- QR codes (sign-in with a phone, and the links in Settings): `qrcodegen` (Copyright (c) Project Nayuki): MIT.
 - Picture-cache keys use `sha2`, `digest`, `block-buffer`, `crypto-common` and `cpufeatures` (The RustCrypto
   Project Developers), `generic-array` (Bartłomiej Kamiński), `typenum` (Paho Lurie-Gregg),
   and `version_check` (Sergio Benitez). These crates are available under MIT or Apache-2.0 and used here under MIT.

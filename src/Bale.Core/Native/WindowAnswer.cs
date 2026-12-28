@@ -1,14 +1,12 @@
 using System.Buffers;
-using System.Globalization;
 using System.Text.Json;
-using Bale.Core.Browse;
 
 namespace Bale.Core.Native;
 
 /// <summary>
 /// What the host answers when the window that Rust draws in asks it something: what came of a call
-/// (native/bale-app/src/navigation/host.rs's <c>Answer</c>), and what a new page starts with (target.rs's <c>Facts</c>).
-/// How a page goes on screen is <see cref="AppPage.Attach"/>. The same samples hold both sides to it (AppWindowTests).
+/// (native/bale-app/src/navigation/host.rs's <c>Answer</c>), and whether a setting is kept. How a page goes on screen is
+/// <see cref="AppPage.Attach"/>. The same samples hold both sides to it (AppWindowTests).
 /// </summary>
 public static class WindowAnswer
 {
@@ -18,40 +16,12 @@ public static class WindowAnswer
     /// <summary>For a call that only says whether something is so, too.</summary>
     public static byte[] Done(bool isDone = true) => isDone ? Json(json => json.WriteBoolean("is_done", true)) : NotDone;
 
-    /// <summary>What the Calendar starts with.</summary>
-    /// <param name="filter">The view that was kept: following, trending or all.</param>
-    /// <param name="language">The viewer's.</param>
-    public static byte[] CalendarFacts(string? filter, CultureInfo language) => Json(json =>
+    /// <summary>Whether subtitles look as the console's captions (window/host.rs's <c>MatchedCaptions</c>).</summary>
+    /// <param name="isOn">What counts now, kept or not.</param>
+    public static byte[] MatchedCaptions(bool isKept, bool isOn) => Json(json =>
     {
-        json.WriteString("filter", filter);
-        json.WriteStartArray("languages");
-        foreach (var name in BaleCoreCalendarLocale.Names(language)) json.WriteStringValue(name);
-        json.WriteEndArray();
-    });
-
-    /// <summary>What a library's page starts with.</summary>
-    /// <param name="filter">The kept choices, as the page gave them.</param>
-    /// <param name="preserve">Whether the library keeps its choices.</param>
-    public static byte[] LibraryFacts(string? filter, bool preserve) => Json(json =>
-    {
-        json.WriteString("filter", filter);
-        json.WriteBoolean("preserve", preserve);
-    });
-
-    /// <summary>The network now (native/bale-core/src/connection_speed.rs's <c>Network</c>).</summary>
-    /// <param name="transport">wifi, ethernet, cellular or other.</param>
-    public static byte[] Network(bool isMetered, string transport) => Json(json =>
-    {
-        json.WriteBoolean("is_metered", isMetered);
-        json.WriteString("transport", transport);
-    });
-
-    /// <summary>The day of a moment on the viewer's calendar.</summary>
-    public static byte[] LocalDay(DateTimeOffset moment, TimeZoneInfo zone) => Json(json =>
-    {
-        var local = TimeZoneInfo.ConvertTime(moment, zone);
-        json.WriteNumber("month", local.Month);
-        json.WriteNumber("day", local.Day);
+        json.WriteBoolean("is_kept", isKept);
+        json.WriteBoolean("is_on", isOn);
     });
 
     private static byte[] Json(Action<Utf8JsonWriter> write)

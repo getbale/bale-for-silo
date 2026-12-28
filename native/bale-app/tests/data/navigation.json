@@ -1,9 +1,6 @@
 {
   "events": [
     { "event": "start" },
-    { "event": "sign_out_answered", "removes_server": null },
-    { "event": "sign_out_answered", "removes_server": true },
-    { "event": "leave_declined" },
     { "event": "play_ready", "page": 4 },
     { "event": "played", "series": null },
     { "event": "played", "series": { "series_id": "series", "episode_id": "episode", "season": 2, "finished": 7 } },
@@ -28,16 +25,9 @@
     { "is_done": true },
     {}
   ],
-  "facts": [
-    { "filter": "all", "languages": ["de-DE", "de"] },
-    { "filter": "{}", "preserve": true }
-  ],
   "calls": [
     { "call": "load_play", "page": 4, "content_id": "film", "library": null },
     { "call": "make_player", "page": 4, "play": { "content_id": "film", "library": null, "tracks": { "file_id": null, "edition_id": null, "audio_index": null, "subtitle_index": 1, "starts_over": false }, "start": 12.5, "is_exact": true, "episode_number_end": null } },
-    { "call": "shell_comes" },
-    { "call": "ask_to_leave" },
-    { "call": "ask_to_sign_out" },
-    { "call": "close_question" }
+    { "call": "shell_comes" }
   ]
 }

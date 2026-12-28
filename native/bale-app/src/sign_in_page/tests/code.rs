@@ -7,6 +7,7 @@ use ui::icon::Icon;
 use ui::signin_content::{Code, Gap};
 
 use super::*;
+use crate::qr_code::qr_code;
 
 const START: &str = "/api/v2/auth/device/start";
 const POLL: &str = "/api/v2/auth/device/poll";
@@ -39,7 +40,7 @@ fn next_code(visit: &Visit, device: &str) {
 
 #[test]
 fn it_shows_the_code_and_where_it_goes() {
-    let mut visit = login();
+    let visit = login();
     let host = visit.server.base.strip_prefix("http://").unwrap();
     let not_encrypted = format!("! {host}, Not encrypted");
     assert_eq!(
@@ -63,9 +64,10 @@ fn it_shows_the_code_and_where_it_goes() {
     assert_eq!(visit.screen.focused(), PASSWORD_BUTTON);
     assert!(visit.fields.is_empty());
 
-    let mut code = Code {
-        qr: None,
-        waiting: true,
+    let link = "https://silo.example/activate?code=4821-7730";
+    let code = Code {
+        qr: qr_code(link),
+        waiting: false,
         fallback: None,
         code: "4821\u{2002}7730".into(),
         activate: "silo.example/activate".into(),
@@ -76,39 +78,21 @@ fn it_shows_the_code_and_where_it_goes() {
         qr_name: "Scan to sign in on your phone".into(),
     };
     assert_eq!(*visit.code(), code);
-    let Some(Request::QrCode { ticket, text }) = visit.asked.last() else {
-        panic!("{:?}", visit.asked);
-    };
-    assert_eq!(text.0, "https://silo.example/activate?code=4821-7730");
-    let svg = Some("<svg/>".to_owned());
-    visit.told(Told::QrCode {
-        ticket: *ticket,
-        svg: svg.clone(),
-    });
-    code.qr = svg;
-    code.waiting = false;
-    assert_eq!(*visit.code(), code);
 }
 
 #[test]
 fn a_code_without_a_picture_is_typed() {
-    let mut visit = login();
-    let Some(Request::QrCode { ticket, .. }) = visit.asked.last() else {
-        panic!("{:?}", visit.asked);
-    };
-    let ticket = *ticket;
-    // Another code's picture is not for this one.
-    visit.told(Told::QrCode {
-        ticket: ticket - 1,
-        svg: Some("<svg/>".into()),
-    });
-    assert!(visit.code().qr.is_none() && visit.code().waiting);
-    visit.told(Told::QrCode { ticket, svg: None });
+    let mut server = Silo::default();
+    // Longer than any picture holds.
+    let link = format!("https://silo.example/{}", "a".repeat(3000));
+    server.code.1["verification_uri_complete"] = json!(link);
+    let visit = sign_in(Opens::Login, server);
+    let code = visit.code();
+    assert!(code.qr.is_none() && !code.waiting);
     assert_eq!(
-        visit.code().fallback.as_deref(),
+        code.fallback.as_deref(),
         Some("Use the address\nand code below")
     );
-    assert!(!visit.code().waiting);
 }
 
 #[test]
@@ -116,10 +100,7 @@ fn a_server_without_a_complete_link_has_its_address_in_the_picture() {
     let mut server = Silo::default();
     server.code.1["verification_uri_complete"] = json!(" ");
     let visit = sign_in(Opens::Login, server);
-    let last = visit.asked.last();
-    assert!(
-        matches!(last, Some(Request::QrCode { text, .. }) if text.0 == "https://silo.example/activate")
-    );
+    assert_eq!(visit.code().qr, qr_code("https://silo.example/activate"));
 }
 
 #[test]

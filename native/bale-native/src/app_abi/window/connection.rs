@@ -1,18 +1,18 @@
 //! The connection to the server as the window has it: [`ConnectionSpeed`] says when it is read and tested, each time on a thread
-//! of its own. The host says what the system knows of the network and when a film is there, and its player goes by what is known
-//! here. Settings shows it.
+//! of its own. The host says when a film is there, and its player goes by what is known here. Settings shows it.
 
 use std::sync::OnceLock;
 
 use bale_app::host::{Connection, Request, Told};
 use bale_app::navigation::target::Target;
-use bale_app::window::host::{Ask, LocalDay};
+use bale_app::window::host::Ask;
 use bale_core::connection_speed::{App, ConnectionSpeed, Known, Network, Whose, Why};
 use ui::log;
 use ui::win::UiThread;
 
-use super::{answer, ask, coming_back, guarded, run, session, way, with};
+use super::{ask, coming_back, guarded, run, session, way, with};
 use crate::abi::app_abi::{calls, tell};
+use crate::console;
 
 static SPEED: OnceLock<(ConnectionSpeed, UiThread)> = OnceLock::new();
 
@@ -90,7 +90,8 @@ fn beside(what: &str, work: impl FnOnce(&ConnectionSpeed, Network) + Send + 'sta
 
 /// A network that the system says nothing of isn't metered.
 fn network() -> Network {
-    answer(&Ask::Network).unwrap_or_default()
+    let console = console::here();
+    console.map(console::Console::network).unwrap_or_default()
 }
 
 // ---- Who hears of it
@@ -125,9 +126,9 @@ pub fn shown() -> Connection {
 fn shown_of(known: &Known) -> Connection {
     let state = known.state.as_ref();
     let learned_at = state.and_then(|state| state.limit_learned_at());
-    let day = learned_at.and_then(|time| answer::<LocalDay>(&Ask::LocalDay { time }));
+    let day = learned_at.and_then(|time| console::here()?.month_and_day(time));
     Connection {
-        state: state.map(|state| state.shown(day.map(|day| (day.month, day.day)))),
+        state: state.map(|state| state.shown(day)),
         offered: known.schedule.is_some(),
         metered: known.is_metered,
         is_testing: known.is_testing,

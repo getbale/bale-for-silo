@@ -1,28 +1,22 @@
-using System.Globalization;
 using System.Text.Json;
 using Bale.Core;
-using Bale.Core.Browse;
 using Bale.Core.Native;
-using Bale.Core.Settings;
 using Bale.Xbox.Controls;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The host's side of a page while it is on screen, the shell's too: what it gets of this Xbox, and what it asks for that only the
-/// app can do (host.rs's <c>Request</c>). What it shows, reads and opens is native/bale-app's. What a kind of page asks for has a
-/// file of its own.
+/// The host's side of a page while it is on screen, the shell's too: what it gets of the settings that the player reads, what a
+/// screen reader reads of it, and the player that it starts (host.rs's <c>Request</c>). What it shows, reads, keeps and opens is
+/// native/bale-app's.
 /// </summary>
 internal sealed partial class HostedPage
 {
     private readonly PagesElement _element;
     private readonly HashSet<string> _parts;
-    private readonly LibraryBrowseSettings? _library;
     /// <summary>Null for a page that is nobody's: whoever is signed in can change under it.</summary>
     private readonly SiloClient? _client;
     private readonly string? _profile;
-    /// <summary>Whose settings the page was given as the known ones (PlaybackSettingsFeed.KnownArtwork).</summary>
-    private int _artworkGeneration;
 
     /// <param name="wanted">window/host.rs's <c>Wanted</c>.</param>
     internal HostedPage(JsonElement wanted, PagesElement element)
@@ -31,10 +25,8 @@ internal sealed partial class HostedPage
         Page = new AppPage(wanted.GetProperty("page").GetUInt64());
         _parts = wanted.GetProperty("parts").EnumerateArray().Select(part => part.GetString()!).ToHashSet(StringComparer.Ordinal);
         Kind = Text(wanted, "kind")!;
-        if (_parts.Contains("accent_text")) _client = Session.Client;
+        if (_parts.Contains("viewer")) _client = Session.Client;
         _profile = _client?.ProfileId;
-        if (_client is { } client && wanted.GetProperty("library") is { ValueKind: JsonValueKind.Object } library)
-            _library = new LibraryBrowseSettings(client, Text(library, "library_id")!, Text(library, "media_type"));
     }
 
     internal AppPage Page { get; }
@@ -56,22 +48,10 @@ internal sealed partial class HostedPage
 
     // ---- On and off the screen
 
-    /// <summary>What the page starts with, and hears of from now on.</summary>
-    internal byte[] Attach()
-    {
-        var today = DateTime.Today;
-        KnownArtwork? artwork = null;
-        if (_client is { } reader && _parts.Contains("artwork"))
-        {
-            artwork = reader.Settings.KnownArtwork();
-            _artworkGeneration = artwork.Generation;
-        }
-        return AppPage.Attach(_parts.Contains("accent_text") ? RustUi.AccentTextArgb() : 0, ProfileAccent.Mark, NumberFormatInfo.CurrentInfo,
-            DateOnly.FromDateTime(today), time: _parts.Contains("local_time") ? LocalTime.Of(TimeZoneInfo.Local, CultureInfo.CurrentUICulture.DateTimeFormat) : null,
-            artwork: artwork, playback: IsTitle && _client is { } player ? Playback(player) : null,
-            tomorrow: _parts.Contains("tomorrow") ? new DateTimeOffset(today.AddDays(1)).ToUnixTimeSeconds() : null,
-            xbox: IsSettings && _client is { } setter ? OnThisXboxOf(setter) : null);
-    }
+    /// <summary>What the player's side knows of what the page starts with. The rest is Rust's.</summary>
+    internal byte[] Attach() => AppPage.Attach(
+        playback: IsTitle && _client is { } player ? Playback(player) : null,
+        settings: IsSettings && _client is { } setter ? PlayerSettingsOf(setter) : null);
 
     internal void Close()
     {
@@ -91,7 +71,7 @@ internal sealed partial class HostedPage
             if (isOnScreen && isCurrent) OnShellRequest(what, request);
             return;
         }
-        if (OnReadingRequest(what, request) || OnAnyRequest(what, request) || OnSignInRequest(what, request, isOnScreen)) return;
+        if (OnReadingRequest(what, request)) return;
         if (isOnScreen && isCurrent && OnTitleRequest(what, request)) return;
         if (IsSettings) OnSettingsRequest(what, request, isCurrent);
     }
@@ -134,31 +114,6 @@ internal sealed partial class HostedPage
             case "focused_field":
                 _element.Page.FieldFocused(Text(request, "name")!, Text(request, "text")!, Is(request, "is_password"),
                     Is(request, "takes_text") ? value => Page.Tell("field_text", json => json.WriteString("text", value)) : null);
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    /// <summary>What counts whether or not the page is still on screen.</summary>
-    private bool OnAnyRequest(string? what, JsonElement request)
-    {
-        switch (what)
-        {
-            case "save_setting" when Text(request, "setting") == "calendar_filter":
-                StoredSettings.CalendarFilter = Text(request, "value");
-                return true;
-            case "keep_artwork":
-                _client?.Settings.KeepArtwork(_artworkGeneration, request.GetProperty("artwork"));
-                return true;
-            case "save_filter":
-                _library?.Save(request.GetProperty("filter").GetRawText());
-                return true;
-            case "preserve":
-                _library?.SetPreserve(Is(request, "on"), request.GetProperty("filter").GetRawText());
-                return true;
-            case "day":
-                Page.TellDay(Text(request, "time")!);
                 return true;
             default:
                 return false;

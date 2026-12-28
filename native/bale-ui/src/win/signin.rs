@@ -1125,8 +1125,8 @@ impl SignInView {
                 let white = self.gfx.fill(color::PRIMARY, frame, frame)?;
                 white.SetClip(&self.gfx.rounded_clip(frame, frame, px(6.0 * u))?)?;
                 box_.Children()?.InsertAtTop(&white)?;
-                if let Some(svg) = &code.qr {
-                    let image = self.gfx.svg(svg.as_bytes(), side as u32)?;
+                if let Some(qr) = &code.qr {
+                    let image = self.gfx.qr_code(qr, side as u32)?;
                     image.place(frame_pad, frame_pad)?;
                     box_.Children()?.InsertAtTop(&image.visual)?;
                     drawn.push(image);

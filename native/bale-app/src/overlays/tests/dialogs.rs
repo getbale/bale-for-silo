@@ -1,9 +1,11 @@
+use bale_core::saved_servers::SavedServerState;
 use ui::dialog::{Content, Reader};
 use ui::input::Action;
 
 use super::*;
 use crate::host::Button;
 use crate::overlays::layout::TOKENS;
+use crate::test_visit::saved::household;
 
 fn question(first: Button, alternative: Option<&'static str>, scrolls: bool) -> Request {
     Request::Question {
@@ -102,7 +104,7 @@ fn back(layer: &mut Overlays, key: i32) -> Vec<Step> {
 }
 
 fn opens_leave(layer: &mut Overlays) -> (u64, Content) {
-    let (number, steps) = asks_as(layer, Asker::Host, Asked::Dialog(Dialog::leave()));
+    let (number, steps) = asks_as(layer, Asker::Window, Asked::Dialog(Dialog::leave()));
     let content = opened(steps);
     is_drawn(layer, number, "Leave Bale?");
     (number, content)
@@ -202,13 +204,41 @@ fn the_reader_leaves_out_what_is_blank() {
 
 #[test]
 fn a_question_without_a_text_has_no_line_for_it() {
-    let mut layer = layer();
-    let dialog = Dialog::sign_out("Sign out?".into(), " ".into(), "Sign out".into());
-    let (_, steps) = asks_as(&mut layer, Asker::Host, Asked::Dialog(dialog));
-    let content = opened(steps);
+    let mut wordless = plain_question();
+    if let Request::Question { text, .. } = &mut wordless {
+        " ".clone_into(text);
+    }
+    let (_, content) = opens(&mut layer(), wordless);
     assert_eq!(content.message, None);
-    assert_eq!(labels(&content), [("Cancel", false), ("Sign out", true)]);
+    assert_eq!(labels(&content), [("Cancel", false), ("Remove", true)]);
     assert_eq!(content.focus, 0);
+}
+
+#[test]
+fn signing_out_says_whose_account_and_what_goes_with_it() {
+    let asks = |saved: &SavedServerState| {
+        let mut layer = layer();
+        let dialog = Asked::Dialog(Dialog::sign_out(saved));
+        let content = opened(asks_as(&mut layer, Asker::Window, dialog).1);
+        assert_eq!(labels(&content), [("Cancel", false), ("Sign out", true)]);
+        assert_eq!(content.focus, 0);
+        (content.title, content.message.unwrap())
+    };
+    let alone =
+        "This account and its settings will be removed from this Xbox, along with its server.";
+    let account = "This account and its settings will be removed from this Xbox.";
+    let mut saved = household();
+    assert_eq!(asks(&saved), ("Sign out of sam?".into(), account.into()));
+    saved.active_server_id = Some("second".into());
+    saved.active_account_id = Some("alex".into());
+    assert_eq!(asks(&saved), ("Sign out of alex?".into(), alone.into()));
+    // Nobody is signed in to the open server.
+    saved.active_account_id = None;
+    assert_eq!(asks(&saved), ("Sign out?".into(), account.into()));
+    saved.accounts.retain(|account| account.id != "alex");
+    assert_eq!(asks(&saved), ("Sign out?".into(), alone.into()));
+    let nothing = SavedServerState::default();
+    assert_eq!(asks(&nothing), ("Sign out?".into(), account.into()));
 }
 
 #[test]
@@ -440,14 +470,11 @@ fn what_is_open_already_does_not_open_again() {
     let mut read = layer();
     opens(&mut read, reader("Text"));
     assert_eq!(asks(&mut read, PAGE, reader("Text")).1, []);
-    for dialog in [
-        Dialog::leave(),
-        Dialog::sign_out("Sign out?".into(), String::new(), "Sign out".into()),
-    ] {
+    for dialog in [Dialog::leave(), Dialog::sign_out(&household())] {
         let mut layer = layer();
-        let first = asks_as(&mut layer, Asker::Host, Asked::Dialog(dialog.clone()));
+        let first = asks_as(&mut layer, Asker::Window, Asked::Dialog(dialog.clone()));
         opened(first.1);
-        let again = asks_as(&mut layer, Asker::Host, Asked::Dialog(dialog));
+        let again = asks_as(&mut layer, Asker::Window, Asked::Dialog(dialog));
         assert_eq!(again.1, []);
     }
 }
@@ -485,40 +512,23 @@ fn the_open_reader_reads_on_with_another_text() {
 // ---- The link
 
 #[test]
-fn a_link_opens_once_its_code_is_made() {
-    let mut layer = layer();
-    let (number, steps) = asks(&mut layer, PAGE, link());
-    let address = "https://example.org/privacy".to_owned();
-    assert_eq!(steps, [Step::MakeCode { number, address }]);
-    let svg = Some("<svg/>".into());
-    let content = opened(layer.step(Event::Code { number, svg }));
+fn a_link_is_there_with_its_code() {
+    let (_, content) = opens(&mut layer(), link());
+    assert_eq!(content.title, "Privacy Policy");
     assert_eq!(labels(&content), [("Done", false), ("Open in Edge", false)]);
     assert_eq!(content.focus, 0);
     let qr = content.qr.unwrap();
-    assert_eq!(
-        (qr.svg.as_str(), qr.address.as_str()),
-        ("<svg/>", "https://example.org/privacy")
-    );
+    let address = "https://example.org/privacy";
+    assert_eq!(qr.address, address);
+    assert_eq!(Some(qr.code), crate::qr_code::qr_code(address));
     assert_eq!((qr.frame, qr.radius, qr.pad), (160.0, 12.0, 8.0));
     assert_eq!((qr.address_width, qr.gap), (320.0, 10.0));
-    let svg = Some("<svg/>".into());
-    assert_eq!(layer.step(Event::Code { number, svg }), [], "only once");
-}
-
-#[test]
-fn without_a_code_there_is_no_link_dialog() {
-    let mut layer = layer();
-    let (number, _) = asks(&mut layer, PAGE, link());
-    assert_eq!(layer.step(Event::Code { number, svg: None }), []);
-    assert!(!layer.is_open());
 }
 
 #[test]
 fn a_link_stays_until_a_browser_has_it() {
     let mut layer = layer();
     let (number, _) = asks(&mut layer, PAGE, link());
-    let svg = Some("<svg/>".into());
-    layer.step(Event::Code { number, svg });
     is_drawn(&mut layer, number, "Privacy Policy");
     let address = "https://example.org/privacy".to_owned();
     let launch = [Step::OpenLink { number, address }];
@@ -545,7 +555,7 @@ fn a_dialog_goes_with_its_page_without_an_answer() {
 }
 
 #[test]
-fn a_question_of_the_host_goes_when_its_page_does() {
+fn a_question_of_the_window_goes_when_its_page_does() {
     let mut layer = layer();
     let (number, _) = opens_leave(&mut layer);
     assert_eq!(layer.step(Event::PageLeft(PAGE)), []);
@@ -598,12 +608,9 @@ fn the_safe_answer_leaves_what_was_asked_since_alone() {
 fn nothing_that_changes_something_is_ever_the_safe_answer() {
     let dialogs = [
         (Dialog::leave(), "Stay"),
+        (Dialog::sign_out(&household()), "Cancel"),
         (
-            Dialog::sign_out("Sign out?".into(), String::new(), "Sign out".into()),
-            "Cancel",
-        ),
-        (
-            Dialog::link("Link".into(), String::new(), String::new(), String::new()),
+            Dialog::link("Link".into(), String::new(), String::new()),
             "Done",
         ),
     ];

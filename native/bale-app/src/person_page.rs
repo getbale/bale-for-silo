@@ -11,6 +11,7 @@ use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::catalog::wire::Date;
 use bale_core::grid_calls::{self, Cards, Profile, Source};
 use bale_core::page_calls::Widths;
+use bale_core::region_formats::Grouping;
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
 use ui::grid_content::{self, More, State};
@@ -19,7 +20,6 @@ use crate::card_grid::{self, CardGrid, Draw, Place};
 use crate::card_menu::flags::{CardAnswer, CardCall, FlagMenu, HasFlagMenu, Subject};
 use crate::host::{Attach, Request, Told};
 use crate::media::Media;
-use crate::number::Grouping;
 use crate::page::{self, Page};
 
 pub type Event = page::Event<grid_content::Event, Call>;

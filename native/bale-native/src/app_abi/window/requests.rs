@@ -1,14 +1,20 @@
-//! What the pages ask for: some of it leads to another page, some is about the window, and the rest is the host's to do.
+//! What the pages ask for: some of it leads to another page, some is about the window, the session or this Xbox, and what a
+//! screen reader reads and the player needs is the host's to do.
 
 use std::sync::Arc;
 
-use bale_app::host::Request;
+use bale_app::host::{Request, Told};
+use bale_app::navigation::target::Target;
 use bale_app::navigation::{Event, Navigation};
 use bale_app::session_calls::{self, From};
 use bale_app::window::host::{Ask, is_for_reading};
 
-use super::{ask, connection, guarded, happen, screens, session, this_xbox, way};
-use crate::abi::app_abi::run;
+use super::{
+    ask, colours, connection, guarded, happen, kept_settings, log_refused, screens, session,
+    this_xbox, way,
+};
+use crate::abi::app_abi::{run, tell};
+use crate::console;
 
 /// A page has asked for this, as it was drawn as `handle`. Its visit may be over by now.
 pub fn asked(app: u64, handle: u64, request: Arc<Request>) {
@@ -45,7 +51,15 @@ fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
     let is_current = is_current.unwrap_or_default();
     if connection::does(app, is_current, &request)
         || this_xbox::does(app, is_on_screen, is_current, &request)
+        || kept_settings::does(app, is_current, &request)
     {
+        return;
+    }
+    if let Request::Link { url } = &*request {
+        let is_title = way(|way| matches!(way.target(app), Some(Target::Title(_))));
+        if is_on_screen && is_current && is_title == Some(true) {
+            open_link(app, url);
+        }
         return;
     }
     ask(&Ask::Request {
@@ -76,6 +90,26 @@ fn does(app: u64, handle: u64, is_on_screen: bool, request: &Request) -> bool {
         return false;
     };
     let is_done = session::finish(done).is_done;
-    // The host has the colours of the server that the page is about now.
-    !(is_done && matches!(request, Request::Connect { .. }))
+    if is_done && is_on_screen && matches!(request, Request::Connect { .. }) {
+        // The server is the open one by now: its colours count.
+        match colours::look(true) {
+            Ok(look) => tell(app, Told::Look(Box::new(look))),
+            Err(error) => log_refused(error),
+        }
+    }
+    true
+}
+
+/// A trailer goes to the app that opens its link, which is never logged. The page says when there is none.
+fn open_link(app: u64, url: &str) {
+    let Some(console) = console::here() else {
+        return;
+    };
+    console.open_link(url, move |opened| {
+        if let Err(code) = opened {
+            console.log(&format!("Rust page: link hr=0x{code:08X}"));
+        }
+        let opened = opened.unwrap_or_default();
+        tell(app, Told::Link { opened });
+    });
 }

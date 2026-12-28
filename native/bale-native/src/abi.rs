@@ -74,7 +74,7 @@ mod console_abi;
 mod film_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 114;
+const ABI_VERSION: u32 = 115;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -431,6 +431,9 @@ unsafe fn open_page(
         });
         match ground.and_then(|ground| open_on(&ground, place, make)) {
             Ok(opened) => {
+                if let Some(argb) = app_abi::highlight() {
+                    set_accent(opened, argb);
+                }
                 // SAFETY: checked non-null; writable as the caller promises.
                 unsafe { handle.write(opened) };
                 OK
@@ -844,13 +847,23 @@ pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
     })
 }
 
-/// The viewer's accent (0xAARRGGBB, made opaque): the page draws its accent parts with it from now on and repaints
-/// them when it changed. Until the first call a page uses `color::ACCENT_FALLBACK`.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_set_accent(handle: u64, argb: u32) -> i32 {
+/// The accent of the viewer who is here (0xAARRGGBB, made opaque), or high contrast's colour: the page draws its focus and marks
+/// with it from now on. Until the first call a page uses `color::ACCENT_FALLBACK`.
+fn set_accent(handle: u64, argb: u32) {
     page(handle, "accent", |open| {
         either(open, "accent", |view| view.set_accent(argb))
-    })
+    });
+}
+
+/// The same for everything that is open, the player's layer too.
+fn set_highlight(argb: u32) {
+    let handles = STATE.with_borrow(|state| {
+        let open = [&state.open, &state.shell].into_iter().flatten();
+        open.map(|open| open.handle).collect::<Vec<_>>()
+    });
+    for handle in handles {
+        set_accent(handle, argb);
+    }
 }
 
 #[unsafe(no_mangle)]

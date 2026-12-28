@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use bale_core::calendar_calls::Offsets;
 use bale_core::calendar_calls::clock::Region as Clock;
 use bale_core::calendar_view::{Civil, civil};
+use bale_core::catalog::wire::Date;
 use bale_core::region_formats::{self, Grouping, Locale};
 use bale_core::time_zone::TimeZone;
 
@@ -68,6 +69,17 @@ impl Console {
     /// The day it is, counted from 1970-01-01.
     pub fn today(&self) -> i64 {
         self.zone().day_at(self.system.region().unix_ms())
+    }
+
+    /// The same day by its date.
+    pub fn date(&self, day: i64) -> Date {
+        let day = i32::try_from(day + UNIX_DAY).unwrap_or_default();
+        let Civil { year, month, day } = civil(day);
+        Date {
+            year: year.into(),
+            month: month.try_into().unwrap_or(1),
+            day: day.try_into().unwrap_or(1),
+        }
     }
 
     /// When this day begins, in Unix seconds.

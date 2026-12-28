@@ -19,6 +19,7 @@ use bale_core::catalog::card::Card;
 use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::grid_calls::Browse;
+use bale_core::region_formats::Grouping;
 use bale_core::title_calls::TitleArguments;
 use ui::grid_content::{self, More, State};
 
@@ -31,7 +32,6 @@ use crate::card_grid::{self, CardGrid, Draw, Place};
 use crate::card_menu::flags::{CardAnswer, CardCall, FlagMenu, HasFlagMenu, Subject};
 use crate::failure_text::failure_text;
 use crate::host::{Attach, Request, Told};
-use crate::number::Grouping;
 use crate::page::{Page, Tickets};
 
 /// What a page starts with.

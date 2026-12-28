@@ -1,32 +1,23 @@
-//! What Settings shows and this Xbox keeps itself, or finds out itself: the host has it, not the server.
+//! What Settings shows and this Xbox keeps or finds out itself, not the server.
 
 use bale_core::connection_settings::ConnectionStateInput;
 pub use bale_core::connection_speed::Notice as SpeedNotice;
+use bale_core::system_captions::{CaptionEdge, SystemCaptions, SystemFont};
 use bale_core::viewer_settings::AskMode;
-use serde::Deserialize;
 
 /// For the page that shows it, as it goes on screen.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct OnThisXbox {
-    /// The server's own name, or that of its address. Not from the host, like the others that the session knows
-    /// ([`crate::in_session::household::attach`]).
-    #[serde(skip)]
+    /// The server's own name, or that of its address.
     pub server_name: String,
-    #[serde(skip)]
     pub server_address: String,
-    #[serde(skip)]
     pub app_version: String,
-    #[serde(skip)]
     pub profile_name: Option<String>,
     /// The account's name as the server last gave it, and as it was saved.
-    #[serde(skip)]
     pub username: Option<String>,
-    #[serde(skip)]
     pub saved_username: Option<String>,
     /// Bale starts with the last profile.
     pub opens_last_profile: bool,
-    /// Not from the host either.
-    #[serde(skip)]
     pub hardware_decoding: DecodingMode,
     pub sdr_white_nits: i32,
     /// Subtitles are drawn as [`Self::xbox_captions`] has it.
@@ -39,8 +30,6 @@ pub struct OnThisXbox {
     pub accent: Option<String>,
     /// The server's accent, or Bale's when it has none.
     pub server_accent: String,
-    /// Not from the host either.
-    #[serde(skip)]
     pub connection: Connection,
 }
 
@@ -64,7 +53,7 @@ pub struct Connection {
 }
 
 /// The console's own caption settings (Accessibility › Closed captions). None: the system leaves it to the app.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CaptionStyle {
     /// #rrggbb.
     pub font_color: Option<String>,
@@ -80,12 +69,36 @@ pub struct CaptionStyle {
 }
 
 /// The console's fonts for which Bale has one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptionFont {
     SansSerif,
     Serif,
     Monospace,
+}
+
+impl From<SystemCaptions> for CaptionStyle {
+    fn from(system: SystemCaptions) -> Self {
+        let font = match system.font {
+            SystemFont::MonospacedWithSerifs | SystemFont::MonospacedWithoutSerifs => {
+                Some(CaptionFont::Monospace)
+            }
+            SystemFont::ProportionalWithSerifs => Some(CaptionFont::Serif),
+            SystemFont::ProportionalWithoutSerifs => Some(CaptionFont::SansSerif),
+            SystemFont::Default
+            | SystemFont::Casual
+            | SystemFont::Cursive
+            | SystemFont::SmallCapitals => None,
+        };
+        Self {
+            font_color: system.font_color,
+            font_opacity: system.font_opacity,
+            font_scale: system.font_scale,
+            font,
+            has_outline: system.edge == CaptionEdge::Uniform,
+            background_color: system.background_color,
+            background_opacity: system.background_opacity,
+        }
+    }
 }
 
 impl DecodingMode {

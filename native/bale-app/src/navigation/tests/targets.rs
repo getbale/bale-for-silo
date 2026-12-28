@@ -1,7 +1,5 @@
 //! What each page starts with, and what is told apart of it.
 
-use serde_json::json;
-
 use super::super::target::{Facts, Needs};
 use super::*;
 use crate::grid_page::source::Source;
@@ -104,14 +102,13 @@ fn some_pages_differ() {
 }
 
 #[test]
-fn some_need_what_only_the_host_knows() {
+fn some_need_what_this_xbox_keeps() {
     let needs: Vec<_> = every_page().iter().filter_map(Target::needs).collect();
     assert_eq!(needs, [Needs::Calendar]);
-    assert_eq!(json!(needs[0]), json!({ "of": "calendar" }));
 }
 
 #[test]
-fn the_pages_start_with_what_opened_them_and_with_the_hosts_facts() {
+fn the_pages_start_with_what_opened_them_and_with_the_facts() {
     let facts = Facts {
         filter: Some("{}".to_owned()),
         preserve: true,

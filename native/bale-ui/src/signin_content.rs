@@ -2,6 +2,7 @@
 //! draws it.
 
 use crate::icon::Icon;
+use crate::qr::QrCode;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Gap {
@@ -103,8 +104,7 @@ pub struct Card {
 /// pairing line under all of it, with the small wait mark before it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Code {
-    /// The QR as SVG (dark modules on a clear field).
-    pub qr: Option<String>,
+    pub qr: Option<QrCode>,
     /// No QR yet: the dark wait mark in the frame.
     pub waiting: bool,
     /// The QR failed: this line in the frame instead.

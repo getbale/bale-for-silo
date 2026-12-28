@@ -34,11 +34,47 @@ const SETTLE: Duration = Duration::from_secs(4);
 const USUAL_WAIT_MS: i64 = 30_000;
 
 /// What the system says of the network at the moment.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Network {
     /// What is sent costs money, or may.
     pub is_metered: bool,
     pub transport: Transport,
+}
+
+/// What Windows says of the connection to the internet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Link {
+    /// Its cost is a fixed or a variable one.
+    pub is_limited: bool,
+    pub is_roaming: bool,
+    pub is_over_limit: bool,
+    pub is_wifi: bool,
+    pub is_cellular: bool,
+    /// The adapter's kind, by IANA's number. None: it has no adapter.
+    pub adapter: Option<u32>,
+}
+
+impl From<Link> for Network {
+    fn from(link: Link) -> Self {
+        /// IANA's `ethernetCsmacd`.
+        const ETHERNET: u32 = 6;
+        let transport = if link.is_wifi {
+            Transport::Wifi
+        } else if link.is_cellular {
+            Transport::Cellular
+        } else if link.adapter == Some(ETHERNET) {
+            Transport::Ethernet
+        } else {
+            Transport::Other
+        };
+        Self {
+            is_metered: link.is_limited
+                || link.is_roaming
+                || link.is_over_limit
+                || link.is_cellular,
+            transport,
+        }
+    }
 }
 
 /// As the server gets it with a result.

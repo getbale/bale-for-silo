@@ -268,7 +268,6 @@ impl SignInPage {
             Told::ServersFound { servers } => self.take_found(servers),
             Told::ServerReady(server) => self.server_ready(server),
             Told::ServerRefused => self.server_refused(),
-            Told::QrCode { ticket, svg } => self.take_qr(ticket, svg),
             Told::SignInKept { is_kept } => self.take_kept(is_kept),
             Told::Confirmed => self.consented(),
             Told::Dismissed => self.refused_consent(),

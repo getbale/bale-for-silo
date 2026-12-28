@@ -8,6 +8,7 @@ mod rows;
 use std::convert::Infallible;
 
 use bale_core::api::{Api, ApiError};
+use bale_core::region_formats::Grouping;
 use bale_core::saved_servers::SavedServerState;
 use bale_core::session_memory::Memory;
 use ui::input::Action;
@@ -17,7 +18,6 @@ use self::questions::Question;
 use self::rows::{RowId, Shown};
 use crate::drawn_focus::DrawnFocus;
 use crate::host::{Attach, Request, Told};
-use crate::number::Grouping;
 use crate::page::{self, Page};
 use crate::saved_accounts::CANT_CHANGE;
 use crate::settings_page::Draw;

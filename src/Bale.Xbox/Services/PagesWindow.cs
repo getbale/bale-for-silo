@@ -28,7 +28,6 @@ internal static unsafe partial class PagesWindow
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_tell(byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_back();
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_size(float width, float height, float scale);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_colours(uint highlight, uint backdrop);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_open_again();
 
     // From the back to the front.
@@ -53,8 +52,6 @@ internal static unsafe partial class PagesWindow
         Put(_element, ElementLayer);
         Put(OverlayLayer.Create(_element), OverlaysLayer);
         _root.SizeChanged += (_, _) => OnSize();
-        RustUi.AccentChanged += TellColours;
-        RustUi.HookAccent();
         return _root;
     }
 
@@ -150,17 +147,6 @@ internal static unsafe partial class PagesWindow
 
     /// <summary>Back, wherever it comes from. False: nothing has a use for it, and Bale is to close.</summary>
     internal static bool GoBack() => _isOpen && bale_app_window_back() != 0;
-
-    // ---- Colours
-
-    /// <summary>
-    /// The viewer's accent (ProfileAccent: Settings › Appearance › Accent colour) or high contrast's system colour (ui-tokens "Xbox
-    /// high contrast on") is another one: also for what is on screen.
-    /// </summary>
-    private static void TellColours()
-    {
-        if (_isOpen) bale_app_window_colours(RustUi.AccentArgb(), ProfileAccent.Backdrop);
-    }
 
     private static void Check(string what, int hr)
     {

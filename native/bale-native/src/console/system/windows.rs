@@ -1,23 +1,35 @@
 //! [`System`] on the Xbox.
 
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
 use bale_core::app_storage::{self, device};
 use bale_core::client_identity::DeviceFacts;
+use bale_core::connection_speed::Link;
 use bale_core::evidence::VersionMatch;
 use bale_core::hardware::Report;
 use bale_core::models::DisplayMode;
+use bale_core::system_captions::CaptionProperties;
 use ui::win::{UiThread, ms_since_process_start};
 use windows::ApplicationModel::Package;
-use windows::Foundation::TypedEventHandler;
+use windows::Foundation::{TypedEventHandler, Uri};
 use windows::Media::Devices::MediaDevice;
 use windows::Security::ExchangeActiveSyncProvisioning::EasClientDeviceInformation;
+use windows::Storage::ApplicationData;
+use windows::System::Launcher;
 use windows::System::Profile::AnalyticsInfo;
 use windows::Win32::System::Threading::{
     GetCurrentThread, IsProcessorFeaturePresent, PF_AVX2_INSTRUCTIONS_AVAILABLE, SetThreadPriority,
     THREAD_PRIORITY_BELOW_NORMAL,
 };
+use windows_core::HSTRING;
+use windows_future::{AsyncOperationCompletedHandler, IAsyncOperation};
 
 use super::region::WindowsRegion;
-use super::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System, display, libraries};
+use super::{
+    Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System, captions, contrast, display,
+    libraries, network,
+};
 
 /// The C# side of the app. The functions stay callable until the process ends.
 #[repr(C)]
@@ -173,8 +185,61 @@ impl System for Windows {
         display::is_hdr()
     }
 
+    fn high_contrast_text(&self) -> Option<u32> {
+        contrast::text_colour().ok().flatten()
+    }
+
+    fn watch_high_contrast(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<(), i32> {
+        contrast::watch(self.ui.clone(), changed).map_err(|error| error.code().0)
+    }
+
+    fn connectivity(&self) -> Result<Vec<i32>, i32> {
+        network::connectivity().map_err(|error| error.code().0)
+    }
+
+    fn link(&self) -> Result<Option<Link>, i32> {
+        network::link().map_err(|error| error.code().0)
+    }
+
+    fn watch_network(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<(), i32> {
+        network::watch(changed).map_err(|error| error.code().0)
+    }
+
     fn region(&self) -> &dyn Region {
         &self.region
+    }
+
+    fn captions(&self) -> Result<CaptionProperties, i32> {
+        captions::read().map_err(|error| error.code().0)
+    }
+
+    fn open_link(&self, url: &str, done: Box<dyn FnOnce(Result<bool, i32>) + Send>) {
+        let ui = self.ui.clone();
+        let done = Mutex::new(Some(done));
+        let answer = Arc::new(move |opened: windows_core::Result<bool>| {
+            let done = done.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(done) = done {
+                let opened = opened.map_err(|error| error.code().0);
+                ui.post(move || done(opened));
+            }
+        });
+        let answer_later = Arc::clone(&answer);
+        let completed = AsyncOperationCompletedHandler::<bool>::new(move |launching, _| {
+            answer_later(launching.ok().and_then(IAsyncOperation::GetResults));
+            Ok(())
+        });
+        let launched = Uri::CreateUri(&HSTRING::from(url))
+            .and_then(|uri| Launcher::LaunchUriAsync(&uri))
+            .and_then(|launching| launching.SetCompleted(&completed));
+        if let Err(error) = launched {
+            answer(Err(error));
+        }
+    }
+
+    fn picture_folder(&self) -> Result<PathBuf, i32> {
+        let folder = || ApplicationData::Current()?.LocalCacheFolder()?.Path();
+        let path = folder().map_err(|error| error.code().0)?;
+        Ok(PathBuf::from(path.to_os_string()).join("art"))
     }
 }
 

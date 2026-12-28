@@ -117,17 +117,16 @@ impl test_visit::Library for Library {
 
 /// What the page gets of this Xbox.
 fn xbox() -> OnThisXbox {
-    let xbox = json!({
-        "opens_last_profile": true, "sdr_white_nits": 100, "uses_xbox_captions": false, "xbox_captions": null,
-        "buffering_quality_mode": null, "accent": null, "server_accent": "#E3B54B"
-    });
     OnThisXbox {
         server_name: "Living room".into(),
         server_address: "https://silo.example/".into(),
         app_version: "1.2.3".into(),
         profile_name: Some("Test".into()),
         saved_username: Some("tester".into()),
-        ..serde_json::from_value(xbox).unwrap()
+        opens_last_profile: true,
+        sdr_white_nits: 100,
+        server_accent: "#E3B54B".into(),
+        ..OnThisXbox::default()
     }
 }
 

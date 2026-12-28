@@ -73,15 +73,6 @@ public sealed class Stage6DialogsAndPopoverTests
         Assert.Contains("_isOpen && bale_app_window_back() != 0;", Source("Services", "PagesWindow.cs"));
     }
 
-    [Fact]
-    public void SigningOutIsOneTwoButtonDialogThatDecidesTheServersFateWhenConfirmed()
-    {
-        var questions = Source("Services", "OverlayLayer.Questions.cs");
-        InOrder(Method(questions, "internal static void AskToSignOut("), "AccountsSettings.SignOutTitle(account)",
-            "OverlayAsk.SignOut(title, AccountsSettings.SignOutMessage(RemovesServer), AccountsSettings.SignOut)",
-            "WindowEvent.SignOutAnswered(isConfirmed ? RemovesServer : null)");
-    }
-
     private static XDocument LoadXaml(string rel) => XDocument.Load(Path.Combine(XboxXamlRoot, rel));
     private static XElement Named(XDocument doc, string name) => doc.Descendants().Single(e => (string?)e.Attribute(Xaml + "Name") == name);
 }

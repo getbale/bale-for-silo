@@ -50,6 +50,7 @@ pub mod player_content;
 pub mod profile_menu;
 pub mod profiles;
 pub mod profiles_content;
+pub mod qr;
 pub mod queue;
 pub mod rail;
 pub mod requests;

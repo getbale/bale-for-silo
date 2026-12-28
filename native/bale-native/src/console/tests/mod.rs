@@ -2,6 +2,7 @@
 
 mod fake;
 mod region;
+mod windows_settings;
 
 use bale_core::av1_decoder::HomeTitle;
 use bale_core::evidence::Asked;
@@ -612,7 +613,7 @@ fn the_player_page_reads_the_answers_as_they_are_in_the_samples() {
         }
         assert_eq!(&answer, sample, "{name}");
     }
-    assert_eq!(samples.len(), 15);
+    assert_eq!(samples.len(), 16);
 }
 
 /// A start claims the same decoders, so the samples have them once.

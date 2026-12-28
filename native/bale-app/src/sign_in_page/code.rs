@@ -12,6 +12,7 @@ use bale_core::device_code;
 use bale_core::dotnet::{is_blank, non_empty};
 use bale_core::saved_servers::{self, accounts_on};
 use bale_core::server_probe::Branding;
+use ui::qr::QrCode;
 
 use super::calls::{Answer, LOGIN, PAIRING, PASSWORD, Task};
 use super::focus::At;
@@ -54,8 +55,7 @@ pub(super) struct ServerLogin {
 /// What stands on the card beside the page.
 #[derive(Default)]
 pub(super) struct CodeCard {
-    /// As SVG.
-    pub qr: Option<String>,
+    pub qr: Option<QrCode>,
     pub is_waiting: bool,
     pub has_no_qr: bool,
     pub code: String,

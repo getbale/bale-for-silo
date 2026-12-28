@@ -14,17 +14,10 @@ public class OverlayAskTests
         byte[][] asks =
         [
             OverlayAsk.Window(960, 540, 2),
-            OverlayAsk.Accent(0xFF4CAF50),
             OverlayAsk.Toast("Request sent", "Soon", isDone: true),
             OverlayAsk.Toast("Playback ended", null, isDone: false),
             OverlayAsk.IsShowing(3),
             OverlayAsk.HideToast(3),
-            OverlayAsk.Leave(),
-            OverlayAsk.SignOut("Sign out of viewer?", "You can sign in again.", "Sign out"),
-            OverlayAsk.CloseQuestion(4),
-            OverlayAsk.Code(4, "<svg/>"),
-            OverlayAsk.Code(4, null),
-            OverlayAsk.LinkOpened(4, isOpened: true),
             OverlayAsk.FailDialogs(isOn: true),
             OverlayAsk.CardStatus("Couldn't update that."),
         ];

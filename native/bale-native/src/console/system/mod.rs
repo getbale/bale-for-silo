@@ -1,11 +1,17 @@
 //! What [`Console`](super::Console) asks of the system, of the other DLLs and of the C# side of the app.
 
 #[cfg(windows)]
+mod captions;
+#[cfg(windows)]
+mod contrast;
+#[cfg(windows)]
 mod display;
 #[cfg(windows)]
 mod icu;
 #[cfg(windows)]
 mod libraries;
+#[cfg(windows)]
+mod network;
 #[cfg(windows)]
 mod region;
 #[cfg(windows)]
@@ -13,11 +19,15 @@ mod registry;
 #[cfg(windows)]
 mod windows;
 
+use std::path::PathBuf;
+
 use bale_core::client_identity::DeviceFacts;
+use bale_core::connection_speed::Link;
 use bale_core::evidence::VersionMatch;
 use bale_core::hardware::Report;
 use bale_core::models::DisplayMode;
 use bale_core::region_formats::Languages;
+use bale_core::system_captions::CaptionProperties;
 use bale_core::time_zone::{LocalZone, Registry};
 
 #[cfg(windows)]
@@ -85,7 +95,28 @@ pub trait System: Send + Sync {
     /// It shows HDR now. None: that can't be read.
     fn is_display_hdr(&self) -> Option<bool>;
 
+    /// The colour of the system's own texts, as ARGB. None: high contrast is off.
+    fn high_contrast_text(&self) -> Option<u32>;
+    /// `changed` hears on the UI thread when it goes on or off, from now on.
+    fn watch_high_contrast(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<(), i32>;
+
+    // The network, from any thread
+
+    /// How far each connection of the console reaches, as Windows numbers it (`NetworkConnectivityLevel`).
+    fn connectivity(&self) -> Result<Vec<i32>, i32>;
+    /// The connection to the internet. None: there is none.
+    fn link(&self) -> Result<Option<Link>, i32>;
+    /// `changed` hears of every other network from now on, on any thread.
+    fn watch_network(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<(), i32>;
+
+    // The rest
+
     fn region(&self) -> &dyn Region;
+    fn captions(&self) -> Result<CaptionProperties, i32>;
+    /// Gives a link to the app that opens it, on the UI thread. `done` hears there whether one took it, after this returns.
+    fn open_link(&self, url: &str, done: Box<dyn FnOnce(Result<bool, i32>) + Send>);
+    /// Where the pictures from the servers are kept. Windows deletes them when it needs the room.
+    fn picture_folder(&self) -> Result<PathBuf, i32>;
 }
 
 /// The viewer's language, region and time zone. From any thread.

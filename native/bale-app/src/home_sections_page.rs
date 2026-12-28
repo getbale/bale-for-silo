@@ -14,6 +14,7 @@ use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::home_layout::{Editor, HomeLayout, Row, RowChoices, RowPreview, new_id};
 use bale_core::landing_calls::HomeArguments;
 use bale_core::page_calls::Widths;
+use bale_core::region_formats::Grouping;
 use ui::home_sections::At;
 use ui::home_sections_content::{self, Content};
 
@@ -21,7 +22,6 @@ pub use self::calls::Call;
 use self::calls::{Answer, READS};
 use self::panels::{Action, Panel};
 use crate::host::{Attach, Button, Menu, Request, Told};
-use crate::number::Grouping;
 use crate::page::{self, Page, Tickets};
 
 pub type Event = page::Event<home_sections_content::Event, Call>;

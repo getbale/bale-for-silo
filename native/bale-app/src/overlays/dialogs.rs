@@ -1,11 +1,15 @@
-//! The dialogs (ui-components.md B.4): a question of a page or of the host, a long text to read, a link. One of the buttons
+//! The dialogs (ui-components.md B.4): a question of a page or of the window, a long text to read, a link. One of the buttons
 //! does what Back does, which is always the safe answer.
 
-use serde::Serialize;
+use bale_core::app_session::saved_list::open_account;
+use bale_core::saved_servers::SavedServerState;
 use ui::dialog::{Button, Content, Qr, Reader};
+use ui::qr::QrCode;
 
 use super::layout::dialog_places;
 use crate::host::Button as First;
+use crate::qr_code::qr_code;
+use crate::saved_accounts;
 
 /// Which one it is. Of some there is one at a time: to ask for it once more does nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,8 +31,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answer {
     Confirmed,
     /// The third button.
@@ -65,8 +68,8 @@ enum Body {
     Link {
         text: Option<String>,
         address: String,
-        /// The same as a code for a phone.
-        svg: String,
+        /// The same for a phone.
+        code: QrCode,
     },
 }
 
@@ -177,13 +180,19 @@ impl Dialog {
         Self::new(Kind::Reader, title, Body::Reader(text), choices, 0)
     }
 
-    pub fn link(title: String, text: String, address: String, svg: String) -> Self {
+    /// The addresses are Bale's own, and short enough for a code.
+    pub fn link(title: String, text: String, address: String) -> Self {
         let choices = vec![
             choice("Done", Does::Dismiss),
             choice("Open in Edge", Does::OpenLink),
         ];
         let text = worded(text);
-        let body = Body::Link { text, address, svg };
+        let code = qr_code(&address).unwrap_or_default();
+        let body = Body::Link {
+            text,
+            address,
+            code,
+        };
         Self::new(Kind::Link, title, body, choices, 0)
     }
 
@@ -197,9 +206,18 @@ impl Dialog {
         Self::new(Kind::Leave, "Leave Bale?".into(), body, choices, 0)
     }
 
-    pub fn sign_out(title: String, text: String, confirm: String) -> Self {
-        let choices = vec![choice("Cancel", Does::Dismiss), destructive(confirm)];
-        Self::new(Kind::SignOut, title, plain(text), choices, 0)
+    /// Signs out of the open account, from the shell, Settings or Who's watching.
+    pub fn sign_out(saved: &SavedServerState) -> Self {
+        let title = open_account(saved).map_or_else(
+            || format!("{}?", saved_accounts::SIGN_OUT),
+            saved_accounts::sign_out_title,
+        );
+        let text = saved_accounts::sign_out_text(saved_accounts::signing_out_removes_server(saved));
+        let choices = vec![
+            choice("Cancel", Does::Dismiss),
+            destructive(saved_accounts::SIGN_OUT),
+        ];
+        Self::new(Kind::SignOut, title, plain(text.into()), choices, 0)
     }
 
     pub fn title(&self) -> &str {
@@ -261,7 +279,11 @@ impl Dialog {
         let (message, qr, reader) = match &self.body {
             Body::Text { text, .. } => (text.clone(), None, None),
             Body::Reader(reader) => (None, None, Some(reader.clone())),
-            Body::Link { text, address, svg } => (text.clone(), Some(code(svg, address)), None),
+            Body::Link {
+                text,
+                address,
+                code,
+            } => (text.clone(), Some(framed(code, address)), None),
         };
         let button = |choice: &Choice| Button {
             label: choice.label.clone(),
@@ -289,9 +311,9 @@ fn plain(text: String) -> Body {
 }
 
 /// The code in its white frame, with the address under it.
-fn code(svg: &str, address: &str) -> Qr {
+fn framed(code: &QrCode, address: &str) -> Qr {
     Qr {
-        svg: svg.to_owned(),
+        code: code.clone(),
         address: address.to_owned(),
         frame: 160.0,
         radius: 12.0,

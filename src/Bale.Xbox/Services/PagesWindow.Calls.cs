@@ -21,14 +21,6 @@ internal static partial class PagesWindow
             case "load_play":
                 _ = Hosted(Page(call))?.LoadPlayAsync(Text(call, "content_id")!, Text(call, "library"));
                 return WindowAnswer.Done();
-            case "ask_to_leave":
-                return WindowAnswer.Done(OverlayLayer.AskToLeave());
-            case "ask_to_sign_out":
-                OverlayLayer.AskToSignOut();
-                return WindowAnswer.Done();
-            case "close_question":
-                OverlayLayer.LeaveQuestion();
-                return WindowAnswer.Done();
             default:
                 return WindowAnswer.NotDone;
         }
@@ -39,6 +31,5 @@ internal static partial class PagesWindow
         Log.Info("Shell: navigated to ");
         // Recovery runs after the saved login and acting profile have both been restored.
         _ = PlaybackSessions.ReplayAsync();
-        ConnectionSpeedService.Start();
     }
 }

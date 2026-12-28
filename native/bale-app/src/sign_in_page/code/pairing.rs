@@ -8,7 +8,7 @@ use bale_core::device_code;
 use bale_core::dotnet::is_blank;
 
 use super::{CodeCard, CodeEnd, LiveCode, NO_CODE, Pairing, SHOW_NEW_CODE, TRY_AGAIN};
-use crate::host::Request;
+use crate::qr_code::qr_code;
 use crate::sign_in_page::calls::{Answer, Task};
 use crate::sign_in_page::focus::At;
 use crate::sign_in_page::{Screen, SignInPage, Step};
@@ -86,8 +86,11 @@ impl SignInPage {
         } else {
             "Waiting for approval"
         };
+        // With the code in it. The address alone is for a server that doesn't have such a link.
+        let qr = qr_code(if is_blank(Some(link)) { place } else { link });
         login.card = CodeCard {
-            is_waiting: true,
+            has_no_qr: qr.is_none(),
+            qr,
             // The space between the two halves is a wider one than in a text.
             code: device_code::display(user_code).replace(' ', "\u{2002}"),
             activate: login.activate.clone(),
@@ -95,25 +98,7 @@ impl SignInPage {
             ..CodeCard::default()
         };
         self.page_changed();
-        // With the code in it. The address alone is for a server that doesn't have such a link.
-        let text = if is_blank(Some(link)) { place } else { link };
-        self.ask(Request::QrCode {
-            ticket,
-            text: Text(text.to_owned()),
-        });
         self.wait_for_approval();
-    }
-
-    pub(in crate::sign_in_page) fn take_qr(&mut self, ticket: u64, svg: Option<String>) {
-        let Some(login) = &mut self.login else {
-            return;
-        };
-        if login.pairing.ticket == ticket && login.card.end.is_none() {
-            login.card.is_waiting = false;
-            login.card.has_no_qr = svg.is_none();
-            login.card.qr = svg;
-            self.show();
-        }
     }
 
     /// The server is asked after a while, never at once.

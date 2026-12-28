@@ -122,6 +122,7 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(ConsoleRav1g))]
 [JsonSerializable(typeof(ConsoleStage))]
 [JsonSerializable(typeof(ConsoleDisplaySize))]
+[JsonSerializable(typeof(Settings.SystemCaptionStyle))]
 [JsonSerializable(typeof(Connection.ClientIdentity))]
 [JsonSerializable(typeof(PlayerTrackPlayedDto[]))]
 [JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]

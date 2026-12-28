@@ -58,9 +58,11 @@ pub enum Event {
     #[serde(skip)]
     ClosedProfileChecked { is_valid: bool },
     /// The answer to [`Call::AskToLeave`] when the viewer stays.
+    #[serde(skip)]
     LeaveDeclined,
     /// The answer to [`Call::AskToSignOut`]. None: the viewer stays. Signing out of a server's only account removes the
     /// server too.
+    #[serde(skip)]
     SignOutAnswered { removes_server: Option<bool> },
     /// [`Call::SignOut`] is over.
     #[serde(skip)]

@@ -6,18 +6,18 @@ use bale_app::host::{Attach, Request, Told};
 use bale_app::in_session::household;
 use bale_app::navigation::target::Target;
 use bale_app::navigation::{Event, Screen};
-use bale_app::window::host::{Ask, Holder, Wanted};
+use bale_app::window::host::{Ask, Holder};
 use ui::log;
 use windows::UI::Composition::ContainerVisual;
 
 use super::stage::{PagePlace, ScreenPlace, ShellPlace, Size};
 use super::{
-    answer, ask, connection, fades, focus, ground, happen, is_failure, session, this_xbox, way,
-    with,
+    ask, connection, fades, focus, ground, happen, is_failure, kept_settings, session, this_xbox,
+    way, with,
 };
 use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
-use crate::abi::{Ground, bale_ui_close, bale_ui_resize, bale_ui_set_accent, to_host_units};
+use crate::abi::{Ground, bale_ui_close, bale_ui_resize, set_accent, to_host_units};
 
 // ---- From one screen to the next
 
@@ -123,7 +123,7 @@ fn leave_screen() {
     }
     if let Some((app, false)) = shell {
         // A bar that is drawn is closed when it has faded out.
-        ask(&Ask::Closed { page: app });
+        closed(app);
     }
     if let Some((app, handle)) = page {
         close_page(app, handle);
@@ -142,7 +142,7 @@ fn close_covered_shell() {
     });
     if let Some((app, Some(handle))) = shell.flatten() {
         bale_ui_close(handle, 1);
-        ask(&Ask::Closed { page: app });
+        closed(app);
     }
 }
 
@@ -152,7 +152,7 @@ pub fn end(screen: ScreenPlace) {
         ScreenPlace::Shell(shell) => {
             if let Some(handle) = shell.handle {
                 bale_ui_close(handle, 0);
-                ask(&Ask::Closed { page: shell.app });
+                closed(shell.app);
             }
         }
         ScreenPlace::Page(_) => {}
@@ -171,7 +171,13 @@ fn close_page(app: u64, handle: Option<u64>) {
             page.handle = None;
         }
     });
+    closed(app);
+}
+
+/// It is not on screen any more.
+fn closed(app: u64) {
     ask(&Ask::Closed { page: app });
+    kept_settings::page_closes(app);
 }
 
 // ---- Opening
@@ -248,15 +254,15 @@ fn try_open_in(app: u64, container: &ContainerVisual) -> Option<(u64, bool)> {
         .inspect_err(|error| log::write(&format!("the window: nothing drawn: {error}")))
         .ok()?;
     if let Some(argb) = with(|window| window.highlight).flatten() {
-        bale_ui_set_accent(opened.0, argb);
+        set_accent(opened.0, argb);
     }
     Some(opened)
 }
 
-/// What the page gets as it comes on screen: the host's part, and that of the way here.
+/// What the page gets as it comes on screen: of this Xbox and the host, and of the way here.
 fn attach(app: u64) -> Option<Box<Attach>> {
     let target = way(|way| way.target(app).cloned()).flatten()?;
-    let mut attach: Box<Attach> = answer(&Ask::Attach(Wanted::of(app, &target)))?;
+    let mut attach = kept_settings::attach(app, &target)?;
     let viewer = session::viewer();
     let visit = way(|way| way.visit(app, viewer.as_ref()))?;
     visit.complete(&mut attach);
@@ -290,7 +296,7 @@ pub fn open_again(app: u64) {
     if let Some(handle) = handle {
         bale_ui_close(handle, 0);
     }
-    ask(&Ask::Closed { page: app });
+    closed(app);
     open_page(app);
     super::enter_again(app);
 }

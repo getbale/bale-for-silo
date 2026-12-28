@@ -373,7 +373,7 @@ impl DialogView {
             Some(qr) => {
                 let frame = self.px(qr.frame);
                 let side = (frame - 2.0 * self.px(qr.pad)).max(1.0);
-                let code = self.gfx.svg(qr.svg.as_bytes(), side as u32)?;
+                let code = self.gfx.qr_code(&qr.code, side as u32)?;
                 let text = Text {
                     text: &qr.address,
                     ..self.style(

@@ -160,10 +160,13 @@ pub enum Call {
         library: Option<String>,
     },
     /// Ask whether to leave Bale, and leave: [`Event::LeaveDeclined`](super::Event) when not. Not done: nothing can ask.
+    #[serde(skip_serializing)]
     AskToLeave,
     /// Ask whether to sign out: [`Event::SignOutAnswered`](super::Event).
+    #[serde(skip_serializing)]
     AskToSignOut,
     /// The page that asked is gone: its question closes without an answer.
+    #[serde(skip_serializing)]
     CloseQuestion,
 }
 
