@@ -10,7 +10,7 @@ public class PlaybackMediaTests
     private static SiloClient Create() => CreateAt(new("https://silo.example.com"));
 
     [Fact]
-    public void OpenMediaCapturesSourceMetadataAndTheTwoClocks()
+    public void OpenMediaCapturesSourceMetadata()
     {
         using var client = Create();
         var media = client.Playback.OpenMedia(Plan());
@@ -20,7 +20,6 @@ public class PlaybackMediaTests
         Assert.Equal("original_http", media.Delivery);
         Assert.False(media.IsHls);
         Assert.Equal(1800, media.DurationSeconds);
-        Assert.Equal(new PlaybackTimeline(120, 0, 120), media.Timeline);
     }
 
     [Fact]
@@ -29,10 +28,8 @@ public class PlaybackMediaTests
         using var client = Create();
         var plan = Plan();
         plan.Source = null;
-        plan.Timeline = null;
         var media = client.Playback.OpenMedia(plan);
         Assert.Null(media.DurationSeconds);
-        Assert.Equal(new PlaybackTimeline(0, 0, 0), media.Timeline);
     }
 
     [Theory]

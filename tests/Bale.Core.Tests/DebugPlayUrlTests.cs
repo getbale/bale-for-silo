@@ -100,104 +100,41 @@ public class DebugPlayUrlTests
         Assert.False(DebugPlayUrlRequest.TryParse(new Dictionary<string, string> { ["url"] = "https://example.invalid/" + new string('a', 8192) }, out _));
     }
 
-    /// <summary>What a mount of this debug file sets for its AV1 decoder on a 1080p television without HDR.</summary>
-    private static Av1RouteDecision Av1(PlaybackPlan plan, TitleFiles files) =>
-        FullFilmOpening.Of(new(plan, plan.Source!.MediaFileId, false, false, 0, false, false, FilmOpeningTestSupport.Usual, (1920, 1080), 24,
-            FilmOpeningTestSupport.Package), files).Source!.Av1;
-
     [Fact]
-    public void Probed4K60Av1UsesTheRealRav1gConfigurationAndItsTextureBudget()
+    public void AProbed4K60Av1FileIsPlayedAsItIsAndUnnamed()
     {
         var request = new DebugPlayUrlRequest(new("https://example.invalid/clip"), 23.5);
         var probe = Facts("av1", 3840, 2160, 60, "bt709");
         var plan = request.Plan(probe);
         var detail = request.Detail(probe);
-        var route = FilmRoutes.Decide(plan, false, sdrOutput: true, files: detail.Files);
-        var rav1g = Av1(plan, detail.Files);
 
         Assert.Equal("original_http", plan.Delivery);
         Assert.Null(plan.Stream!.Headers);
         Assert.Null(plan.PlanId);
-        Assert.Equal(3840, route.VideoWidth);
-        Assert.Equal(2160, route.VideoHeight);
-        Assert.True(route.SoftwareVideo);
-        Assert.True(rav1g.Rav1g);
-        Assert.Equal(60, rav1g.Source.FrameRate);
-        Assert.Equal(21, rav1g.OutputTextures);
-        Assert.Equal(250, rav1g.BufferMs);
-        Assert.Equal(23.5, PlaybackTimeline.From(plan.Timeline).PlayerForSource(23.5));
+        Assert.Equal((3840, 2160), (plan.Source!.Width, plan.Source.Height));
         Assert.Equal("Debug file", detail.Title);
         Assert.DoesNotContain("example.invalid", probe.Describe());
     }
 
     [Theory]
-    [InlineData("hevc", false)]
-    [InlineData("av1", true)]
-    public void ProbedHdrConfiguresTheSameToneMapAndOutputGuardRoute(string codec, bool gpuAv1)
+    [InlineData("hevc")]
+    [InlineData("av1")]
+    public void AProbedHdrFileIsHdr10(string codec)
     {
         var request = new DebugPlayUrlRequest(new("https://example.invalid/clip"), null);
         var probe = Facts(codec, 3840, 2160, 60, "smpte2084");
         var plan = request.Plan(probe);
-        var files = request.Detail(probe).Files;
-        var route = FilmRoutes.Decide(plan, false, sdrOutput: true, files: files);
-
-        Assert.True(route.ConsoleToneMap);
-        Assert.True(DisplayHdrPolicy.RequiresHdr10(plan));
         Assert.Equal("hdr10", plan.Source!.DynamicRange);
-        if (gpuAv1) Assert.Equal((uint)15, Av1(plan, files).Source.Transfer);
     }
 
+    /// <summary>The film's sound rule for a debug file is Rust's: without a list of tracks it keeps the wrapper's own choice.</summary>
     [Fact]
-    public async Task TheRangeReaderSendsNoSiloHeadersAndCanSeekAnExternalFile()
+    public void ADebugFileNamesNoSoundTrack()
     {
-        var payload = Enumerable.Range(0, 128).Select(i => (byte)i).ToArray();
-        using var server = new LoopbackMediaServer(payload);
-        var uri = new Uri(server.Uri, "/clip.mp4");
-        var request = new DebugPlayUrlRequest(uri, null);
-        var media = PlaybackMedia.OpenDebugFile(uri, request.Plan());
-        Assert.Empty(await media.NativeHeadersAsync(default));
-        Assert.Empty(await media.NativeHeadersAsync(default, "rejected"));
-        await using var stream = await media.OpenNativeStreamAsync(default);
-        stream.Position = 55;
-        var bytes = new byte[12];
-        await stream.ReadExactlyAsync(bytes);
-        Assert.Equal(payload[55..67], bytes);
-        Assert.Equal(0, server.Refreshes);
-        Assert.NotEmpty(server.Headers);
-        Assert.DoesNotContain(server.Headers, header => header.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
-            || header.Key.StartsWith("X-Silo-", StringComparison.OrdinalIgnoreCase)
-            || header.Key.StartsWith("X-Profile-", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public void TransportRejectsStreamHeadersEvenForAValidatedUrl()
-    {
-        var request = new DebugPlayUrlRequest(new("https://example.invalid/clip.mp4"), null);
-        var plan = request.Plan();
-        plan.Stream!.Headers = new();
-        Assert.Throws<ArgumentException>(() => PlaybackMedia.OpenDebugFile(request.Url, plan));
-    }
-
-    [Fact]
-    public void ADebugFileKeepsTheWrappersDefaultAudioStreamWhileSiloPlaysKeepTheStrictRule()
-    {
-        // play-url's synthetic detail has no audio catalog and its plan names no audio track: Silo's rule, which maps the
-        // plan's catalog ordinal onto the mounted streams, refuses any file with audio. The rule itself stays as it is for every real Silo play
-        // (native/bale-core/src/audio_selection.rs).
         var request = new DebugPlayUrlRequest(new("https://example.invalid/clip.mkv"), null);
-        var probe = Facts("h264", 1920, 1080, 30, "bt709");
-        var plan = request.Plan(probe);
-        var files = request.Detail(probe).Files;
-        var file = plan.Source!.MediaFileId;
+        var plan = request.Plan(Facts("h264", 1920, 1080, 30, "bt709"));
         Assert.Equal("original_http", plan.Delivery);
         Assert.Null(plan.SelectedTracks?.Audio?.Index);
-        Assert.Empty(files.Played(file)!.AudioTracks);
-        // So a debug-file attempt, in DEBUG_SERVER builds only, says so, and the film keeps the wrapper's default stream
-        // (native/bale-native/src/film/sound.rs).
-        var media = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt")).ReplaceLineEndings("\n");
-        var at = media.IndexOf("return new(attempt.DebugUrl is not null, !tuning.DolbyReopenOff,", StringComparison.Ordinal);
-        Assert.True(at > 0 && media.LastIndexOf("#if DEBUG_SERVER", at, StringComparison.Ordinal)
-            > media.LastIndexOf("#endif", at, StringComparison.Ordinal));
     }
 
     internal static DebugFileProbe Facts(string codec, int width, int height, double fps, string transfer) => new("matroska",

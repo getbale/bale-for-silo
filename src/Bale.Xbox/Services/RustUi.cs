@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 114;
+    internal const uint ExpectedAbi = 115;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -61,7 +61,7 @@ internal sealed unsafe partial class RustUi : IDisposable
 #endif
 
     /// <summary>Opens the layer that the player's face draws in; null (and logged) when it can't.</summary>
-    /// <param name="player"><see cref="PlayerFace.Id"/>.</param>
+    /// <param name="player"><see cref="PlayerHost.Id"/>.</param>
     internal static RustUi? OpenPlayer(ulong player, Windows.UI.Composition.Compositor compositor,
         Windows.UI.Composition.ContainerVisual container, float width, float height, float scale) =>
         OpenPage(PageKind.Player, compositor, container, width, height, scale, player);

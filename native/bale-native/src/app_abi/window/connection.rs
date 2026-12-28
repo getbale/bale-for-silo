@@ -3,6 +3,7 @@
 //! here. Settings shows it.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use bale_app::host::{Connection, Request, Told};
 use bale_app::navigation::target::Target;
@@ -13,6 +14,9 @@ use ui::win::UiThread;
 
 use super::{answer, ask, coming_back, guarded, run, session, way, with};
 use crate::abi::app_abi::{calls, tell};
+
+/// How often the system said that the network is another one.
+static NETWORK_CHANGES: AtomicU32 = AtomicU32::new(0);
 
 static SPEED: OnceLock<(ConnectionSpeed, UiThread)> = OnceLock::new();
 
@@ -60,9 +64,14 @@ pub fn film(is_there: bool) {
 
 /// The system says that the network is another one. On any thread.
 pub fn network_changed() {
+    NETWORK_CHANGES.fetch_add(1, Ordering::Relaxed);
     if let Some((_, ui)) = SPEED.get() {
         ui.post(|| _ = guarded("the network", || check(Why::Network)));
     }
+}
+
+pub fn network_changes() -> u32 {
+    NETWORK_CHANGES.load(Ordering::Relaxed)
 }
 
 /// Reads the connection for the profile that is open, and tests it if that is due.
@@ -96,7 +105,7 @@ fn network() -> Network {
 // ---- Who hears of it
 
 /// What is known, if it is about whoever is here.
-fn known_here() -> Option<Known> {
+pub fn known_here() -> Option<Known> {
     let session = session::open()?;
     let known = speed()?.known();
     (known.whose == Whose::of(&session)).then_some(known)

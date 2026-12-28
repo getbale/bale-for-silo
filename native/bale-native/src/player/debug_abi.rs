@@ -34,6 +34,7 @@ fn command(kind: u32, value: f64, flag: bool) -> Option<Command> {
         5 => Command::Fail,
         6 => Command::Stall(value as i64),
         7 => Command::Stop,
+        8 => Command::Control(Control::Toggle),
         _ => return None,
     })
 }
@@ -265,7 +266,7 @@ pub struct Font {
     data_length: usize,
 }
 
-// C# declares it again (Native/PlayerHostDebug.cs in Bale.Core).
+// C# declares it again (Native/PlayerHost.Debug.cs in Bale.Core).
 const _: () = assert!(size_of::<Font>() == 32);
 
 /// Draws a subtitle file over the film that plays (0 ASS, 1 SubRip, 2 WebVTT), or takes all of them away if `script` is null.

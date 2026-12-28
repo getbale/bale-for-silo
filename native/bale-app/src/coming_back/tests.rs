@@ -271,7 +271,6 @@ fn what_the_system_says_is_as_the_host_writes_it() {
             Event::Resuming { is_visible: false },
             Event::LeftBackground,
             visible(true),
-            Event::PlayerClosed { leave: 1 },
             Event::Collected { leave: 1 },
         ]
     );

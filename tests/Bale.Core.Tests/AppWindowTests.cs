@@ -19,12 +19,7 @@ public sealed class AppWindowTests
         WindowEvent.SignOutAnswered(null),
         WindowEvent.SignOutAnswered(true),
         WindowEvent.LeaveDeclined(),
-        WindowEvent.PlayReady(4),
-        WindowEvent.Played(null),
-        WindowEvent.Played(new("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 }),
-        WindowEvent.TracksSaved(new("series", Audio: true, Subtitle: false)),
         WindowEvent.PlayerLeft(),
-        WindowEvent.NextEpisode(),
         WindowEvent.DebugTitle("film"),
         WindowEvent.DebugPlayer(),
         WindowEvent.DebugHome(),
@@ -61,7 +56,6 @@ public sealed class AppWindowTests
         SystemEvent.Resuming(isVisible: false),
         SystemEvent.LeftBackground(),
         SystemEvent.Visible(true),
-        SystemEvent.PlayerClosed(1),
         SystemEvent.Collected(1));
 
     [Fact]

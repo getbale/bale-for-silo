@@ -9,6 +9,7 @@ use bale_app::window::host::{Ask, is_for_reading};
 
 use super::{ask, connection, guarded, happen, screens, session, this_xbox, way};
 use crate::abi::app_abi::run;
+use crate::abi::player;
 
 /// A page has asked for this, as it was drawn as `handle`. Its visit may be over by now.
 pub fn asked(app: u64, handle: u64, request: Arc<Request>) {
@@ -47,6 +48,9 @@ fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
         || this_xbox::does(app, is_on_screen, is_current, &request)
     {
         return;
+    }
+    if matches!(*request, Request::PreparePlayer) {
+        return player::prepared::begin_head_start();
     }
     ask(&Ask::Request {
         page: app,

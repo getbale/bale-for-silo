@@ -1,6 +1,5 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -43,24 +42,5 @@ public sealed class Rav1gPlayerTests
         DebugRav1gLog.Reset();
         Assert.Null(DebugRav1gLog.Snapshot().Failed);
         Assert.NotNull(DebugRav1gLog.Snapshot().Loaded);
-    }
-
-    [Fact]
-    public void FailedRav1gMountRemountsThroughTheSharedSamePlanPath()
-    {
-        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.cs.txt"));
-        Assert.Contains("Rav1gPolicy.RemountOnDav1d(failedMount.Rav1gRoute, failedMount.Rav1gActive,", page);
-        Assert.Contains("attempt.Rav1gRemounted = true;\n            await RemountSamePlanAsync(attempt, position, \"player: rav1g failed; remounting the same plan on dav1d\");", page);
-        Assert.Contains("attempt.SdrDownscaleDeclined = true;\n            await RemountSamePlanAsync(", page);
-        Assert.Contains("keepsClaims, failedMount.Route.VideoHeight))", page);
-        // The remount withdraws rav1g for the rest of the attempt, so its mount is dav1d's and a failure replans.
-        var media = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt"));
-        Assert.Contains("attempt.Av1Decoder, attempt.Rav1gRemounted, attempt.SdrWhiteNits);", media);
-        var withdrawn = Open(film: "av1 1080p", change: film => film with { Attempt = film.Attempt with { Rav1gWithdrawn = true } });
-        Assert.False(withdrawn.Source!.Rav1g);
-        Assert.Null(Option(withdrawn, "bale_av1_decoder"));
-        Assert.Equal("1", Option(Open(film: "av1 1080p"), "bale_av1_decoder"));
-        // In every build since 2026-11-26 (Rav1gReleaseTests checks the release source).
-        Assert.Contains("Rav1gPolicy.RemountOnDav1d(failedMount.Rav1gRoute, failedMount.Rav1gActive,", Rav1gReleaseTests.Release("PlayerPage.cs.txt"));
     }
 }

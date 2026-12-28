@@ -7,6 +7,7 @@ use bale_app::player_host::Ask;
 use super::super::app_abi::window::connection;
 use super::session;
 use super::visit::Visit;
+use crate::film::holders;
 
 impl Visit {
     /// Nothing here calls the flows back but with what is noted for later.
@@ -60,8 +61,14 @@ impl Visit {
     /// What .NET has to do.
     fn carry_page_order(&self, order: &Order) {
         let ask = match order {
-            Order::TakeResources => Ask::TakeResources,
-            Order::EndResources => Ask::EndResources,
+            Order::TakeResources => {
+                holders::took_resources();
+                Ask::TakeResources
+            }
+            Order::EndResources => {
+                holders::gave_resources_back();
+                Ask::EndResources
+            }
             Order::TakeGcLease => Ask::TakeGcLease,
             Order::EndGcLease => Ask::EndGcLease,
             Order::FreePlaybackMemory => Ask::FreePlaybackMemory,

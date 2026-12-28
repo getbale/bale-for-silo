@@ -200,8 +200,6 @@ public class DetailFeedTests
             "    audio #0 codec=eac3 lang=eng layout=5.1 title=\"\": English, EAC3 · 5.1 · Default",
             "    subtitle #0 codec=subrip lang=fre external=True forced=",
         ], detail.Files.Describe());
-        // The server's choice of subtitles for this title goes before the viewer's own.
-        Assert.Equal(new PlaybackSelection(SubtitleIndex: 0), detail.Files.Launch(new("en", new("en", "off"), new([]))));
         Assert.Empty((await LoadedAsync(new CatalogItemDetail())).Files.Describe());
     }
 

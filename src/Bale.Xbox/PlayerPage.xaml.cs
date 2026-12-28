@@ -1,996 +1,142 @@
-using System.Globalization;
-using Bale.Core;
-using Bale.Core.Detail;
 using Bale.Core.Native;
-using Bale.Core.Playback;
-using Bale.Core.Settings;
 using Bale.Xbox.Services;
 using Windows.ApplicationModel;
-using Windows.Media.Playback;
-using Windows.System.Display;
+using Windows.Graphics.Display;
+using Windows.System;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
 
 namespace Bale.Xbox;
 
-/// <summary>Full-screen playback: the film and everything that happens to it. What is drawn over it is PlayerPage.Face.cs.</summary>
-public sealed partial class PlayerPage : Page, IBackHandler
+/// <summary>
+/// The player's place on screen: the elements that the film, its subtitles, the controls and an error are drawn in, their sizes and
+/// the keys. Everything that happens to a film is Rust's (<see cref="PlayerHost"/>); what it asks of the page is in PlayerPage.Host.cs.
+/// </summary>
+public sealed partial class PlayerPage : Page
 {
-    // All lifecycle operations run on the UI thread and serialize across awaits. Native callbacks
-    // carry their mount identity so an old pipeline cannot fail or start its replacement.
-    private readonly SemaphoreSlim _lifecycle = new(1, 1);
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    private readonly DisplayRequest _display = new();
-    private readonly DisplayHdrOutput _hdrOutput = new();
-    private PlayerRequest? _request;
-    private Attempt? _attempt;
-    private Task? _shutdown;
-    private IDisposable? _gcLatencyLease;
-    private IDisposable? _resourceLease;
-    private bool _active;
-    private bool _leaving;
-    private bool _suspended;
-    private bool _displayActive;
-    private bool _loading;
-#if DEBUG_SERVER
-    private long _lastRangeLog;
-#endif
-    private bool _starting;
-    private long _lastSample;
-    private string _state = "loading";
-    private string? _delivery;
-    private double _sourcePosition;
-    /// <summary><see cref="Attempt.HasPlayed"/> of the last attempt, for Retry: the attempt itself is gone by then.</summary>
-    private bool _hasPlayed;
-    private double? _duration;
+    private readonly UISettings _motion = new();
+    /// <summary>Null when nothing was made ready to play, or it couldn't be opened.</summary>
+    private PlayerHost? _player;
+    /// <summary>Something else has the screen.</summary>
+    private bool _isLeft;
+    /// <summary>A newer wish for the focus ends the tries for the one before.</summary>
+    private int _focusAsked;
 
-    private sealed class Attempt(PlayerRequest request, SiloClient client)
-    {
-        public PlaybackSmoothnessMeter Smoothness { get; } = new();
-        /// <summary>The console's hardware decode entries this attempt claimed (route software fallback).</summary>
-        public IReadOnlyList<Bale.Core.Playback.VideoDecodeCapability> HardwareDecode { get; set; } = [];
-        public PlayerRequest Request { get; set; } = request;
-        public SiloClient Client { get; } = client;
-        public CancellationTokenSource Cancellation { get; } = new();
-        /// <summary>The plan's film, whose reader opens before its mount (PlayerPage.EarlyFilm.cs).</summary>
-        public EarlyFilm? EarlyFilm { get; set; }
-        public PlaybackSessionServices? Services { get; set; }
-        /// <summary>The file that the start names, known before the server lets it play.</summary>
-        public string? FileId { get; set; }
-        /// <summary>What the server knows of this play, from the moment it lets it play.</summary>
-        public PlaybackAttempt? Play { get; set; }
-        public PlaybackPlan? Plan => Play?.Plan;
+    /// <summary>There is a film to play.</summary>
+    internal bool IsOpen => _player is not null;
 
-        /// <summary>The file that plays: the plan's, else the one the start named.</summary>
-        public string? PlayingFileId => Plan?.Source?.MediaFileId ?? Plan?.EffectiveMediaFileId ?? FileId;
-
-        private (TitleFiles Files, string? Id, PlayedFile? File)? _playingFile;
-
-        /// <summary>What the title says about that file, asked once for each; null when it doesn't list it.</summary>
-        public PlayedFile? PlayingFile
-        {
-            get
-            {
-                var (files, id) = (Request.Detail.Files, PlayingFileId);
-                if (_playingFile is not { } known || !ReferenceEquals(known.Files, files) || known.Id != id)
-                    _playingFile = known = (files, id, files.Played(id));
-                return known.File;
-            }
-        }
-
-        public IReadOnlyList<string> ServerFeatures => Play?.ServerFeatures ?? [];
-        public string? SessionId { get; set; }
-        public bool Attached { get; set; }
-        public bool Replanned { get; set; }
-        /// <summary>The server lost this attempt's session and a renewal replaces it (PlayerPage.SessionRenewal.cs).</summary>
-        public bool Renewing { get; set; }
-        /// <summary>The SDR downscale stage failed once: later mounts of this attempt use the system decoder.</summary>
-        public bool SdrDownscaleDeclined { get; set; }
-        public double Position { get; set; }
-        /// <summary>The viewer has seen a picture of this attempt.</summary>
-        public bool HasPlayed { get; set; }
-        /// <summary>The player second at which the film goes on where the viewer left it, less the rewind. Null for any other start.</summary>
-        public double? ResumesAt { get; set; }
-        /// <summary>
-        /// A skip reached the end of the file and ended playback there (PlayerPage.Face.cs EndAt): the source
-        /// time it ended at, which every position read reports from then on, wherever the paused player sits.
-        /// </summary>
-        public double? EndedAt { get; set; }
-        public Mount? Media { get; set; }
-        public int ProgressiveReconnects { get; set; }
-        public long ProgressiveReconnectAt { get; set; }
-        /// <summary>Same-plan remounts after a range stream gave up (PlaybackTransportStall).</summary>
-        public int TransportStallRemounts { get; set; }
-        public long TransportStallRemountAt { get; set; }
-        /// <summary>Keep the device's SDR Brightness (tone-map SDR white) through every open/remount of this attempt.</summary>
-        public int SdrWhiteNits { get; } = StoredSettings.SdrWhiteNits;
-        /// <summary>Keep the local decoder preference stable through replans, seeks and remounts.</summary>
-        public bool HardwareOnlyAbove1080p { get; } = StoredSettings.HardwareDecodingMode == HardwareDecoding.Above1080p;
-        /// <summary>The subtitle appearance read this attempt started with; a text subtitle load waits for it (bounded).</summary>
-        public Task SubtitleAppearanceRead { get; set; } = Task.CompletedTask;
-        /// <summary>A rav1g mount failed and the same plan was remounted on dav1d; later mounts stay on dav1d.</summary>
-        public bool Rav1gRemounted { get; set; }
-#if DEBUG_SERVER
-        public DebugPlayUrlRequest? DebugUrl => Request.DebugUrl;
-        // Match the capability claim and backend even if the debug toggle changes during a request/replan.
-        public string FfmpegMode { get; } = DebugFfmpegPlayback.Mode;
-        public string DeliveryMode { get; } = DebugPlaybackDelivery.Mode;
-        /// <summary>bale-debug.sh packet-source, captured when the attempt starts (PlayerPage.PacketSource.cs).</summary>
-        public bool PacketSource { get; } = DebugPacketSourceSwitch.Enabled;
-        /// <summary>The packet source failed on this attempt: its later mounts use Bale's own HLS reader.</summary>
-        public bool PacketSourceRefused { get; set; }
-        /// <summary>A mount of this attempt went through the packet source: later ones are seeks, skips or reconnects.</summary>
-        public bool PacketSourceMounted { get; set; }
-        public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current;
-        public bool FfmpegTuningLogged { get; set; }
-        public bool PretendHdr { get; } = DebugHdrPlayback.Pretend;
-        public bool MatchContentFrameRate { get; } = DebugDisplayMatch.Enabled;
-        /// <summary>bale-debug.sh frame-log, captured when the attempt starts: frame:/frame-event: lines in bale.log.</summary>
-        public bool FrameLog { get; } = DebugFrameLogSwitch.Enabled;
-        /// <summary>`av1-claim 2160-dav1d`: rav1g's AV1 claim also applies with dav1d (memory/stress tests only).</summary>
-        public bool Av1ClaimDav1d { get; } = DebugAv1ClaimSwitch.Dav1dToo;
-        public int Av1ClaimMaxHeight { get; } = DebugAv1ClaimSwitch.MaxHeight;
-        /// <summary>dav1d or rav1g for software AV1 (DebugAv1DecoderSwitch, default rav1g as in release), captured when the attempt starts.</summary>
-        public string Av1Decoder { get; } = DebugAv1DecoderSwitch.Mode;
-        public bool FfmpegEnabled => FfmpegMode != "off";
-        public bool ForceFfmpeg => FfmpegMode == "direct";
-#else
-        public bool FfmpegEnabled => true;
-        public bool ForceFfmpeg => false;
-        /// <summary>Software AV1 decodes on rav1g (owner, 2026-11-26) wherever rav1g.dll is usable (Rav1gLibrary), else dav1d.</summary>
-        public string Av1Decoder => "rav1g";
-#endif
-        /// <summary>
-        /// HLS always plays through the Rust HLS reader and FFmpeg (owner, 2026-11-16 console A/B); Windows' HLS
-        /// source was removed 2026-11-17, so a playlist the reader refuses fails to a replan.
-        /// </summary>
-        public bool HlsThroughFfmpeg => true;
-        /// <summary>
-        /// The mount whose start budget ran out while the buffering controller's lowering owns its recovery, until that
-        /// lowering is adopted (silo-apple heldStartDeadlineFailure). A refused or failed lowering recovers it.
-        /// </summary>
-        public Mount? HeldStartDeadline { get; set; }
-        /// <summary>The attempt's seek watchdog (PlayerPage.SeekWatchdog.cs): its one remount spans every seek and mount.</summary>
-        public PlaybackSeekWatchdog? SeekWatchdog { get; set; }
-        /// <summary>The source target of the seek whose failure the watchdog queued: the replan starts there.</summary>
-        public double? StuckSeekTarget { get; set; }
-        public CancellationTokenSource? ReportingCancellation { get; set; }
-        public Task? ReportingTask { get; set; }
-    }
-
-    private RustSurface? _rustError;
-    private string _errorText = "";
-    private bool ErrorVisible => _rustError is not null;
-
-#if DEBUG_SERVER
-    internal string DebugRustError => RustSurface.DebugLine("error", _rustError, _errorText);
-#endif
+    private static float PixelScale => (float)DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
 
     public PlayerPage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => _face?.Tell(PlayerNews.WaitChanged);
-#if DEBUG_SERVER
-        ResetStats();
-#endif
-        _subtitles = OpenSubtitles();
-        _timer.Tick += OnTick;
+        SizeChanged += (_, _) => _player?.PageResized();
+        SubtitleLayer.SizeChanged += (_, _) => ResizeSubtitles();
+        // Not guaranteed to come on the UI thread.
+        SubtitleLayer.CompositionScaleChanged += (_, _) => _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ResizeSubtitles);
         Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
+        Unloaded += (_, _) => _player?.Left();
     }
+
+    static PlayerPage() => PlayerHost.WriteLog = WriteLines;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        _request = e.Parameter as PlayerRequest;
-        _active = true;
-        OpenFace();
+        try
+        {
+            var panel = WinRT.MarshalInspectable<object>.FromManaged(SubtitleLayer);
+            try { _player = PlayerHost.Open(this, panel, SubtitleSize()); }
+            finally { System.Runtime.InteropServices.Marshal.Release(panel); }
+        }
+        catch (Exception ex) { LogFailure("open", ex); }
+        if (_player is null) return;
         Application.Current.Suspending += OnSuspending;
         Application.Current.Resuming += OnResuming;
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            if (!_active || _leaving || _suspended) return;
-            // With no transport controls, the page itself owns Back until Retry becomes visible.
-            FocusRetry.Until(this, () => !_active || ErrorVisible || Focus(FocusState.Programmatic));
-            _timer.Start();
-            await StartAttemptAsync();
-        }
-        catch (Exception ex) { LogFailure("load", ex); }
+        if (_isLeft || _player is not { } player) return;
+        // With no transport controls, the page itself owns Back until Retry becomes visible.
+        FocusRetry.Until(this, () => _isLeft || _errorHost is not null || Focus(FocusState.Programmatic));
+        player.Loaded();
     }
 
-    private async Task RetryAsync()
-    {
-        try
-        {
-            // TvPlayerViewModel.kt retry(): resume exactly where it failed, with no skip-back nudge. A start that failed before
-            // its first picture is made again as it was.
-            if (_request is { } request)
-                _request = _hasPlayed
-                    ? request with { OverridePosition = _sourcePosition > 0 ? _sourcePosition : null, SuppressResumeRewind = true, StartPaused = false }
-                    : request with { StartPaused = false };
-            // The viewer's retry is a fresh start: a later lost session may renew again.
-            _renewalGate.Reset();
-            await StartAttemptAsync();
-        }
-        catch (Exception ex) { LogFailure("retry", ex); }
-    }
-
-    private async Task StartAttemptAsync()
-    {
-        if (_starting) return;
-        _starting = true;
-        _face?.Tell(PlayerNews.WaitChanged);
-        var headStart = BeginHeadStart();
-        await _lifecycle.WaitAsync();
-        try
-        {
-            if (!_active || _leaving || _suspended) return;
-            _resourceLease ??= PlaybackResources.Lifetime.EnterPlayer();
-            _gcLatencyLease ??= PlaybackGcLatency.Shared.Acquire();
-            await StopAttemptAsync();
-            if (!_active || _leaving || _suspended) return;
-            // The page may still fade in. The server and the film needn't wait for that, only a mount (PlayerPage.HeadStart.cs).
-            _room = MakeRoomAsync();
-            _rustError?.Dispose();
-            _rustError = null;
-            _errorText = string.Empty;
-            Windows.UI.Xaml.Automation.AutomationProperties.SetName(this, string.Empty);
-            _delivery = null;
-            _duration = null;
-            _sourcePosition = 0;
-            _hasPlayed = false;
-            _state = "loading";
-#if DEBUG_SERVER
-            _debugNavigationFailure = null;
-            ResetStats();
-#endif
-            SetLoading(true);
-            SetDisplayActive(true);
-            if (!_speedMediaActive)
-            {
-                _speedMediaActive = true;
-                ConnectionSpeedService.MediaStarting();
-            }
-            if (_request is not { } request || Session.Client is not { } client)
-            {
-                await ShowErrorAsync(PlaybackMessages.StartFailed("No active playback viewer."));
-                return;
-            }
-
-            var attempt = _attempt = new Attempt(request, client);
-            _subtitles.BeginPlay();
-            // Its intro and credits decisions are made anew too (TvPlayerViewModel.kt resets the intro controller for new playback).
-            _face?.BeginAttempt(++_attempts);
-            var ct = attempt.Cancellation.Token;
-            // A new attempt of the title: the kept step-down estimate belonged to the last one (buffering-quality design).
-            _bufferingController?.NewAttempt();
-            // The subtitle appearance as the server resolves it now (Settings › Subtitles or another device may have
-            // changed it), read alongside the plan so a text track rarely waits for it.
-            attempt.SubtitleAppearanceRead = ReadSubtitleAppearanceAsync(attempt);
-            try
-            {
-#if DEBUG_SERVER
-                if (attempt.DebugUrl is not null)
-                {
-                    Log.Info("player: start");
-                    await StartDebugUrlAsync(attempt);
-                    return;
-                }
-#endif
-                var services = attempt.Services = await PrepareStartAsync(client, headStart);
-                ct.ThrowIfCancellationRequested();
-                // TvVideoPlaybackStarter.kt uses the leaf's user-data position. ResumeSeconds is
-                // only PlayLabel's thresholded display value; never use a series container's clock.
-                var startPosition = PlaybackStartPosition.ForStartRequest(request.OverridePosition,
-                    request.Detail.PlaybackPositionSeconds,
-                    request.SuppressResumeRewind ? 0 : PlaybackStartPosition.DefaultResumeRewindSeconds);
-                // The production claims, shared with Auto's display matching on the detail page: AV1 up to 2160p60 at
-                // 40 Mbps where rav1g.dll is usable (owner, 2026-11-26), else dav1d's 1080p60.
-                var capabilities = await DetectClaimsAsync(attempt);
-                ct.ThrowIfCancellationRequested();
-                var start = PlaybackStart.Of(request.Detail, request.Selection, services.ProfileId, startPosition, capabilities,
-                    DeviceIdentity.Current());
-#if DEBUG_SERVER
-                start = start with { Delivery = attempt.DeliveryMode };
-                if (attempt.DeliveryMode != "auto") Log.Info("player: delivery forced=" + attempt.DeliveryMode);
-#endif
-                attempt.FileId = start.FileId;
-                // The route decodes a hardware codec in FFmpeg when these entries cannot take the file.
-                attempt.HardwareDecode = capabilities.VideoDecode.Where(decode => decode.Hardware).ToArray();
-#if DEBUG_SERVER
-                client.Playback.Speed.IgnoreLimits = DebugNetworkLimits.Ignored;
-                if (DebugNetworkLimits.Ignored) Log.Info("player: network limits off (debugging)");
-#endif
-                var started = await client.Playback.StartAsync(start, services.Installation, headStart, ct);
-                var decision = started.Decision;
-#if DEBUG_SERVER
-                DebugRecordPlaybackDecision(decision);
-#endif
-                var validation = PlaybackMessages.ValidatePlayable(decision);
-                if (!validation.IsPlayable)
-                {
-                    await ShowErrorAsync(validation.Message ?? PlaybackMessages.NoSession);
-                    return;
-                }
-                Log.Info($"player: admitted | {started.Times}");
-
-                attempt.SessionId = decision.SessionId!;
-                attempt.Play = started.Attempt!;
-                TellPlan(attempt);
-                var timeline = PlaybackTimeline.From(attempt.Play.Plan.Timeline);
-                attempt.Position = _sourcePosition = PlaybackProgressive.MountSourceStart(attempt.Play.Plan,
-                    timeline.SourceStart(startPosition, request.OverridePosition));
-#if DEBUG_SERVER
-                Log.Info($"player: start timeline request={startPosition:0.###} source={timeline.SourceStartSeconds:0.###} player={timeline.PlayerStartSeconds:0.###} offset={timeline.TimelineOffsetSeconds:0.###}");
-#endif
-                // Journal an admitted session even if Back arrived with the reply or opening fails.
-                // Otherwise a failed mount could leave a server session with no final stop authority.
-                await AttachSessionAsync(attempt);
-                ct.ThrowIfCancellationRequested();
-                AdoptBufferingPlan(attempt, controllerInitiated: false, started.EstimateKbps);
-                try
-                {
-                    var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Play.Plan, timeline.PlayerStart(request.OverridePosition));
-                    if (PlaybackStartPosition.Rewinds(request.OverridePosition, request.Detail.PlaybackPositionSeconds, startPosition))
-                        attempt.ResumesAt = playerStart;
-                    OpenFilmEarly(attempt, playerStart);
-                    await MountPlanAsync(attempt, playerStart, paused: request.StartPaused);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-                catch (Exception ex)
-                {
-                    LogFailure("open", ex);
-                    await RecoverCoreAsync(attempt, ex.HResult, isDecoder: false, IsNetworkFailure(ex));
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-            catch (Exception ex)
-            {
-                LogFailure("start", ex);
-                if (_active && !_leaving && !_suspended)
-                {
-                    var message = ex switch
-                    {
-                        _ when IsNetworkFailure(ex) || ex is OperationCanceledException => PlaybackMessages.ServerUnreachable,
-                        _ => PlaybackMessages.StartFailed("Please try again."),
-                    };
-                    await ShowErrorAsync(message);
-                }
-            }
-        }
-        finally
-        {
-            EndHeadStart();
-            _starting = false;
-            _lifecycle.Release();
-        }
-    }
-
-    private async Task AttachSessionAsync(Attempt attempt)
-    {
-        var services = attempt.Services!;
-        await services.Reporter.AttachSessionAsync(attempt.SessionId!, PlaceToReport(attempt, attempt.Position), isPaused: false);
-        attempt.Attached = true;
-        var cancellation = attempt.ReportingCancellation = new CancellationTokenSource();
-        attempt.ReportingTask = ObserveReporterAsync(attempt, services.Reporter, attempt.SessionId!, cancellation.Token);
-    }
-
-    /// <summary>
-    /// The place Silo is told. Until the first picture that is 0, for which Silo saves nothing (playback.go persistProgress,
-    /// persistStopAndHistory): a film left during its start then stays where it was. The start itself is the rewound place, so
-    /// each such visit would move a resumed film back. A start that goes on from an earlier attempt has the viewer's exact place.
-    /// </summary>
-    private static double PlaceToReport(Attempt attempt, double position) =>
-        attempt.HasPlayed || attempt.Request.SuppressResumeRewind ? position : 0;
-
-    private async Task ObserveReporterAsync(Attempt attempt, PlaybackProgressReporter reporter, string sessionId, CancellationToken ct)
-    {
-        try
-        {
-            // The heartbeat returns when the server ended the session (PlayerPage.ServerEnd.cs) or lost it
-            // (PlayerPage.SessionRenewal.cs). A late answer about a session this attempt already moved on from (a replan's
-            // new session) must not end the one that replaced it.
-            var exit = await reporter.RunUntilEndedOrLostAsync(sessionId, ct);
-            if (exit.SessionLost)
-            {
-                if (!ct.IsCancellationRequested && attempt.SessionId == sessionId
-                    && RenewedLostSession(attempt, PlaybackSessionLossSource.Progress)) return;
-                // Not renewed (a loss right after a renewal): keep the heartbeat as before; a later failure ends as today.
-                exit = new(await reporter.RunAsync(sessionId, ct));
-            }
-            if (!ct.IsCancellationRequested && attempt.SessionId == sessionId) LeaveServerEnded(attempt, exit.End!.Value);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception ex) { LogFailure("reporter", ex); }
-    }
-
-    private void OnTick(object? sender, object e)
-    {
-        if (_attempt is { Media: { Opened: true, Started: false, FailureQueued: false, Player: not null } first } current
-            && IsCurrent(current, first)) UpdatePlaybackState(current, first);
-        // Before the buffering pill: what the face shows outranks it.
-        var isOutranked = _face?.Tick() == true;
-        UpdateBufferingQuality(isOutranked);
-        UpdateStartBudget();
-        UpdateSeekWatchdog();
-        // The subtitles' clock, and about once a second a look for closed captions in the video.
-        PushSubtitleClock();
-        if (_seeking) return;
-        try
-        {
-            var now = Environment.TickCount64;
-            if (!_active || _leaving || _suspended || now - _lastSample < 1000
-                || _attempt is not { Attached: true, Media: { Opened: true, FailureQueued: false } } attempt) return;
-            _lastSample = now;
-#if DEBUG_SERVER
-            RefreshStats(attempt);
-            // Range stats are a development diagnostic: counts only, never URLs.
-            if (now - _lastRangeLog >= 5000 && attempt.Media.Film.Reads().File is { } range)
-            {
-                _lastRangeLog = now;
-                Log.Info($"player: range reads={range.Reads} fetches={range.BlockFetches} hits={range.CacheHits} prefetchhits={range.PrefetchHits} bytes={range.BytesRead} minread={range.SmallestRead} waits={range.DemandWaits} waitms={range.DemandWaitTime.TotalMilliseconds:0} maxwaitms={range.MaxDemandWaitTime.TotalMilliseconds:0} down={range.DownloadedBytes} ahead={range.BufferedBytes} h3={range.Http3Bytes} retries={range.Retries} reconnects={range.Reconnects}");
-            }
-#else
-            // For the Options shelf (in debug builds RefreshStats above reads it every second).
-            if (_face?.WantsFigures == true) RefreshHudStats(attempt);
-#endif
-            if (_face?.WantsFigures == true) GiveFigures();
-            var position = SourcePosition(attempt);
-            var paused = attempt.Media.Player!.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
-#if DEBUG_SERVER
-            if (attempt.DebugUrl is not null) return;
-#endif
-            _ = RecordPositionAsync(attempt, position, paused);
-        }
-        catch (Exception ex) { LogFailure("position", ex); }
-    }
-
-    /// <summary>
-    /// The reporter needs the place every second: its next report carries the last one, and the journal every ten seconds of
-    /// film. Nothing waits for it, not even the next second's place.
-    /// </summary>
-    private static async Task RecordPositionAsync(Attempt attempt, double position, bool paused)
-    {
-        try { await attempt.Services!.Reporter.RecordPositionAsync(attempt.SessionId!, PlaceToReport(attempt, position), paused, attempt.Cancellation.Token); }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { LogFailure("position", ex); }
-    }
-
-    /// <summary>
-    /// This attempt's claims (PlaybackClaims): AV1 up to 2160p60 at the 40 Mbps soft ceiling with a usable rav1g.dll, else
-    /// dav1d's 1080p60. Debug builds apply the captured av1-decoder and av1-claim switches (defaults rav1g and 2160, as in
-    /// release; dav1d or 1080 keep dav1d's 1080p60; 2160-dav1d forces rav1g's entry for memory/stress tests) and the other
-    /// debug claim overrides. Logs the AV1 claim once per attempt.
-    /// </summary>
-    private static async Task<DeviceCapabilities> DetectClaimsAsync(Attempt attempt)
-    {
-#if DEBUG_SERVER
-        var (capabilities, softwareVideo, rav1g) = await PlaybackClaims.DetectAsync(
-            rav1g: attempt.Av1ClaimMaxHeight == 2160 && attempt.Av1Decoder == "rav1g",
-            hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);
-        // Keep the probed hardware claims; only rav1g's AV1 entry is added, also for dav1d.
-        var forced = attempt.Av1ClaimDav1d && softwareVideo && !rav1g;
-        if (forced)
-        {
-            capabilities = capabilities with { VideoDecode = ConsoleEvidence.BuildVideoDecode(await HardwareDecodeProbe.Limits, rav1g: true) };
-            capabilities = SoftwareDecodePolicy.ForHardwarePreference(capabilities, attempt.HardwareOnlyAbove1080p);
-        }
-        // rav1g-tune display=off has the stage process rav1g's frames: HDR AV1 stays server tone-mapped, as before 2026-11-24.
-        if (!DebugRav1gTuning.DisplayOutputOn) capabilities = capabilities with { Av1DynamicRangeMappingSupported = false };
-        capabilities = DebugFfmpegPlayback.Capabilities(attempt.FfmpegMode, capabilities);
-        capabilities = DebugHdrPlayback.Capabilities(attempt.PretendHdr, capabilities);
-        capabilities = attempt.FfmpegTuning.ToneMapCapabilities(capabilities);
-        if (softwareVideo && attempt.FfmpegEnabled)
-            Log.Info(rav1g ? "player: av1 claim=2160p60 40 Mbps (rav1g)"
-                : forced ? "player: av1 claim=2160p60 40 Mbps (debug av1-claim 2160-dav1d)"
-                : !Rav1gLibrary.Usable ? $"player: av1 claim=1080p60 (dav1d; {Rav1gLibrary.Detail})"
-                : attempt.Av1Decoder != "rav1g" ? "player: av1 claim=1080p60 (dav1d; debug av1-decoder dav1d)"
-                : "player: av1 claim=1080p60 (dav1d; debug av1-claim 1080)");
-        return capabilities;
-#else
-        var (capabilities, softwareVideo, rav1g) = await PlaybackClaims.DetectAsync(hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);
-        if (softwareVideo)
-            Log.Info(rav1g ? "player: av1 claim=2160p60 40 Mbps (rav1g)" : $"player: av1 claim=1080p60 (dav1d; {Rav1gLibrary.Detail})");
-        return capabilities;
-#endif
-    }
-
-    /// <summary>
-    /// Remount the current plan once more on another local path (no server replan), from the same source position.
-    /// The caller has marked the attempt so the new mount takes that path; a failed open takes the single replan.
-    /// </summary>
-    private async Task RemountSamePlanAsync(Attempt attempt, double position, string reason, PlaybackFailureV3? failure = null)
-    {
-        _face?.Tell(PlayerNews.HideSkipFeedback);
-        _state = "loading";
-        SetLoading(true);
-        DisposeMount(attempt);
-        DisposeSubtitles(keepFetched: true);
-        await _hdrOutput.RestoreAsync();
-        attempt.Cancellation.Token.ThrowIfCancellationRequested();
-        Log.Info(reason);
-        var current = PlaybackTimeline.From(attempt.Plan!.Timeline);
-        try
-        {
-            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(attempt.Plan,
-                current.PlayerForSource(position) ?? current.PlayerStartSeconds));
-        }
-        catch (Exception ex) when (!attempt.Cancellation.IsCancellationRequested)
-        {
-            // The remount's open failed (or its start budget stopped it): the single replan decides, as for the start.
-            LogFailure("open", ex);
-            // A transport stall's remount keeps its classification, so the replan keeps every claim.
-            await RecoverCoreAsync(attempt, ex.HResult, isDecoder: false, IsNetworkFailure(ex), failure: failure);
-        }
-    }
-
-    private bool IsCurrent(Attempt attempt, Mount media) => _active && !_leaving && !_suspended
-        && ReferenceEquals(_attempt, attempt) && ReferenceEquals(attempt.Media, media)
-        && !attempt.Cancellation.IsCancellationRequested;
-
-    private void QueueFailure(Attempt attempt, Mount media, int hresult, bool isDecoder, bool isNetwork,
-        PlaybackFailureV3? failure = null)
-    {
-        if (!IsCurrent(attempt, media) || media.FailureQueued) return;
-        media.FailureQueued = true;
-        media.Opening.TrySetResult(false);
-        Pause(attempt);
-        _ = RecoverAsync(attempt, media, hresult, isDecoder, isNetwork, failure);
-    }
-
-    private async Task RecoverAsync(Attempt attempt, Mount media, int hresult, bool isDecoder, bool isNetwork, PlaybackFailureV3? failure)
-    {
-        await _lifecycle.WaitAsync();
-        try
-        {
-            if (IsCurrent(attempt, media)) await RecoverCoreAsync(attempt, hresult, isDecoder, isNetwork, failure: failure);
-        }
-        catch (OperationCanceledException) when (attempt.Cancellation.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            LogFailure("recovery", ex);
-            if (_active && !_leaving && !_suspended) await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-        }
-        finally { _lifecycle.Release(); }
-    }
-
-    private async Task RecoverCoreAsync(Attempt attempt, int hresult, bool isDecoder, bool isNetwork, bool hdrOutputFailed = false,
-        PlaybackFailureV3? failure = null)
-    {
-        if (!_active || _leaving || _suspended || attempt.Cancellation.IsCancellationRequested) return;
-#if DEBUG_SERVER
-        if (attempt.DebugUrl is not null)
-        {
-            await DebugUrlFailedAsync(hdrOutputFailed ? "HDR display switch failed"
-                : attempt.Media?.StartBudgetRanOut == true ? "playback start budget expired"
-                : attempt.Media?.EngineRefused == true ? "the media engine could not open the file" : "player pipeline failed; no server recovery", hresult);
-            return;
-        }
-#endif
-        // A mount whose start budget ran out fails as such, whichever path noticed (its interrupted open or the queue).
-        if (attempt.Media is { StartBudgetRanOut: true } && failure is null && !hdrOutputFailed) failure = PlaybackStartBudget.Failure;
-        if (StartDeadlineLoweringOwns(attempt))
-        {
-            // The buffering controller's lowering replaces this mount, or hands it back if it is refused.
-            Log.Info("player: failed open left to the start budget's lowering");
-            return;
-        }
-        Log.Info($"player: failed hr=0x{unchecked((uint)hresult):X8}");
-        var position = SourcePosition(attempt);
-        // A stuck seek's replan starts where the viewer asked to go, not at the clock that never moved.
-        if (PlaybackSeekWatchdog.Is(failure) && attempt.StuckSeekTarget is { } stuckTarget)
-            attempt.Position = _sourcePosition = position = stuckTarget;
-        Pause(attempt);
-        // A start that ran out of time, or a seek still stuck after the seek watchdog's same-plan remount, withdraws no
-        // claim (replan_body.rs, after_failure): no other same-plan remount, and the claim guards below do not apply.
-        var keepsClaims = PlaybackStartBudget.Is(failure) || PlaybackSeekWatchdog.Is(failure) || PlaybackTransportStall.Is(failure);
-        if (PlaybackTransportStall.Is(failure))
-        {
-            // silo-android: a network failure retries the same route once (renewed after recovered playback) before the
-            // replan. Its open fails at once while the server is still away, and the replan then decides.
-            var now = Environment.TickCount64;
-            attempt.TransportStallRemounts = PlaybackTransportStall.RemountsAfterRenewal(attempt.TransportStallRemounts,
-                attempt.TransportStallRemountAt, now);
-            if (PlaybackTransportStall.RemountsSamePlan(attempt.TransportStallRemounts, attempt.TransportStallRemountAt, now))
-            {
-                attempt.TransportStallRemounts++;
-                attempt.TransportStallRemountAt = now;
-                await RemountSamePlanAsync(attempt, position, "player: range stream gave up; remounting the same plan", failure);
-                return;
-            }
-        }
-        // A subtitle failure says nothing about the video stage; remounting the same plan would fail it again. Nor does
-        // a start that ran out of time: the server's next route is the answer, not the same plan on another decoder.
-        if (attempt.Media is { Route.ConsoleDownscale: true } downscaled && !attempt.SdrDownscaleDeclined && !hdrOutputFailed
-            && !PlaybackEmbeddedSubtitleFailure.Is(failure) && !keepsClaims)
-        {
-            // The SDR scale-only stage is an optimisation, not a new promise: the stage can decline a file
-            // (e.g. unspecified colour tags) and the guard then rejects it. Remount the same plan once on the
-            // system decoder (MF scales it as before) without spending the server replan. A software route keeps
-            // FFmpeg software without the stage; above 1080p the route then refuses it (MF must never scale those
-            // frames down), so that remount fails at once to the replan (docs/software-decode.md phase B).
-            attempt.SdrDownscaleDeclined = true;
-            await RemountSamePlanAsync(attempt, position, downscaled.Route.SoftwareVideo
-                ? "player: console downscale declined; remounting the software route without the stage"
-                : "player: console downscale declined; remounting on the system decoder");
-            return;
-        }
-        // rav1g (owner, 2026-11-26: every build): a rav1g mount that failed (the fork's latched NotifyError, or the guard
-        // rejecting its output) remounts once on dav1d/D3D11 only up to 1080 lines; taller sources take the ordinary replan.
-        if (attempt.Media is { } failedMount && Rav1gPolicy.RemountOnDav1d(failedMount.Rav1gRoute, failedMount.Rav1gActive,
-                attempt.Rav1gRemounted, hdrOutputFailed, PlaybackEmbeddedSubtitleFailure.Is(failure), keepsClaims, failedMount.Route.VideoHeight))
-        {
-            attempt.Rav1gRemounted = true;
-            await RemountSamePlanAsync(attempt, position, "player: rav1g failed; remounting the same plan on dav1d");
-            return;
-        }
-        if (attempt.Replanned)
-        {
-            await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-            return;
-        }
-
-        attempt.Replanned = true;
-        _face?.Tell(PlayerNews.HideSkipFeedback);
-        _state = "loading";
-        SetLoading(true);
-        var failedRoute = attempt.Media?.Route;
-        var failedDolbyVision7 = DolbyVision7Policy.RequiresBaseLayer(attempt.Plan!);
-        DisposeMount(attempt);
-        // The failed pipeline's subtitles go with it; the replacement mount loads its own track.
-        DisposeSubtitles(keepFetched: true);
-        await _hdrOutput.RestoreAsync();
-        attempt.Cancellation.Token.ThrowIfCancellationRequested();
-        Log.Info("player: replan");
-        try
-        {
-            // PlaybackSessionManager.kt prepareActiveVideoSessionReplan: one failure-recovery
-            // fallback, carrying the failed plan's identity and the SOURCE clock, not player time.
-            // After a lowering, the recovery keeps asking for it (the kept step-down estimate, no source).
-            var kept = ClientBufferingReplan("failure_recovery");
-            var answer = hdrOutputFailed
-                ? await attempt.Play!.AskForSdrAsync(position, kept, attempt.Cancellation.Token)
-                : await attempt.Play!.AskForRecoveryAsync(position, failure, hresult, isDecoder, isNetwork, failedRoute, kept,
-                    attempt.Cancellation.Token);
-            var decision = answer.Decision;
-            // Outcome and reason are server enum codes; never log the plan, its URL or message.
-            Log.Info($"player: replan outcome={decision.Outcome} reason={decision.Terminal?.Reason}");
-#if DEBUG_SERVER
-            DebugRecordPlaybackDecision(decision);
-#endif
-            if (!PlaybackMessages.ValidatePlayable(decision).IsPlayable)
-            {
-                await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-                return;
-            }
-
-            if (decision.SessionId != attempt.SessionId)
-            {
-                await StopSessionAsync(attempt, position);
-                attempt.SessionId = decision.SessionId!;
-                attempt.Position = position;
-                await AttachSessionAsync(attempt);
-            }
-
-            TakePlan(attempt, answer);
-            var plan = attempt.Play.Plan;
-            AdoptBufferingPlan(attempt, controllerInitiated: false, kept?.BandwidthEstimateKbps);
-            attempt.Cancellation.Token.ThrowIfCancellationRequested();
-            if (hdrOutputFailed && DisplayHdrPolicy.RequiresHdr10(plan))
-            {
-                // Fail closed if the replacement ignores the withdrawn HDR output claim.
-                await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-                return;
-            }
-            // A start that ran out of time or a stuck seek withdrew no claim (replan_body.rs, after_failure): the next route may use them.
-            if (failedDolbyVision7 && !keepsClaims && DolbyVision7Policy.RequiresBaseLayer(plan))
-            {
-                // The recovery withdrew both DV7 promises. Never mount the same local conversion again.
-                await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-                return;
-            }
-            if (failedRoute?.ConsoleToneMap == true && !keepsClaims && ConsoleToneMapPolicy.RequiresToneMap(plan, !attempt.Play.Asked.HasHdrOutput, attempt.Request.Detail.Files,
-                attempt.HlsThroughFfmpeg))
-            {
-                // Do not retry a failed local stage if the server ignored claim withdrawal.
-                await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-                return;
-            }
-            var timeline = PlaybackTimeline.From(plan.Timeline);
-            await MountPlanAsync(attempt, PlaybackProgressive.MountPlayerStart(plan,
-                timeline.PlayerForSource(position) ?? timeline.PlayerStartSeconds));
-        }
-        catch (OperationCanceledException) when (attempt.Cancellation.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            // The server ended the session: leave with its notice; no error screen, no other attempt.
-            if (LeftForServerEnd(attempt, ex)) return;
-            // The server lost the session (a media 404 confirmed here): renew from the current position, once.
-            if (RenewedLostSession(attempt, ex, PlaybackSessionLossSource.Replan)) return;
-            LogFailure("replan", ex);
-            // The replacement's start budget ran out and the buffering controller lowers instead.
-            if (StartDeadlineLoweringOwns(attempt)) return;
-            if (_active && !_leaving && !_suspended) await ShowErrorAsync(PlaybackMessages.PlaybackFailed);
-        }
-    }
-
-    private async Task ShowErrorAsync(string message)
-    {
-        // A start can fail while the page still fades in.
-        await _room.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
-        _state = "error";
-        _errorText = message;
-        SetLoading(false);
-        await StopAttemptAsync();
-        SetDisplayActive(false);
-        // Let the spinner's minimum-visible interval finish before replacing it with TvErrorScreen.
-        while (_active && !_leaving && !_suspended && _face?.ShowsWait == true)
-        {
-            await Task.Delay(50);
-            _face?.Tell(PlayerNews.WaitChanged);
-        }
-        if (!_active || _leaving || _suspended) return;
-        // The independent Rust error surface remains available when player controls cannot open.
-        _rustError = new RustSurface(SubtitleLayer, message);
-        _rustError.Show();
-        Windows.UI.Xaml.Automation.AutomationProperties.SetName(this, message + " Retry");
-        Focus(FocusState.Programmatic);
-    }
-
-    private void SetLoading(bool loading)
-    {
-        _loading = loading;
-        _face?.Tell(PlayerNews.WaitChanged);
-    }
-
-    private void SetDisplayActive(bool active)
-    {
-        if (_displayActive == active) return;
-        try
-        {
-            if (active) _display.RequestActive();
-            else _display.RequestRelease();
-            _displayActive = active;
-        }
-        catch (Exception ex) { LogFailure("display", ex); }
-    }
-
-    private static void Pause(Attempt attempt)
-    {
-        try { attempt.Media?.Player?.Pause(); }
-        catch (Exception ex) { LogFailure("pause", ex); }
-    }
-
-    private async Task StopSessionAsync(Attempt attempt, double position)
-    {
-        attempt.ReportingCancellation?.Cancel();
-        if (attempt.ReportingTask is { } task) await task;
-        attempt.ReportingCancellation?.Dispose();
-        attempt.ReportingCancellation = null;
-        attempt.ReportingTask = null;
-        if (!attempt.Attached) return;
-        attempt.Attached = false;
-#if DEBUG_SERVER
-        if (attempt.DebugUrl is not null) return;
-#endif
-        try
-        {
-            // The durable stop survives a timeout; keep Back and the suspension deferral bounded.
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-            await attempt.Services!.Reporter.StopAsync(attempt.SessionId!, PlaceToReport(attempt, position), isPaused: true, deadline.Token);
-        }
-        catch (Exception ex) { LogFailure("stop", ex); }
-    }
-
-    private async Task StopAttemptAsync()
-    {
-        _face?.Tell(PlayerNews.HideSkipFeedback);
-        // Stop, error, shutdown, navigation and suspend all end here: release the overlay's D3D device.
-        DisposeSubtitles();
-        if (_attempt is not { } attempt)
-        {
-            await _hdrOutput.RestoreAsync();
-            return;
-        }
-        Pause(attempt);
-        var position = SourcePosition(attempt);
-        // The plan stops being the playing plan: its plan_summary goes out (never awaited here).
-        EndBufferingPlan();
-        attempt.Cancellation.Cancel();
-        try
-        {
-            // Restore before a potentially slow final server report, including suspend/error paths.
-            DisposeMount(attempt);
-            await _hdrOutput.RestoreAsync();
-            Log.Info("player: stop");
-            await StopSessionAsync(attempt, position);
-        }
-        finally
-        {
-            attempt.Client.Detail.NoteChange();
-            attempt.Play?.Forget();
-            DropEarlyFilm(attempt);
-            DisposeMount(attempt);
-            StopWatchingSeek();
-            Cleanup("dispose seek watchdog", () => attempt.SeekWatchdog?.Dispose());
-            attempt.SeekWatchdog = null;
-            attempt.Cancellation.Dispose();
-            if (ReferenceEquals(_attempt, attempt)) _attempt = null;
-            // Explicit Close/Trim has released native owners; collect leftover unreachable wrappers.
-            _ = PlaybackMemoryRelease.Shared.Schedule();
-        }
-    }
-
-    /// <summary>What is open over the film closes first (player_face/back.rs), then the player.</summary>
-    public bool OnBack()
-    {
-        // Once a page is leaving there is nothing left to close.
-        if (_leaving || _face?.Back() == true) return true;
-        _ = StopAndGoBackAsync();
-        return true;
-    }
-
-    private async Task StopAndGoBackAsync()
-    {
-        _leaving = true;
-        _face?.Tell(PlayerNews.RecordReturn);
-        try { await ShutdownAsync(); }
-        catch (Exception ex) { LogFailure("back", ex); }
-        finally { PagesWindow.LeavePlayer(this); }
-    }
-
-    // Speed tests never run while this page loads or plays media (ConnectionSpeedService).
-    private bool _speedMediaActive;
-
-    private Task ShutdownAsync()
-    {
-        if (_shutdown is not null) return _shutdown;
-        _active = false;
-        _rustError?.Dispose();
-        _face?.Dispose();
-        _face = null;
-        if (_speedMediaActive)
-        {
-            _speedMediaActive = false;
-            ConnectionSpeedService.MediaEnded();
-        }
-        EndHeadStart();
-        _attempt?.Cancellation.Cancel();
-        if (_attempt is { } attempt)
-        {
-            Pause(attempt);
-            SourcePosition(attempt);
-        }
-        _timer.Stop();
-        // Do not wait for the lifecycle lock: suspend and navigation release the overlay's device now.
-        DisposeSubtitles();
-        SetLoading(false);
-        return _shutdown = ShutdownCoreAsync();
-    }
-
-    private async Task ShutdownCoreAsync()
-    {
-        await _lifecycle.WaitAsync();
-        try { await StopAttemptAsync(); }
-        catch (Exception ex) { LogFailure("shutdown", ex); }
-        finally
-        {
-            Cleanup("close subtitles", _subtitles.Dispose);
-            await _hdrOutput.RestoreAsync();
-            SetDisplayActive(false);
-            _gcLatencyLease?.Dispose();
-            _gcLatencyLease = null;
-            // The idle trim follows the last mount's close, which runs on its film's thread (DisposeMount).
-            await WaitForMountCloseAsync("shutdown");
-            _resourceLease?.Dispose();
-            _resourceLease = null;
-            Cleanup("release idle resources", () => PlaybackResources.ReleaseIdle("teardown"));
-            _lifecycle.Release();
-        }
-    }
-
-    private async void OnSuspending(object sender, SuspendingEventArgs e)
-    {
-        var deferral = e.SuspendingOperation.GetDeferral();
-        try
-        {
-            Log.Info("player: suspending");
-            await SuspendPlaybackAsync();
-        }
-        catch (Exception ex) { LogFailure("suspend", ex); }
-        finally { deferral.Complete(); }
-    }
-
-    /// <summary>Leaving the app ends the viewing (behavior-spec PL-8). EnteredBackground and Suspending share this shutdown.</summary>
-    internal Task SuspendPlaybackAsync()
-    {
-        // What was played is known only until the session has stopped.
-        if (!_suspended && !_leaving) _face?.Tell(PlayerNews.RecordReturn);
-        _suspended = true;
-        return ShutdownAsync();
-    }
-
-    private async void OnResuming(object? sender, object e)
-        => await RestoreAfterBackgroundAsync();
-
-    /// <summary>
-    /// The viewer is back in the app: the player closes to the page it was opened from, as on Apple TV
-    /// (PlayerViewModel.swift closeForBackground) and Android TV (behavior-spec PL-8).
-    /// </summary>
-    internal async Task RestoreAfterBackgroundAsync()
-    {
-        try
-        {
-            if (!_suspended) return;
-            if (_shutdown is { } shutdown) await shutdown;
-            if (_leaving || Application.Current is App { IsInBackground: true }
-                || !ReferenceEquals(PagesWindow.Player, this)) return;
-            _leaving = true;
-            Log.Info("player: closed after the app was left");
-            PagesWindow.LeavePlayer(this);
-        }
-        catch (Exception ex) { LogFailure("resume", ex); }
-    }
-
-    /// <summary>Something else takes the screen from now on.</summary>
+    /// <summary>Something else takes the screen from now on. The player has heard it already.</summary>
     internal void LeaveScreen()
     {
+        _isLeft = true;
         Application.Current.Suspending -= OnSuspending;
         Application.Current.Resuming -= OnResuming;
-        _ = ShutdownAsync();
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e) => _ = ShutdownAsync();
+    // ---- The app's life
 
-    private async Task DispatchAsync(Action action)
+    /// <summary>What tells the system that it needn't wait any longer, once the film has closed.</summary>
+    private readonly Queue<SuspendingDeferral> _suspends = new();
+
+    private void OnSuspending(object sender, SuspendingEventArgs e)
     {
-        // The player raises callbacks off the XAML thread. Catch both the
-        // dispatch and the callback body: uncaught native-event exceptions can terminate UWP/AOT.
-        try
-        {
-            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-            {
-                try { action(); }
-                catch (Exception ex) { LogFailure("callback", ex); }
-            });
-        }
-        catch (Exception ex) { LogFailure("dispatch", ex); }
+        var deferral = e.SuspendingOperation.GetDeferral();
+        Log.Info("player: suspending");
+        _suspends.Enqueue(deferral);
+        if (_player?.Suspend() != true) FinishSuspends();
     }
 
-    private static bool IsNetworkFailure(Exception ex) => ex is HttpRequestException or IOException
-        || ex is ApiException { ResponseStatusCode: 0 } || ex is FilmFailedException { IsNetwork: true };
+    private void FinishSuspends()
+    {
+        while (_suspends.TryDequeue(out var deferral)) deferral.Complete();
+    }
+
+    private void OnResuming(object? sender, object e) => _player?.Resume(PagesWindow.IsAway);
+
+    // ---- The keys
+
+    /// <summary>App's key hook: true when the player acted on or swallowed the key.</summary>
+    internal bool HandlePlayerKey(VirtualKey key, bool keyDown, bool firstDown) =>
+        _player?.Key((int)key, keyDown, firstDown, ModifierHeld()) == true;
+
+    private static bool ModifierHeld()
+    {
+        var window = Window.Current?.CoreWindow;
+        if (window is null) return false;
+        return Down(VirtualKey.Control) || Down(VirtualKey.Menu) || Down(VirtualKey.LeftWindows) || Down(VirtualKey.RightWindows);
+        bool Down(VirtualKey key) => (window.GetKeyState(key) & CoreVirtualKeyStates.Down) != 0;
+    }
+
+    // ---- The sizes
+
+    private SubtitlePanel SubtitleSize() =>
+        new(SubtitleLayer.ActualWidth, SubtitleLayer.ActualHeight, SubtitleLayer.CompositionScaleX, SubtitleLayer.CompositionScaleY);
+
+    private void ResizeSubtitles() => _player?.ResizeSubtitles(SubtitleSize());
+
+    PlayerPageFacts IPlayerPage.Facts()
+    {
+        var flags = PlayerPageFlags.None;
+        if (ConnectionSpeedService.DeviceOffline) flags |= PlayerPageFlags.Offline;
+        if (_motion.AnimationsEnabled) flags |= PlayerPageFlags.Animations;
+        if (_controls is { FocusState: not FocusState.Unfocused }) flags |= PlayerPageFlags.HostFocused;
+        return new() { DaySeconds = DateTime.Now.TimeOfDay.TotalSeconds, Flags = flags };
+    }
+
+    // ---- The log
+
+    private static void WriteLines(string[] lines)
+    {
+#if DEBUG_SERVER
+        Log.Lines(lines);
+#else
+        foreach (var line in lines) Log.Info(line);
+#endif
+    }
+
+    void IPlayerPage.Failed(string what, Exception ex) => LogFailure(what, ex);
 
     private static void LogFailure(string operation, Exception ex) =>
-        Log.Info($"player: {operation} type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}"
-            + (ex is Problem problem ? " " + PlaybackProblemLog.Describe(problem) : "")
-#if DEBUG_SERVER
-            // Debug: Bale's own InvalidDataException texts are fixed sentences naming the failed step; anything long or
-            // holding a URL stays unlogged (2026-11-24: a play-url open failed with no way to tell which check threw).
-            + (ex is InvalidDataException { Message: { Length: > 0 and < 120 } text } && !text.Contains("://", StringComparison.Ordinal)
-                ? $" reason=\"{text}\"" : "")
-#endif
-        );
-
-#if DEBUG_SERVER
-    internal string DebugPlayback => string.Create(CultureInfo.InvariantCulture,
-        $"state={_state} delivery={_delivery ?? "none"} source={(_attempt is { } attempt ? SourcePosition(attempt) : _sourcePosition):0.###}s"
-        + $" duration={(_duration is { } duration ? duration.ToString("0.###", CultureInfo.InvariantCulture) : "unknown")}s"
-        + $" spinner={(_face?.ShowsWait == true ? "visible" : "hidden")}");
-
-    internal string DebugError => _errorText;
-
-    internal bool DebugFailPlayback()
-    {
-        if (_attempt is not { Media: { Player: not null, FailureQueued: false } media } attempt
-            || !IsCurrent(attempt, media)) return false;
-        QueueFailure(attempt, media, unchecked((int)0xC00D5212), isDecoder: true, isNetwork: false);
-        return true;
-    }
-#endif
+        Log.Info($"player: {operation} type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
 }

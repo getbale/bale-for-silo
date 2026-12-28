@@ -169,8 +169,6 @@ public class RustPortDetailLabelsDifferentialTests
         : new(Pick(random, [720, 1080, 2160]), Pick(random, new string[][] { [], ["h264"], ["h264", "hevc", "av1"] })
             .Select(codec => new VideoDecodeCapability(codec, "test", [], [], [], null, null, null, null, Hardware: true)).ToArray());
 
-    private static int? Index(Random random) => Pick(random, new int?[] { null, null, -1, 0, 1, 2, 3, 4, 99, -7 });
-
     /// <summary>The film as Rust and the C# rules have read it.</summary>
     private static ItemDetail Read(CatalogItemDetail film) => TitleFilesReference.Read(TitleTestSupport.Json(film), "https://silo.example");
 
@@ -208,54 +206,6 @@ public class RustPortDetailLabelsDifferentialTests
         Assert.Equal(film.Versions.Select(Original.TitleListingReference.File), film.Files.Describe());
     }
 
-    [Fact]
-    public void TrackRowsMatch()
-    {
-        var random = new Random(2601);
-        var (rows, disabled) = (0, 0);
-        for (var i = 0; i < 1500; i++)
-        {
-            var film = FilmOf(Version(random, i));
-            foreach (var row in CompareTracks(film, new(film.Versions[0].FileId, Index(random), Index(random) ?? -1)))
-            {
-                rows++;
-                if (!row.IsEnabled) disabled++;
-            }
-        }
-        Assert.True(rows > 5000 && disabled > 100, $"{rows} {disabled}");
-    }
-
-    [Fact]
-    public void EveryLanguageAndTitlePairMatches()
-    {
-        foreach (var language in Languages)
-        {
-            var film = FilmOf(new FileVersion
-            {
-                FileId = "f", AudioTracks = AudioTitles.Select(title => new AudioTrack { Language = language, Title = title }).ToList(),
-                SubtitleTracks = SubtitleTitles.Select(title => new VersionSubtitleTrack
-                {
-                    Language = language, Title = title, Codec = "subrip", Forced = title?.Length % 2 == 0,
-                }).ToList(),
-            });
-            for (var track = 0; track < SubtitleTitles.Length; track++) CompareTracks(film, new("f", track, track));
-        }
-    }
-
-    /// <summary>The rows of both kinds, as the player shows them: without Auto, and Off in the words of a player that runs.</summary>
-    private static List<PlaybackSelectorOption> CompareTracks(ItemDetail film, PlaybackSelection playing)
-    {
-        List<PlaybackSelectorOption> all = [];
-        foreach (var kind in new[] { PlaybackSelectorKind.Audio, PlaybackSelectorKind.Subtitles })
-        {
-            var expected = Original.PlaybackFormatting.SelectorOptions(kind, film, playing).Where(row => row.TrackIndex is not null)
-                .Select(row => row.TrackIndex == -1 ? row with { Detail = "No subtitles" } : row).ToArray();
-            Assert.Equal(expected, film.Files.Tracks(kind, playing));
-            all.AddRange(expected);
-        }
-        return all;
-    }
-
     /// <summary>Films that have been watched or not, for all kinds of viewers and displays: the file, its tracks and its place.</summary>
     [Fact]
     public void RandomStartsMatch()
@@ -276,7 +226,7 @@ public class RustPortDetailLabelsDifferentialTests
                 var picks = film.Versions.Any(version => version.FileId == file) ? new(file) : PlaybackSelection.Auto;
                 var expected = Original.PlaybackLaunchTracks.For(film, picks, auto?.AudioLanguage, auto?.Audio, auto?.Subtitles);
                 var startsOver = Original.PlaybackLaunchTracks.StartOverrideFor(film, picks) is not null;
-                Assert.Equal(new PlaybackLaunch(expected.FileId, expected.EditionId, expected.AudioIndex, expected.SubtitleIndex, startsOver), Launch(film.Files, auto, display, file));
+                Assert.Equal(new StartTracks(expected.FileId, expected.EditionId, expected.AudioIndex, expected.SubtitleIndex, startsOver), Launch(film.Files, auto, display, file));
                 launches.Add(expected.SubtitleIndex);
                 over += startsOver ? 1 : 0;
             }
@@ -290,16 +240,16 @@ public class RustPortDetailLabelsDifferentialTests
     }
 
     /// <summary><see cref="TitleFiles.Launch"/> on this display instead of the app's, which other tests read at the same time.</summary>
-    private static PlaybackLaunch Launch(TitleFiles files, AutoTracks? auto, DisplayVersionMatch? display, string? file) => files.Ask("launch", writer =>
+    private static StartTracks Launch(TitleFiles files, AutoTracks? auto, DisplayVersionMatch? display, string? file) => files.Ask("launch", writer =>
     {
         writer.WriteStartObject("viewer");
         if (display is null) writer.WriteNull("match");
         else writer.Record("match", display, BaleCoreJson.Default.DisplayVersionMatch);
         if (auto is null) writer.WriteNull("auto");
-        else writer.Record("auto", auto, AutoTracksJson.Default.AutoTracks);
+        else writer.Record("auto", auto, QuestionJson.Default.AutoTracks);
         writer.WriteEndObject();
         writer.Text("file", file);
-    }, BaleCoreJson.Default.PlaybackLaunch);
+    }, QuestionJson.Default.StartTracks);
 
     [Fact]
     public void WholeStringsUpperCaseAsDotnetDoes()

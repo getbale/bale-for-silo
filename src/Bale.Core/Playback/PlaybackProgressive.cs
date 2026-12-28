@@ -11,29 +11,6 @@ public static class PlaybackProgressive
 {
     public const string Delivery = "server_remux_progressive";
 
-    /// <summary>
-    /// silo-server web/src/player/components/VideoPlayer.tsx PROGRESSIVE_REMUX_IDLE_REOPEN_MS: a paused
-    /// reader stops the response, and the server reaps it after its stall window (180 s by default,
-    /// docs/architecture/streaming-write-deadline.md). Playing again after this long reopens it.
-    /// </summary>
-    public const long IdleReopenMilliseconds = 60_000;
-
     public static bool IsProgressive(PlaybackPlan? plan) =>
         string.Equals(plan?.Delivery, Delivery, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// The player clock a mount opens at. The forward-only response starts at its keyframe origin
-    /// (player 0), and FFmpeg cannot seek a non-seekable input to player_start_seconds, so the mount
-    /// plays from the origin, at most one GOP before the request. Source time stays exact through the
-    /// plan's timeline offset. Every other delivery keeps the requested player start.
-    /// </summary>
-    public static double MountPlayerStart(PlaybackPlan plan, double playerStart) => IsProgressive(plan) ? 0 : playerStart;
-
-    /// <summary>The source position a forward-only mount opens at: its origin (timeline offset).</summary>
-    public static double MountSourceStart(PlaybackPlan plan, double sourceStart) =>
-        IsProgressive(plan) ? PlaybackTimeline.From(plan.Timeline).TimelineOffsetSeconds : sourceStart;
-
-    /// <summary>Playing again after a pause this long reopens the stream at the paused position.</summary>
-    public static bool ShouldReopenAfterIdle(PlaybackPlan? plan, long? pausedAtMilliseconds, long nowMilliseconds) =>
-        IsProgressive(plan) && pausedAtMilliseconds is { } paused && nowMilliseconds - paused >= IdleReopenMilliseconds;
 }

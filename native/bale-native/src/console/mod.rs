@@ -1,5 +1,5 @@
 //! What this console can decode, show and pass on as sound, and what the app is to a server. [`Console`] finds it out once, and
-//! has the answers for the whole process: the pages and the start of the app ask it here, the player's page through
+//! has the answers for the whole process: the pages, the player and the start of the app ask it here, C# through
 //! `console_abi.rs`. What follows from the answers is bale-core's; what Windows is asked is in `system/`, behind [`System`], so
 //! that everything else runs in the tests.
 //!
@@ -76,6 +76,10 @@ impl Console {
             sound: Sound::default(),
             found: Mutex::default(),
         }
+    }
+
+    pub fn wrapper(&self) -> &str {
+        &self.wrapper
     }
 
     /// A line for the app's log. Codes only, never a system's or a server's text.

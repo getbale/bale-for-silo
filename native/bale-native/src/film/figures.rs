@@ -33,39 +33,39 @@ pub struct Streams {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Video {
-    codec: String,
+    pub codec: String,
     /// For people.
-    decoder: &'static str,
+    pub decoder: &'static str,
     /// The wrapper's number for it, and for whether the console has a hardware decoder.
-    engine: i32,
-    hardware: i32,
-    width: i32,
-    height: i32,
-    frames_per_second: f64,
+    pub engine: i32,
+    pub hardware: i32,
+    pub width: i32,
+    pub height: i32,
+    pub frames_per_second: f64,
     #[serde(skip)]
     pub by: DecodedBy,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Audio {
-    codec: String,
-    decoder: &'static str,
-    channels: i32,
+    pub codec: String,
+    pub decoder: &'static str,
+    pub channels: i32,
 }
 
 /// For the host, at most once a second.
 #[derive(Serialize)]
 pub struct Figures {
     #[serde(flatten)]
-    streams: Streams,
+    pub streams: Streams,
     /// The library with packets, if it reads the film.
-    packets: Option<String>,
+    pub packets: Option<String>,
     /// The last verdict on rav1g's pictures, and whether the graphics processor decodes them.
-    verdict: Option<&'static str>,
-    gpu_engine: Option<bool>,
+    pub verdict: Option<&'static str>,
+    pub gpu_engine: Option<bool>,
     #[cfg(feature = "debug-probes")]
     #[serde(flatten)]
-    probes: super::probes::Probes,
+    pub probes: super::probes::Probes,
 }
 
 impl Streams {

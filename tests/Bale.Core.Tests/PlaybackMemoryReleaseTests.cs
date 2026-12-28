@@ -72,26 +72,13 @@ public class PlaybackMemoryReleaseTests
         Assert.InRange(PlaybackMemoryRelease.StartWaitLimit, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>When a film's end asks for it and a start waits for it is native/bale-app/src/player_flow's.</summary>
     [Fact]
-    public void PlayerSchedulesAReleaseAfterEveryTeardownAndStartsWaitForIt()
+    public void ThePageSchedulesAReleaseAndWaitsForItNoLongerThanAStartMay()
     {
-        var player = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.cs.txt"));
-        var stop = player[player.IndexOf("private async Task StopAttemptAsync()", StringComparison.Ordinal)
-            ..player.IndexOf("public bool OnBack()", StringComparison.Ordinal)];
-        var stopCleanup = stop[stop.LastIndexOf("finally", StringComparison.Ordinal)..];
-        Assert.True(stopCleanup.IndexOf("DisposeMount(attempt);", StringComparison.Ordinal)
-            < stopCleanup.IndexOf("PlaybackMemoryRelease.Shared.Schedule()", StringComparison.Ordinal));
-        Assert.Equal(1, player.Split("PlaybackMemoryRelease.Shared.Schedule()", StringSplitOptions.None).Length - 1);
-
-        var start = player[player.IndexOf("private async Task StartAttemptAsync()", StringComparison.Ordinal)
-            ..player.IndexOf("private async Task AttachSessionAsync", StringComparison.Ordinal)];
-        // The wait is part of making room, which every mount waits for (PlaybackHeadStartTests).
-        var stopCall = start.IndexOf("await StopAttemptAsync()", StringComparison.Ordinal);
-        var room = start.IndexOf("_room = MakeRoomAsync();", StringComparison.Ordinal);
-        Assert.True(stopCall >= 0 && stopCall < room);
-        Assert.True(room < start.IndexOf("new Attempt(request, client)", StringComparison.Ordinal));
-        Assert.True(room < start.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal));
-        Assert.Contains("PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit)",
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.HeadStart.cs")));
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.Host.cs"));
+        Assert.Contains("case \"free_playback_memory\": _ = PlaybackMemoryRelease.Shared.Schedule(); break;", page);
+        XboxSource.InOrder(XboxSource.Method(page, "private static Task<bool> FreeMemoryAsync()"), "UiResidency.EnterPlayback();",
+            "PlaybackMemoryRelease.Shared.WaitAsync(PlaybackMemoryRelease.StartWaitLimit)");
     }
 }

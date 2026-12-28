@@ -141,8 +141,8 @@ public sealed partial class TitleFeedTests
         var title = await LoadedAsync("""{"type":"movie","versions":[{"file_id":"1"}]}""");
         var copy = title with { Title = "Copy" };
         Assert.Same(title.Files, copy.Files);
-        Assert.NotNull(copy.Files.Played("1"));
-        Assert.Null((copy with { Files = TitleFiles.None }).Files.Played("1"));
+        Assert.True(copy.Files.Has("1"));
+        Assert.False((copy with { Files = TitleFiles.None }).Files.Has("1"));
     }
 
     /// <summary>The generated client gave up on the whole title. Its page shows it, and its file plays.</summary>
@@ -151,7 +151,7 @@ public sealed partial class TitleFeedTests
     {
         var title = await LoadedAsync("""{"type":"movie","title":"Shown","versions":[{"file_id":"1","bitrate":1.5}],"playback_variants":[{}]}""");
         Assert.Equal("Shown", title.Title);
-        Assert.NotNull(title.Files.Played("1"));
+        Assert.True(title.Files.Has("1"));
     }
 
     [Fact]

@@ -9,29 +9,6 @@ namespace Bale.Core.Tests;
 public sealed class Rav1gPolicyTests
 {
     [Theory]
-    [InlineData(true, true, false, false, false, false, true)]
-    [InlineData(false, true, false, false, false, false, false)]
-    [InlineData(true, false, false, false, false, false, false)]
-    [InlineData(true, true, true, false, false, false, false)]
-    [InlineData(true, true, false, true, false, false, false)]
-    [InlineData(true, true, false, false, true, false, false)]
-    [InlineData(true, true, false, false, false, true, false)]
-    public void FailedRav1gMountRemountsOnceOnDav1d(bool route, bool active, bool remounted, bool hdr, bool subtitle,
-        bool budget, bool expected) =>
-        Assert.Equal(expected, Rav1gPolicy.RemountOnDav1d(route, active, remounted, hdr, subtitle, budget, 1080));
-
-    [Theory]
-    [InlineData(720L, true)]
-    [InlineData(1080L, true)]
-    [InlineData(1081L, false)]
-    [InlineData(2160L, false)]
-    [InlineData(null, false)]
-    [InlineData(0L, false)]
-    [InlineData(-1L, false)]
-    public void Dav1dRemountRequiresAKnownSourceAtMost1080(long? height, bool expected) =>
-        Assert.Equal(expected, Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, height));
-
-    [Theory]
     [InlineData("Bale rav1g: loaded rav1g 0.4.0 (interface 1)\n", "loaded")]
     [InlineData("Bale rav1g: active 3840x2160 bits=10 slots=3 parse=1 threads=2 device=501.5 MiB", "active")]
     [InlineData("Bale rav1g: fallback to dav1d (library missing, status=0x8007007E)", "fallback")]

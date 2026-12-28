@@ -9,8 +9,7 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// What this console can decode, show and pass on as sound, and what the app is to a server: Rust finds it out and has the answers
-/// (native/bale-native/src/console), which this asks for the player's page and the debug server. What has to do with the display is
-/// for the UI thread.
+/// (native/bale-native/src/console), which this asks for the debug server. What has to do with the display is for the UI thread.
 /// </summary>
 internal static unsafe class ConsoleFacts
 {
@@ -21,7 +20,6 @@ internal static unsafe class ConsoleFacts
     private struct HostCalls
     {
         public delegate* unmanaged<byte*, nuint, void> Log;
-        public delegate* unmanaged<int> FilmRuns;
         public delegate* unmanaged<int> Av1;
         public delegate* unmanaged<byte*, nuint, void> DisplayMatch;
     }
@@ -36,7 +34,7 @@ internal static unsafe class ConsoleFacts
         {
             // An older DLL is told of by the window, which can't draw with it either.
             if (bale_ui_abi_version() != RustUi.ExpectedAbi) return;
-            var calls = new HostCalls { Log = &OnLog, FilmRuns = &OnFilmRuns, DisplayMatch = &OnDisplayMatch };
+            var calls = new HostCalls { Log = &OnLog, DisplayMatch = &OnDisplayMatch };
 #if DEBUG_SERVER
             calls.Av1 = &OnAv1;
 #endif
@@ -55,20 +53,6 @@ internal static unsafe class ConsoleFacts
     internal static void Launched()
     {
         if (_hasBegun) bale_console_launched();
-    }
-
-    /// <summary>The claims of a start have nothing to wait for.</summary>
-    internal static bool IsKnown(bool rav1g) => !_hasBegun || bale_console_is_known(rav1g ? 1 : 0) != 0;
-
-    /// <summary>Until the claims of a start have nothing to wait for. Never on the UI thread.</summary>
-    internal static void Wait(bool rav1g)
-    {
-        if (_hasBegun) bale_console_wait(rav1g ? 1 : 0);
-    }
-
-    internal static void ReadSoundOutput()
-    {
-        if (_hasBegun) bale_console_read_sound_output();
     }
 
     internal static T? Read<T>(string ask, JsonTypeInfo<T> type) => Read(ConsoleAnswer.Question(ask), type);
@@ -98,13 +82,6 @@ internal static unsafe class ConsoleFacts
         catch { }
     }
 
-    [UnmanagedCallersOnly]
-    private static int OnFilmRuns()
-    {
-        try { return PlaybackResources.Lifetime.Active ? 1 : 0; }
-        catch { return 0; }
-    }
-
     /// <summary>What Auto goes by now; nothing: the official apps' own choice, the largest version first.</summary>
     [UnmanagedCallersOnly]
     private static void OnDisplayMatch(byte* match, nuint length)
@@ -130,8 +107,5 @@ internal static unsafe class ConsoleFacts
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_console_begin(HostCalls* calls, byte* wrapper, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_console_launched();
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_console_is_known(int asksRav1g);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_console_wait(int asksRav1g);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_console_read(byte* question, nuint length, byte** answer, nuint* answerLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_console_read_sound_output();
 }

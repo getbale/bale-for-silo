@@ -32,51 +32,6 @@ public sealed class TitleFilesTests
     private static string?[] FileIds(ItemDetail title) => [.. title.Versions.Select(version => version.FileId), "missing", null];
 
     [Fact]
-    public void ThePlayerReadsTheSameOfAFile()
-    {
-        var (known, chapters, tracks) = (0, 0, 0);
-        foreach (var (_, before, files) in Titles(0, 1500))
-        {
-            foreach (var id in FileIds(before))
-            {
-                var version = before.Versions.FirstOrDefault(version => version.FileId == id);
-                var played = files.Played(id);
-                Assert.Equal(version is null, played is null);
-                Assert.Equal((version?.Chapters ?? []).Select(chapter => new PlayedChapter(chapter.StartSeconds, chapter.Title, chapter.ThumbnailUrl)), played?.Chapters ?? []);
-                Assert.Equal((version?.AudioTracks ?? []).Select(track => new PlayedAudioTrack(track.Language, track.Codec, track.Channels)), played?.AudioTracks ?? []);
-                Assert.Equal(version?.VideoTracks?.Count ?? 0, played?.VideoTrackCount ?? 0);
-
-                if (version is null) continue;
-                known++;
-                chapters += played!.Chapters.Length;
-                tracks += played.AudioTracks.Length;
-            }
-        }
-        Assert.True(known > 3000 && chapters > 2000 && tracks > 4000, $"{known} {chapters} {tracks}");
-    }
-
-    /// <summary>
-    /// The page's rows as the player showed them until now: without Auto, and Off in the words of a player that runs.
-    /// </summary>
-    [Fact]
-    public void TheRunningPlayersRowsAreTheSame()
-    {
-        var rows = 0;
-        foreach (var (answers, before, files) in Titles(10_000, 1500))
-        {
-            var playing = new PlaybackSelection(answers.Pick(FileIds(before)), answers.Pick(new int?[] { null, 0, 1, 2, 5 }), answers.Pick(new[] { -1, 0, 1, 2, 7 }));
-            foreach (var kind in new[] { PlaybackSelectorKind.Audio, PlaybackSelectorKind.Subtitles })
-            {
-                var expected = Original.DetailLabels.PlaybackFormatting.SelectorOptions(kind, before, playing).Where(option => option.TrackIndex is not null)
-                    .Select(option => option.TrackIndex == -1 ? option with { Detail = "No subtitles" } : option).ToArray();
-                Assert.Equal(expected, files.Tracks(kind, playing));
-                rows += expected.Length;
-            }
-        }
-        Assert.True(rows > 5000, $"{rows}");
-    }
-
-    [Fact]
     public void AStartNamesTheSameFileAndSaysTheSameOfItsRange()
     {
         var (named, managed, gone, none) = (0, 0, 0, 0);
@@ -100,36 +55,6 @@ public sealed class TitleFilesTests
             none += file is null ? 1 : 0;
         }
         Assert.True(named > 1000 && managed > 100 && gone > 100 && none > 100, $"{named} {managed} {gone} {none}");
-    }
-
-    /// <summary>
-    /// A card's Play and Up Next leave everything to Auto. An extra names its file, and a file the title no longer lists leaves
-    /// that to Auto too (TvVideoPlaybackStarter.kt resolveTvPlaybackStartSelection).
-    /// </summary>
-    [Fact]
-    public void AStartThatNoPageChoseHasTheSameFileAndTracks()
-    {
-        var (named, gone, subtitles, unknown, over) = (0, 0, 0, 0, 0);
-        foreach (var (answers, before, files) in Titles(30_000, 2000))
-        {
-            var auto = answers.Chance(20) ? null : new AutoTracks(answers.Pick(TitleFilesGenerator.Languages),
-                answers.Chance(20) ? null : new(answers.Pick(TitleFilesGenerator.Languages), answers.Pick(new[] { null, "auto", "always", "off" })),
-                new(answers.Pick(new string[][] { [], ["aac", "eac3"], ["truehd"] })));
-            var file = answers.Chance(50) ? null : answers.Pick(FileIds(before));
-            var isListed = file is not null && before.Versions.Any(version => version.FileId == file);
-            var expected = Original.DetailLabels.PlaybackLaunchTracks.For(before, isListed ? new(file) : PlaybackSelection.Auto,
-                auto?.AudioLanguage, auto?.Audio, auto?.Subtitles);
-            Assert.Equal(expected, files.Launch(auto, file));
-            // What a card's Play says goes by this (PlayLabel): the saved point may be another edition's.
-            var startsOver = Original.DetailLabels.PlaybackLaunchTracks.StartOverrideFor(before, PlaybackSelection.Auto) is not null;
-            Assert.Equal(startsOver, files.StartsOver);
-            over += startsOver ? 1 : 0;
-            named += isListed ? 1 : 0;
-            gone += file is not null && !isListed ? 1 : 0;
-            subtitles += expected.SubtitleIndex >= 0 ? 1 : 0;
-            unknown += auto is null ? 1 : 0;
-        }
-        Assert.True(named > 300 && gone > 100 && subtitles > 100 && unknown > 100 && over > 50, $"{named} {gone} {subtitles} {unknown} {over}");
     }
 
     [Fact]

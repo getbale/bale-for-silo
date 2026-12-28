@@ -70,9 +70,8 @@ public sealed class PlayerCallsTests
 
     /// <summary>Compares the two, the bodies they sent to the byte, and says for which answer they differ.</summary>
     /// <param name="answer">Also gets the client, for what happens to it while the server thinks.</param>
-    /// <param name="isPlay">Not for a read of its own: nothing asks whether its failure ends a play.</param>
     private static async Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, ISessionClient, LoopbackApiAnswer?> answer,
-        Func<IPlayerCalls, Task<object?>> scenario, bool isPlay = true)
+        Func<IPlayerCalls, Task<object?>> scenario)
     {
         var seen = new List<string>();
         void See(string what)
@@ -94,7 +93,6 @@ public sealed class PlayerCallsTests
                 }
                 catch (Exception error)
                 {
-                    if (isPlay) See(client.Player.Meaning(error));
                     See(LogWords(error));
                     throw;
                 }
@@ -110,10 +108,7 @@ public sealed class PlayerCallsTests
         }
     }
 
-    private static Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer, Func<IPlayerCalls, Task<object?>> scenario,
-        bool isPlay = true) => SameAsync(about, (request, _) => answer(request), scenario, isPlay);
-
-    private static bool IsPlay(string name) => name is "playback.start" or "playback.replan";
+    private static Task<SessionOutcome> SameAsync(object about, Func<LoopbackApiRequest, LoopbackApiAnswer?> answer, Func<IPlayerCalls, Task<object?>> scenario) => SameAsync(about, (request, _) => answer(request), scenario);
 
     /// <summary>Every answer there is for any call, and those that mean something to a player.</summary>
     private static IEnumerable<LoopbackApiAnswer> Answers(string method)
@@ -138,7 +133,7 @@ public sealed class PlayerCallsTests
     {
         var (method, path, run) = Calls[name];
         foreach (var answer in Answers(method))
-            await SameAsync(answer, request => request.Path == path ? answer : Document, run, IsPlay(name));
+            await SameAsync(answer, request => request.Path == path ? answer : Document, run);
     }
 
     [Theory]
@@ -155,7 +150,7 @@ public sealed class PlayerCallsTests
                 "playback.capabilities" => generator.Capabilities(),
                 _ => generator.Decision(),
             };
-            results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run, IsPlay(name))).Result);
+            results.Add((await SameAsync($"seed {seed}: {answer}", request => request.Path == path ? answer : Document, run)).Result);
         }
         Assert.InRange(results.Count, 40, 250);
     }
@@ -203,7 +198,7 @@ public sealed class PlayerCallsTests
     public Task ARedirectIsFollowedAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
-        return SameWhenRedirectedAsync(path, Document, (about, answer) => SameAsync(about, answer, run, IsPlay(name)));
+        return SameWhenRedirectedAsync(path, Document, (about, answer) => SameAsync(about, answer, run));
     }
 
     /// <summary>Every redirect of a call, on the server and to another host, with what may be at its end.</summary>
@@ -239,7 +234,7 @@ public sealed class PlayerCallsTests
     public async Task ALostConnectionIsTakenAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
-        var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run, IsPlay(name));
+        var outcome = await SameAsync(name, request => request.Path == path ? LoopbackApiAnswer.Lost : Document, run);
         Assert.IsType<HttpRequestException>(outcome.Error);
     }
 
@@ -249,7 +244,7 @@ public sealed class PlayerCallsTests
     public async Task ARejectedLoginIsTakenAsBefore(string name)
     {
         var (_, path, run) = Calls[name];
-        var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run, IsPlay(name));
+        var outcome = await SameAsync(name, request => request.Path == path && request.Bearer == "old-at" ? new LoopbackApiAnswer(401, Document) : Document, run);
         var isRenewed = name is "playback.capabilities";
         Assert.Equal(isRenewed ? 2 : 1, outcome.Requests.Count(request => request.Path == path));
         Assert.Equal(isRenewed, outcome.Error is null);
@@ -270,7 +265,7 @@ public sealed class PlayerCallsTests
                 if (request.Path != path) return Document;
                 client.UseProfile("other");
                 return answer;
-            }, run, IsPlay(name));
+            }, run);
             Assert.NotNull(outcome.Error);
             if (answer.Status == 200) Assert.IsAssignableFrom<OperationCanceledException>(outcome.Error);
         }
@@ -306,7 +301,6 @@ public sealed class PlayerCallsTests
             if (await Record.ExceptionAsync(() => run(client.Player)) is not { } error) continue;
             failures++;
             Assert.DoesNotContain(Secret, error.ToString());
-            Assert.DoesNotContain(Secret, client.Player.Meaning(error));
             if (error is Problem problem) Assert.DoesNotContain(Secret, $"{problem.Type} {problem.Title} {problem.Detail}");
         }
         Assert.NotEqual(0, failures);

@@ -1,11 +1,10 @@
 using System.Globalization;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
-public sealed class DebugFfmpegInputTuningTests : IDisposable
+public sealed partial class DebugFfmpegInputTuningTests : IDisposable
 {
     private readonly DebugFfmpegInputTuning _previous = DebugFfmpegInputTuning.Current;
 
@@ -23,7 +22,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void FastSeekTakesOnOffOrDefaultAndReachesTheWrapperConfig()
+    public void FastSeekTakesOnOffOrDefault()
     {
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["fastseek"] = "off" }, out var off));
         Assert.False(off.FastSeek);
@@ -33,9 +32,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["fastseek"] = "default" }, out var cleared));
         Assert.Null(cleared.FastSeek);
         Assert.Contains("[fastseek=on|off|default]", DebugFfmpegInputTuning.Usage);
-        Assert.True(Open(new(), "av1 1080p").Source!.Settings.FastSeek);
-        Assert.False(Open(off, "av1 1080p").Source!.Settings.FastSeek);
-        Assert.True(Open(new(FastSeek: true)).Source!.Settings.FastSeek);
     }
 
     [Fact]
@@ -55,7 +51,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void DecoderPoolTakesStreamFfmpegOrDefaultAndReachesTheWrapperOption()
+    public void DecoderPoolTakesStreamFfmpegOrDefault()
     {
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pool"] = "stream" }, out var stream));
         Assert.True(stream.DecoderPoolFromStream);
@@ -67,14 +63,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pool"] = "default" }, out var cleared));
         Assert.Null(cleared.DecoderPoolFromStream);
         Assert.Contains("[pool=stream|ffmpeg|default]", DebugFfmpegInputTuning.Usage);
-        // Hardware-decoded HEVC, H.264 and VP9 ask for stream-sized pools in a release too (2026-11-24).
-        foreach (var film in new[] { "hevc 1080p", "h264 1080p", "vp9 4k" })
-        {
-            Assert.Equal("1", Option(Open(film: film), "bale_d3d11va_pool_from_stream"));
-            Assert.Equal("1", Option(Open(new(), film), "bale_d3d11va_pool_from_stream"));
-            Assert.Equal("0", Option(Open(ffmpeg, film), "bale_d3d11va_pool_from_stream"));
-        }
-        Assert.Null(Option(Open(film: "av1 1080p"), "bale_d3d11va_pool_from_stream"));
     }
 
     [Fact]
@@ -120,17 +108,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["buffer"] = "default" }, out var cleared));
         Assert.Null(cleared.BufferMs);
         Assert.Equal("readahead=default readsize=default prefetch=default", cleared.Description);
-    }
-
-    [Fact]
-    public void OnlySoftwareVideoIsAskedForFurtherAheadUnlessTheOverrideSaysSo()
-    {
-        // rav1g's less far; buffer= is for any film.
-        Assert.Null(Open(film: "hevc 4k 10 bit").Source!.BufferMs);
-        Assert.Equal(1000, Open(film: "h264 10 bit").Source!.BufferMs);
-        Assert.Equal(250, Open(film: "av1 4k 60").Source!.BufferMs);
-        foreach (var film in new[] { "hevc 4k 10 bit", "h264 10 bit", "av1 4k 60" })
-            Assert.Equal(77, Open(new(BufferMs: 77), film).Source!.BufferMs);
     }
 
     [Fact]
@@ -342,49 +319,19 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void OnlyDebugSessionsApplyTheCapturedOverrideAndLogEffectiveValuesOnce()
+    public void TheTuningIsForThisRunOnly()
     {
         var tuning = Read("DebugFfmpegInputTuning.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", tuning);
         Assert.DoesNotContain("Settings", tuning);
         Assert.DoesNotContain("Storage", tuning);
-        var settings = new DebugFfmpegInputTuning(true, 65536, 8, DecodeAheadFrames: 12,
-            Dav1dMaxFrameDelay: 3, DecodeThreadPriority: 1, HdrSupport: true);
-        var film = Open(settings, "av1 1080p");
-        var config = film.Source!.Settings;
-        Assert.Equal(new FilmReadAhead(true, 64L * 1024 * 1024, 30), config.ReadAhead);
-        Assert.Equal(65536u, config.ReadSize);
-        Assert.True(config.Hdr);
-        Assert.Equal("12", Option(film, "bale_decode_ahead_frames"));
-        Assert.Equal("3", Option(film, "bale_dav1d_max_frame_delay"));
-        Assert.Equal("1", Option(film, "bale_decode_thread_priority"));
-        // A release has none of them.
-        var release = Open(film: "av1 1080p");
-        Assert.Null(release.Source!.Settings.ReadAhead);
-        Assert.Null(release.Source.Settings.Hdr);
-        Assert.Null(Option(release, "bale_decode_thread_priority"));
-        Assert.Contains("public DebugFfmpegInputTuning FfmpegTuning { get; } = DebugFfmpegInputTuning.Current", Read("PlayerPage.cs.txt"));
-        var player = Read("PlayerPage.Media.cs.txt");
-        // Bale's older reader is a debug build's choice only: a release has the engine's.
-        Assert.Contains("#if DEBUG_SERVER\n        return attempt.FfmpegTuning.Prefetch;\n#else\n        return null;\n#endif", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.EarlyFilm.cs")));
-        Assert.Contains("#if DEBUG_SERVER\n            , attempt.FfmpegTuning.WriteOverrides\n#endif", player);
-        Assert.Contains("var isNew = !attempt.FfmpegTuningLogged && source is { Refused: null };\n        attempt.FfmpegTuningLogged |= isNew;", player);
-        Assert.DoesNotContain("DebugFfmpegInputTuning.Current", player);
-        Assert.DoesNotContain("ex.Message", player);
+        // An attempt goes by the one of its beginning (native/bale-app/src/player_host/debug.rs).
+        Assert.Contains("return Write(DebugFfmpegInputTuning.Current, packets,", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "DebugPlayerSettings.cs")));
     }
 
     [Fact]
-    public void DecoderHintsAreDebugOnlyAndAppliedOnlyToTheSystemVideoRoute()
+    public void DecoderHintsAreInTheUsage()
     {
-        var tuning = new DebugFfmpegInputTuning(DecoderUseMaxResolution: 1, DecoderMaxDpbCount: 3);
-        var (system, software) = (Open(tuning, "hevc 1080p"), Open(tuning, "av1 1080p"));
-        Assert.Equal("1", Option(system, "bale_decoder_use_max_resolution"));
-        Assert.Equal("3", Option(system, "bale_decoder_max_dpb_count"));
-        foreach (var option in new[] { "bale_decoder_use_max_resolution", "bale_decoder_max_dpb_count" })
-        {
-            Assert.Null(Option(software, option));
-            Assert.Null(Option(Open(film: "hevc 1080p"), option));
-        }
         Assert.Contains("maxres=0|1|default", DebugFfmpegInputTuning.Usage);
         Assert.Contains("dpb=0..16|default", DebugFfmpegInputTuning.Usage);
     }
@@ -411,13 +358,8 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void FilmGrainExportIsDebugOnlyAndAppliedOnlyToSoftwareVideo()
+    public void FilmGrainsWordsAreTheSameEverywhere()
     {
-        var tuning = new DebugFfmpegInputTuning(FilmGrain: DebugFilmGrain.Off);
-        Assert.Null(Option(Open(tuning, "hevc 1080p"), "bale_dav1d_export_film_grain"));
-        Assert.Equal("1", Option(Open(tuning, "av1 1080p"), "bale_dav1d_export_film_grain"));
-        Assert.Null(Option(Open(film: "av1 1080p"), "bale_dav1d_export_film_grain"));
-        Assert.Equal("3", Option(Open(film: "av1 1080p"), "bale_film_grain_mode"));
         Assert.Contains("grain=dav1d|d3d11|off|on|default", DebugFfmpegInputTuning.Usage);
         Assert.Equal(("bale_film_grain_mode", "0"), DebugFfmpegPlaytest.GrainOption(DebugFilmGrain.Dav1d));
         Assert.Contains("default=GPU (d3d11), on/dav1d=dav1d", DebugFfmpegInputTuning.Usage);
@@ -429,11 +371,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     [Fact]
     public void SoftwareAv1UsesD3d11WithoutD3d12InProductionAndProbes()
     {
-        foreach (var option in new[] { "bale_d3d11_upload", "bale_zero_copy" })
-        {
-            Assert.Null(Option(Open(film: "av1 1080p"), option));
-            Assert.Null(Option(Open(new(), "av1 1080p"), option));
-        }
         var probe = Read("DebugFfmpegSource.cs.txt");
         var shared = probe.IndexOf("if (mode == \"software\")\n            config.FFmpegOptions[\"bale_film_grain_mode\"] = SoftwareDecodeTuning.FilmGrainMode", StringComparison.Ordinal);
         Assert.True(shared >= 0 && shared < probe.IndexOf("DebugFfmpegPlaytest.GrainOption(tuning.FilmGrain)", StringComparison.Ordinal));
@@ -465,23 +402,8 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void PlayerSharesTheSoftwareDeviceGateWithDisplayMatchingWithoutD3d12()
+    public void TheEndpointSetsTheTuningAndWhereListsTheFigures()
     {
-        // The gate is in the claims, which Auto's display matching shares (native/bale-core/src/evidence/console.rs).
-        var player = Read("PlayerPage.cs.txt");
-        var detect = player.IndexOf("var capabilities = await DetectClaimsAsync(attempt);", StringComparison.Ordinal);
-        var build = player.IndexOf("PlaybackStart.Of(request.Detail", StringComparison.Ordinal);
-        Assert.True(detect >= 0 && build > detect);
-    }
-
-    [Fact]
-    public void StatsAndWhereShareTheAppliedValuesAndRangeWaitCounters()
-    {
-        var stats = Read("PlayerPage.Stats.cs.txt");
-        foreach (var text in new[] { "(\"Stream waits\",", "GivesParts: true", "stream.DemandWaits", "stream.MaxDemandWaitTime.TotalMilliseconds",
-            "stream.DemandWaitTime.TotalMilliseconds", "(\"Read-ahead\", figures?.ReadAhead", "(\"Stream reads\", figures?.StreamReads" })
-            Assert.Contains(text, stats);
-        Assert.True(stats.IndexOf("(\"Late frames\",", StringComparison.Ordinal) < stats.IndexOf("(\"Stream waits\",", StringComparison.Ordinal));
         var server = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", server);
         Assert.Contains("case (\"GET\", \"/ffmpeg-tune\"):", server);
@@ -635,7 +557,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void TheD3d12ProbeParsesDescribesClearsAndReachesTheWrapper()
+    public void TheD3d12ProbeParsesDescribesAndClears()
     {
         // Wrapper bale.82: bale_d3d12va_probe=1 logs whether D3D12 video decode supports each hardware video stream.
         try
@@ -643,19 +565,17 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "on" }, out var set));
             Assert.True(set.D3d12Probe);
             Assert.EndsWith(" d3d12probe=on", set.Description);
-            Assert.Equal("1", Option(Open(set, "hevc 1080p"), "bale_d3d12va_probe"));
             foreach (var value in new[] { "ON", "1", "" })
                 Assert.False(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = value }, out _), value);
             Assert.True(DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "default" }, out var cleared));
             Assert.False(cleared.D3d12Probe);
-            Assert.Null(Option(Open(cleared, "hevc 1080p"), "bale_d3d12va_probe"));
             Assert.Contains("[d3d12probe=on|off|default]", DebugFfmpegInputTuning.Usage);
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["d3d12probe"] = "default" }, out _); }
     }
 
     [Fact]
-    public void RetiredAudioSwitchExperimentsAreRejectedAndNeverReachTheWrapper()
+    public void RetiredAudioSwitchExperimentsAreRejected()
     {
         // seekstart (wrapper bale.95) and audioordinal=off looped MF's Starting; docs/player-plan.md keeps the record.
         var before = DebugFfmpegInputTuning.Current;
@@ -665,12 +585,10 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.Same(before, rejected);
             Assert.DoesNotContain(key, DebugFfmpegInputTuning.Usage);
         }
-        Assert.Null(Option(Open(new()), "bale_seek_actual_start"));
-        Assert.Equal("1", Option(Open(), "bale_audio_ordinal"));
     }
 
     [Fact]
-    public void OpusParsesDescribesClearsAndSetsTheWrapperKey()
+    public void OpusParsesDescribesAndClears()
     {
         // Wrapper bale.112: bale_opus_decoder=1 (debug opt-in of bale_gpu's Opus decoder; release leaves it unset).
         try
@@ -691,16 +609,13 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("opus", cleared.Description);
             }
             Assert.Contains("[opus=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_opus_decoder"));
-            Assert.Null(Option(Open(new()), "bale_opus_decoder"));
-            Assert.Null(Option(Open(), "bale_opus_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["opus"] = "default" }, out _); }
     }
 
 
     [Fact]
-    public void VorbisParsesDescribesClearsAndSetsTheWrapperKey()
+    public void VorbisParsesDescribesAndClears()
     {
         // Wrapper bale.113: bale_vorbis_decoder=1 (debug opt-in of bale_gpu's Vorbis decoder; release leaves it unset).
         try
@@ -721,15 +636,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("vorbis", cleared.Description);
             }
             Assert.Contains("[vorbis=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_vorbis_decoder"));
-            Assert.Null(Option(Open(new()), "bale_vorbis_decoder"));
-            Assert.Null(Option(Open(), "bale_vorbis_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["vorbis"] = "default" }, out _); }
     }
 
     [Fact]
-    public void DvdSubParsesDescribesClearsAndSetsTheWrapperKey()
+    public void DvdSubParsesDescribesAndClears()
     {
         // Wrapper bale.118: bale_sub_dvd_decoder=1 (debug opt-in of bale_gpu's DVD subtitle decoder; release leaves it unset).
         try
@@ -750,9 +662,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("dvdsub", cleared.Description);
             }
             Assert.Contains("[dvdsub=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_sub_dvd_decoder"));
-            Assert.Null(Option(Open(new()), "bale_sub_dvd_decoder"));
-            Assert.Null(Option(Open(), "bale_sub_dvd_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvdsub"] = "default" }, out _); }
     }
@@ -860,16 +769,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.False(on.DolbyReopenOff);
             Assert.DoesNotContain("dolbyreopen", on.Description);
             Assert.Contains("[dolbyreopen=on|off|default]", DebugFfmpegInputTuning.Usage);
-            // Only debug builds send it with the film (native/bale-core/src/film_streams/tests.rs has what it does).
-            var player = Read("PlayerPage.Media.cs.txt").ReplaceLineEndings("\n");
-            Assert.Contains("#if DEBUG_SERVER\n            , DebugTuning(attempt, source)\n#endif", player);
-            Assert.Contains("return new(attempt.DebugUrl is not null, !tuning.DolbyReopenOff,", player);
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbyreopen"] = "default" }, out _); }
     }
 
     [Fact]
-    public void StartStackAndCodecParParseDescribeClearAndSetTheWrapperKeys()
+    public void StartStackAndCodecParParseDescribeAndClear()
     {
         // Wrapper bale.126 bale_debug_start_stack=N (1..64) and bale.125 bale_codecpar=1: debug opt-ins, release leaves both unset.
         try
@@ -896,7 +801,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void DvbSubParsesDescribesClearsAndSetsTheWrapperKey()
+    public void DvbSubParsesDescribesAndClears()
     {
         // Wrapper bale.124: bale_sub_dvb_decoder=1 (debug opt-in of bale_gpu's DVB subtitle decoder; release leaves it unset).
         try
@@ -917,15 +822,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("dvbsub", cleared.Description);
             }
             Assert.Contains("[dvbsub=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_sub_dvb_decoder"));
-            Assert.Null(Option(Open(new()), "bale_sub_dvb_decoder"));
-            Assert.Null(Option(Open(), "bale_sub_dvb_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dvbsub"] = "default" }, out _); }
     }
 
     [Fact]
-    public void AlacParsesDescribesClearsAndSetsTheWrapperKey()
+    public void AlacParsesDescribesAndClears()
     {
         // Wrapper bale.117: bale_alac_decoder=1 (debug opt-in of bale_gpu's ALAC decoder; release leaves it unset).
         try
@@ -946,15 +848,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("alac", cleared.Description);
             }
             Assert.Contains("[alac=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_alac_decoder"));
-            Assert.Null(Option(Open(new()), "bale_alac_decoder"));
-            Assert.Null(Option(Open(), "bale_alac_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["alac"] = "default" }, out _); }
     }
 
     [Fact]
-    public void Mp2ParsesDescribesClearsAndSetsTheWrapperKey()
+    public void Mp2ParsesDescribesAndClears()
     {
         // Wrapper bale.121: bale_mp2_decoder=1 (debug opt-in of bale_gpu's MPEG audio Layer I/II decoder; release leaves it unset).
         try
@@ -975,15 +874,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("mp2", cleared.Description);
             }
             Assert.Contains("[mp2=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_mp2_decoder"));
-            Assert.Null(Option(Open(new()), "bale_mp2_decoder"));
-            Assert.Null(Option(Open(), "bale_mp2_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["mp2"] = "default" }, out _); }
     }
 
     [Fact]
-    public void PcmParsesDescribesClearsAndSetsTheWrapperKey()
+    public void PcmParsesDescribesAndClears()
     {
         // Wrapper bale.122: bale_pcm_decoder=1 (debug opt-in of bale_gpu's PCM/LPCM decoder; release leaves it unset).
         try
@@ -1004,15 +900,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("pcm", cleared.Description);
             }
             Assert.Contains("[pcm=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_pcm_decoder"));
-            Assert.Null(Option(Open(new()), "bale_pcm_decoder"));
-            Assert.Null(Option(Open(), "bale_pcm_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcm"] = "default" }, out _); }
     }
 
     [Fact]
-    public void SwrParsesDescribesClearsAndSetsTheWrapperKey()
+    public void SwrParsesDescribesAndClears()
     {
         // Wrapper bale.111: bale_swr=1 (debug opt-in of bale_gpu's converter; release leaves it unset).
         try
@@ -1033,15 +926,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("swr", cleared.Description);
             }
             Assert.Contains("[swr=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Equal("1", Option(Open(set), "bale_swr"));
-            Assert.Null(Option(Open(new()), "bale_swr"));
-            Assert.Null(Option(Open(), "bale_swr"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["swr"] = "default" }, out _); }
     }
 
     [Fact]
-    public void FlacIsReleaseDefaultAndOffLeavesTheWrapperKeyUnset()
+    public void FlacIsReleaseDefaultAndHasAnOff()
     {
         // Wrapper bale.110: release sets bale_flac_decoder=1 on every FFmpeg open (owner, 2026-12-09); off = FFmpeg's decoder.
         try
@@ -1062,15 +952,12 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("flac", cleared.Description);
             }
             Assert.Contains("[flac=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Null(Option(Open(set), "bale_flac_decoder"));
-            Assert.Equal("1", Option(Open(new()), "bale_flac_decoder"));
-            Assert.Equal("1", Option(Open(), "bale_flac_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["flac"] = "default" }, out _); }
     }
 
     [Fact]
-    public void TrueHdIsReleaseDefaultAndOffLeavesTheWrapperKeyUnset()
+    public void TrueHdIsReleaseDefaultAndHasAnOff()
     {
         // Wrapper bale.108: release sets bale_truehd_decoder=1 on every FFmpeg open (owner, 2026-12-09); off = FFmpeg's decoder.
         try
@@ -1091,9 +978,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("truehd", cleared.Description);
             }
             Assert.Contains("[truehd=on|off|default]", DebugFfmpegInputTuning.Usage);
-            Assert.Null(Option(Open(set), "bale_truehd_decoder"));
-            Assert.Equal("1", Option(Open(new()), "bale_truehd_decoder"));
-            Assert.Equal("1", Option(Open(), "bale_truehd_decoder"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["truehd"] = "default" }, out _); }
     }
@@ -1120,12 +1004,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("pcmtype", cleared.Description);
             }
             Assert.Contains("[pcmtype=on|off|default]", DebugFfmpegInputTuning.Usage);
-            // Only with the feed, which needs an original.
-            Assert.Null(Option(Open(set), "bale_pcm_uniform_type"));
-            Assert.Null(Option(Open(new(AudioSwitchInPlaceOff: true)), "bale_pcm_uniform_type"));
-            Assert.Null(Option(Open(change: Remux), "bale_pcm_uniform_type"));
-            Assert.Equal("1", Option(Open(new()), "bale_pcm_uniform_type"));
-            Assert.Equal("1", Option(Open(), "bale_pcm_uniform_type"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["pcmtype"] = "default" }, out _); }
     }
@@ -1152,13 +1030,6 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
             Assert.Null(cleared.DolbyUniformType);
             Assert.DoesNotContain("dolbytype", cleared.Description);
             Assert.Contains("[dolbytype=1|2|3|off|default]", DebugFfmpegInputTuning.Usage);
-            foreach (var (level, option) in new[] { (0, null), (1, "1"), (2, "2"), ((int?)null, "3") })
-            {
-                Assert.Equal(option, Option(Open(new(DolbyUniformType: level)), "bale_dolby_uniform_type"));
-                Assert.Null(Option(Open(new(DolbyUniformType: level, AudioSwitchInPlaceOff: true)), "bale_dolby_uniform_type"));
-            }
-            Assert.Equal("3", Option(Open(), "bale_dolby_uniform_type"));
-            Assert.Null(Option(Open(change: Remux), "bale_dolby_uniform_type"));
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["dolbytype"] = "default" }, out _); }
     }
@@ -1186,57 +1057,9 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
                 Assert.DoesNotContain("switchinplace", cleared.Description);
             }
             Assert.Contains("[switchinplace=on|off|default]", DebugFfmpegInputTuning.Usage);
-
-            // Only the original's direct play sets the key, in release too; off clears it.
-            foreach (var (opening, option) in new[] { (Open(), "1"), (Open(new()), "1"), (Open(off), null), (Open(change: Remux), null) })
-            {
-                Assert.Equal(option, Option(opening, "bale_audio_switch_in_place"));
-                Assert.Equal(option is not null, opening.Source!.AudioSwitchInPlace);
-            }
         }
         finally { DebugFfmpegInputTuning.TrySet(new Dictionary<string, string> { ["switchinplace"] = "default" }, out _); }
     }
-
-    [Fact]
-    public void AMidPlayAudioPickIsTheFilmsAndAMountThatWentDropsIt()
-    {
-        var at = -1;
-        // How the film feeds the track or has Media Foundation switch: native/bale-core/src/film_streams/tests.rs.
-        var pick = Read("PlayerPage.Tracks.cs.txt").ReplaceLineEndings("\n");
-        pick = pick[pick.IndexOf("private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(", StringComparison.Ordinal)..];
-        pick = pick[..pick.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        foreach (var part in new[] { "await media.Backend.ChooseAudioAsync(planIndex, media.Token);",
-            "catch (OperationCanceledException) { return new(OriginalAudioSwitchKind.Dropped); }",
-            "if (!IsCurrent(attempt, media) || media.FailureQueued) return new(OriginalAudioSwitchKind.Dropped);",
-            "FilmNewsKind.AudioPlays => new(OriginalAudioSwitchKind.Switched, IsFed: answer.IsFed)",
-            "FilmNewsKind.AudioReopens => new(OriginalAudioSwitchKind.Reopen, answer.PlayedBefore)",
-            "throw new PlaybackAudioSelectionException(" })
-        {
-            var next = pick.IndexOf(part, at + 1, StringComparison.Ordinal);
-            Assert.True(next > at, "out of order or missing: " + part);
-            at = next;
-        }
-        // The picker awaits the switch under the lifecycle gate; a dropped feed refuses the pick, a mapping failure replans.
-        var tracks = Read("PlayerPage.Tracks.cs.txt").ReplaceLineEndings("\n");
-        var local = tracks[tracks.IndexOf("private async Task<bool?> TrySwitchAudioLocallyAsync(", StringComparison.Ordinal)..
-            tracks.IndexOf("private bool TryAdoptSubtitleInPlace(", StringComparison.Ordinal)];
-        at = -1;
-        foreach (var part in new[] { "result = await SwitchOriginalAudioAsync(attempt, media, index);",
-            "if (result.Kind == OriginalAudioSwitchKind.Dropped) return null;",
-            "catch (PlaybackAudioSelectionException)", "return false;",
-            "if (result.Kind == OriginalAudioSwitchKind.Reopen)", "await ReopenOnAudioAsync(attempt, index, result.From);", "return true;", "_bufferingSignals.NoteLocalTrackSwitch(Environment.TickCount64);",
-            "SaveTrackPicks(attempt);", "ShowTracks();" })
-        {
-            var next = local.IndexOf(part, at + 1, StringComparison.Ordinal);
-            Assert.True(next > at, "out of order or missing: " + part);
-            at = next;
-        }
-        Assert.True(tracks.IndexOf("if (!_lifecycle.Wait(0))", StringComparison.Ordinal)
-            < tracks.IndexOf("switch (await TrySwitchAudioLocallyAsync(", StringComparison.Ordinal));
-    }
-
-    private static FilmOpeningQuestion Remux(FilmOpeningQuestion question) =>
-        question with { Plan = Delivered(question.Plan, "server_remux_progressive"), IsProgressive = true };
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

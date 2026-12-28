@@ -135,14 +135,6 @@ public class PlaybackTrackChangeTests
         Assert.Equal(change, PlaybackReplan.TransportChange(On("/api/v2/playback/transcode/s1/st/first/master.m3u8"), On(url)));
     }
 
-    [Theory]
-    [InlineData(40_845, 40_000, 0, true)]
-    [InlineData(50_000, 40_000, 0, false)]
-    [InlineData(40_845, 40_000, 1, false)]
-    [InlineData(40_845, null, 0, false)]
-    public void AThroughputSampleAtThePlaybackRateIsNotTheConnections(int kbps, int? delivered, int stalls, bool paced) =>
-        Assert.Equal(paced, PlanThroughput.PlaybackPaced(kbps, delivered, stalls));
-
     [Fact]
     public void ASubtitleAnswerOnTheSameStreamKeepsTheTransport()
     {

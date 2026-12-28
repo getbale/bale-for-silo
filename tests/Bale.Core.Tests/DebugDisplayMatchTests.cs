@@ -32,16 +32,8 @@ public class DebugDisplayMatchTests
     }
 
     [Fact]
-    public void PlayerCapturesTheSwitchPerAttemptAndMatchesBeforeOpeningMedia()
+    public void TheDebugServerSetsIt()
     {
-        var player = Read("PlayerPage.cs.txt");
-        Assert.Contains("public bool MatchContentFrameRate { get; } = DebugDisplayMatch.Enabled;", player);
-        var media = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("else if (attempt.MatchContentFrameRate) await _hdrOutput.TryMatchContentAsync(attempt.Plan!);", media);
-        Assert.True(media.IndexOf("await _hdrOutput.TryMatchContentAsync", StringComparison.Ordinal)
-            < media.IndexOf("Playback.OpenMedia", StringComparison.Ordinal));
-        var stats = Read("PlayerPage.Stats.cs.txt");
-        Assert.Contains("(\"Display mode\", DisplayHdrOutput.CurrentModeText())", stats);
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/display-match\")", server);
         Assert.Contains("case (\"POST\", \"/display-match\")", server);

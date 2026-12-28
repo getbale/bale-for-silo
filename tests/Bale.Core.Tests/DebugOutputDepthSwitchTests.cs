@@ -1,6 +1,5 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -27,22 +26,18 @@ public sealed class DebugOutputDepthSwitchTests
     }
 
     [Fact]
-    public void EngineTargetOverrideIsAppliedAfterTheOutputDepthPolicy()
+    public void BothSwitchesAreToldToTheNextFilm()
     {
-        // A 10-bit film on an 8-bit display: the ceiling decides the stage's depth as well, the engine's target only its own.
+        // What a film makes of the two: native/bale-core/src/recorded_rules.rs.
         var (depth, target) = (DebugOutputDepthSwitch.Mode, DebugEngineTargetSwitch.Mode);
-        FullFilmOpening Film(DebugFfmpegInputTuning? tuning) => Open(tuning, "hevc hdr10 4k");
         try
         {
-            Assert.Equal((0u, "8"), (Film(new()).Engine.Code, Option(Film(new()), "bale_tonemap_output_depth")));
-            Assert.True(DebugOutputDepthSwitch.TrySet("source"));
-            Assert.Equal((2u, null), (Film(new()).Engine.Code, Option(Film(new()), "bale_tonemap_output_depth")));
-            Assert.True(DebugOutputDepthSwitch.TrySet("display") && DebugEngineTargetSwitch.TrySet("fp16"));
-            Assert.Equal((1u, "8"), (Film(new()).Engine.Code, Option(Film(new()), "bale_tonemap_output_depth")));
-            Assert.StartsWith("player: engine output=fp16 (debug engine-target) frames=nv12 display=24bpp", Film(new()).Engine.Lines[^1]);
-            // Neither reaches a release build's film.
-            Assert.True(DebugOutputDepthSwitch.TrySet("source"));
-            Assert.Equal((0u, "8"), (Film(null).Engine.Code, Option(Film(null), "bale_tonemap_output_depth")));
+            Assert.True(DebugOutputDepthSwitch.TrySet("source") && DebugEngineTargetSwitch.TrySet("fp16"));
+            var written = DebugFfmpegInputTuningTests.Written(new());
+            Assert.Equal("source", written["output_depth"]!.GetValue<string>());
+            Assert.Equal("""{"code":1,"name":"fp16"}""", written["engine_target"]!.ToJsonString());
+            Assert.True(DebugEngineTargetSwitch.TrySet("auto"));
+            Assert.False(DebugFfmpegInputTuningTests.Written(new()).ContainsKey("engine_target"));
         }
         finally
         {

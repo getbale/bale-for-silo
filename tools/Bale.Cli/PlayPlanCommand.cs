@@ -38,7 +38,7 @@ internal static class PlayPlanCommand
             if (plan?.Stream is not { } stream) return 1;
             Console.WriteLine($"delivery={plan.Delivery} protocol={stream.Protocol} container={stream.Container} mime={stream.MimeType}");
             Console.WriteLine($"reason={plan.DecisionReason} quirks=[{string.Join(",", plan.AppliedQuirks?.Select(q => q.Id) ?? [])}] warnings=[{string.Join(",", plan.DegradationWarnings?.Select(w => w.Code) ?? [])}]");
-            // The buffering-quality controller lowers to these rungs (BufferingQualityPlans.From); none means cant_lower.
+            // The player lowers the quality to these rungs; none means that it can't.
             Console.WriteLine($"qualities=[{string.Join(",", plan.AvailableQualities?.Select(q => $"{q.Label}:{q.BitrateKbps}") ?? [])}] active={plan.ActiveQuality}");
             var source = plan.Source;
             var recipe = plan.EffectiveRecipe;
@@ -68,7 +68,7 @@ internal static class PlayPlanCommand
                 if (started.Attempt is not { } play || decision.ServerFeatures?.Contains(PlaybackSeekReanchor.Feature) != true) return 1;
                 // Like the player, seeks keep the current plan, tracks and recovery count (one
                 // on a fresh session). This command never mounts media or exercises Xbox APIs.
-                var answer = await play.AskForSeekAsync(target, kept: null, cancellationToken);
+                var answer = await play.AskForSeekAsync(target, cancellationToken);
                 if (!answer.KeepsRoute)
                 {
                     Console.Error.WriteLine("reanchor rejected: response changed route identity or was not playable");

@@ -112,30 +112,6 @@ public class RustPortMetersDifferentialTests
     }
 
     [Fact]
-    public void ThroughputMatches()
-    {
-        // Exact halves: Math.Round rounds them to even (1 byte in 3.2 s = 2.5 bps → 2; 3 bytes → 7.5 → 8).
-        foreach (var (bytes, ticks) in new[] { (1L, 32_000_000L), (3L, 32_000_000L), (5L, 16_000_000L) })
-        {
-            Assert.Equal(new Reference.PlaybackThroughputMeter().Sample(bytes, TimeSpan.FromTicks(ticks)),
-                new PlaybackThroughputMeter().Sample(bytes, TimeSpan.FromTicks(ticks)));
-        }
-        var random = new Random(14);
-        for (var run = 0; run < Runs; run++)
-        {
-            var (expected, actual) = (new Reference.PlaybackThroughputMeter(), new PlaybackThroughputMeter());
-            long bytes = 0, ticks = 0;
-            for (var step = 0; step < 50; step++)
-            {
-                if (random.Next(15) == 0) (bytes, ticks) = (0, 0); // a replacement transport
-                bytes += random.Next(4) == 0 ? 0 : random.Next(0, 5_000_000);
-                ticks += random.Next(5) == 0 ? 0 : random.Next(1, 15_000_000);
-                Assert.Equal(expected.Sample(bytes, TimeSpan.FromTicks(ticks)), actual.Sample(bytes, TimeSpan.FromTicks(ticks)));
-            }
-        }
-    }
-
-    [Fact]
     public void SpeedTestArithmeticMatches()
     {
         var random = new Random(15);

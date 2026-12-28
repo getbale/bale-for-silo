@@ -37,7 +37,6 @@ public sealed partial class PlaybackMedia
             || uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
         IsProgressive = !IsHls && PlaybackProgressive.IsProgressive(plan);
         DurationSeconds = plan.Source?.DurationSeconds;
-        Timeline = PlaybackTimeline.From(plan.Timeline);
     }
 
     public Uri Uri { get; }
@@ -52,12 +51,6 @@ public sealed partial class PlaybackMedia
     /// <summary>A forward-only server_remux_progressive response: open it with <see cref="OpenNativeProgressiveAsync"/>.</summary>
     public bool IsProgressive { get; }
     public double? DurationSeconds { get; }
-    /// <summary>The mount's clocks. An HLS-through-FFmpeg mount shifts it to its first segment (<see cref="StartPlayerClockAt"/>).</summary>
-    public PlaybackTimeline Timeline { get; private set; }
-
-    /// <summary>The engine's clock reads 0 at <paramref name="playerSeconds"/> of the plan's player timeline.</summary>
-    public void StartPlayerClockAt(double playerSeconds) => Timeline = Timeline.StartingAt(playerSeconds);
-
     /// <summary>
     /// Every header a media request carries except Range: the client's (bearer token, profile proof,
     /// device) for this media's captured profile, then the plan's stream headers. For the Rust

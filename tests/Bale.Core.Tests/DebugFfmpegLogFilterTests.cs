@@ -38,7 +38,7 @@ public class DebugFfmpegLogFilterTests
     [Fact]
     public void BothSourcePathsShareAnExceptionSafeAotProviderThatIsAbsentFromProduction()
     {
-        foreach (var file in new[] { "PlayerPage.Media.cs.txt", "DebugFfmpegSource.cs.txt" })
+        foreach (var file in new[] { "xbox-src/PlayerPage.Host.cs", "DebugFfmpegSource.cs.txt" })
         {
             var source = Read(file);
             Assert.Contains("FfmpegLogging.Configure();", source);

@@ -17,7 +17,7 @@ use ui::log;
 
 use super::{ask, connection, fades, ground, guarded, happen, with};
 use crate::abi::app_abi::{calls, overlays, tell};
-use crate::abi::{bale_ui_resume, bale_ui_suspend};
+use crate::abi::{bale_ui_resume, bale_ui_suspend, player};
 use crate::console;
 
 thread_local! {
@@ -58,7 +58,7 @@ fn carry_out(step: Step) {
         Step::PagesWake => wake(),
         Step::SaveFilmServers { leave } => save_film_servers(leave),
         Step::EndSpeedTest => connection::end_test(),
-        Step::ClosePlayer { leave } => _ = ask(&Ask::ClosePlayer { leave }),
+        Step::ClosePlayer { leave } => player::close(leave),
         Step::Collect { leave, wait } => {
             let wait_ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
             ask(&Ask::Collect { leave, wait_ms });
@@ -71,7 +71,7 @@ fn carry_out(step: Step) {
                 console.read_sound_output();
             }
         }
-        Step::PlayerGoesBack => _ = ask(&Ask::PlayerGoesBack),
+        Step::PlayerGoesBack => player::goes_back(),
     }
 }
 

@@ -69,14 +69,18 @@ pub enum Event {
     #[serde(skip)]
     AccountSignedOut { is_done: bool, was_open: bool },
     /// [`Call::LoadPlay`] found something to play, and the player is ready to open with it.
+    #[serde(skip)]
     PlayReady { page: u64 },
     /// The episode that a series' page is to go on with, when the viewer comes back from the player.
+    #[serde(skip)]
     Played { series: Option<PlayedSeries> },
     /// The player saved a choice of tracks: which ones it has saved by now.
+    #[serde(skip)]
     TracksSaved { tracks: PlayerTrackChoiceReturn },
     /// The player has stopped, and wants to go back.
     PlayerLeft,
     /// The next episode takes the player's place.
+    #[serde(skip)]
     NextEpisode,
     /// The debug server opens a title's page.
     #[cfg(any(test, feature = "debug-probes"))]

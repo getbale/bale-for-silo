@@ -106,6 +106,12 @@
 //! ABI 90: the film itself is Rust (`bale_film_*`, `film_abi.rs`): its reader, FFmpegInteropX, the media engine, the system's
 //! media controls and the order in which they open and close. The page asks for a film by its number and hears of it in notices.
 //! ABI 91: `bale_film_reading` says whether a file's server gives any part of it. The page plays its films through them.
+//! ABI 115: a visit to the player is Rust from its first request to its last (`bale_player_*`, `player/`). The page hands over its
+//! elements, its keys and the app's life, and does what the player asks it for. `bale_film_*` is left with the picture's size and
+//! what the debug server reads; `bale_ui_subtitles_*`, `bale_ui_surface_*` and `bale_app_title` are gone. The player asks the console
+//! itself: `bale_console_is_known`, `_wait` and `_read_sound_output` are gone, and `bale_console_begin` isn't told how to ask
+//! whether a film runs. So are bale-core's exports for the old page (`bale_core_buffering_*`, `_signals_*`, `_seek_*`,
+//! `_seek_watchdog_*`, `_start_budget_*`, `_throughput_*`, `_smoothness_*` and others).
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero.

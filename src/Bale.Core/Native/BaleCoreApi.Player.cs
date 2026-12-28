@@ -73,18 +73,6 @@ internal sealed partial class BaleCoreApi
             return Read(answered.Task.Result, resultType, CancellationToken.None);
         }
 
-        /// <summary>Tells something that doesn't matter anymore once the player is closed.</summary>
-        public void TryTell(Action<Utf8JsonWriter> note) => Begin(note);
-
-        /// <summary>Asks a question whose answer nobody waits for.</summary>
-        /// <returns>Its number.</returns>
-        public ulong Begin(Action<Utf8JsonWriter> question)
-        {
-            var number = Interlocked.Increment(ref _questions);
-            Ask(number, Json(question));
-            return number;
-        }
-
         /// <summary>Asks a question. Rust has it when this returns, so that a later one comes after it.</summary>
         /// <param name="question">Writes the question's members (viewer.rs's <c>Question</c>).</param>
         public async Task<T> AskAsync<T>(Action<Utf8JsonWriter> question, JsonTypeInfo<T> resultType, CancellationToken cancellationToken)
@@ -105,35 +93,6 @@ internal sealed partial class BaleCoreApi
                 CallOff(number);
                 throw;
             }
-        }
-
-        /// <summary>Calls something else of Rust's with this session, which stays open that long. 0 once it is closed.</summary>
-        public T WithSession<T>(Func<nint, T> call)
-        {
-            var isHeld = false;
-            try
-            {
-                try { _handle.DangerousAddRef(ref isHeld); }
-                catch (ObjectDisposedException) { return call(0); }
-                return call(_handle.DangerousGetHandle());
-            }
-            finally
-            {
-                if (isHeld) _handle.DangerousRelease();
-            }
-        }
-
-        /// <summary>The viewer's picks that a play plays now, each once, with what remembers them for the title.</summary>
-        public unsafe PlayerTrackPlayed[] PlayedTracks(ulong attempt, BaleCorePage title)
-        {
-            if (_handle.IsClosed) return [];
-            byte* output = null;
-            nuint length = 0;
-            int status;
-            try { status = bale_core_player_played_tracks(_handle, attempt, title, &output, &length); }
-            catch (ObjectDisposedException) { return []; }
-            using var answer = new BaleCoreBuffer(output, length);
-            return status == 0 ? BaleCoreTracks.Played(answer.Span) : throw new BaleCoreException("The played tracks could not be read.");
         }
 
         /// <summary>Ends every question that is still open.</summary>
@@ -169,7 +128,7 @@ internal sealed partial class BaleCoreApi
             : JsonSerializer.Deserialize(answer.Json, resultType)!;
 
         /// <summary>Nobody waits for that answer anymore.</summary>
-        public void CallOff(ulong number)
+        private void CallOff(ulong number)
         {
             try { bale_core_player_call_off(_handle, number); }
             catch (ObjectDisposedException) { /* Closing calls everything off. */ }
@@ -200,9 +159,6 @@ internal sealed partial class BaleCoreApi
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern unsafe int bale_core_player_ask(PlayerHandle player, ulong number, byte* json, nuint length);
-
-    [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
-    private static extern unsafe int bale_core_player_played_tracks(PlayerHandle player, ulong attempt, BaleCorePage title, byte** output, nuint* length);
 
     [DllImport(Library, ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern void bale_core_player_call_off(PlayerHandle player, ulong number);

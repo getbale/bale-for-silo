@@ -1,6 +1,5 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
@@ -16,8 +15,5 @@ internal sealed record DebugPlaybackSeek(double Seconds, bool Pause)
         request = new(value, pause == "true");
         return true;
     }
-
-    internal double? PlayerPosition(PlaybackTimeline timeline, double? duration) =>
-        new PlaybackSeek(Seconds, Pause).PlayerPosition(timeline, duration);
 }
 #endif

@@ -99,47 +99,30 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(JsonElement[]))]
 [JsonSerializable(typeof(int))]
-[JsonSerializable(typeof(double?))]
-[JsonSerializable(typeof(ulong?))]
-[JsonSerializable(typeof(Playback.VideoDecodeCapability))]
 [JsonSerializable(typeof(Detail.DisplayVersionMatch))]
 [JsonSerializable(typeof(Playback.DeviceCapabilities))]
-[JsonSerializable(typeof(Playback.HdrCapabilities))]
 [JsonSerializable(typeof(Playback.DisplayModeFacts))]
-[JsonSerializable(typeof(Playback.PlaybackRouteDecision))]
-[JsonSerializable(typeof(Playback.FilmOpening))]
-[JsonSerializable(typeof(FilmRequest))]
+#if DEBUG_SERVER
 [JsonSerializable(typeof(FilmFigures))]
+#endif
 [JsonSerializable(typeof(Playback.Rav1gLogEvent))]
 [JsonSerializable(typeof(Playback.HardwareDecodeLimits))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(Playback.VideoDecodeCapability[]))]
 [JsonSerializable(typeof(HardwareClaims))]
-[JsonSerializable(typeof(SoftwareDecodeLists))]
-[JsonSerializable(typeof(FilteredDevice))]
 [JsonSerializable(typeof(DisplayHdr))]
-[JsonSerializable(typeof(ConsoleClaims))]
 [JsonSerializable(typeof(ConsoleRav1g))]
-[JsonSerializable(typeof(ConsoleStage))]
-[JsonSerializable(typeof(ConsoleDisplaySize))]
 [JsonSerializable(typeof(Connection.ClientIdentity))]
-[JsonSerializable(typeof(PlayerTrackPlayedDto[]))]
-[JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]
 [JsonSerializable(typeof(SavedAccountDto[]))]
 [JsonSerializable(typeof(KnownListDto))]
 [JsonSerializable(typeof(KnownSessionDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]
-[JsonSerializable(typeof(int[]))]
 [JsonSerializable(typeof(string[][]))]
-[JsonSerializable(typeof(PlaybackPlanFactsDto))]
-[JsonSerializable(typeof(PlaybackStatsRowDto[]))]
 [JsonSerializable(typeof(PageSectionsOptions))]
 [JsonSerializable(typeof(PageDiscoverOptions))]
 [JsonSerializable(typeof(PageTitleOptions))]
 [JsonSerializable(typeof(TitleStartFile))]
 [JsonSerializable(typeof(PlaybackLaunch))]
-[JsonSerializable(typeof(Detail.PlayedFile))]
-[JsonSerializable(typeof(Detail.PlaybackSelectorOption[]))]
 [JsonSerializable(typeof(PagePosition))]
 [JsonSerializable(typeof(PagePictureKeys))]
 [JsonSerializable(typeof(Uri[]))]
@@ -153,12 +136,5 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(CalendarArtEdit))]
 [JsonSerializable(typeof(CalendarRelease))]
 internal sealed partial class BaleCoreJson : JsonSerializerContext;
-
-internal sealed record SoftwareDecodeLists(string[] VideoCodecs, string[] FfmpegVideoCodecs, string[] PackagedVideoCodecs,
-    string[] FfmpegOnlyContainers, string[] SystemVideoCodecs, string[] DemuxedVideoCodecs,
-    string[] SystemAudioCodecs, string[] AudioCodecs, string[] SoftwareFallbackVideoCodecs);
-
-internal sealed record FilteredDevice(string[] VideoCodecs, int[] VideoDecode, string[] AudioDecodeCodecs,
-    string[] Containers, bool DropFfmpegExecutors);
 
 internal sealed record HardwareClaims(string[] VideoCodecs, Playback.VideoDecodeCapability[] VideoDecode);

@@ -25,10 +25,6 @@ public static class OverlayAsk
         json.WriteString("kind", isDone ? "done" : "info");
     });
 
-    public static byte[] IsShowing(long toast) => Json("is_showing", json => json.WriteNumber("toast", toast));
-
-    public static byte[] HideToast(long toast) => Json("hide_toast", json => json.WriteNumber("toast", toast));
-
     public static byte[] Leave() => Json("leave", _ => { });
 
     public static byte[] SignOut(string title, string text, string confirm) => Json("sign_out", json =>

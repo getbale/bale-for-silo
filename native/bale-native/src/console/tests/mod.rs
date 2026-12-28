@@ -582,24 +582,16 @@ fn samples() -> Value {
 }
 
 #[test]
-fn the_player_page_reads_the_answers_as_they_are_in_the_samples() {
+fn the_answers_are_those_of_the_samples() {
     let samples = samples();
     let (console, _, _) = known(series_x());
-    console.follow_sound_output();
-    while console.sound_output().is_none() {
-        std::thread::yield_now();
-    }
     let samples = samples.as_object().unwrap();
     for (name, sample) in samples {
         // Auto's isn't a question: it is told ([`auto_is_told_in_the_words_of_the_samples`]).
         if name == "display_match" || (name == "decoders_text" && !cfg!(feature = "debug-probes")) {
             continue;
         }
-        let mut question = json!({ "ask": name });
-        if name == "claims" {
-            question["rav1g"] = json!(true);
-        }
-        let mut answer = console.answer(&question).unwrap();
+        let mut answer = console.answer(&json!({ "ask": name })).unwrap();
         if name == "identity" {
             let channel = if cfg!(feature = "debug-probes") {
                 "sideload"
@@ -611,10 +603,21 @@ fn the_player_page_reads_the_answers_as_they_are_in_the_samples() {
         }
         assert_eq!(&answer, sample, "{name}");
     }
-    assert_eq!(samples.len(), 15);
+    assert_eq!(samples.len(), 9);
 }
 
-/// A start claims the same decoders, so the samples have them once.
+/// What a start tells the server of a console, whole.
+fn recorded_claims() -> Value {
+    serde_json::from_str(include_str!("../../../tests/data/claims.json")).unwrap()
+}
+
+#[test]
+fn a_start_claims_what_was_recorded() {
+    let (console, _, _) = known(series_x());
+    assert_eq!(json!(console.claims(ALL)), recorded_claims());
+}
+
+/// A start claims the same decoders, so they are recorded once.
 #[test]
 fn auto_is_told_in_the_words_of_the_samples() {
     let samples = samples();
@@ -623,7 +626,7 @@ fn auto_is_told_in_the_words_of_the_samples() {
     let mut told = lock(&fake.matched)[0].clone();
     assert_eq!(
         told["video_decode"].take(),
-        samples["claims"]["capabilities"]["video_decode"]
+        recorded_claims()["capabilities"]["video_decode"]
     );
     told["video_decode"] = json!([]);
     assert_eq!(told, samples["display_match"]);

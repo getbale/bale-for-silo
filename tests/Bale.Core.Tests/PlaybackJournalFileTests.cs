@@ -40,34 +40,6 @@ public sealed class PlaybackJournalFileTests : IDisposable
     }
 
     [Fact]
-    public async Task AnUpdatedAppSendsWhatTheOldOneLeft()
-    {
-        var server = new Server();
-        using var http = new HandlerServer(server);
-        using var client = Create(http);
-        var owner = Owner(client.Server);
-        var other = new PlaybackJournalEntry(owner with { ProfileId = "other" }, "theirs") { LastPosition = new(3, false) };
-        await _file.Journal.WriteAsync(
-        [
-            other,
-            new(owner, "stopping") { Sequence = 4, LastPosition = new(9, true), Stop = new("installation", "stop-id", 4, 9, true) },
-            new(owner, "left") { Sequence = 7, LastPosition = new(42.5, true), Progress = new("installation", 7, 40, false) },
-            new(owner, "settled") { Terminal = true },
-        ]);
-
-        Assert.Equal(2, await Reporter(client).ReplayAsync());
-
-        Assert.Equal(["/api/v2/playback/stopping", "/api/v2/playback/left"], server.Stops.Select(stop => stop.Path));
-        Assert.Equal("""{"installation_id":"installation","is_paused":true,"position":9,"sequence":4,"stop_id":"stop-id"}""", server.Stops[0].Body);
-        using var left = JsonDocument.Parse(server.Stops[1].Body);
-        Assert.Equal((42.5, 8), (left.RootElement.GetProperty("position").GetDouble(), left.RootElement.GetProperty("sequence").GetInt64()));
-        var entries = await _file.Journal.ReadAsync();
-        Assert.Equal(["theirs", "settled", "stopping", "left"], entries.Select(entry => entry.SessionId));
-        Assert.Equal(other, entries[0]);
-        Assert.All(entries.Skip(1), entry => Assert.True(entry.Terminal));
-    }
-
-    [Fact]
     public async Task AnOlderAppReadsWhatRustWrites()
     {
         // Every request's answer is lost, so that the journal keeps all it can.
@@ -75,22 +47,16 @@ public sealed class PlaybackJournalFileTests : IDisposable
         using var client = Create(http);
         var (owner, reporter) = (Owner(client.Server), Reporter(client));
         await reporter.AttachSessionAsync("plays", 1.25, true);
-        await reporter.AttachSessionAsync("told");
-        await Assert.ThrowsAsync<HttpRequestException>(() => reporter.ReportProgressAsync("told", 30, false));
         await reporter.AttachSessionAsync("stopped");
         await Assert.ThrowsAsync<HttpRequestException>(() => reporter.StopAsync("stopped", 17.25, true));
-        await reporter.AttachSessionAsync("lost", 5);
-        await reporter.AbandonLostSessionAsync("lost");
 
         var entries = await _file.Journal.ReadAsync();
-        var stop = entries[2].Stop!;
+        var stop = entries[1].Stop!;
         Assert.True(Guid.TryParseExact(stop.StopId, "D", out _));
         Assert.Equal(
         [
             new(owner, "plays") { LastPosition = new(1.25, true) },
-            new(owner, "told") { Sequence = 1, LastPosition = new(30, false), Progress = new("installation", 1, 30, false) },
             new(owner, "stopped") { Sequence = 1, LastPosition = new(17.25, true), Stop = new("installation", stop.StopId, 1, 17.25, true) },
-            new(owner, "lost") { LastPosition = new(5, false), Terminal = true },
         ], entries);
 
         // The older version writes the same file.
@@ -110,7 +76,6 @@ public sealed class PlaybackJournalFileTests : IDisposable
         using var http = new HandlerServer(new Server());
         using var client = Create(http);
         var reporter = Reporter(client);
-        await Assert.ThrowsAsync(error, () => reporter.ReplayAsync());
         await Assert.ThrowsAsync(error, () => reporter.AttachSessionAsync("session"));
         Assert.Equal(text, await File.ReadAllTextAsync(_file.Path));
     }

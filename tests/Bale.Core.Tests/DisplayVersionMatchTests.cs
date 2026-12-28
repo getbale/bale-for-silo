@@ -33,7 +33,7 @@ public class DisplayVersionMatchTests
         };
         Assert.Equal("av1-60", AutosFile(av1, new(1080, claims)));
         // Without software video (Xbox One), AV1 loses to a version the system decoders take.
-        var hardware = SoftwareDecodePolicy.WithoutSoftwareVideo(ConsoleEvidence.Default).VideoDecode;
+        var hardware = ConsoleEvidence.Default.VideoDecode.Where(decode => decode.Hardware).ToArray();
         Assert.Equal("h264", AutosFile(av1, new(1080, hardware)));
         // rav1g's AV1 entry (owner, 2026-11-26): up to 2160p60 at the 40 Mbps soft ceiling, so a 4K display counts 4K AV1
         // versions at or under 40 Mbps; a faster one is passed over like any version the claims don't admit.

@@ -42,7 +42,7 @@ public class AppleProtocolParityTests
     public void AFailedSoftwareRouteKeepsHeaderAuthenticatedMedia()
     {
         // The single replan after a failed FFmpeg software mount rebuilds the features in Rust.
-        var route = new PlaybackRouteDecision(true, true, "av1", "aac", 0, 1920, 1080);
+        var route = new PlaybackRouteDecision(true, true, "av1", "aac");
         var replan = PlaybackReplan.ForFailure(Start(), Plan, "plan-attempt", [], 1, 30, new("decoder_failure"), route);
         Assert.DoesNotContain(PlaybackProtocol.SoftwareVideoDecodeFeature, replan.ClientFeatures);
         Assert.Contains(PlaybackProtocol.HeaderAuthenticatedMediaFeature, replan.ClientFeatures);

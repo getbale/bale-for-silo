@@ -38,10 +38,10 @@ pub struct Tuning {
 /// For the statistics.
 #[derive(Clone, Default, Serialize)]
 pub struct Probes {
-    read_ahead: Option<String>,
-    stream_reads: Option<String>,
-    hdr_support: Option<&'static str>,
-    decoder_mode: Option<&'static str>,
+    pub read_ahead: Option<String>,
+    pub stream_reads: Option<String>,
+    pub hdr_support: Option<&'static str>,
+    pub decoder_mode: Option<&'static str>,
     /// The picture's format, as the source describes it with its first sample, and as the item's track.
     pub sample_format: Option<Format>,
     pub track_format: Option<Format>,

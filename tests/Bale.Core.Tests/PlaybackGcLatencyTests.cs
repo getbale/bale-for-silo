@@ -147,23 +147,15 @@ public class PlaybackGcLatencyTests
         Assert.Equal([GCLatencyMode.SustainedLowLatency, GCLatencyMode.Interactive], changes);
     }
 
+    /// <summary>When the player takes it and gives it back is native/bale-app/src/player_flow's.</summary>
     [Fact]
-    public void PlayerOwnsOneLeaseOutsideDebugGuardsAndReleasesItInShutdownFinally()
+    public void ThePageHoldsOneLeaseInEveryBuildUntilItsPlayerIsOver()
     {
-        var player = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.cs.txt"));
-        Assert.Contains("private IDisposable? _gcLatencyLease;", player[..player.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal)]);
-        Assert.Equal(1, player.Split("PlaybackGcLatency.Shared.Acquire()", StringSplitOptions.None).Length - 1);
-        var start = player[player.IndexOf("private async Task StartAttemptAsync()", StringComparison.Ordinal)
-            ..player.IndexOf("private async Task AttachSessionAsync", StringComparison.Ordinal)];
-        Assert.Contains("_gcLatencyLease ??= PlaybackGcLatency.Shared.Acquire();",
-            start[..start.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal)]);
-        Assert.True(start.IndexOf("_gcLatencyLease ??=", StringComparison.Ordinal)
-            < start.IndexOf("await StopAttemptAsync()", StringComparison.Ordinal));
-        var shutdown = player[player.IndexOf("private async Task ShutdownCoreAsync()", StringComparison.Ordinal)
-            ..player.IndexOf("private async void OnSuspending", StringComparison.Ordinal)];
-        Assert.DoesNotContain("#if", shutdown);
-        var cleanup = shutdown[shutdown.IndexOf("finally", StringComparison.Ordinal)..];
-        Assert.Contains("_gcLatencyLease?.Dispose();", cleanup);
-        Assert.Contains("_gcLatencyLease = null;", cleanup);
+        var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "PlayerPage.Host.cs"));
+        const string takes = "case \"take_gc_lease\": _gcLatency ??= PlaybackGcLatency.Shared.Acquire(); break;";
+        Assert.Contains(takes, page[..page.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal)]);
+        Assert.Equal(1, page.Split("PlaybackGcLatency.Shared.Acquire()").Length - 1);
+        Assert.Contains("case \"end_gc_lease\": End(ref _gcLatency); break;", page);
+        Assert.Contains("End(ref _gcLatency);", XboxSource.Method(page, "private void Over()"));
     }
 }

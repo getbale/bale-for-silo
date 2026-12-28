@@ -24,7 +24,6 @@ public sealed class HostedPageWiringTests
     [InlineData("save_filter")]
     [InlineData("preserve")]
     [InlineData("day")]
-    [InlineData("prepare_player")]
     [InlineData("link")]
     [InlineData("connect")]
     [InlineData("qr_code")]
@@ -33,21 +32,15 @@ public sealed class HostedPageWiringTests
 
     // ---- On screen, and for whom
 
-    /// <summary>bale_ui still asks and answers while the page fades out, and a title to play may only be here by then.</summary>
+    /// <summary>bale_ui still asks and answers while the page fades out.</summary>
     [Fact]
     public void APageThatWasLeftOpensNothing()
     {
         InOrder(Method(Page, "internal void OnRequest("), "if (isOnScreen && isCurrent) OnShellRequest(", "if (OnReadingRequest(",
             "if (isOnScreen && isCurrent && OnTitleRequest(", "OnSettingsRequest(what, request, isCurrent);");
-        InOrder(Method(Titles, "internal async Task LoadPlayAsync("), "await CardPlayback.RequestAsync(client, contentId, library);",
-            "if (_wasLeft || !IsForViewer) return;", "PagesWindow.Prepare(request);", "WindowEvent.PlayReady(Page.Id)");
         InOrder(Method(Accounts, "private bool OnSignInRequest("), "case \"connect\":", "if (isOnScreen)", "case \"qr_code\":", "if (isOnScreen)");
         InOrder(Method(Settings, "private void OnSettingsRequest("), "if (!isCurrent", "return;", "switch (");
     }
-
-    /// <summary>What the page follows ends with it. The rest of its visit is Rust's (native/bale-native/src/app_abi/run.rs).</summary>
-    [Fact]
-    public void NothingOfThePageOutlastsIt() => InOrder(Method(Page, "internal void Close()"), "_wasLeft = true;", "_headStart = null;");
 
     // ---- A title
 
@@ -61,16 +54,6 @@ public sealed class HostedPageWiringTests
         InOrder(Method(Titles, "private static AppPlayback Playback("), "XboxAudioCapabilities.Current", "client.Settings.AudioLanguage");
         Assert.Contains("playback: IsTitle && _client is { } player ? Playback(player) : null", Page);
     }
-
-    [Fact]
-    public void ThePlayersEndCountsAfterItsLastReport() =>
-        InOrder(Read("PlayerPage.xaml.cs"), "private async Task StopAttemptAsync()", "await StopSessionAsync(attempt, position);", "finally",
-            "attempt.Client.Detail.NoteChange();", "public bool OnBack()");
-
-    /// <summary>The next episode is asked for in its series' library (native/bale-app/src/player_face/tests/up_next.rs), and keeps it.</summary>
-    [Fact]
-    public void TheNextEpisodeStaysInItsLibrary() =>
-        Assert.Contains("TakeNext(start, _request?.Detail.LibraryId);", Read("PlayerPage.Face.cs"));
 
     // ---- Settings
 

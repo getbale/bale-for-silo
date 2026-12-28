@@ -1,17 +1,16 @@
 using System.Text.Json;
 using System.Xml.Linq;
 using Bale.Xbox.Services;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
 public sealed class DebugFfmpegToneMapTests
 {
     [Theory]
-    [InlineData("off", 0, "0")]
-    [InlineData("bt2390", 1, "1")]
-    [InlineData("hable", 2, "2")]
-    public void SupportedWrapperMapsCapturedTuningToTheExpectedOption(string value, int expected, string code)
+    [InlineData("off", 0)]
+    [InlineData("bt2390", 1)]
+    [InlineData("hable", 2)]
+    public void SupportedWrapperTakesTheTuning(string value, int expected)
     {
         var current = new DebugFfmpegInputTuning(ReadAhead: true);
         // Reverse key order: validation must use the complete immutable tuning.
@@ -23,7 +22,6 @@ public sealed class DebugFfmpegToneMapTests
         Assert.Null(current.ToneMap);
         Assert.True(tuning.ReadAhead);
         Assert.Contains("tonemap=" + value, tuning.Description);
-        Assert.Equal(code, Option(Open(tuning, "hevc 1080p"), "bale_tonemap"));
         Assert.True(DebugFfmpegInputTuning.TryUpdate(tuning, new Dictionary<string, string> { ["prio"] = "1" },
             "2.1.0-bale.26", out var next, out _));
         Assert.Equal((DebugToneMap)expected, next.ToneMap);
@@ -31,7 +29,6 @@ public sealed class DebugFfmpegToneMapTests
             "2.1.0-bale.25", out var cleared, out _));
         Assert.Null(cleared.ToneMap);
         Assert.DoesNotContain("tonemap=", cleared.Description);
-        Assert.Null(Option(Open(cleared, "hevc 1080p"), "bale_tonemap")); // Unset tuning leaves the route's own choice.
     }
 
     [Theory]
@@ -151,18 +148,13 @@ public sealed class DebugFfmpegToneMapTests
     }
 
     [Fact]
-    public void BuiltGateUsesTheActualPackagePinAndDefaultNonToneMapRoutesLeaveItUnset()
+    public void BuiltGateUsesTheActualPackagePin()
     {
         var package = XDocument.Parse(Read("Bale.Xbox.csproj.txt")).Descendants("PackageReference")
             .Single(p => p.Attribute("Include")!.Value == "FFmpegInteropX.UWP.Lib").Attribute("Version")!.Value.Trim('[', ']');
         using var pin = JsonDocument.Parse(Read("ffmpeginteropx-wrapper.json"));
         Assert.Equal(FfmpegWrapperVersion.Value, pin.RootElement.GetProperty("version").GetString());
         Assert.Equal(FfmpegWrapperVersion.Value, package);
-        var tuning = new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Auto, ToneMap: DebugToneMap.Bt2390);
-        Assert.Equal("1", Option(Open(tuning, "hevc 1080p"), "bale_tonemap"));
-        Assert.Null(Option(Open(film: "hevc 1080p"), "bale_tonemap"));
-        Assert.Contains("(\"FFmpeg tone map override\", tuning?.ToneMapOverride ?? \"unavailable\")", Read("PlayerPage.Stats.cs.txt"));
-        Assert.Contains("tuning.DecoderOverride, tuning.ToneMapOverride,", Read("PlayerPage.Media.cs.txt"));
         Assert.Contains("tuningError + \"\\n\"", Read("DebugServer.cs.txt"));
     }
 

@@ -168,7 +168,7 @@ pub struct Playback {
     pub saved_tracks: Option<PlayerTrackChoiceReturn>,
 }
 
-/// `SeriesPlaybackReturn` in C#.
+/// Where the player left a series, for its page.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct PlayedSeries {
     pub series_id: String,
@@ -434,6 +434,7 @@ pub enum Request {
     #[serde(skip_serializing)]
     Shows { content_id: String },
     /// The viewer asked for the player: what it needs from the server can start while the page still reads the title.
+    #[serde(skip_serializing)]
     PreparePlayer,
     /// Open the player.
     #[serde(skip_serializing)]

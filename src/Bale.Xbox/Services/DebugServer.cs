@@ -699,7 +699,7 @@ internal sealed partial class DebugServer
                     + await OnUiAsync(() => PagesWindow.Player is { } budgetPlayer ? budgetPlayer.DebugStartBudgetState : "mount: none\n"));
 
             case ("POST", "/start-budget"):
-                // PlayerPage.StartBudget.cs: a shorter budget and a one-shot hang, to watch a mount that never starts reach
+                // A shorter budget and a one-shot hang, to watch a mount that never starts reach
                 // the single failure replan (noPlayableTrackWithinBudget).
                 // Validate both before changing either.
                 if (query.Count == 0 || query.Keys.Any(key => key is not ("seconds" or "hang"))
@@ -725,7 +725,7 @@ internal sealed partial class DebugServer
                 return ("200 OK", $"Network limits: {DebugNetworkLimits.Mode}; applies to the next playback attempt\n");
 
             case ("POST", "/seek-watchdog"):
-                // PlayerPage.SeekWatchdog.cs: another budget and a one-shot stuck seek, to watch the same-plan remount at
+                // Another budget and a one-shot stuck seek, to watch the same-plan remount at
                 // the target and, armed again after it, the single failure replan (softwarePipelineFailed / nativeItemFailed).
                 // Validate both before changing either.
                 if (query.Count == 0 || query.Keys.Any(key => key is not ("seconds" or "hang"))
@@ -921,20 +921,14 @@ internal sealed partial class DebugServer
                 return (bufferingFound ? "200 OK" : "409 Conflict", bufferingState);
 
             case ("POST", "/buffering"):
-                // Buffering quality (PlayerPage.BufferingQuality.cs): inject a network stall into the controller.
+                // Buffering quality: inject a network stall into the controller.
                 if (query.GetValueOrDefault("action") != "stall"
                     || !long.TryParse(query.GetValueOrDefault("ms") ?? "8000", System.Globalization.NumberStyles.None,
                         System.Globalization.CultureInfo.InvariantCulture, out var stallMs) || stallMs is < 1 or > 120_000)
                     return ("400 Bad Request", "usage: POST /buffering?action=stall&ms=1..120000 (default 8000)\n");
-                var stallStatus = "409 Conflict";
-                var stallBody = await OnUiAsync(() =>
-                {
-                    if (PagesWindow.Player is not { } player) return "no active player\n";
-                    var (stallCode, stallText) = player.DebugBufferingStall(stallMs);
-                    stallStatus = stallCode;
-                    return stallText;
-                });
-                return (stallStatus, stallBody);
+                return await await OnFfmpegUiAsync(() => PagesWindow.Player is { } stalling
+                    ? stalling.DebugBufferingStallAsync(stallMs)
+                    : Task.FromResult((Status: "409 Conflict", Body: "no active player\n")));
 
             case ("GET", "/gpu-timing"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /gpu-timing\n");
@@ -1027,14 +1021,11 @@ internal sealed partial class DebugServer
                     return "account error triggered\n";
                 }));
             case ("POST", "/fault/playback"):
-                var injected = false;
-                var playbackBody = await OnUiAsync(() =>
-                {
-                    injected = PagesWindow.Player is { } player && player.DebugFailPlayback();
-                    return injected ? "injected playback decoding failure; one replan, then error\n"
-                        : "no active player pipeline\n";
-                });
-                return (injected ? "200 OK" : "409 Conflict", playbackBody);
+                var injected = await await OnFfmpegUiAsync(() => PagesWindow.Player is { } failing
+                    ? failing.DebugFailPlaybackAsync()
+                    : Task.FromResult((Status: "409 Conflict", Body: "no active player pipeline\n")));
+                return injected.Status != "200 OK" ? injected
+                    : (injected.Status, "injected playback decoding failure; one replan, then error\n");
 
             case ("POST", "/show/login"):
             case ("POST", "/show/login/expired"):

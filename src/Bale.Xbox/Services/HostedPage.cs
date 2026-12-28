@@ -20,7 +20,6 @@ internal sealed partial class HostedPage
     private readonly LibraryBrowseSettings? _library;
     /// <summary>Null for a page that is nobody's: whoever is signed in can change under it.</summary>
     private readonly SiloClient? _client;
-    private readonly string? _profile;
     /// <summary>Whose settings the page was given as the known ones (PlaybackSettingsFeed.KnownArtwork).</summary>
     private int _artworkGeneration;
 
@@ -32,7 +31,6 @@ internal sealed partial class HostedPage
         _parts = wanted.GetProperty("parts").EnumerateArray().Select(part => part.GetString()!).ToHashSet(StringComparer.Ordinal);
         Kind = Text(wanted, "kind")!;
         if (_parts.Contains("accent_text")) _client = Session.Client;
-        _profile = _client?.ProfileId;
         if (_client is { } client && wanted.GetProperty("library") is { ValueKind: JsonValueKind.Object } library)
             _library = new LibraryBrowseSettings(client, Text(library, "library_id")!, Text(library, "media_type"));
     }
@@ -47,12 +45,6 @@ internal sealed partial class HostedPage
     internal bool IsTitle => _parts.Contains("playback");
 
     private bool IsSettings => _parts.Contains("on_this_xbox");
-
-    /// <summary>It left the screen. Something that it asked for before may still come.</summary>
-    private bool _wasLeft;
-
-    /// <summary>The viewer it was opened for is still the one who is here.</summary>
-    private bool IsForViewer => _client is null || (ReferenceEquals(_client, Session.Client) && _client.ProfileId == _profile);
 
     // ---- On and off the screen
 
@@ -71,12 +63,6 @@ internal sealed partial class HostedPage
             artwork: artwork, playback: IsTitle && _client is { } player ? Playback(player) : null,
             tomorrow: _parts.Contains("tomorrow") ? new DateTimeOffset(today.AddDays(1)).ToUnixTimeSeconds() : null,
             xbox: IsSettings && _client is { } setter ? OnThisXboxOf(setter) : null);
-    }
-
-    internal void Close()
-    {
-        _wasLeft = true;
-        _headStart = null;
     }
 
     // ---- What the page asks for

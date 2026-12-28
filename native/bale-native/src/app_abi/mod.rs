@@ -2,8 +2,6 @@
 //! makes them, opens them in their places and ends them. The host has a page's number from what the window asks of it:
 //!
 //! - `bale_app_tell(app, json, length)`: `json` is `Told`.
-//! - `bale_app_title(app, id, length)`: the title that the page's last request was about (`Request::OpenPlayer`), as a page
-//!   handle of bale-core; null when it has no such title.
 //!
 //! The window's own calls are `bale_app_window_*` (`window/abi.rs`), those of the layer over the pages `bale_app_overlays_*`
 //! (`overlays_abi.rs`).
@@ -15,13 +13,13 @@ mod follow;
 mod over_page;
 mod overlay_drawing;
 mod overlay_notices;
-mod overlays;
+pub mod overlays;
 mod overlays_abi;
-mod run;
+pub mod run;
 mod screens;
 mod shell_screen;
 pub mod timers;
-mod window;
+pub mod window;
 
 #[cfg(feature = "debug-probes")]
 use std::cell::Cell;
@@ -47,7 +45,6 @@ use bale_app::shell::Shell;
 use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use bale_core::abi_api::ApiSession;
-use bale_core::catalog::Page;
 use ui::log;
 use ui::win::over_page as drawn_over_page;
 use windows_core::HRESULT;
@@ -70,21 +67,6 @@ pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
 pub use self::window::tell_display;
-
-/// A reference of its own to the session, or a session of nobody for null.
-///
-/// # Safety
-/// `session` is null or an open `bale_core_api_open` session.
-pub unsafe fn hold(session: *const ApiSession) -> Arc<ApiSession> {
-    if session.is_null() {
-        return Arc::new(ApiSession::of_nobody());
-    }
-    // SAFETY: the session is open, so this takes one more reference to it.
-    unsafe {
-        Arc::increment_strong_count(session);
-        Arc::from_raw(session)
-    }
-}
 
 /// A page that starts with this, and nothing on screen yet.
 fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
@@ -237,7 +219,7 @@ pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize)
 }
 
 /// Tells an app page something, whether or not it is on screen.
-fn tell(app: u64, mut told: Told) {
+pub fn tell(app: u64, mut told: Told) {
     run::guarded(app, || {
         if matches!(told, Told::Left) {
             run::left(app);
@@ -257,23 +239,6 @@ fn tell(app: u64, mut told: Told) {
 fn draw_over_shell(app: u64, place: Option<OverShell>) -> windows_core::Result<()> {
     let drawn = run::with(app, |page| page.set_over_shell(place));
     drawn.unwrap_or_else(|| Err(HRESULT(E_HANDLE).into()))
-}
-
-/// The title that a page has asked the host to do something with, as `bale_core_api_page` gives one; the host frees it
-/// likewise. Null when the page has no title with this id to hand on.
-///
-/// # Safety
-/// `id` points to `length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_title(app: u64, id: *const u8, length: usize) -> *const Page {
-    // SAFETY: the caller's promise.
-    let Some(id) = (unsafe { text(id, length) }) else {
-        return std::ptr::null();
-    };
-    let title = run::with(app, |page| page.handed_title(id).cloned()).flatten();
-    title.map_or(std::ptr::null(), |title| {
-        Box::into_raw(Box::new(Page::Title(title))).cast_const()
-    })
 }
 
 /// What the page shows and how, for the debug server's `where`; give the text back to `bale_ui_free`.

@@ -5,7 +5,6 @@ using Bale.Xbox.Services;
 using System.Text.Json;
 using System.Xml.Linq;
 using static Bale.Core.Tests.TitleTestSupport;
-using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -22,15 +21,6 @@ public sealed class Rav1gReleaseTests
         HevcMain10: new(7680, 4320), Vp9Profile0: new(3840, 2160), Vp9Profile2: new(3840, 2160), Vc1: new(1920, 1080),
         Mpeg2: new(1920, 1080));
 
-    private static PlaybackPlan Plan(long height) => new()
-    {
-        PlanId = "plan", Delivery = "original_http",
-        Source = new PlaybackSource
-        {
-            MediaFileId = "file", VideoCodec = "av1", AudioCodec = "opus", BitDepth = 10, Width = height * 16 / 9, Height = height,
-        },
-    };
-
     private static FileVersion Version(long height, long kbps, string rate = "60", string id = "file") => new()
     {
         FileId = id, CodecVideo = "av1", Container = "mkv",
@@ -38,36 +28,10 @@ public sealed class Rav1gReleaseTests
             FrameRate = rate, Bitrate = kbps, ColorPrimaries = "bt709", ColorTransfer = "bt709", ColorSpace = "bt709" }],
     };
 
-    private static FullSourcePlan Opens(PlaybackPlan plan, FileVersion file, bool withdrawn = false, bool usable = true) =>
-        FullFilmOpening.Of(new(plan, "file", false, false, 0, false, false, Usual with { Rav1gWithdrawn = withdrawn }, (1920, 1080), 24,
-            Package with { Rav1gUsable = usable }), Files(file)).Source!;
-
-    [Fact]
-    public void SoftwareAv1TakesRav1gWithAUsableLibrary()
-    {
-        // As release builds route: the decoder is always rav1g, the library check decides.
-        var plan = Plan(2160);
-        var route = FilmRoutes.Decide(plan, false, sdrOutput: true, files: TitleTestSupport.Files(Version(2160, 30_000)));
-        Assert.True(route.UseFfmpeg && route.SoftwareVideo);
-        var rav1g = Opens(plan, Version(2160, 30_000)).Av1;
-        Assert.True(rav1g.Rav1g);
-        Assert.Equal(250, rav1g.BufferMs);
-        Assert.Equal((1920, 1080), (rav1g.OutputWidth, rav1g.OutputHeight));
-        // Once a rav1g mount failed, the attempt's remount is dav1d's.
-        Assert.False(Opens(plan, Version(2160, 30_000), withdrawn: true).Av1.Rav1g);
-        // The chain after a failure: one dav1d remount at 1080p and below, the replan above.
-        Assert.True(Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, 1080));
-        Assert.False(Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, route.VideoHeight));
-    }
-
     [Fact]
     public void AMissingOrUnusableLibraryKeepsDav1dAt1080p60()
     {
-        // When it is unusable: native/bale-core/src/av1_decoder.rs and native/bale-native/src/console/tests.
-        var opens = Opens(Plan(1080), Version(1080, 8_000), usable: false);
-        Assert.False(opens.Av1.Rav1g);
-        Assert.Equal(1000, opens.BufferMs);
-        // The claim stays dav1d's 1080p60 (native/bale-core/src/evidence/console.rs passes the library's verdict).
+        // When it is unusable: native/bale-core/src/av1_decoder.rs and native/bale-native/src/console/tests. The claim stays dav1d's 1080p60 (native/bale-core/src/evidence/console.rs passes the library's verdict).
         var claims = ConsoleEvidence.ForHardware(Series, rav1g: false);
         var av1 = Assert.Single(claims.VideoDecode, decode => decode.Codec == "av1");
         Assert.Equal(("dav1d", 1920, 1080, 60.0, (int?)null),
@@ -96,66 +60,6 @@ public sealed class Rav1gReleaseTests
         Assert.Equal(40_000, rav1g.GetProperty("max_bitrate_kbps").GetInt32());
         Assert.Equal(60, rav1g.GetProperty("max_frame_rate").GetDouble());
         Assert.False(rav1g.GetProperty("hardware").GetBoolean());
-        // Consoles without measured software video (Xbox One, no AVX2) claim no software AV1 at all, rav1g's included.
-        Assert.DoesNotContain(SoftwareDecodePolicy.ForSoftwareVideo(ConsoleEvidence.ForHardware(Series, rav1g: true), false).VideoDecode,
-            decode => decode.Codec == "av1");
-    }
-
-    [Fact]
-    public void TheReleasePlayerAsksForClaimsWithRav1g()
-    {
-        // What they are: native/bale-core/src/evidence/console/tests.rs. When the library is looked at: native/bale-native/src/console.
-        Assert.Contains("internal static async Task<(DeviceCapabilities Capabilities, bool SoftwareVideo, bool Rav1g)> DetectAsync(bool rav1g = true, bool hardwareOnlyAbove1080p = false)",
-            Release("PlaybackClaims.cs.txt"));
-        var player = Release("PlayerPage.cs.txt");
-        Assert.Contains("var (capabilities, softwareVideo, rav1g) = await PlaybackClaims.DetectAsync(hardwareOnlyAbove1080p: attempt.HardwareOnlyAbove1080p);", player);
-        Assert.Contains("public string Av1Decoder => \"rav1g\";", player);
-        Assert.Contains("var capabilities = await DetectClaimsAsync(attempt);", player);
-        Assert.DoesNotContain("ZeroCopyRuntime.Register()", player);
-        Assert.DoesNotContain("DisplayVersionMatch", player);
-    }
-
-    [Fact]
-    public void ReleaseMountsTakeTheRav1gRouteItsGuardBufferAndOneDav1dRemount()
-    {
-        var media = Release("PlayerPage.Media.cs.txt");
-        Assert.Contains("attempt.Av1Decoder, attempt.Rav1gRemounted, attempt.SdrWhiteNits);", media);
-        Assert.Contains("ConsoleToneMapRuntime.SupportsDitheredNv12, Rav1gLibrary.Usable, dolbyOutput);", media);
-        Assert.DoesNotContain("WriteOverrides", media);
-        // Whether rav1g does decode it, its guard and its output's check: native/bale-native/src/film (source.rs, gpu_tests.rs).
-        var mount = Release("xbox-src/PlayerPage.Mount.cs");
-        Assert.Contains("public bool Rav1gRoute => Opens?.Source?.Rav1g == true;", mount);
-        Assert.Contains("public bool Rav1gActive => Film.Now().IsRav1g;", mount);
-        var source = Open(film: "av1 hdr10 4k").Source!;
-        Assert.True(source.Rav1g && source.Guard!.Rav1g!.SdrDisplay && source.BufferMs == source.Av1.BufferMs && source.BufferMs == 250);
-        Assert.DoesNotContain("DebugRav1gLog", media);
-        Assert.DoesNotContain("DebugRav1gTuning", media);
-        var player = Release("PlayerPage.cs.txt");
-        Assert.Contains("public bool Rav1gRemounted { get; set; }", player);
-        Assert.Contains("Rav1gPolicy.RemountOnDav1d(failedMount.Rav1gRoute, failedMount.Rav1gActive,", player);
-        Assert.Contains("await RemountSamePlanAsync(attempt, position, \"player: rav1g failed; remounting the same plan on dav1d\");", player);
-        // The remount comes before the single replan, after the console-downscale one.
-        Assert.True(player.IndexOf("Rav1gPolicy.RemountOnDav1d(", StringComparison.Ordinal)
-            > player.IndexOf("attempt.SdrDownscaleDeclined = true;", StringComparison.Ordinal));
-        Assert.True(player.IndexOf("Rav1gPolicy.RemountOnDav1d(", StringComparison.Ordinal)
-            < player.IndexOf("attempt.Replanned = true;", StringComparison.Ordinal));
-        // The HUD names rav1g's D3D11 engine (native/bale-core/src/film_streams/tests.rs).
-        Assert.Contains("VideoDecoderName = video.Decoder,", Read("PlayerPage.HudStats.cs.txt"));
-    }
-
-    [Fact]
-    public void ReleaseConfigurationAppliesTheRav1gKeysWithoutTheDebugKnobs()
-    {
-        // Without a tuning, as release builds ask (PlayerPage.Media.cs writes the overrides under DEBUG_SERVER only).
-        var opening = Open(film: "av1 hdr10 4k");
-        var keys = opening.Source!.Settings.Options.Select(option => option[0]).ToArray();
-        foreach (var key in new[] { "bale_av1_decoder", "bale_av1_fallback_max_height", "bale_decode_ahead_frames",
-            "bale_gpu_output_textures", "bale_tonemap", "bale_tonemap_output_width", "bale_rav1g_display", "bale_film_grain_mode" })
-            Assert.Contains(key, keys);
-        // The provider's knobs, its log and the zero-copy path stay debug-only.
-        Assert.DoesNotContain("bale_rav1g_perf", keys);
-        Assert.DoesNotContain("bale_zero_copy", keys);
-        Assert.DoesNotContain("bale_d3d11_upload", keys);
     }
 
     [Fact]
@@ -172,7 +76,7 @@ public sealed class Rav1gReleaseTests
         Assert.Equal("rav1g", DebugAv1DecoderSwitch.Mode);
         Assert.Equal(2160, DebugAv1ClaimSwitch.MaxHeight);
         // The switches don't reach the release player or its claims.
-        foreach (var file in new[] { "PlayerPage.cs.txt", "PlayerPage.Media.cs.txt", "PlaybackClaims.cs.txt", "xbox-src/Services/ConsoleFacts.cs" })
+        foreach (var file in new[] { "xbox-src/PlayerPage.xaml.cs", "xbox-src/PlayerPage.Host.cs", "xbox-src/PlayerPage.Layers.cs", "xbox-src/Services/ConsoleFacts.cs" })
         {
             var release = Release(file);
             Assert.DoesNotContain("DebugAv1DecoderSwitch", release);

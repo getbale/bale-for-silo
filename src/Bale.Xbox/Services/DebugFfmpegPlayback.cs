@@ -1,6 +1,4 @@
 #if DEBUG_SERVER
-using Bale.Core.Playback;
-
 namespace Bale.Xbox.Services;
 
 /// <summary>
@@ -19,12 +17,6 @@ internal static class DebugFfmpegPlayback
         if (mode is not ("policy" or "direct" or "off")) return false;
         Interlocked.Exchange(ref _mode, mode);
         return true;
-    }
-
-    internal static DeviceCapabilities Capabilities(string mode, DeviceCapabilities? capabilities = null)
-    {
-        capabilities ??= ConsoleEvidence.Default;
-        return mode == "off" ? SoftwareDecodePolicy.WithoutFallbacks(capabilities) : capabilities;
     }
 }
 #endif

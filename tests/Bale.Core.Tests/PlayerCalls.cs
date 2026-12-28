@@ -21,11 +21,6 @@ internal interface IPlayerCalls
     Task<ConnectionStateV2?> ConnectionAsync();
     /// <param name="probe">Its path on the server.</param>
     Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps);
-    /// <summary>Tells the server how a plan of <paramref name="start"/>'s play went.</summary>
-    Task<bool> ReportRouteAsync(BufferingPlanSummary summary, PlaybackStartRequestV3 start, string sessionId, PlaybackPlan plan);
-
-    /// <summary>What the player does about a failure: whether the play is over or lost. It asks that of a start and of what follows it.</summary>
-    string Meaning(Exception error);
 }
 
 internal sealed class PlayerCalls(PlaybackClient player) : IPlayerCalls
@@ -40,9 +35,6 @@ internal sealed class PlayerCalls(PlaybackClient player) : IPlayerCalls
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
         player.RunSpeedTestAsync(Schedule(player.Server, probe, targetKbps), mode, default);
-    public Task<bool> ReportRouteAsync(BufferingPlanSummary summary, PlaybackStartRequestV3 start, string sessionId, PlaybackPlan plan) =>
-        player.Assume(sessionId, start, plan, Installation, [PlaybackPlanRecord.Feature]).RememberPlan().SendSummaryAsync(summary, default);
-    public string Meaning(Exception error) => $"{PlaybackServerEnds.From(error)} {PlaybackSessionLoss.IsLost(error)}";
 
     public static ConnectionSpeedSchedule Schedule(Uri server, string probe, int? targetKbps) =>
         new(new Uri(server, probe), targetKbps, true, TimeSpan.FromDays(7));
@@ -60,10 +52,6 @@ internal sealed class PlayerCallsReference(PlaybackClientReference player) : IPl
     public Task<ConnectionStateV2?> ConnectionAsync() => player.RefreshConnectionAsync();
     public Task<ConnectionSpeedTestOutcome> SpeedTestAsync(string probe, ConnectionSpeedTestMode mode, int? targetKbps) =>
         player.RunSpeedTestAsync(PlayerCalls.Schedule(player.Server, probe, targetKbps), mode, default);
-    public Task<bool> ReportRouteAsync(BufferingPlanSummary summary, PlaybackStartRequestV3 start, string sessionId, PlaybackPlan plan) =>
-        player.ReportRouteEventAsync(PlaybackRouteEvents.ForPlanSummary(summary, PlanSummaryContext.From(start.PlaybackAttemptId, sessionId, plan,
-            "plan-attempt", [PlaybackPlanRecord.Feature]), Installation.InstallationId, "event")!);
-    public string Meaning(Exception error) => $"{PlaybackSessionOver.End(error)} {PlaybackSessionOver.IsLost(error)}";
 }
 
 /// <summary>

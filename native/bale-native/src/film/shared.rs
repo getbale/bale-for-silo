@@ -153,7 +153,7 @@ impl Shared {
         if self.is_closed() {
             return;
         }
-        let changes_controls = matches!(news, News::Opened { .. } | News::Runs(_));
+        let changes_controls = matches!(news, News::Opened { .. } | News::Runs);
         self.listener.hear(self.number, news);
         // The host may have closed the film in there.
         if changes_controls && !self.is_closed() {

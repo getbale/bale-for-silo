@@ -152,8 +152,10 @@ pub enum Call {
     /// The shell comes on screen.
     ShellComes,
     /// Get the player ready to open with a title that the page has.
+    #[serde(skip_serializing)]
     MakePlayer { page: u64, play: Play },
     /// Read what a card's Play plays: [`Event::PlayReady`](super::Event).
+    #[serde(skip_serializing)]
     LoadPlay {
         page: u64,
         content_id: String,

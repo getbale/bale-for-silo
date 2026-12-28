@@ -55,13 +55,6 @@ internal static class TitleTestSupport
     public static bool ManagesDynamicRange(FileVersion version, DeviceCapabilities device) =>
         Files(version).Start(PlaybackSelection.Auto, device).ManagesDynamicRange;
 
-    /// <summary>A track the player saves for <paramref name="owner"/>, as Rust answers it.</summary>
-    public static PlayerTrackPreferenceWrite TrackWrite(string owner, AudioPreferenceUpdate audio) =>
-        new(owner, PlayerTrackKind.Audio, Element(audio));
-
-    public static PlayerTrackPreferenceWrite TrackWrite(string owner, SubtitlePreferenceUpdate subtitle) =>
-        new(owner, PlayerTrackKind.Subtitle, Element(subtitle));
-
     /// <summary>What the write of a choice sends; null takes the choice back.</summary>
     public static JsonElement? Sent(IParsable? choice) => choice is null ? null : Element(choice);
 
@@ -98,20 +91,6 @@ internal static class TitleTestSupport
         writer.WriteObjectValue(null, model);
         using var reader = new StreamReader(writer.GetSerializedContent());
         return reader.ReadToEnd();
-    }
-
-    /// <summary>The body of the player's audio write, read as the server reads it.</summary>
-    public static AudioPreferenceUpdate AudioBody(PlayerTrackPreferenceWrite write) =>
-        Body(write, PlayerTrackKind.Audio, AudioPreferenceUpdate.CreateFromDiscriminatorValue);
-
-    public static SubtitlePreferenceUpdate SubtitleBody(PlayerTrackPreferenceWrite write) =>
-        Body(write, PlayerTrackKind.Subtitle, SubtitlePreferenceUpdate.CreateFromDiscriminatorValue);
-
-    private static TBody Body<TBody>(PlayerTrackPreferenceWrite write, PlayerTrackKind kind, ParsableFactory<TBody> read)
-        where TBody : IParsable
-    {
-        Assert.Equal(kind, write.Kind);
-        return new JsonParseNode(write.Body).GetObjectValue(read)!;
     }
 
     private static JsonElement Element(IParsable model)

@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using Bale.Core.Native;
-using Bale.Core.Playback;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -20,12 +19,9 @@ internal static partial class PagesWindow
     /// <summary>Under what Rust draws, which fades in over a player that was left.</summary>
     private const int LeftPlayerLayer = 0;
 
-    /// <summary>What the next frame shows, and with what.</summary>
-    private static (Type Page, object? Parameter)? _prepared;
     private static Frame? _player;
     /// <summary>They still fade out, the first to be left first.</summary>
     private static readonly Queue<Frame> LeftPlayers = new();
-    private static TaskCompletionSource? _settles;
 
     /// <summary>The player on screen, from the moment it begins to fade in until it begins to fade out.</summary>
     internal static PlayerPage? Player => _player?.Content as PlayerPage;
@@ -36,51 +32,15 @@ internal static partial class PagesWindow
     /// <summary>One page fades into another.</summary>
     internal static bool IsFading => DropsKey(isBack: false);
 
-    /// <summary>Makes a player ready: it opens when the window is told that it may (<see cref="WindowEvent"/>).</summary>
-    internal static void Prepare(PlayerRequest request) => _prepared = (typeof(PlayerPage), request);
-
-    /// <summary>The next episode's player takes this one's place, and has the same way back.</summary>
-    internal static void OpenNext(PlayerRequest request)
-    {
-        Prepare(request);
-        Tell(WindowEvent.NextEpisode());
-    }
-
-    /// <summary>This player has stopped: the viewer goes back to where it was opened from. Nothing when it isn't on screen any more.</summary>
-    internal static void LeavePlayer(PlayerPage player)
-    {
-        if (ReferenceEquals(player, Player)) Tell(WindowEvent.PlayerLeft());
-    }
-
-    private static PlayerTrackChoiceReturn? _savedTracks;
-
-    /// <summary>A player saved a choice of tracks: the page of its title reads its choices again. One player can follow another before that.</summary>
-    internal static void TracksSaved(PlayerTrackPreferenceWrite write)
-    {
-        _savedTracks = PlayerTrackChoiceReturn.With(_savedTracks, write);
-        Tell(WindowEvent.TracksSaved(_savedTracks));
-    }
-
-    /// <summary>Until what comes on screen covers what was there.</summary>
-    internal static Task WhenSettledAsync() => IsFading
-        ? (_settles ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task
-        : Task.CompletedTask;
-
-    private static void Settled()
-    {
-        _settles?.TrySetResult();
-        _settles = null;
-#if DEBUG_SERVER
-        DebugNoteSettled();
-#endif
-    }
-
     private static void PlayerComes()
     {
         try
         {
-            var (type, parameter) = _prepared ?? throw new InvalidOperationException("No player was made ready.");
-            _prepared = null;
+            var type = typeof(PlayerPage);
+#if DEBUG_SERVER
+            if (_debugComesHome) type = typeof(RustHomePage);
+            _debugComesHome = false;
+#endif
             var frame = _player = new Frame
             {
                 FontFamily = LayoutV2.Inter,
@@ -89,14 +49,15 @@ internal static partial class PagesWindow
             var visual = ElementCompositionPreview.GetElementVisual(frame);
             visual.Opacity = 0;
             Put(frame, PlayerLayer);
-            if (!frame.Navigate(type, parameter) || frame.Content is not Page page)
+            if (!frame.Navigate(type) || frame.Content is not Page page)
                 throw new InvalidOperationException("The player's page didn't open.");
+            if (page is PlayerPage { IsOpen: false }) throw new InvalidOperationException("No player was made ready.");
             page.Loaded += (_, _) =>
             {
                 if (ReferenceEquals(frame, _player)) ShowPlayer(visual);
             };
 #if DEBUG_SERVER
-            DebugNotePlayer(page, parameter);
+            DebugNotePlayer(page);
 #endif
         }
         catch (Exception ex)
@@ -113,7 +74,7 @@ internal static partial class PagesWindow
         finally { Marshal.Release(native); }
     }
 
-    /// <summary>What is on screen instead takes the focus and the keys. Its film ends now, whatever it does.</summary>
+    /// <summary>What is on screen instead takes the focus and the keys.</summary>
     private static void PlayerLeaves()
     {
         if (_player is not { } frame) return;
@@ -134,6 +95,6 @@ internal static partial class PagesWindow
         if (LeftPlayers.TryDequeue(out var frame)) _root!.Children.Remove(frame);
     }
 
-    /// <summary>Whether the player had a use for Back.</summary>
+    /// <summary>Whether the debug server's sample of Home had a use for Back. The player hears of it from the window itself.</summary>
     private static bool PlayerTakesBack() => InPlayersPlace is IBackHandler page && page.OnBack();
 }

@@ -20,6 +20,7 @@ use ui::win::UiThread;
 
 use super::{answer, ask, connection, guarded, happen, keys, run, this_xbox, way, with};
 use crate::abi::app_abi::{calls, create, tell};
+use crate::abi::player;
 
 pub struct Session;
 
@@ -88,8 +89,10 @@ impl Host for Session {
         let is_taken = match whose {
             Taker::Layer => keys::layer_takes_back(),
             Taker::Page(page) => return keys::page_takes_back(page),
+            // The host has the debug server's sample of Home, which is in the player's place.
             Taker::Player => {
-                answer::<Answer>(&Ask::PlayerBack).is_some_and(|answer| answer.is_done)
+                player::takes_back()
+                    || answer::<Answer>(&Ask::PlayerBack).is_some_and(|answer| answer.is_done)
             }
             Taker::Menu(shell) => run::back(shell, true, false),
             Taker::Bar(shell) => run::back(shell, false, keys::page_has_focus()),
@@ -120,15 +123,32 @@ pub fn does(call: Call) -> Answer {
     }
     match session_calls::call(call, &sessions()) {
         Ok(done) => finish(done),
-        Err(call) => {
-            let is_shell = matches!(*call, Call::ShellComes);
-            let answer = answer(&Ask::Call(*call)).unwrap_or_default();
-            if is_shell {
-                connection::check(Why::SignIn);
+        Err(call) => match *call {
+            Call::MakePlayer { page, play } => Answer {
+                is_done: player::prepared::prepare(page, play),
+                ..Answer::default()
+            },
+            Call::LoadPlay {
+                page,
+                content_id,
+                library,
+            } => {
+                player::prepared::load(page, content_id, library);
+                Answer::default()
             }
-            answer
-        }
+            call => ask_host(call),
+        },
     }
+}
+
+fn ask_host(call: Call) -> Answer {
+    let is_shell = matches!(call, Call::ShellComes);
+    let answer = answer(&Ask::Call(call)).unwrap_or_default();
+    if is_shell {
+        player::session::replay_at_launch();
+        connection::check(Why::SignIn);
+    }
+    answer
 }
 
 /// The first time this also reads what is saved, before anything else asks for it.

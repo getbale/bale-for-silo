@@ -31,18 +31,6 @@ public class SubtitleSettingsWiringTests
     }
 
     [Fact]
-    public void ACardStartsAutoFromTheSubtitleSettings()
-    {
-        var policy = Read("xbox-src/Services/AutoTrackPolicy.cs");
-        InOrder(policy, "client.SubtitleSettings.ReadPreferencesAsync(cancellation)", "client.GetProfilesAsync(cancellation)",
-            "SubtitlePreferences.AutoContextFor(await preferences, profile)");
-        Assert.DoesNotContain("new(profile.SubtitleLanguage", policy);
-        // A title's page and the next episode read the same themselves (native/bale-core/src/title_choice/auto_settings.rs,
-        // native/bale-app/src/player_face/tests/up_next.rs).
-        InOrder(Read("xbox-src/Services/CardPlayback.cs"), "await AutoTrackPolicy.ReadAsync(client,", "detail.Files.Launch(auto)");
-    }
-
-    [Fact]
     public void TheConsoleCaptionReaderLogsNoText()
     {
         var captions = Read("SystemCaptions.cs.txt");

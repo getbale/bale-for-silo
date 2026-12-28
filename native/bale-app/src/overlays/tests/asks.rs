@@ -46,8 +46,6 @@ fn asked() -> Vec<Ask> {
             detail: None,
             kind: ToastKind::Info,
         },
-        Ask::IsShowing { toast: 3 },
-        Ask::HideToast { toast: 3 },
         Ask::Leave,
         Ask::SignOut {
             title: "Sign out of viewer?".into(),

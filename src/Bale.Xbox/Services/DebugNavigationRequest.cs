@@ -1,6 +1,5 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
@@ -31,12 +30,6 @@ internal sealed record DebugNavigationRequest(string ContentId, string? FileId, 
 
     // A redirected episode must still be the exact Play target. Never silently play next-up.
     internal bool MatchesTarget(string? pageId, string? targetId) => ContentId == pageId || ContentId == targetId;
-
-    // Only the server planner can reject playability: missing direct-decode/HDR claims may still
-    // allow server transcoding. Do not expose its arbitrary terminal message in debug responses/logs.
-    internal static (string Status, string Body)? PlaybackFailure(PlaybackDecision decision) => decision.Outcome == "adaptation_unavailable"
-        ? ("409 Conflict", "file is not playable with the current client claims; no compatible server adaptation is available\n")
-        : null;
 
     internal static bool TryCount(string? input, out int count)
     {

@@ -192,13 +192,12 @@ internal static unsafe partial class PagesWindow
             + (state.Library is { } library ? $" library={DebugNavigationHistory.Identity(library)}" : string.Empty);
     }
 
-    private static void DebugNotePlayer(Page page, object? parameter)
+    private static void DebugNotePlayer(Page page)
     {
         var name = page.GetType().Name;
         DebugArtworkLoads.Begin(name + "/New");
-        var film = parameter is PlayerRequest player
-            ? $"content={DebugNavigationHistory.Identity(player.Detail.ContentId)} file={DebugNavigationHistory.Identity(player.Selection.FileId ?? "auto")}"
-            : string.Empty;
+        var film = page is PlayerPage { DebugPlays: var (content, file) }
+            ? $"content={DebugNavigationHistory.Identity(content)} file={DebugNavigationHistory.Identity(file)}" : string.Empty;
         DebugNavigationHistory.Shared.Add("page", $"{name} mode=New {film}".TrimEnd());
     }
 
@@ -226,17 +225,23 @@ internal static unsafe partial class PagesWindow
 
     // ---- Where the debug server goes
 
-    /// <summary>Opens the player with what a debug command chose, whatever is on screen.</summary>
-    internal static void DebugOpenPlayer(PlayerRequest request)
+    /// <summary>Opens the player with a file that no server knows, whatever is on screen.</summary>
+    internal static void DebugOpenFile(DebugPlayUrlRequest file)
     {
-        Prepare(request);
-        Tell(WindowEvent.DebugPlayer());
+        PlayerHost.DebugPrepare(file.Detail(), PlayerDebugAnswer.File(DebugPlayUrlRequest.FileId, file.StartSeconds, file.Plan(),
+            file.SubtitleStream, DebugAv1ClaimSwitch.MaxHeight));
+        PlayerPage.DebugFile = file;
+        try { Tell(WindowEvent.DebugPlayer()); }
+        finally { PlayerPage.DebugFile = null; }
     }
+
+    /// <summary>What comes into the player's place is <see cref="RustHomePage"/>.</summary>
+    private static bool _debugComesHome;
 
     /// <summary>`rust-home open`.</summary>
     internal static void DebugOpenRustHome()
     {
-        _prepared = (typeof(RustHomePage), null);
+        _debugComesHome = true;
         Tell(WindowEvent.DebugPlayer());
     }
 

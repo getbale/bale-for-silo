@@ -11,18 +11,6 @@ namespace Bale.Core.Tests;
 
 public sealed class DolbyVision7Tests
 {
-    private static PlaybackPlan Plan(bool managed = false) => new()
-    {
-        PlanId = "plan", PlanAttemptKey = "key", Delivery = "original_http",
-        DecisionReason = managed ? PlaybackProtocol.ClientManagedDynamicRangeReason : PlaybackProtocol.ClientDolbyVision7ToHdr10,
-        Source = new() { MediaFileId = "file", VideoCodec = "hevc", AudioCodec = "eac3", Container = "mp4",
-            DolbyVisionProfile = 7, DynamicRange = "dolby_vision", Width = 1920, Height = 1080, BitDepth = 10 },
-        EffectiveRecipe = new() { VideoCodec = "hevc", DynamicRange = managed ? "dolby_vision" : "hdr10" },
-        Transformations = managed ? [] : [new() { Name = "client_dv7_to_hdr10", Executor = "client", RecipeVersion = "1",
-            ValidatedClaims = ["dolby_vision_metadata_removed", "hdr10_base_layer_preserved", "enhancement_layer_discarded"] }],
-        SelectedTracks = new() { Audio = new() { Id = "chosen-audio", Index = 1 }, Subtitle = new() { Id = "chosen-subtitle", Index = 2 } },
-    };
-
     private static FileVersion Version(bool dualTrack = false) => new()
     {
         FileId = "file", CodecVideo = "hevc", Container = "mp4",
@@ -68,77 +56,6 @@ public sealed class DolbyVision7Tests
         Assert.Empty(start.ClientCapabilities.HdrDetails.DolbyVisionProfiles);
     }
 
-    [Fact]
-    public void DisabledExecutorDoesNotPromiseTheTransformation()
-    {
-        foreach (var device in new[] { ConsoleEvidence.Default with { OriginalHttpSupported = false },
-            ConsoleEvidence.Default with { OriginalDolbyVision7BaseLayerSupported = false },
-            SoftwareDecodePolicy.WithoutFallbacks(ConsoleEvidence.Default),
-            new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.System).ToneMapCapabilities(ConsoleEvidence.Default),
-            new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.Software).ToneMapCapabilities(ConsoleEvidence.Default) })
-        {
-            var start = PlaybackStartBuilder.Build("file", "profile", "attempt", 0, PlaybackSelection.Auto, device, Identity);
-            Assert.All(start.ClientPlaybackContext.Deliveries.Values, delivery => Assert.Empty(delivery.Transformations));
-            Assert.False(ManagesDynamicRange(Version(), device with
-            {
-                DisplayHdrEvidence = "exact", OriginalDynamicRangeMappingSupported = true,
-            }));
-        }
-    }
-
-    [Theory]
-    [InlineData(false, false, "mp4")]
-    [InlineData(false, false, "mkv")]
-    [InlineData(true, false, "mp4")]
-    [InlineData(false, true, "mp4")]
-    [InlineData(true, true, "mp4")]
-    [InlineData(true, true, "mkv")]
-    public void HdrAndSdrPlansAlwaysDecodeTheBaseLayerWithFfmpeg(bool managed, bool sdr, string container)
-    {
-        var plan = Plan(managed);
-        plan.Source!.Container = container;
-        var route = FilmRoutes.Decide(plan, false, sdrOutput: sdr);
-        Assert.True(route.UseFfmpeg);
-        Assert.True(route.DolbyVision7BaseLayer);
-        Assert.True(route.DolbyVisionBaseLayer);
-        Assert.True(route.ConsoleStage || route.DolbyVision7BaseLayer);
-        Assert.False(route.SoftwareVideo);
-        Assert.Equal(sdr, route.ConsoleToneMap);
-        var disabled = FilmRoutes.Decide(plan, false, ffmpegEnabled: false, sdrOutput: sdr);
-        Assert.False(disabled.UseFfmpeg);
-        Assert.True(disabled.DolbyVision7BaseLayer); // The mount guard must reject the native route.
-        if (!sdr) Assert.True(DisplayHdrPolicy.RequiresHdr10(plan));
-    }
-
-    [Fact]
-    public void SourceProfileAndClientRecipeEachPreventNativeDv7EvenWithoutAReason()
-    {
-        var plan = Plan();
-        plan.DecisionReason = null;
-        Assert.True(FilmRoutes.Decide(plan, false).DolbyVision7BaseLayer);
-        plan.Source!.DolbyVisionProfile = null;
-        Assert.True(FilmRoutes.Decide(plan, false).DolbyVision7BaseLayer);
-        plan.Transformations = [];
-        plan.DecisionReason = PlaybackProtocol.ClientDolbyVision7ToHdr10;
-        Assert.True(FilmRoutes.Decide(plan, false).UseFfmpeg);
-    }
-
-    [Theory]
-    [InlineData("hls")]
-    [InlineData("server_transcode_hls")]
-    [InlineData("server_remux_hls")]
-    [InlineData("server_remux_progressive")]
-    [InlineData("progressive")]
-    public void ServerProducedDeliveriesDoNotExecuteTheClientRecipe(string delivery)
-    {
-        var plan = Plan();
-        plan.Delivery = delivery;
-        var route = FilmRoutes.Decide(plan, delivery.Contains("hls"), sdrOutput: true);
-        Assert.False(route.DolbyVision7BaseLayer);
-        // Only the forward-only remux copies the video, so only it keeps the console tone map.
-        Assert.Equal(delivery == "server_remux_progressive", route.ConsoleToneMap);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -155,70 +72,5 @@ public sealed class DolbyVision7Tests
         version.VideoTracks[0].ColorPrimaries = "bt709";
         version.VideoTracks[0].ColorSpace = "bt709";
         Assert.False(ManagesDynamicRange(version, device)); // DV7 BL must be PQ BT.2020.
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FailureReplanWithdrawsBothDv7PromisesAndKeepsCodecsTracksAndSourcePosition(bool managed)
-    {
-        var start = SdrStart(true) with { Metered = true, BandwidthCapKbps = 12000 };
-        var plan = Plan(managed);
-        var request = PlaybackReplan.ForFailure(start, plan, "mount", ["prior"], 1, 125,
-            new("decoder_failure"), FilmRoutes.Decide(plan, false, sdrOutput: managed));
-        AssertWithdrawn(request);
-        PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
-        PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
-        PlaybackProbe.AssertSame(start.ClientPlaybackContext.Output, request.ClientPlaybackContext.Output);
-        Assert.Equal("DV7 base-layer playback failed; server conversion required.", request.Failure!.Message);
-        Assert.Equal("failure_recovery", request.Operation);
-        Assert.Equal(new[] { "prior", "key" }, request.AttemptedPlanKeys);
-        Assert.Equal("mount", request.PlanAttemptId);
-        Assert.Equal("plan", request.FailedPlanId);
-        Assert.Equal(125, request.PositionSeconds);
-        Assert.Equal(new PlaybackTrackIdentityV3("chosen-audio", 1), request.SelectedTracks.Audio);
-        Assert.Equal(new PlaybackTrackIdentityV3("chosen-subtitle", 2), request.SelectedTracks.Subtitle);
-        Assert.True(request.Metered);
-        Assert.Equal(12000, request.BandwidthCapKbps);
-        Assert.Single(start.ClientPlaybackContext.Deliveries["original_http"].Transformations);
-        AssertWithdrawn(PlaybackReplan.ForHdrOutputFailure(start, plan, "mount", [], 1, 125));
-        AssertWithdrawn(PlaybackReplan.ForToneMapFailure(start, plan, "mount", [], 1, 125));
-        AssertWithdrawn(PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 125, new("player_failure")));
-        var seek = PlaybackReplan.ForSeek(start, plan, "mount", [], 1, 125);
-        Assert.Single(seek.ClientPlaybackContext.Deliveries["original_http"].Transformations);
-        Assert.Contains(PlaybackProtocol.ClientManagedDynamicRangeClaim, seek.ClientPlaybackContext.Deliveries["original_http"].ValidatedClaims);
-    }
-
-    [Fact]
-    public void AudioFailureAlsoWithdrawsTheRecipeWithoutBlamingHevc()
-    {
-        var plan = Plan(true);
-        var request = PlaybackReplan.ForFailure(SdrStart(), plan, "mount", [], 1, 25,
-            new PlaybackAudioSelectionException(decoderUnsupported: true).Failure, FilmRoutes.Decide(plan, false, sdrOutput: true));
-        AssertWithdrawn(request);
-        Assert.Contains("hevc", request.ClientCapabilities.CodecsVideo);
-        Assert.DoesNotContain("eac3", request.ClientCapabilities.CodecsAudio);
-        Assert.False(request.ClientPlaybackContext.Deliveries["original_http"].Enabled);
-    }
-
-    private static void AssertWithdrawn(PlaybackReplanRequestV3 request)
-    {
-        using var json = JsonDocument.Parse(JsonSerializer.Serialize(request, PlaybackJson.Default.PlaybackReplanRequestV3));
-        foreach (var delivery in json.RootElement.GetProperty("client_playback_context").GetProperty("deliveries").EnumerateObject())
-        {
-            Assert.DoesNotContain(delivery.Value.GetProperty("transformations").EnumerateArray(),
-                transform => transform.GetProperty("name").GetString() == "client_dv7_to_hdr10");
-            Assert.DoesNotContain(delivery.Value.GetProperty("validated_claims").EnumerateArray(),
-                claim => claim.GetString() == "client_managed_dynamic_range_v1");
-        }
-    }
-
-    [Fact]
-    public void StatsNameTheBaseLayerAndSdrMapping()
-    {
-        Assert.Contains("Dolby Vision 7 → HDR10 base layer", PlaybackStats.FromPlan(Plan()).Decision);
-        Assert.Contains("Dolby Vision 7 → HDR10 base layer → SDR", PlaybackStats.FromPlan(Plan(true)).Decision);
-        Assert.Equal("HDR10 HDMI · Dolby Vision 7 → HDR10 base layer", DebugHdrPlayback.Output(false, Plan()));
-        Assert.Equal("SDR / console tone map · Dolby Vision 7 → HDR10 base layer", DebugHdrPlayback.Output(false, Plan(true), true));
     }
 }

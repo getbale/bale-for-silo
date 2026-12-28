@@ -62,15 +62,6 @@ public sealed class AppPageTests
     }
 
     [Theory]
-    [InlineData("""{"file_id":"7","edition_id":null,"audio_index":1,"subtitle_index":-1,"starts_over":false}""", "7", 1, -1)]
-    [InlineData("""{"file_id":null,"edition_id":null,"audio_index":null,"subtitle_index":null,"starts_over":true}""", null, null, null)]
-    public void ThePlayerStartsWithThePagesFileAndTracks(string tracks, string? file, int? audio, int? subtitle)
-    {
-        using var json = JsonDocument.Parse(tracks);
-        Assert.Equal(new PlaybackSelection(file, audio, subtitle), AppPage.ReadTracks(json.RootElement));
-    }
-
-    [Theory]
     [InlineData("2026-11-02T03:00:00Z", "Nov 1")]
     [InlineData("2026-11-02T12:00:00+09:00", "Nov 1")]
     [InlineData("2026-11-02T05:00:00Z", "Nov 2")]

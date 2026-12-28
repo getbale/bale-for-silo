@@ -10,14 +10,9 @@ internal sealed partial class DisplayHdrOutput
 {
     private (long Width, long Height, double MilliFrameRate, bool Hdr10)? _lastMatch;
 
-    internal async Task<bool> TryMatchContentAsync(PlaybackPlan plan)
+    /// <param name="frameRate">What the plan says of the picture, as <paramref name="width"/> and <paramref name="height"/>; null when it doesn't.</param>
+    internal async Task<bool> TryMatchContentAsync(bool hdr10, double? frameRate, long? width, long? height)
     {
-        var hdr10 = DisplayHdrPolicy.RequiresHdr10(plan);
-        // ResolveFrameRate uses the recipe/source for HLS, never its placeholder native track FPS.
-        var frameRate = PlaybackStats.FromPlan(plan).FrameRate;
-        var original = string.Equals(plan.Delivery, "original_http", StringComparison.OrdinalIgnoreCase);
-        var width = original ? plan.Source?.Width : plan.EffectiveRecipe?.Width ?? plan.Source?.Width;
-        var height = original ? plan.Source?.Height : plan.EffectiveRecipe?.Height ?? plan.Source?.Height;
         if (frameRate is not { } fps || !double.IsFinite(fps) || fps <= 0 || width is not > 0 || height is not > 0)
         {
             _lastMatch = null;

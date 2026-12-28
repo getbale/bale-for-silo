@@ -44,11 +44,13 @@ pub enum Text {
     Buffering,
     HdrOutput,
     Subtitles,
+    /// What the visit opened with: the title, and the version of it on a line of its own, "auto" when nobody chose one.
+    Plays,
 }
 
 impl Text {
     pub fn of(number: u32) -> Option<Self> {
-        const ALL: [Text; 15] = [
+        const ALL: [Text; 16] = [
             Text::Pane,
             Text::SkipMarkers,
             Text::Playback,
@@ -64,6 +66,7 @@ impl Text {
             Text::Buffering,
             Text::HdrOutput,
             Text::Subtitles,
+            Text::Plays,
         ];
         ALL.get(number as usize).copied()
     }
@@ -84,6 +87,11 @@ impl Visit {
             }
             Text::HdrOutput => Some(self.hdr_output()),
             Text::Subtitles => Some(self.subtitles.report()),
+            Text::Plays => {
+                let file = self.request.launch.file_id.as_deref();
+                let title = self.title.borrow();
+                Some(format!("{}\n{}", title.content_id, file.unwrap_or("auto")))
+            }
             text => self.read_flow_text(text),
         }
     }

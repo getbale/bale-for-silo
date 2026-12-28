@@ -21,8 +21,4 @@ public sealed partial class SiloClient
         }
         return new(AppSession.Server!, native, identity, detailBackdropWidth);
     }
-
-    /// <summary><see cref="PlayerFace.Open"/>, which reads as the acting profile.</summary>
-    internal unsafe int OpenPlayerFace(BaleCorePage title, byte[] start, PlayerFace.HostCalls* calls, ulong* player) =>
-        _native.OpenPlayerFace(title, start, calls, player);
 }
