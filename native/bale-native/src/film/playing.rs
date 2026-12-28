@@ -54,7 +54,7 @@ impl FilmParts {
         film.set_session(session);
         #[cfg(feature = "debug-probes")]
         self.log_frames(wants);
-        // The panel may have changed while the engine opened.
+        // The film's place may have changed while the engine opened.
         self.resize();
         if let Some(running) = &mut self.running {
             running.look();

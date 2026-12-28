@@ -30,7 +30,6 @@ functions! {
         bale_gpu_engine_session_stream_info: fn(Pointer, u32, *mut EngineStream) -> i32;
         bale_gpu_engine_session_select_stream: fn(Pointer, u32) -> i32;
         bale_gpu_engine_session_close: fn(Pointer, *mut u8, u32) -> u32;
-        bale_gpu_panel_set_swap_chain_handle: fn(Pointer, isize) -> i32;
     }
 }
 

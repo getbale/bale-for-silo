@@ -88,7 +88,7 @@ pub struct Shared {
     /// Another mount has to go without the library that hands over packets.
     refuses_packets: AtomicBool,
     is_rav1g: AtomicBool,
-    /// The panel in pixels, its width in the upper half.
+    /// The film's place in pixels, its width in the upper half.
     size: AtomicU64,
     /// The worker's, which holds this for as long as each of its calls. Whoever runs on the UI thread doesn't wait for it.
     session: Mutex<Option<Session>>,

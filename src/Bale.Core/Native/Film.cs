@@ -96,16 +96,17 @@ public sealed unsafe partial class Film
     }
 
     /// <summary>Opens everything but the reader, up to the first picture, as the last answer to <see cref="Ask"/> said.</summary>
-    /// <param name="panel">The SwapChainPanel that shows it, borrowed for the call.</param>
+    /// <param name="place">The ContainerVisual that the film fills, borrowed for the call.</param>
+    /// <param name="size">The size of its place in pixels.</param>
     /// <param name="meter">The visit's, for every film of it.</param>
-    public void Open(FilmRequest request, nint panel, (uint Width, uint Height) size, PlaybackSmoothnessMeter meter)
+    public void Open(FilmRequest request, nint place, (uint Width, uint Height) size, PlaybackSmoothnessMeter meter)
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(request, BaleCoreJson.Default.FilmRequest);
         fixed (byte* text = json)
-            Marshal.ThrowExceptionForHR(bale_film_open(Number, panel, size.Width, size.Height, meter.Handle, text, (nuint)json.Length));
+            Marshal.ThrowExceptionForHR(bale_film_open(Number, place, size.Width, size.Height, meter.Handle, text, (nuint)json.Length));
     }
 
-    /// <summary>The panel has another size, in pixels.</summary>
+    /// <summary>The film's place has another size, in pixels.</summary>
     public void Resize(uint width, uint height) => bale_film_resize(Number, width, height);
 
     /// <summary>The film counts as playing or paused from here on. False: it did before.</summary>
@@ -227,7 +228,7 @@ public sealed unsafe partial class Film
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_create(HostCalls* calls, ulong* film);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_read(ulong film, nint viewer, ulong attempt, Reading* reading);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_ask(ulong film, BaleCorePage title, byte* json, nuint length, byte** answer, nuint* answerLength);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_open(ulong film, nint panel, uint width, uint height, SmoothnessHandle meter, byte* json, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_open(ulong film, nint place, uint width, uint height, SmoothnessHandle meter, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_resize(ulong film, uint width, uint height);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_play(ulong film, int plays);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_film_seek(ulong film, double seconds);

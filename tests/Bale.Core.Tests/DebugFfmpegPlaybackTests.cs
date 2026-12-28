@@ -101,7 +101,7 @@ public class DebugFfmpegPlaybackTests
         Assert.DoesNotContain("ex.Message", source);
         Assert.Contains("media.Opens = media.Film.Ask(FilmQuestion(attempt, media.Transport, playerStart, paused), attempt.Request.Detail.Files);\n        media.Route = media.Opens.Route;", source);
         Assert.Contains("media.Film.Read(attempt.Play!, start);", source);
-        Assert.Contains("media.Film.Open(request, panel, size, attempt.Smoothness)", source);
+        Assert.Contains("media.Film.Open(request, place, size, attempt.Smoothness)", source);
     }
 
     [Fact]

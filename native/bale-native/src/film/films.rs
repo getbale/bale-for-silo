@@ -12,7 +12,7 @@ use bale_core::film_order::{Turn, Turns};
 use bale_core::smoothness::SmoothnessMeter;
 use serde::Deserialize;
 use ui::win::UiThread;
-use windows_core::IInspectable;
+use windows::UI::Composition::ContainerVisual;
 
 use super::controls::{self, Titles};
 use super::figures::Figures;
@@ -52,9 +52,9 @@ pub struct OpenRequest {
     tuning: Tuning,
 }
 
-/// The film's place on the screen: a SwapChainPanel and its pixels.
+/// The film's place on the screen: a visual of the page's, and its size in pixels.
 pub struct Screen {
-    pub panel: IInspectable,
+    pub place: ContainerVisual,
     pub size: (u32, u32),
 }
 
@@ -93,7 +93,7 @@ pub fn close(number: u64) -> Option<bool> {
     let film = lock(&FILMS).remove(&number)?;
     let shared = &film.shared;
     shared.shut();
-    picture::take_down(number);
+    picture::let_go(number);
     film.send(Command::Close(turn()));
     let reader = film.reader();
     if let Some(reader) = reader.filter(|reader| reader.packets_failed()) {
@@ -144,7 +144,7 @@ impl Film {
             return false;
         };
         self.shared.set_size(screen.size.0, screen.size.1);
-        picture::show_on(self.shared.number, screen.panel);
+        picture::show_in(self.shared.number, screen.place);
         let token = request.subtitle_token;
         self.send(Command::Open(Box::new(Wants {
             question,
@@ -164,7 +164,7 @@ impl Film {
         true
     }
 
-    /// The panel's size in pixels.
+    /// The size of the film's place in pixels.
     pub fn resize(&self, width: u32, height: u32) {
         self.shared.set_size(width, height);
         self.send(Command::Resize);

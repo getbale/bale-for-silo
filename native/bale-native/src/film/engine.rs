@@ -88,7 +88,7 @@ impl Session {
         let mime_type: Vec<u16> = plays.mime_type.unwrap_or_default().encode_utf16().collect();
         let (width, height) = film.size();
         let start = Some(plays.start).filter(|start| start.is_finite() && *start > 0.0);
-        let attaching = Attaching::new(film, functions.bale_gpu_panel_set_swap_chain_handle);
+        let attaching = Attaching::new(film);
         let cancel: *const AtomicI32 = film.cancel.flag();
         let mut report = vec![0_u8; 16 * 1024];
         let mut session = std::ptr::null_mut();

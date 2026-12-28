@@ -188,7 +188,7 @@ public sealed partial class PlayerPage
         media.Player = media.Backend;
         media.Player.IsForwardOnly = media.IsForwardOnly;
         media.Player.Smoothness = attempt.Smoothness;
-        picture.Show((panel, size) => media.Film.Open(request, panel, size, attempt.Smoothness));
+        picture.Show((place, size) => media.Film.Open(request, place, size, attempt.Smoothness));
         await media.Backend.Opened.WaitAsync(media.Token);
 #if DEBUG_SERVER
         if (media.DebugRefusal is { } refusal) throw refusal;

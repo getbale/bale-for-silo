@@ -160,15 +160,15 @@ pub unsafe extern "C" fn bale_film_ask(
     unsafe { give(answer, answer_length, ask) }
 }
 
-/// Opens everything but the reader, up to the first picture. It shows on `panel`. `json` is an `OpenRequest`.
+/// Opens everything but the reader, up to the first picture. It shows in `place`. `json` is an `OpenRequest`.
 ///
 /// # Safety
-/// `panel` is a live SwapChainPanel, `meter` a live handle from `bale_core_smoothness_create`, and `json` points to
+/// `place` is a live ContainerVisual, `meter` a live handle from `bale_core_smoothness_create`, and `json` points to
 /// `length` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn bale_film_open(
     film: u64,
-    panel: *mut c_void,
+    place: *mut c_void,
     width: u32,
     height: u32,
     meter: *const Mutex<SmoothnessMeter>,
@@ -176,14 +176,14 @@ pub unsafe extern "C" fn bale_film_open(
     length: usize,
 ) -> i32 {
     // SAFETY: the caller's promise.
-    let (panel, meter, json) = unsafe {
+    let (place, meter, json) = unsafe {
         (
-            IInspectable::from_raw_borrowed(&panel).cloned(),
+            IInspectable::from_raw_borrowed(&place).and_then(|place| place.cast().ok()),
             smoothness_of(meter),
             text(json, length),
         )
     };
-    let (Some(panel), Some(meter)) = (panel, meter) else {
+    let (Some(place), Some(meter)) = (place, meter) else {
         return E_POINTER;
     };
     let Some(Ok(request)) = json.map(serde_json::from_str::<OpenRequest>) else {
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn bale_film_open(
     };
     let size = (width, height);
     with(film, |film| {
-        if film.open(request, meter, Screen { panel, size }) {
+        if film.open(request, meter, Screen { place, size }) {
             OK
         } else {
             E_INVALIDARG
@@ -199,7 +199,7 @@ pub unsafe extern "C" fn bale_film_open(
     })
 }
 
-/// The panel has another size, in pixels.
+/// The film's place has another size, in pixels.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_film_resize(film: u64, width: u32, height: u32) -> i32 {
     with(film, |film| {

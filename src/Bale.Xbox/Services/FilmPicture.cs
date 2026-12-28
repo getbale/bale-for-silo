@@ -3,23 +3,24 @@ using Bale.Core.Native;
 using Windows.ApplicationModel.Core;
 using Windows.Graphics.Display;
 using Windows.Graphics.Display.Core;
+using Windows.UI.Composition;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
+using Windows.UI.Xaml.Hosting;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// Where the page shows a film: a SwapChainPanel as large as the screen in raw pixels, scaled back to view pixels. A SwapChainPanel
-/// maps the pixels of its swap chain to view pixels, so without that only the top-left of the film would show. UI thread only.
+/// Where the page shows a film: a visual as large as the window, which the film fills with a picture as large as the screen in raw
+/// pixels. It is on an element of its own, so that it leaves the page with that element. UI thread only.
 /// </summary>
 internal sealed partial class FilmPicture : IDisposable
 {
     private readonly Film _film;
     private readonly Border _host;
-    private readonly Canvas _canvas = new();
-    private readonly SwapChainPanel _view = new();
+    private readonly Canvas _view = new();
+    private readonly ContainerVisual _place = Window.Current.Compositor.CreateContainerVisual();
     private readonly DisplayInformation _display = DisplayInformation.GetForCurrentView();
     private readonly HdmiDisplayInformation? _hdmi;
     private (uint Width, uint Height) _size;
@@ -32,8 +33,8 @@ internal sealed partial class FilmPicture : IDisposable
     internal FilmPicture(Film film, Border host)
     {
         (_film, _host) = (film, host);
-        _canvas.Children.Add(_view);
-        host.Child = _canvas;
+        ElementCompositionPreview.SetElementChildVisual(_view, _place);
+        host.Child = _view;
         Layout();
         Window.Current.SizeChanged += OnWindowSizeChanged;
         // A display mode change (Bale's own HDMI switch, or the console's) changes the raw pixel size.
@@ -46,12 +47,12 @@ internal sealed partial class FilmPicture : IDisposable
         catch (Exception) { _hdmi = null; }
     }
 
-    /// <summary>Lends the panel, which the film shows itself on, and its size.</summary>
+    /// <summary>Lends the visual that the film fills, and says the size of the picture.</summary>
     internal void Show(Action<nint, (uint Width, uint Height)> open)
     {
-        var panel = WinRT.MarshalInspectable<object>.FromManaged(_view);
-        try { open(panel, _size); }
-        finally { Marshal.Release(panel); }
+        var place = WinRT.MarshalInspectable<object>.FromManaged(_place);
+        try { open(place, _size); }
+        finally { Marshal.Release(place); }
     }
 
 #if DEBUG_SERVER
@@ -73,13 +74,7 @@ internal sealed partial class FilmPicture : IDisposable
             width = (uint)Math.Max(1, Math.Round(bounds.Width * _display.RawPixelsPerViewPixel));
             height = (uint)Math.Max(1, Math.Round(bounds.Height * _display.RawPixelsPerViewPixel));
         }
-        _view.Width = width;
-        _view.Height = height;
-        _view.RenderTransform = new ScaleTransform
-        {
-            ScaleX = bounds.Width / Math.Max(1, width),
-            ScaleY = bounds.Height / Math.Max(1, height),
-        };
+        _place.Size = new((float)bounds.Width, (float)bounds.Height);
         _size = (width, height);
         _film.Resize(width, height);
 #if DEBUG_SERVER
@@ -108,6 +103,8 @@ internal sealed partial class FilmPicture : IDisposable
 #if DEBUG_SERVER
         _memory.Dispose();
 #endif
-        if (ReferenceEquals(_host.Child, _canvas)) _host.Child = null;
+        if (ReferenceEquals(_host.Child, _view)) _host.Child = null;
+        // The swap chain is freed now rather than with this object, which waits for the garbage collector.
+        _place.Children.RemoveAll();
     }
 }

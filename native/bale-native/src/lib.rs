@@ -140,7 +140,8 @@
 //! `_open`, `_over_shell`, `_back`, `_free`, `bale_app_overlays_key`, `bale_ui_return_slot` and `bale_ui_artwork_pending` are
 //! gone. What ABI 63 to 83 say of them is how it was. ABI 87: `bale_ui_surface_set` takes an error only.
 //!
-//! ABI 92: ABI 87 and the film's exports (ABI 90 and 91) in one library.
+//! ABI 92: ABI 87 and the film's exports (ABI 90 and 91) in one library. ABI 93: `bale_film_open` takes a ContainerVisual, which
+//! the film fills, instead of a SwapChainPanel.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
