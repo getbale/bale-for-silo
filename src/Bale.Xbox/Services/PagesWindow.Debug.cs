@@ -157,9 +157,23 @@ internal static unsafe partial class PagesWindow
         _debugBarHasFocus = isBar;
     }
 
+    /// <summary>What comes on screen, and since when.</summary>
+    private static (string Name, long Since, bool IsShell)? _debugComes;
+
+    /// <summary>The page's fade is over: how long the viewer waited for it, the fade included (300 ms).</summary>
+    private static void DebugNoteSettled()
+    {
+        if (_debugComes is not { } comes) return;
+        _debugComes = null;
+        Log.Info($"the window: {comes.Name} settled after {Environment.TickCount64 - comes.Since} ms");
+    }
+
     private static void DebugNotePage(HostedPage page)
     {
         var mode = DebugSeen.Add(page.Page.Id) ? "New" : "Back";
+        // The shell comes with the page under its bar, which is the one to name.
+        var since = !page.IsShell && _debugComes is { IsShell: true } shell ? shell.Since : Environment.TickCount64;
+        _debugComes = ($"{page.Kind} {mode}", since, page.IsShell);
         var name = page.IsShell ? DebugShell : DebugPage;
         DebugArtworkLoads.Begin(page.Kind switch
         {

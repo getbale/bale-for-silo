@@ -70,6 +70,9 @@ internal static partial class PagesWindow
     {
         _settles?.TrySetResult();
         _settles = null;
+#if DEBUG_SERVER
+        DebugNoteSettled();
+#endif
     }
 
     private static void PlayerComes()
