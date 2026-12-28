@@ -28,6 +28,8 @@ pub mod dts_probe;
 #[cfg(windows)]
 mod engine;
 pub mod engine_events;
+#[cfg(any(windows, test))]
+mod engine_open;
 #[cfg(windows)]
 mod engine_session;
 pub mod engine_target;
@@ -73,8 +75,8 @@ use windows::Win32::Graphics::Direct3D11::{
 };
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL. 17: the debug probe
-/// `bale_gpu_engine_present` plays a URL in rendering mode only.
-pub const ABI_VERSION: u32 = 17;
+/// `bale_gpu_engine_present` plays a URL in rendering mode only. 18: the caller can end a session's open.
+pub const ABI_VERSION: u32 = 18;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_gpu_abi_version() -> u32 {
@@ -302,10 +304,14 @@ fn target_from_code(code: u32) -> Option<engine_target::Target> {
 /// mount from the frames it hands the engine (owner's bit-depth rule, AGENTS.md). 0 for an unknown
 /// `target`, with `*out_session` null and no report.
 ///
+/// The open waits for as long as the source takes. `cancel` ends it: once another thread writes anything but 0 there
+/// (atomically), the call returns within a moment without a session. With a null `cancel` the wait ends after 20 s.
+///
 /// # Safety
 /// `url` and `mime` must point to their readable UTF-16 lengths (or be null with 0); a non-null
 /// `source` must be a live COM pointer for the call; `attach` must be valid for the call;
 /// `out_session` must be writable and `report` must have `report_capacity` writable bytes.
+/// `cancel` must be null or an aligned, readable 32-bit integer for the call, written only atomically meanwhile.
 /// `context` need only be valid for this call.
 #[unsafe(no_mangle)]
 #[cfg(windows)]
@@ -324,6 +330,7 @@ pub unsafe extern "C" fn bale_gpu_engine_session_open_target(
     paused: u32,
     muted: u32,
     target: u32,
+    cancel: *const i32,
     out_session: *mut *mut core::ffi::c_void,
     report: *mut u8,
     report_capacity: u32,
@@ -384,6 +391,11 @@ pub unsafe extern "C" fn bale_gpu_engine_session_open_target(
         },
         paused != 0,
         muted != 0,
+        // SAFETY: the caller guarantees an aligned integer that is only written atomically during the call.
+        match unsafe { cancel.cast::<std::sync::atomic::AtomicI32>().as_ref() } {
+            Some(told) => engine_open::GiveUp::WhenTold(told),
+            None => engine_open::GiveUp::After(engine::OPEN_TIMEOUT),
+        },
     );
     if let Some(session) = session {
         let handle = Box::new(engine_session::SessionHandle(Some(session)));

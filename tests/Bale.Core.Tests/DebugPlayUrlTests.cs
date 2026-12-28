@@ -202,7 +202,7 @@ public class DebugPlayUrlTests
         // So a debug-file attempt, in DEBUG_SERVER builds only, keeps the wrapper's default stream before the mapping runs.
         var media = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlayerPage.Media.cs.txt")).ReplaceLineEndings("\n");
         var start = media.IndexOf("private void SelectOriginalAudioTrack(", StringComparison.Ordinal);
-        var end = media.IndexOf("private void OnAudioTrackOpenFailed(", start, StringComparison.Ordinal);
+        var end = media.IndexOf("private static MountedPlaybackAudioTrack[] OriginalMountedAudio(", start, StringComparison.Ordinal);
         Assert.True(start > 0 && end > start);
         var select = media[start..end];
         var at = -1;

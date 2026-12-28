@@ -255,7 +255,7 @@ namespace Windows.System
 namespace Windows.Media.Playback
 {
     internal enum MediaPlaybackState { None, Opening, Buffering, Playing, Paused }
-    // The test player: a Bale.Xbox.Services.PlaybackBackend, as MediaPlayerBackend and the engine backend are.
+    // The test player: a Bale.Xbox.Services.PlaybackBackend, as the media engine is.
     internal sealed class MediaPlayer(MediaPlaybackSession session) : Bale.Xbox.Services.PlaybackBackend
     {
         public override MediaPlaybackSession PlaybackSession { get; } = session;

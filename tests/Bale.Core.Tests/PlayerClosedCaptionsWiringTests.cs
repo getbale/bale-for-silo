@@ -51,12 +51,12 @@ public class PlayerClosedCaptionsWiringTests
         var media = Read("PlayerPage.Media.cs.txt");
         // After the transport opened (an HLS mount's clock starts at its first segment) and before the FFmpeg source exists,
         // so the source is created with the mount's bale_cc_sink.
-        InOrder(Section(media, "private async Task OpenMountAsync(", "private async Task<bool> MountEngineAsync("),
+        InOrder(Section(media, "private async Task OpenMountAsync(", "private async Task MountEngineAsync("),
             "transport.StartPlayerClockAt(hls.SegmentStartSeconds);",
             "FfmpegSource.ApplySubtitleSink(config, media.SubtitleStreamIndex, media.SubtitleSinkToken);",
             "StartCaptions(media, config);",
             "await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()",
-            "media.Source = MediaSource.CreateFromStream(media.RandomStream, transport.MimeType ?? \"video/mp4\");",
+            "media.RandomStream = NativeRandomAccessStream(media.Stream!);",
             "StartCaptions(media, null);");
         // Windows' own source hands over no packets, and its plan still decides whether captions stay on.
         InOrder(Section(Read("PlayerPage.Captions.cs.txt"), "private void StartCaptions(", "private async Task PickSubtitleAsync("),

@@ -38,29 +38,14 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// The system media controls (media remote, the Guide's media tile). MediaPlayer's command manager
-    /// keeps owning them, so their status follows playback; Bale handles the commands so they take the
-    /// same path as the keys: Play/Pause with state reporting, next/previous and fast-forward/rewind skip.
+    /// A command of the system media controls (media remote, the Guide's media tile) for <paramref name="source"/>, the
+    /// mount's player. It takes the same path as the keys: Play/Pause with state reporting, next/previous and
+    /// fast-forward/rewind skip.
     /// </summary>
-    private void AttachSystemControls(MediaPlayer player)
-    {
-        var commands = player.CommandManager;
-        commands.IsEnabled = true;
-        foreach (var behavior in new[] { commands.NextBehavior, commands.PreviousBehavior, commands.FastForwardBehavior, commands.RewindBehavior })
-            behavior.EnablingRule = MediaCommandEnablingRule.Always;
-        commands.PlayReceived += (_, args) => { args.Handled = true; SystemControl(player, PlaybackControlRequest.Play, null); };
-        commands.PauseReceived += (_, args) => { args.Handled = true; SystemControl(player, PlaybackControlRequest.Pause, null); };
-        commands.NextReceived += (_, args) => { args.Handled = true; SystemControl(player, null, true); };
-        commands.FastForwardReceived += (_, args) => { args.Handled = true; SystemControl(player, null, true); };
-        commands.PreviousReceived += (_, args) => { args.Handled = true; SystemControl(player, null, false); };
-        commands.RewindReceived += (_, args) => { args.Handled = true; SystemControl(player, null, false); };
-    }
-
-    /// <summary>A system media command for <paramref name="source"/> (the mount's MediaPlayer or its backend).</summary>
-    private void SystemControl(object source, PlaybackControlRequest? request, bool? skipForward) => _ = DispatchAsync(() =>
+    private void SystemControl(EngineBackend source, PlaybackControlRequest? request, bool? skipForward) => _ = DispatchAsync(() =>
     {
         if (!_active || _leaving || _attempt?.Media is not { } media
-            || !(ReferenceEquals(media.NativePlayer, source) || ReferenceEquals(media.Player, source))) return;
+            || !ReferenceEquals(media.Player, source)) return;
         if (request is { } control)
         {
             Log.Info("player: transport system=" + control);

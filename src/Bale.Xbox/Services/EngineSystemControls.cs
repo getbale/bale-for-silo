@@ -7,8 +7,7 @@ namespace Bale.Xbox.Services;
 internal enum SystemControlCommand { Play, Pause, Forward, Back }
 
 /// <summary>
-/// The system media controls (media remote, the Guide's media tile) for a backend without MediaPlayer's command
-/// manager: the engine. Enables play/pause/next/previous/fast-forward/rewind on the view's
+/// The system media controls (media remote, the Guide's media tile). Enables play/pause/next/previous/fast-forward/rewind on the view's
 /// SystemMediaTransportControls, forwards their presses (on any thread) as <see cref="Command"/>, and keeps the
 /// playback status and title current. One instance per mount; Dispose marks the session closed. UI thread.
 /// </summary>

@@ -30,7 +30,7 @@ public class PlayerStartBudgetWiringTests
     }
 
     [Fact]
-    public void EveryTransportOpenCanBeAbandonedAndTheEngineNeverFallsBackAfterTheBudget()
+    public void EveryTransportOpenCanBeAbandonedAndTheEnginesWaitEndsWithTheMount()
     {
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("await transport.Open", media);
@@ -42,10 +42,41 @@ public class PlayerStartBudgetWiringTests
         Assert.True(stop >= 0 && stop < media.IndexOf("await FFmpegMediaSource.CreateFromInputStreamAsync(", StringComparison.Ordinal));
         Assert.Contains("opening.Stream?.StopReading();", media);
         Assert.Contains("opening.Progressive?.StopReading();", media);
-        var engine = media.IndexOf("if (await MountEngineAsync(attempt, media, transport.MimeType ?? \"video/mp4\")) return;", StringComparison.Ordinal);
-        var fallback = media.IndexOf("Log.Info(\"player: engine could not open this stream; remounting on MediaPlayer\");", StringComparison.Ordinal);
-        Assert.True(engine > 0 && fallback > engine);
-        Assert.Contains("media.Token.ThrowIfCancellationRequested();", media[engine..fallback]);
+        // The engine waits as long as the budget lets it: the mount's token is what ends the wait (bale_gpu engine_open.rs).
+        Assert.Contains("await engine.OpenAsync(source, type, canSeek: media.Progressive is null, media.Token,", media);
+        var engine = Read("EngineBackend.cs.txt");
+        var open = engine[engine.IndexOf("public async Task<int> OpenAsync(", StringComparison.Ordinal)..];
+        Assert.True(open.IndexOf("cancel.UnsafeRegister(static backend => ((EngineBackend)backend!).CancelOpen(), this);", StringComparison.Ordinal) is var told and > 0
+            && told < open.IndexOf("await Task.Run(() => Open(", StringComparison.Ordinal));
+        Assert.Contains("private void CancelOpen() => Volatile.Write(ref _cancelOpen, 1);", engine);
+        Assert.Contains("fixed (int* cancel = &_cancelOpen)", engine);
+        // A page that leaves while the engine still opens ends the wait too.
+        Assert.Contains("public override void Dispose()\n    {\n        CancelOpen();", engine);
+    }
+
+    [Fact]
+    public void AnOpenTheEngineRefusesIsAFailedMountButOneTheBudgetEndedIsTheBudgets()
+    {
+        var media = Read("PlayerPage.Media.cs.txt");
+        var mount = media[media.IndexOf("private async Task MountEngineAsync(", StringComparison.Ordinal)..];
+        var at = -1;
+        foreach (var step in new[] { "var hr = await engine.OpenAsync(", "if (!ReferenceEquals(attempt.Media, media)) return;", "if (hr >= 0)",
+            // The budget's cancel leaves as such, before anything counts as a refusal.
+            "media.Token.ThrowIfCancellationRequested();",
+            // Neither the decoder's nor the network's fault: the remounts and the one replan decide (RecoverCoreAsync logs hr).
+            "QueueFailure(attempt, media, hr, isDecoder: false, isNetwork: false);" })
+        {
+            var next = mount.IndexOf(step, at + 1, StringComparison.Ordinal);
+            Assert.True(next > at, step);
+            at = next;
+        }
+        var player = Read("PlayerPage.cs.txt");
+        Assert.Contains("Log.Info($\"player: failed hr=0x{unchecked((uint)hresult):X8}\");", player);
+        // No other player to fall back to.
+        foreach (var text in new[] { media, player }) Assert.DoesNotContain("new MediaPlayer", text);
+        // A debug file has no server to ask: its error screen says what refused it.
+        Assert.Contains("attempt.Media?.EngineRefused == true ? \"the media engine could not open the file\"", player);
+        Assert.True(mount.IndexOf("media.EngineRefused = true;", StringComparison.Ordinal) < at);
     }
 
     [Fact]

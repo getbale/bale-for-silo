@@ -36,11 +36,10 @@ public sealed partial class PlayerPage
     private static void LogSmoothnessStall(PlaybackStall stall) => Log.Info(string.Create(CultureInfo.InvariantCulture,
         $"player: stall cause={(stall.Network ? "network" : "decoder")} duration={stall.DurationSeconds * 1000:0} ms"));
 
-    private static void LogSmoothnessSummary(PlaybackSmoothnessSnapshot smoothness, bool engine, DebugDecoderSnapshot decoder, double? fps)
+    private static void LogSmoothnessSummary(PlaybackSmoothnessSnapshot smoothness, DebugDecoderSnapshot decoder, double? fps)
     {
-        if (!engine) smoothness = smoothness with { MissedFrames = null, MissedPercent = null };
         Log.Info($"player: smoothness summary Missed frames: {smoothness.MissedText}; Stalls: {smoothness.StallsText}; "
-            + $"Dropped (engine): {(engine ? smoothness.DroppedFrames.ToString(CultureInfo.InvariantCulture) : "unavailable")}; "
+            + $"Dropped (engine): {smoothness.DroppedFrames.ToString(CultureInfo.InvariantCulture)}; "
             + $"Decode rate: {decoder.DecodeRateText(fps)}; Decoder discarded: {decoder.DiscardedText}; "
             + $"Starved: {decoder.StarvedText}; Playback time: {smoothness.PlaybackTimeText}");
     }

@@ -5,10 +5,9 @@ using System.Diagnostics;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The player a mount drives: Windows MediaPlayer today (<see cref="MediaPlayerBackend"/>), IMFMediaEngine next
-/// (owner, 2026-11-17: the engine becomes the main path). Shaped like MediaPlayer so the page's transport, seek,
-/// subtitle-clock and Up Next code is shared. Events may arrive on any thread, as MediaPlayer's do: handlers
-/// marshal to the UI thread themselves. Plain C#, so the Linux tests compile it with their own backend.
+/// What the page's transport, seeks, subtitle clock and Up Next need of a player: the app's is the media engine
+/// (EngineBackend), the Linux tests compile this with one they pretend. Events may arrive on any thread: handlers
+/// marshal to the UI thread themselves.
 /// </summary>
 internal abstract partial class PlaybackBackend : IDisposable
 {
@@ -25,7 +24,7 @@ internal abstract partial class PlaybackBackend : IDisposable
 
     public abstract PlaybackBackendSession PlaybackSession { get; }
 
-    /// <summary>A short name for logs and stats ("MediaPlayer", "IMFMediaEngine").</summary>
+    /// <summary>A short name for logs and stats ("IMFMediaEngine").</summary>
     public abstract string Name { get; }
 
     public abstract void Play();

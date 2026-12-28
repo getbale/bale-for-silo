@@ -67,7 +67,7 @@ public sealed class FfmpegUiThreadTests
     }
 
     [Fact]
-    public void TheMountReadsStreamsOnlyAtOpenAndHandsMediaPlayersSessionOverBeforeSource()
+    public void TheMountReadsStreamsOnlyAtOpenAndNeverSetsTheLockingSession()
     {
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain(".CurrentVideoStream", media);
@@ -77,11 +77,10 @@ public sealed class FfmpegUiThreadTests
         Assert.True(snapshot > 0);
         Assert.True(snapshot < media.IndexOf("media.Item = media.FfmpegSource.CreateMediaPlaybackItem();", StringComparison.Ordinal));
         Assert.Contains("media.Rav1gActive = media.FfmpegStreams?.Value?.Video?.DecoderEngine", media);
-        // PlaybackSession's setter takes the source lock: before Source, never in MediaOpened.
-        var session = media.IndexOf("sessionSource.PlaybackSession = player.PlaybackSession;", StringComparison.Ordinal);
-        Assert.True(session > 0 && session < media.IndexOf("player.Source = media.Item;", StringComparison.Ordinal));
+        // PlaybackSession's setter takes the source lock, and the engine has no such session: wrapper bale.30's key seeks without.
+        Assert.DoesNotContain(".PlaybackSession = ", media);
+        Assert.Contains("config.FFmpegOptions[\"bale_fast_seek_without_session\"] = \"1\";", media);
         var opened = Between(media, "private void OnMediaOpened(", "private void SelectOriginalAudioTrack(");
-        Assert.DoesNotContain(".PlaybackSession = ", opened.Replace("sender.PlaybackSession.Position = ", "", StringComparison.Ordinal));
         foreach (var member in LockingMembers) Assert.DoesNotContain(member, opened);
         Assert.Contains("media.FfmpegStreams?.RequestRefresh();", opened);
     }
@@ -93,7 +92,7 @@ public sealed class FfmpegUiThreadTests
         var dispose = Between(media, "private void DisposeMount(Attempt attempt)", "private Task _mountClose");
         var close = Between(dispose, "_mountClose = _mountClose.ContinueWith(_ =>", "TaskScheduler.Default);");
         // The transports first: closing them wakes a read on a silent server, which the native closes would wait out.
-        string[] order = ["stream?.Dispose()", "progressive?.Dispose()", "itemSource?.Dispose()", "source?.Dispose()",
+        string[] order = ["stream?.Dispose()", "progressive?.Dispose()", "itemSource?.Dispose()",
             "ffmpeg?.Dispose()", "random?.Dispose()", "forward?.Dispose()", "PlaybackResources.ReleaseMediaDevice(rendererDevice);",
             "cancellation.Dispose"];
         var at = 0;

@@ -166,9 +166,9 @@ public sealed partial class PlayerPage
         if (peakLog is not null) Log.Info(peakLog);
         var decoder = media?.FfmpegSource is not null ? DebugDecoderLog.Snapshot() : default;
         rows = [.. rows, ("Player", media?.Player?.Name ?? "unavailable"),
-            ("Engine frames", media?.Player is EngineBackend engine ? EngineFrames(engine.LastState) : "unavailable"),
+            ("Engine frames", media?.Player is { } engine ? EngineFrames(engine.LastState) : "unavailable"),
             ("Stalls", smoothness?.StallsText ?? "unavailable"),
-            ("Dropped (engine)", media?.Player is EngineBackend && smoothness is { } measured
+            ("Dropped (engine)", media?.Player is not null && smoothness is { } measured
                 ? measured.DroppedFrames.ToString(CultureInfo.InvariantCulture) : "unavailable"),
             ("Decode rate", decoder.DecodeRateText(stats.FrameRate)),
             ("Stage GPU", stageGpu),

@@ -60,12 +60,14 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::core::PCWSTR;
 use windows::core::{BOOL, BSTR, GUID, HRESULT, IUnknown, Interface, OutRef, Ref, implement};
 
+use crate::engine_open::{Answer, GiveUp, Outcome};
 use crate::engine_target::Target;
 #[cfg(feature = "debug-probes")]
 use crate::engine_target::{Sampler, centred_crop, format_name};
 
 pub(crate) const MF_VERSION: u32 = 0x0002_0070; // MF_SDK_VERSION 2 << 16 | MF_API_VERSION 0x70
-const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a caller that cannot end the open itself lets it wait.
+pub(crate) const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
 /// Gap between HDR readbacks: often enough to catch a highlight, rare enough not to disturb playback.
 #[cfg(feature = "debug-probes")]
 const READBACK_INTERVAL: Duration = Duration::from_secs(1);
@@ -759,13 +761,15 @@ pub(crate) struct Opened {
 }
 
 /// Creates the engine on our own hardware D3D11 device for `input`, waits for canplay and reports
-/// each step. `None`: no canplay or no video (already reported). Shared by the probe and the session.
+/// each step. `None`: no canplay or no video (already reported). `give_up` ends the wait for canplay; a caller that gave up
+/// gets E_ABORT. Shared by the probe and the session.
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn open_engine(
     input: &Input,
     target: Target,
     windowless: bool,
     muted: bool,
+    give_up: GiveUp<'_>,
     shared: &Arc<Shared>,
     engine_slot: &mut Option<IMFMediaEngine>,
     device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
@@ -942,27 +946,28 @@ pub(crate) unsafe fn open_engine(
         }
 
         let open = Instant::now();
-        while !shared.can_play.load(Ordering::Acquire)
-            && !shared.error.load(Ordering::Acquire)
-            && open.elapsed() < OPEN_TIMEOUT
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let can_play = shared.can_play.load(Ordering::Acquire);
-        let state = if can_play {
-            "canplay"
-        } else if shared.error.load(Ordering::Acquire) {
-            "error"
-        } else {
-            "timeout"
+        let answer = || {
+            if shared.can_play.load(Ordering::Acquire) {
+                Some(Answer::CanPlay)
+            } else if shared.error.load(Ordering::Acquire) {
+                Some(Answer::Error)
+            } else {
+                None
+            }
         };
+        let outcome = crate::engine_open::wait(answer, give_up, std::thread::sleep);
         let _ = writeln!(
             report,
-            "Open: {state} after {} ms",
+            "Open: {} after {} ms",
+            outcome.name(),
             open.elapsed().as_millis()
         );
-        if !can_play {
-            return Ok(None);
+        match outcome {
+            Outcome::CanPlay => {}
+            Outcome::Cancelled => {
+                return Err(Step("open (cancelled)", HRESULT(0x8000_4004u32 as i32)));
+            }
+            Outcome::Error | Outcome::TimedOut => return Ok(None),
         }
 
         let (mut width, mut height) = (0u32, 0u32);
@@ -1018,6 +1023,7 @@ unsafe fn play(
             target,
             present.is_some(),
             true,
+            GiveUp::After(OPEN_TIMEOUT),
             shared,
             engine_slot,
             device_lifetime,

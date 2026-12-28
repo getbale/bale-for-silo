@@ -12,17 +12,16 @@ using Bale.Core.Playback;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// <see cref="PlaybackBackend"/> over IMFMediaEngine in rendering mode (owner, 2026-11-17: the engine becomes the
-/// main player). bale_gpu.dll runs the engine; its windowless swap chain is shown on a raw-pixel SwapChainPanel
+/// The player: IMFMediaEngine in rendering mode (owner, 2026-11-17). bale_gpu.dll runs the engine; its windowless swap chain is shown on a raw-pixel SwapChainPanel
 /// placed in the page's video host and scaled back to view pixels (the probe's layout, docs/player-plan.md).
 /// The session has no callbacks into C#: a 100 ms poll of its state raises the backend's events, on a pool
-/// thread like MediaPlayer's. Construct, place and dispose on the UI thread; open from it too (the open runs
+/// thread. Construct, place and dispose on the UI thread; open from it too (the open runs
 /// on the pool, the engine's attach callback hops back to the UI thread).
 /// </summary>
 internal sealed partial class EngineBackend : PlaybackBackend
 {
     /// <summary>bale_gpu.dll's ABI with the session's stream API, per-open target and QPC-timed events (keep with NativeFrameDelivery.ExpectedAbi).</summary>
-    internal const uint ExpectedAbi = 17;
+    internal const uint ExpectedAbi = 18;
 
     private readonly Session _session;
     private readonly Border _host;
@@ -101,16 +100,19 @@ internal sealed partial class EngineBackend : PlaybackBackend
     /// <summary>
     /// Opens <paramref name="source"/>: an IMFMediaSource-capable COM object (FFmpeg's MediaStreamSource, or its
     /// MediaSource wrapper), or with <paramref name="mime"/> an IRandomAccessStream. Raises MediaOpened, and
-    /// MediaFailed for later failures. False when the engine could not open the source at all (no MediaFailed: the
-    /// caller decides, e.g. falls back to MediaPlayer). The caller keeps the source alive until Dispose.
+    /// MediaFailed for later failures. Answers 0 once open, else the HRESULT the open ended with (no MediaFailed: the
+    /// caller decides). The caller keeps the source alive until Dispose.
     /// </summary>
+    /// <param name="cancel">Ends an open the source doesn't answer (E_ABORT). There is no other limit: a slow source is
+    /// not a refusal, and the mount's start budget says when to give up.</param>
     /// <param name="start">Player seconds to open at: the session seeks there before its first frame (a seek issued
     /// right after opening can be dropped while the engine prerolls). The page's own start seek then finds it there.</param>
     /// <param name="target">The swap-chain format as bale_gpu's engine target code (0 bgra, 1 fp16, 2 rgb10), from
     /// EngineOutputPolicy: work at source depth, deliver at display depth (with the temporary AV1 exception).</param>
-    public async Task<bool> OpenAsync(object source, string? mime, bool canSeek, double start = 0, uint target = 0)
+    public async Task<int> OpenAsync(object source, string? mime, bool canSeek, CancellationToken cancel, double start = 0, uint target = 0)
     {
         _session.CanSeekSource = canSeek;
+        using var cancelled = cancel.UnsafeRegister(static backend => ((EngineBackend)backend!).CancelOpen(), this);
         nint pointer;
         var stream = source as IRandomAccessStream;
         pointer = stream is not null
@@ -119,11 +121,11 @@ internal sealed partial class EngineBackend : PlaybackBackend
         int hr;
         try { (hr, Report) = await Task.Run(() => Open(pointer, stream is not null ? mime ?? "video/mp4" : null, start, target)); }
         finally { if (stream is not null) Marshal.Release(pointer); }
-        if (_disposed) return false;
+        if (_disposed) return Abandoned;
         if (_handle == 0)
         {
             Log.Info($"engine: open failed 0x{unchecked((uint)hr):X8}");
-            return false;
+            return hr;
         }
 #if DEBUG_SERVER
         if (FrameLog)
@@ -138,8 +140,16 @@ internal sealed partial class EngineBackend : PlaybackBackend
         Poll();
         _opened = true;
         RaiseOpened();
-        return true;
+        return 0;
     }
+
+    /// <summary>E_ABORT: the open was given up, by its token or by Dispose.</summary>
+    private const int Abandoned = unchecked((int)0x80004004);
+
+    /// <summary>bale_gpu looks at this while it waits for the source; anything but 0 ends the wait.</summary>
+    private int _cancelOpen;
+
+    private void CancelOpen() => Volatile.Write(ref _cancelOpen, 1);
 
     private unsafe (int HResult, string Report) Open(nint source, string? mime, double start, uint target)
     {
@@ -154,8 +164,9 @@ internal sealed partial class EngineBackend : PlaybackBackend
             var (width, height) = Unpack(Volatile.Read(ref _size));
             fixed (char* mimeText = type)
             fixed (byte* report = buffer)
+            fixed (int* cancel = &_cancelOpen)
                 written = bale_gpu_engine_session_open_target(null, 0, source, mimeText, (uint)type.Length, width, height, &Attach,
-                    GCHandle.ToIntPtr(self), double.IsFinite(start) && start > 0 ? start : 0, 1, 0, target, &session, report, (uint)buffer.Length);
+                    GCHandle.ToIntPtr(self), double.IsFinite(start) && start > 0 ? start : 0, 1, 0, target, cancel, &session, report, (uint)buffer.Length);
             var text = System.Text.Encoding.UTF8.GetString(buffer, 0, (int)Math.Min(written, (uint)buffer.Length));
             lock (_sync)
             {
@@ -520,6 +531,7 @@ internal sealed partial class EngineBackend : PlaybackBackend
     /// <summary>Stops polling, shuts the engine down (before the caller releases the source) and removes the panel. UI thread.</summary>
     public override void Dispose()
     {
+        CancelOpen();
         Poll();
         Smoothness.Observe(PlaybackSmoothnessEvent.Ended, ClockSeconds);
         nint handle;
@@ -606,7 +618,7 @@ internal sealed partial class EngineBackend : PlaybackBackend
                 _seekIssued = Environment.TickCount64;
                 _seekSawSeeking = false;
                 // FFmpeg's sessionless FastSeek (wrapper bale.30) lands on a keyframe either way; other sources may
-                // honour the engine's approximate mode, as MediaPlayer's own seeks do.
+                // honour the engine's approximate mode.
                 var hr = owner.Call(handle => bale_gpu_engine_session_seek(handle, target, 1));
                 if (hr < 0)
                 {
@@ -662,7 +674,7 @@ internal sealed partial class EngineBackend : PlaybackBackend
     [DllImport("bale_gpu.dll", ExactSpelling = true)]
     private static extern unsafe uint bale_gpu_engine_session_open_target(char* url, uint urlLength, nint source, char* mime, uint mimeLength,
         uint width, uint height, delegate* unmanaged[Cdecl]<nint, nint, int> attach, nint context, double start, uint paused, uint muted,
-        uint target, nint* session, byte* report, uint reportCapacity);
+        uint target, int* cancel, nint* session, byte* report, uint reportCapacity);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_gpu_engine_session_play(nint session);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_gpu_engine_session_pause(nint session);
     [DllImport("bale_gpu.dll", ExactSpelling = true)] private static extern int bale_gpu_engine_session_seek(nint session, double seconds, uint approximate);

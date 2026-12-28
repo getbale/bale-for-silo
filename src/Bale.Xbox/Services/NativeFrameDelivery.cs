@@ -17,7 +17,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class NativeFrameDelivery : IDisposable
 {
-    private const uint ExpectedAbi = 17;
+    private const uint ExpectedAbi = 18;
     private const int DrainCapacity = 512;
     /// <summary>Frame-log records drained but not yet written; beyond it records are counted and the count logged.</summary>
     private const int FrameLogBacklog = 16384;

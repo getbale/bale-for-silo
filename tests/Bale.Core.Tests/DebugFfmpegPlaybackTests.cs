@@ -110,10 +110,9 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains("media.Progressive = await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token);", source);
         Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute)", source);
         Assert.Contains("media.Item = media.FfmpegSource.CreateMediaPlaybackItem()", source);
-        Assert.Contains("media.Item ??= new MediaPlaybackItem(media.Source)", source);
-        Assert.Contains("player.Source = media.Item", source);
-        // The setter takes the wrapper's source lock: handed over before Source, not on the UI thread after open.
-        Assert.Contains("if (media.FfmpegSource is { } sessionSource) sessionSource.PlaybackSession = player.PlaybackSession;", source);
+        // The engine plays the source the mount built: FFmpeg's, or Windows' reader over Bale's own stream.
+        Assert.Contains("var mss = ffmpeg.GetMediaStreamSource();", source);
+        Assert.Contains("else if (media.RandomStream is { } random)", source);
         Assert.Contains("packaged.AudioStreams.Select(stream => stream.StreamIndex)", source);
         Assert.Contains("PlaybackRoutePolicy.AudioTrackIndex(media.Route.AudioOrdinal, streams, expectedCount", source);
         // Silo packages carry at most one audio stream on every packaged delivery, HLS included.
@@ -128,10 +127,7 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains("() => media.FedAudioIndex ?? player.SelectedAudioIndex", source);
         Assert.DoesNotContain("bale_audio_switch_next", source);
         Assert.DoesNotContain("AnnounceAudioSwitch", source);
-        // MediaPlayerBackend reports FullySupported/Degraded tracks as decodable.
         Assert.Contains("stream?.Name ?? track.Name, track.Decodable", source);
-        Assert.Contains("media.SelectedAudioTrack.OpenFailed += OnAudioTrackOpenFailed", source);
-        Assert.Contains("audio.OpenFailed -= OnAudioTrackOpenFailed", source);
         Assert.DoesNotContain("CreateFromUriAsync", source);
         Assert.DoesNotContain("ex.Message", source);
         Assert.DoesNotContain("AdaptiveMediaSource", source);
@@ -201,7 +197,7 @@ public class DebugFfmpegPlaybackTests
         string[] official =
         [
             "if (media.FfmpegSource is not null)", "stats = ReadFfmpegStats(stats, media)",
-            "else if (media is { Opened: true, Item: { } item })", "BackendDisplayName = \"Bale Engine\"",
+            "BackendDisplayName = \"Bale Engine\"",
             "BackendRoute = media.Progressive is null ? \"Bale Direct\" : media.Transport.IsHls ? \"Bale HLS\" : \"Bale Progressive\"", "CurrentVideoStream", "CurrentAudioStream",
             "VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute)",
             "AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder, media.VorbisDecoder, media.AlacDecoder, media.Mp2Decoder, media.PcmDecoder)",

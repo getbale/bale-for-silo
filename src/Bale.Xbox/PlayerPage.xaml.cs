@@ -147,10 +147,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// source was removed 2026-11-17, so a playlist the reader refuses fails to a replan.
         /// </summary>
         public bool HlsThroughFfmpeg => true;
-        /// <summary>IMFMediaEngine is the player (owner, 2026-11-17), unless it could not open this attempt's stream.</summary>
-        public bool UseEngine => !EngineRefused;
-        /// <summary>The engine could not open a stream of this attempt: its mounts use Windows MediaPlayer.</summary>
-        public bool EngineRefused { get; set; }
         /// <summary>
         /// The mount whose start budget ran out while the buffering controller's lowering owns its recovery, until that
         /// lowering is adopted (silo-apple heldStartDeadlineFailure). A refused or failed lowering recovers it.
@@ -573,7 +569,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         if (attempt.DebugUrl is not null)
         {
             await DebugUrlFailedAsync(hdrOutputFailed ? "HDR display switch failed"
-                : attempt.Media?.StartBudgetRanOut == true ? "playback start budget expired" : "player pipeline failed; no server recovery", hresult);
+                : attempt.Media?.StartBudgetRanOut == true ? "playback start budget expired"
+                : attempt.Media?.EngineRefused == true ? "the media engine could not open the file" : "player pipeline failed; no server recovery", hresult);
             return;
         }
 #endif
@@ -894,7 +891,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
             SetDisplayActive(false);
             _gcLatencyLease?.Dispose();
             _gcLatencyLease = null;
-            Cleanup("release video presenter", ReleaseVideoPresenter);
             // The idle trim follows the last mount's native close, which runs on the thread pool (DisposeMount).
             await WaitForMountCloseAsync("shutdown");
             _resourceLease?.Dispose();
@@ -959,7 +955,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 
     private async Task DispatchAsync(Action action)
     {
-        // MediaPlayer raises callbacks off the XAML thread. Catch both the
+        // The player raises callbacks off the XAML thread. Catch both the
         // dispatch and the callback body: uncaught native-event exceptions can terminate UWP/AOT.
         try
         {

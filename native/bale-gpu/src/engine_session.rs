@@ -20,6 +20,7 @@ use crate::engine::{
     Input, MF_VERSION, Opened, Present, Shared, Step, StepResult, append_error, append_events,
     attach_present, open_engine, stat_count,
 };
+use crate::engine_open::GiveUp;
 use crate::engine_target::Target;
 
 /// Live state for the caller, filled by `state`. Plain C layout.
@@ -100,7 +101,7 @@ fn border() -> MFARGB {
 impl Session {
     /// Opens `input` in rendering mode, attaches it through `present`, seeks to `start` (seconds,
     /// when above zero) and starts playing unless `paused`. Returns the session or `None`, with the
-    /// report either way.
+    /// report either way. `give_up` ends the wait for a source that doesn't answer.
     pub fn open(
         input: Input,
         target: Target,
@@ -108,6 +109,7 @@ impl Session {
         start: f64,
         paused: bool,
         muted: bool,
+        give_up: GiveUp<'_>,
     ) -> (Option<Box<Session>>, String) {
         let mut report = String::from(
             "Engine session (Rust bale_gpu.dll; rendering mode: windowless swap chain on a SwapChainPanel)\n",
@@ -144,6 +146,7 @@ impl Session {
                 target,
                 true,
                 muted,
+                give_up,
                 &shared,
                 &mut engine_slot,
                 &mut device,

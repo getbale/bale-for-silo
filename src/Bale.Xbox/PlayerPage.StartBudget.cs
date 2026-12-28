@@ -5,8 +5,8 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The per-mount start budget (silo-apple <c>b9446d5d</c>: "fail a direct-play load that never opens so the server can
-/// replan"). Every mount, the first plan's and each replacement's, on every route (engine and MediaPlayer, FFmpeg and
-/// Windows' reader, HLS through the Rust reader, progressive remux), must show its first frame within
+/// replan"). Every mount, the first plan's and each replacement's, on every route (FFmpeg and Windows' reader,
+/// HLS through the Rust reader, progressive remux), must show its first frame within
 /// <see cref="PlaybackStartBudget.BudgetMs"/>. Apple exempts server HLS only because AetherEngine bounds it itself;
 /// Bale's HLS has no such deadline, so it takes the budget too, and Bale has no downloads. When the budget runs out
 /// the buffering-quality controller is asked first (<see cref="BufferingQualityController.StartDeadlinePassed"/>):
@@ -57,8 +57,8 @@ public sealed partial class PlayerPage
         media.StartBudgetRanOut = true;
         Log.Info($"player: start budget ran out route={RouteText(media)} opened={media.Opened} mounting={media.Mounting}");
         // An open still inside MountPlanAsync holds the lifecycle: stop it so whoever recovers can take over. Its
-        // await then fails (stream opens are abandoned, FFmpeg's reads end, the engine's open fails without falling
-        // back to MediaPlayer), and the caller's own failure path or the queued failure below recovers once.
+        // await then fails (stream opens are abandoned, FFmpeg's reads end, the engine's wait
+        // ends with the token), and the caller's own failure path or the queued failure below recovers once.
         if (media.Mounting) InterruptOpening(media);
         // Held before asking: the controller's lowering starts at once and may be refused right away.
         attempt.HeldStartDeadline = media;

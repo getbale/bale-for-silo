@@ -117,16 +117,15 @@ public sealed class DebugFrameLogTests
         var media = Read("PlayerPage.Media.cs.txt");
         Assert.DoesNotContain("DebugFrameLogSwitch", media);
         // Engine: the observer subscribes before the open (preroll) and takes the engine clock after it.
-        var open = media.IndexOf("var opened = await engine.OpenAsync(", StringComparison.Ordinal);
+        var open = media.IndexOf("var hr = await engine.OpenAsync(", StringComparison.Ordinal);
         var subscribe = media.IndexOf("AttachEngineFrameDelivery(attempt, media, engine);", StringComparison.Ordinal);
         var flag = media.IndexOf("engine.FrameLog = attempt.FrameLog;", StringComparison.Ordinal);
-        var attach = media.IndexOf("frames.AttachEngine(engine);", StringComparison.Ordinal);
+        var attach = media.IndexOf("media.FrameDelivery?.AttachEngine(engine);", StringComparison.Ordinal);
         Assert.True(flag >= 0 && subscribe > flag && open > subscribe && attach > open);
         foreach (var index in new[] { flag, subscribe, attach })
             Assert.True(media.LastIndexOf("#if DEBUG_SERVER", index, StringComparison.Ordinal)
                 > media.LastIndexOf("#endif", index, StringComparison.Ordinal));
         Assert.Contains("new NativeFrameDelivery(softwareSource, engine.PlaybackSession, media.Stream, attempt.FrameLog)", media);
-        Assert.Contains("if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is { } frames)", media);
         // The observer reads the engine's clock on the sample thread: only a frame log has it.
         Assert.Contains("if (!attempt.FrameLog) return;\n        if (media.SoftwareVideo && media.FfmpegSource is { } softwareSource)", media);
         Assert.Contains("t = QPC ms, pts/dur/pos = 100 ns, lead = ms", media);

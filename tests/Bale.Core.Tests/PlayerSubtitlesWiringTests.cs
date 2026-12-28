@@ -33,7 +33,7 @@ public class PlayerSubtitlesWiringTests
     {
         InOrder(Method("PlayerPage.Media.cs", "private async Task MountPlanAsync(", "private async Task OpenMountAsync("),
             "_subtitles.Clear();", "try { await OpenMountAsync(attempt, media, transport, playerStart, paused, rangeRefused); }");
-        InOrder(Method("PlayerPage.Media.cs", "private async Task OpenMountAsync(", "private async Task<bool> MountEngineAsync("),
+        InOrder(Method("PlayerPage.Media.cs", "private async Task OpenMountAsync(", "private async Task MountEngineAsync("),
             "StartSubtitles(attempt, media);", "FfmpegSource.ApplySubtitleSink(config, media.SubtitleStreamIndex, media.SubtitleSinkToken);",
             "await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()");
     }

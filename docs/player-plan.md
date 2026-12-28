@@ -8,6 +8,8 @@ historical; use them only for intent.
 
 ## Engine
 
+History: the renderer is `IMFMediaEngine` alone now ("Engine player becomes the main path"); this is how it began.
+
 The renderer is Windows' `MediaPlayer` + `MediaPlayerElement`. Ordinary direct playback uses
 `MediaSource.CreateFromStream` and registered system decoders. Production FFmpegInteropX is the
 fallback for allowlisted AV1 video or selected audio that needs bundled decoding; HLS always uses
@@ -2314,7 +2316,7 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
 
 - **Decision** (`PlaybackStartBudget`, Rust `start_budget.rs`, handle ABI `bale_core_start_budget_*`): one 45 s budget
   per mount, the first plan's and every replacement's (failure replan, quality change, track change, seek reanchor, HLS
-  seek remount, progressive reconnect, the engine→MediaPlayer fallback and the SDR-downscale remount each get their own,
+  seek remount, progressive reconnect and the SDR-downscale remount each get their own,
   as Apple's saved-address retry does), from the mount's creation to its first frame (`Mount.Started`: the clock moved
   while playing, or a paused remount opened). A Bale mount opens and starts in one step, so one budget covers Apple's
   two. Held while the device has no network connection (any connection profile with local access or better counts, so
@@ -2334,8 +2336,8 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
   withdrawn.
 - **Stopping an open in progress:** a mount still inside `MountPlanAsync` holds the lifecycle, so the budget cancels the
   mount token and closes its transports: stream opens are abandoned (`OpenStepAsync`, a late stream is closed),
-  FFmpeg's create and the engine's open see the end of data, and an engine that could not open does not fall back to
-  MediaPlayer. Whoever was opening (start, recovery, quality change, seek, track change) fails, and exactly one recovery
+  FFmpeg's create sees the end of data, and the engine's open ends with the token (since 2026-12-27, bale_gpu's
+  `engine_open.rs`). Whoever was opening (start, recovery, quality change, seek, track change) fails, and exactly one recovery
   runs: the caller's own, or the queued failure when the caller swallows it.
 - **Exercise it:** `bale-debug.sh start-budget seconds=10 hang=open` (the next mount's open never returns: the lifecycle
   path) or `hang=ready` (the backend opens but MediaOpened is ignored: the out-of-lifecycle path), then `play <id>`.
@@ -2343,8 +2345,8 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
   (the hang is one-shot). `start-budget` alone prints the switches and the current mount's remaining budget;
   `seconds=default` restores 45 s.
 - **Not covered:** a server-reachability hold (Apple also holds while its server is unreachable; Bale has no server
-  monitor, and a replan that cannot reach the server shows the error screen as before), and the engine's own 20 s open
-  timeout still moves a slow source to MediaPlayer before the budget runs out.
+  monitor, and a replan that cannot reach the server shows the error screen as before). The engine's own 20 s open
+  timeout, which moved a slow source to MediaPlayer before the budget ran out, went on 2026-12-27.
 
 ## Seek watchdog (AetherEngine seek budgets), 2026-11-18
 
@@ -2692,8 +2694,7 @@ polls still counts at its event times. Only playback transitions enter a fixed 2
 ~8 KiB per engine); timeupdate/progress do not enter it. Overflow logs a lost-event count (results then incomplete).
 The Core meter keeps only counters/timestamps and the last 10 s of stall intervals. This adds no per-frame
 work, frame histories or pixel copies, fitting the console's four shared cores and throttled idle RAM.
-MediaPlayer fallback lacks renderer-drop statistics: its missed-frame total and dropped row are unavailable;
-its buffering events still feed the stall meter. Late delivery and delivered-ahead remain separate sample
+Late delivery and delivered-ahead remain separate sample
 observer diagnostics and are not substituted for renderer drops.
 
 ### Frame log (debug), 2026-11-23
@@ -3090,6 +3091,10 @@ scan smooth.
 
 Remaining before the engine is the default: media remote / Guide controls (MediaPlayer's command manager
 is gone on the engine), engine rows in the stats pane, display mode switching on the engine path (on hold).
+
+**Since 2026-12-27 the engine is the only player** (owner): `MediaPlayerBackend`, `Attempt.EngineRefused` and the
+`player-backend` switch that the next paragraph names are gone. A source the engine refuses is a failed mount like any
+other (docs/playback/decoder-policy.md, "Player"), and its open waits for a slow source until the start budget ends it.
 
 **Phase 5 (2026-11-17): the engine is the default player.** Release and debug builds play through
 `EngineBackend`; the media remote and Guide tile go through `EngineSystemControls` (SystemMediaTransportControls).

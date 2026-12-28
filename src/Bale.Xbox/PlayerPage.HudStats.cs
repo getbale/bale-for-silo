@@ -39,11 +39,6 @@ public sealed partial class PlayerPage
         {
             if (media.FfmpegSource is not null)
                 stats = ReadFfmpegStats(stats, media);
-            else if (media is { Opened: true, Item: { } item })
-            {
-                stats = ReadVideoStats(stats, item, attempt.Plan, media.Transport.IsHls);
-                stats = ReadAudioStats(stats, item);
-            }
             if (sampleBandwidth)
             {
                 try
@@ -64,8 +59,8 @@ public sealed partial class PlayerPage
             if (media.Player is { } player)
             {
                 var smoothness = player.ReadSmoothness(stats.FrameRate);
-                // The engine's own drop count. MediaPlayer does not measure drops (docs/playback/diagnostics.md).
-                stats = stats with { Smoothness = smoothness, DroppedFrames = player is EngineBackend ? (long)smoothness.DroppedFrames : null };
+                // The engine's own drop count.
+                stats = stats with { Smoothness = smoothness, DroppedFrames = (long)smoothness.DroppedFrames };
             }
         }
         // Smoothness keeps renderer drops and waiting-time equivalents separate; audio underruns stay unknown.
@@ -119,48 +114,6 @@ public sealed partial class PlayerPage
                 AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder, media.VorbisDecoder, media.AlacDecoder, media.Mp2Decoder, media.PcmDecoder),
                 AudioChannelCount = audio.Channels,
             };
-        return stats;
-    }
-
-    private static PlaybackStats ReadVideoStats(PlaybackStats stats, MediaPlaybackItem item, PlaybackPlan? plan, bool isHls)
-    {
-        try
-        {
-            var index = item.VideoTracks.SelectedIndex;
-            if (index < 0 || index >= item.VideoTracks.Count) return stats;
-            var track = item.VideoTracks[index];
-            var format = track.GetEncodingProperties();
-            stats = stats with
-            {
-                VideoCodec = format.Subtype,
-                Resolution = format.Width > 0 && format.Height > 0
-                    ? PlaybackStats.Dimensions((int)format.Width, (int)format.Height) : null,
-                FrameRate = PlaybackStats.ResolveFrameRate(plan, isHls,
-                    format.FrameRate.Numerator > 0 && format.FrameRate.Denominator > 0
-                        ? (double)format.FrameRate.Numerator / format.FrameRate.Denominator : null),
-            };
-            stats = stats with { VideoDecoderName = $"Media Foundation ({track.SupportInfo.DecoderStatus})" };
-        }
-        catch (Exception ex) { LogFailure("stats video", ex); }
-        return stats;
-    }
-
-    private static PlaybackStats ReadAudioStats(PlaybackStats stats, MediaPlaybackItem item)
-    {
-        try
-        {
-            var index = item.AudioTracks.SelectedIndex;
-            if (index < 0 || index >= item.AudioTracks.Count) return stats;
-            var track = item.AudioTracks[index];
-            var format = track.GetEncodingProperties();
-            stats = stats with
-            {
-                AudioCodec = format.Subtype,
-                AudioChannelCount = format.ChannelCount,
-            };
-            stats = stats with { AudioDecoderName = $"Media Foundation ({track.SupportInfo.DecoderStatus})" };
-        }
-        catch (Exception ex) { LogFailure("stats audio", ex); }
         return stats;
     }
 }

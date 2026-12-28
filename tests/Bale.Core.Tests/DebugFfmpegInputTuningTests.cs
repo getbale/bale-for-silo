@@ -1290,7 +1290,7 @@ public sealed class DebugFfmpegInputTuningTests : IDisposable
         Assert.DoesNotContain("AudioStreams", target);
         // A fed track skips the MF switch; otherwise the MF switch runs and clears the fed track.
         var select = player[player.IndexOf("private void SelectOriginalAudioTrack(", StringComparison.Ordinal)..
-            player.IndexOf("private void OnAudioTrackOpenFailed(", StringComparison.Ordinal)];
+            player.IndexOf("private static MountedPlaybackAudioTrack[] OriginalMountedAudio(", StringComparison.Ordinal)];
         Assert.True(select.IndexOf("if (fedIndex == index)", StringComparison.Ordinal) < select.IndexOf("media.FedAudioIndex = null;", StringComparison.Ordinal));
         Assert.True(select.IndexOf("media.FedAudioIndex = null;", StringComparison.Ordinal) < select.IndexOf("player.SelectAudio(index);", StringComparison.Ordinal));
         // The open-time selection stays synchronous and never feeds.

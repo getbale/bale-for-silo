@@ -14,7 +14,6 @@ namespace Bale.Xbox;
 
 public sealed partial class PlayerPage
 {
-    private MediaPlayerElement? _video;
     private sealed class Mount
     {
         public Mount(PlaybackMedia transport, CancellationToken cancellation)
@@ -54,13 +53,14 @@ public sealed partial class PlayerPage
         /// <summary>The source peak of this mount's tone-map stage (stream metadata or config), logged once per change.</summary>
         public DebugToneMapPeak ToneMapPeak { get; } = DebugToneMapPeak.Capture();
 #endif
-        /// <summary>The player this mount drives (MediaPlayer today; IMFMediaEngine next).</summary>
-        public PlaybackBackend? Player { get; set; }
-        /// <summary>The Windows MediaPlayer behind <see cref="Player"/>, for what only it has (element, command manager).</summary>
-        public MediaPlayer? NativePlayer => (Player as MediaPlayerBackend)?.Player;
-        /// <summary>The media remote / Guide controls for a backend without MediaPlayer's command manager.</summary>
+        /// <summary>The player this mount drives.</summary>
+        public EngineBackend? Player { get; set; }
+        /// <summary>The media remote / Guide controls.</summary>
         public EngineSystemControls? SystemControls { get; set; }
-        public MediaSource? Source { get; set; }
+#if DEBUG_SERVER
+        /// <summary>The media engine did not open this mount's source: a debug file says so on its error screen.</summary>
+        public bool EngineRefused { get; set; }
+#endif
         public MediaRangeStream? Stream { get; set; }
         public IRandomAccessStream? RandomStream { get; set; }
         // server_remux_progressive: one forward-only response through FFmpeg's non-seekable input.
@@ -107,7 +107,6 @@ public sealed partial class PlayerPage
         public int? SubtitleStreamIndex { get; set; }
         public ulong SubtitleSinkToken { get; set; }
         public MediaPlaybackItem? Item { get; set; }
-        public AudioTrack? SelectedAudioTrack { get; set; }
         /// <summary>Network throughput for the Stats tab's Estimated bandwidth row (one sample a second).</summary>
         public PlaybackThroughputMeter Throughput { get; } = new();
         /// <summary>This FFmpeg mount's AV1 decoder decision (Rav1gPolicy.Route); not rav1g is dav1d.</summary>
@@ -381,17 +380,15 @@ public sealed partial class PlayerPage
                 // gets its own decoder and bale_cc_sink token, drawn at once while CC is on. After the transport opened, so an
                 // HLS mount's clock already starts at its first segment (StartPlayerClockAt), the captions' timing origin.
                 StartCaptions(media, config);
-                var engineSource = attempt.UseEngine;
                 // The engine sets a forward-only mount's real remaining duration itself: IMFMediaEngine ends at the
-                // duration it read at load, so FFmpegInteropX's few-second auto-extended estimate would stop it
-                // (MediaPlayer follows the extensions).
-                if (engineSource && media.Progressive is not null) config.General.AutoExtendDuration = false;
-                // The engine gives FFmpegInteropX no MediaPlayer session; wrapper bale.30's opt-in FastSeek lands on
+                // duration it read at load, so FFmpegInteropX's few-second auto-extended estimate would stop it.
+                if (media.Progressive is not null) config.General.AutoExtendDuration = false;
+                // The engine gives FFmpegInteropX no MediaPlaybackSession; wrapper bale.30's opt-in FastSeek lands on
                 // the keyframe without one (reported via SetActualStartPosition).
-                if (engineSource) config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
+                config.FFmpegOptions["bale_fast_seek_without_session"] = "1";
                 // A paused start still seeks: its position is read from the player's clock at once, which stays at 0 until the
                 // first picture when the source opens at its place by itself.
-                if (engineSource && media.Progressive is null && playerStart > 0 && !paused)
+                if (media.Progressive is null && playerStart > 0 && !paused)
                 {
                     FfmpegSource.ApplyStart(config, media.Start);
                     media.OpensAtStart = true;
@@ -641,62 +638,23 @@ public sealed partial class PlayerPage
             else
             {
                 media.RandomStream = NativeRandomAccessStream(media.Stream!);
-                media.Source = MediaSource.CreateFromStream(media.RandomStream, transport.MimeType ?? "video/mp4");
                 // Windows' own source has no packet tap: no captions on this mount, but its plan still decides whether CC stays on.
                 StartCaptions(media, null);
             }
         }
 
         media.Token.ThrowIfCancellationRequested();
-        if (attempt.UseEngine)
-        {
-            if (await MountEngineAsync(attempt, media, transport.MimeType ?? "video/mp4")) return;
-            // A start budget that ran out ended this open: it fails, it does not move to another player.
-            media.Token.ThrowIfCancellationRequested();
-            // The engine could not open this stream: this attempt plays on Windows MediaPlayer, from a fresh mount
-            // (the engine may have started reading the source it was given).
-            Log.Info("player: engine could not open this stream; remounting on MediaPlayer");
-            attempt.EngineRefused = true;
-            DisposeMount(attempt);
-            await MountPlanAsync(attempt, playerStart, paused, rangeRefused);
-            return;
-        }
-        var backend = new MediaPlayerBackend();
-        var player = backend.Player;
-        media.Player = backend;
-        ConfigureSmoothness(attempt, media, backend);
-        backend.MediaOpened += OnMediaOpened;
-        backend.MediaFailed += OnMediaFailed;
-        backend.MediaEnded += OnMediaEnded;
-        backend.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
-        AttachSystemControls(player);
-        AttachSubtitleSession(backend.PlaybackSession);
-        _video ??= new MediaPlayerElement { AreTransportControlsEnabled = false, Stretch = Stretch.Uniform, IsTabStop = false };
-        VideoHost.Child = _video;
-        _video.SetMediaPlayer(player);
-        // Subscribe before Source: native opening/decoding can fail before MediaOpened is raised.
-#if DEBUG_SERVER
-        backend.PlaybackSession.BufferingStarted += OnStatsBufferingStarted;
-        backend.PlaybackSession.BufferingEnded += OnStatsBufferingEnded;
-        LogFrameLog(attempt, media, "mediaplayer");
-#endif
-        // FastSeek needs MediaPlayer's session (other backends seek without one, wrapper bale.30). The setter takes the
-        // wrapper's source lock: set it before Source, while no sample thread exists, never on the UI thread after open.
-        if (media.FfmpegSource is { } sessionSource) sessionSource.PlaybackSession = player.PlaybackSession;
-        // The item exposes native track selection in production as well as debug stats.
-        media.Item ??= new MediaPlaybackItem(media.Source);
-        backend.Item = media.Item;
-        player.Source = media.Item;
+        await MountEngineAsync(attempt, media, transport.MimeType ?? "video/mp4");
     }
 
     /// <summary>
     /// Plays this mount's routed source through IMFMediaEngine (<see cref="EngineBackend"/>) with the page's own
-    /// controls, Up Next, tracks and subtitles (owner, 2026-11-17: the engine is the main player). False when the
-    /// engine could not open the stream; the caller then remounts on MediaPlayer.
+    /// controls, Up Next, tracks and subtitles. A source the engine refuses is a failed mount like any other: neither
+    /// the decoder's nor the network's fault, so the remounts and the one replan follow. An open that takes long is not
+    /// refused; the mount's start budget, Back or a suspension ends it through the mount's token.
     /// </summary>
-    private async Task<bool> MountEngineAsync(Attempt attempt, Mount media, string mime)
+    private async Task MountEngineAsync(Attempt attempt, Mount media, string mime)
     {
-        ReleaseVideoPresenter();
         var engine = new EngineBackend(VideoHost);
         media.Player = engine;
         ConfigureSmoothness(attempt, media, engine);
@@ -750,14 +708,25 @@ public sealed partial class PlayerPage
         // Before the open: the engine pulls its preroll samples while it opens. Its clock follows the open.
         AttachEngineFrameDelivery(attempt, media, engine);
 #endif
-        var opened = await engine.OpenAsync(source, type, canSeek: media.Progressive is null,
+        var hr = await engine.OpenAsync(source, type, canSeek: media.Progressive is null, media.Token,
             start: media.OpensAtStart ? 0 : media.StartPosition, target: target);
         foreach (var line in engine.Report.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Log.Info("engine: " + line);
+        // Another mount took this one's place while it opened: nothing of it counts any more.
+        if (!ReferenceEquals(attempt.Media, media)) return;
+        if (hr >= 0)
+        {
 #if DEBUG_SERVER
-        if (opened && ReferenceEquals(attempt.Media, media) && media.FrameDelivery is { } frames)
-            frames.AttachEngine(engine);
+            media.FrameDelivery?.AttachEngine(engine);
 #endif
-        return opened || !ReferenceEquals(attempt.Media, media);
+            return;
+        }
+        // The start budget that ran out ended this open: that is the budget's failure, not a refusal.
+        media.Token.ThrowIfCancellationRequested();
+        Log.Info("player: engine could not open this stream");
+#if DEBUG_SERVER
+        media.EngineRefused = true;
+#endif
+        QueueFailure(attempt, media, hr, isDecoder: false, isNetwork: false);
     }
 
 #if DEBUG_SERVER
@@ -775,18 +744,16 @@ public sealed partial class PlayerPage
             catch (Exception ex) { LogFailure("frame delivery observer", ex); }
         }
         else Log.Info($"player: frame delivery not attached softwareVideo={media.SoftwareVideo} ffmpeg={media.FfmpegSource is not null}");
-        LogFrameLog(attempt, media, "engine");
+        LogFrameLog(media);
     }
 
     /// <summary>frame-log: once per mount, which lines follow (frame: needs the native observer; frame-event: the engine).</summary>
-    private static void LogFrameLog(Attempt attempt, Mount media, string backend)
+    private static void LogFrameLog(Mount media)
     {
-        if (!attempt.FrameLog) return;
         var frames = media.FrameDelivery is not null
             ? "frame: lines"
             : "no frame: lines (needs FFmpeg software video)";
-        var events = backend == "engine" ? ", frame-event: lines" : string.Empty;
-        Log.Info($"player: frame log on backend={backend}: {frames}{events}; t = QPC ms, pts/dur/pos = 100 ns, lead = ms");
+        Log.Info($"player: frame log on backend=engine: {frames}, frame-event: lines; t = QPC ms, pts/dur/pos = 100 ns, lead = ms");
     }
 #endif
 
@@ -870,7 +837,6 @@ public sealed partial class PlayerPage
         {
             if (media.FfmpegSource is { } ffmpeg)
             {
-                // MediaPlayer's session went to FFmpeg before Source (MountPlanAsync): its setter takes the source lock.
                 if (media.BaseLayerStreamIndex is { } baseStream)
                 {
                     var streams = ffmpeg.VideoStreams.Select(video => video.StreamIndex).ToArray();
@@ -970,13 +936,6 @@ public sealed partial class PlayerPage
                     return;
                 }
                 media.FedAudioIndex = null;
-                // MediaPlayer reports a track it cannot open through the track itself (the engine through its state).
-                if (media.NativePlayer is not null && media.Item is { } item)
-                {
-                    if (media.SelectedAudioTrack is { } prior) prior.OpenFailed -= OnAudioTrackOpenFailed;
-                    media.SelectedAudioTrack = item.AudioTracks[index];
-                    media.SelectedAudioTrack.OpenFailed += OnAudioTrackOpenFailed;
-                }
                 player.SelectAudio(index);
                 // The HUD's audio rows follow the wrapper's current stream; never read it here (UI thread).
                 media.FfmpegStreams?.RequestRefresh();
@@ -1004,13 +963,6 @@ public sealed partial class PlayerPage
                 stream?.Name ?? track.Name, track.Decodable);
         }).ToArray();
     }
-
-    private void OnAudioTrackOpenFailed(AudioTrack sender, AudioTrackOpenFailedEventArgs args) => _ = DispatchAsync(() =>
-    {
-        if (_attempt is { Media: { } media } attempt && ReferenceEquals(media.SelectedAudioTrack, sender))
-            QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false,
-                new PlaybackAudioSelectionException(decoderUnsupported: true).Failure);
-    });
 
     /// <summary>
     /// The in-player picker's local audio switch (TrySwitchAudioLocallyAsync). Wrapper bale.100: when the open set the
@@ -1153,7 +1105,7 @@ public sealed partial class PlayerPage
         var session = media.Player!.PlaybackSession;
         var state = session.PlaybackState;
         // ExoPlayer stays STATE_BUFFERING from prepare until ready, so PlayerSpinnerVisibility.kt sees
-        // one continuous load. MediaPlayer reports Paused right after Play() and, after a start seek,
+        // one continuous load. The player reports Paused right after Play() and, after a start seek,
         // a brief Playing before Buffering; either restarted the 500 ms show delay mid-load. The first
         // load lasts until the clock moves while Playing (OnTick re-polls until then). Measure from the
         // first Playing sample, not StartPosition: the seek may land on an earlier keyframe.
@@ -1332,8 +1284,6 @@ public sealed partial class PlayerPage
         // Before the source closes: its last packets then find no decoder for closed captions.
         Cleanup("close the mount's subtitles", _subtitles.CloseMount);
         media.Opening.TrySetCanceled(media.Token);
-        if (media.SelectedAudioTrack is { } audio)
-            Cleanup("detach audio failure", () => audio.OpenFailed -= OnAudioTrackOpenFailed);
 #if DEBUG_SERVER
         Cleanup("detach video media type", () => media.MssVideoMediaType?.Dispose());
         Cleanup("detach frame delivery", () => media.FrameDelivery?.Dispose());
@@ -1354,8 +1304,7 @@ public sealed partial class PlayerPage
                 player.PlaybackSession.BufferingEnded -= OnStatsBufferingEnded;
 #endif
             });
-            // The element lets go first; the backend then pauses, drops its source and disposes.
-            Cleanup("detach element", () => _video?.SetMediaPlayer(null));
+            // The engine lets go of the source, then its picture leaves the page.
             Cleanup("dispose player", player.Dispose);
         }
 #if DEBUG_SERVER
@@ -1365,7 +1314,6 @@ public sealed partial class PlayerPage
 #endif
         Cleanup("close system controls", () => media.SystemControls?.Dispose());
         media.SystemControls = null;
-        Cleanup("release video presenter", ReleaseVideoPresenter);
         media.FfmpegStreams?.Close();
         media.FfmpegStreams = null;
         // The native sources close on the thread pool, in the same order, one mount after another: FFmpegInteropX's
@@ -1374,7 +1322,6 @@ public sealed partial class PlayerPage
         // first, but the UI thread must not be the one that waits (rav1g, 2026-11-18). The next mount and the page's
         // idle trim wait for this close without blocking the UI thread (WaitForMountCloseAsync).
         var itemSource = media.Item?.Source;
-        var source = media.Source;
         var ffmpeg = media.FfmpegSource;
         var random = media.RandomStream;
         var forward = media.ForwardInput;
@@ -1383,8 +1330,6 @@ public sealed partial class PlayerPage
         var cancellation = media.Cancellation;
         media.Player = null;
         media.Item = null;
-        media.Source = null;
-        media.SelectedAudioTrack = null;
         media.FfmpegSource = null;
         media.RandomStream = null;
         media.Stream = null;
@@ -1399,15 +1344,13 @@ public sealed partial class PlayerPage
             // FFmpeg owns an MSS, but CreateMediaPlaybackItem also creates a MediaSource. Closing
             // only FFmpeg does not close that source's MF pipeline (including system HEVC surfaces).
             Cleanup("dispose item source", () => itemSource?.Dispose());
-            Cleanup("dispose source", () => source?.Dispose());
             // The native source owns its MSS/item and must outlive the player; its late reads find a closed transport.
             Cleanup("dispose FFmpeg source", () => ffmpeg?.Dispose());
             Cleanup("dispose random stream", () => random?.Dispose());
             Cleanup("dispose forward input", () => forward?.Dispose());
 #if DEBUG_SERVER
             if (smoothnessSummary is { } summary)
-                LogSmoothnessSummary(summary,
-                    smoothnessPlayer is EngineBackend, DebugDecoderLog.Snapshot(), smoothnessFps);
+                LogSmoothnessSummary(summary, DebugDecoderLog.Snapshot(), smoothnessFps);
 #endif
             PlaybackResources.ReleaseMediaDevice(rendererDevice);
             Cleanup("dispose mount cancellation", cancellation.Dispose);
@@ -1434,14 +1377,6 @@ public sealed partial class PlayerPage
     }
 
     private const int MountCloseWaitMs = 5000;
-
-    private void ReleaseVideoPresenter()
-    {
-        var video = _video;
-        _video = null;
-        VideoHost.Child = null;
-        video?.SetMediaPlayer(null);
-    }
 
     private static void Cleanup(string operation, Action action)
     {

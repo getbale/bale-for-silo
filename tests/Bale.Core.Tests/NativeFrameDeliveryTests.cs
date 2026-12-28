@@ -9,7 +9,7 @@ public class NativeFrameDeliveryTests
         var source = Read("NativeFrameDelivery.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", source);
         Assert.Contains("partial class NativeFrameDelivery : IDisposable", source);
-        Assert.Contains("private const uint ExpectedAbi = 17;", source);
+        Assert.Contains("private const uint ExpectedAbi = 18;", source);
         Assert.Contains("bale_gpu_abi_version() != ExpectedAbi", source);
         Assert.Contains("[StructLayout(LayoutKind.Sequential)]", source);
         foreach (var field in new[] { "uint Kind", "uint Flags", "double NowMilliseconds", "long Timestamp", "long Duration", "long Position" })
