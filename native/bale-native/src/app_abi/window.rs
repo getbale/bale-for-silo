@@ -20,15 +20,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::Arc;
 
-use bale_app::navigation::host::{Answer, Call};
+use bale_app::host::SignInDevice;
 use bale_app::navigation::{Event, Navigation, Step};
 use bale_app::shell::root::Entry;
 use bale_app::window::focus::Focus;
 use bale_app::window::host::{Ask, Holder};
 use bale_app::window::keys::Keys;
-use bale_core::abi_api::ApiSession;
 use serde::de::DeserializeOwned;
 use ui::log;
 use ui::win::{UiThread, ms_since_process_start};
@@ -54,7 +52,10 @@ struct Window {
     /// The app's own files.
     assets: PathBuf,
     ui: UiThread,
-    session: Option<Arc<ApiSession>>,
+    /// What a server gets to know of this Xbox.
+    device: Option<SignInDevice>,
+    /// Whom the host's player goes by.
+    told: Option<session::Whose>,
     size: Size,
     /// The accent that the pages draw their focus with, as ARGB; before the host has said it, they have their own.
     highlight: Option<u32>,
@@ -134,10 +135,6 @@ fn answer<T: DeserializeOwned>(question: &Ask) -> Option<T> {
     .ok()
 }
 
-fn call(call: Call) -> Answer {
-    answer(&Ask::Call(call)).unwrap_or_default()
-}
-
 // ---- The way between the pages
 
 /// Something happened. It has its effect now, or right after the step that is being carried out.
@@ -202,7 +199,7 @@ fn carry_out(step: Step) {
         Step::ShowUnderBar { page } => screens::show_under_bar(page),
         Step::Enter { page, entry } => focus::enter(page, entry),
         Step::Tell { page, told } => super::tell(page, told),
-        Step::Call(call) => _ = self::call(call),
+        Step::Call(call) => _ = session::does(call),
         Step::End(pages) => pages.into_iter().for_each(run::free),
     }
 }

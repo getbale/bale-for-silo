@@ -46,6 +46,11 @@ internal static unsafe partial class PagesWindow
         {
             case "call":
                 return Call(ask);
+            case "device":
+                return WindowAnswer.Device(DeviceIdentity.Current());
+            case "session":
+                Session.Follow();
+                break;
             case "facts":
                 return Facts(ask);
             case "attach":
@@ -97,16 +102,11 @@ internal static unsafe partial class PagesWindow
         if (Session.Client is not { } client) return null;
         switch (Text(ask, "of"))
         {
-            case "shell":
-                return WindowAnswer.ShellFacts(Session.ProfileName ?? client.Account?.Username ?? "?",
-                    AppSettings.Servers.Active?.DisplayName ?? client.Server.Host, Session.ProfileAvatar);
             case "library":
                 var library = new LibraryBrowseSettings(client, Text(ask, "library_id")!, Text(ask, "media_type"));
                 return WindowAnswer.LibraryFacts(library.Filter, library.Preserve);
             case "calendar":
                 return WindowAnswer.CalendarFacts(StoredSettings.CalendarFilter, CultureInfo.CurrentUICulture);
-            case "requests":
-                return WindowAnswer.RequestsFacts(client.RequestsViewer);
             default:
                 return null;
         }

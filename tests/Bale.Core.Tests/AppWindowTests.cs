@@ -15,14 +15,10 @@ public sealed class AppWindowTests
     [Fact]
     public void WhatHappensIsToldAsTheWindowReadsIt() => Same(Samples("navigation.json")["events"]!,
         WindowEvent.Start(),
-        WindowEvent.LoginOver(),
         WindowEvent.SignOutAnswered(null),
         WindowEvent.SignOutAnswered(true),
         WindowEvent.LeftForeground(),
-        WindowEvent.ClosedProfileChecked(true),
         WindowEvent.LeaveDeclined(),
-        WindowEvent.SignedOut(),
-        WindowEvent.AccountSignedOut(isDone: true, wasOpen: false),
         WindowEvent.PlayReady(4),
         WindowEvent.Played(null),
         WindowEvent.Played(new("series", "episode", 2) { UnresolvedFinishedEpisodeNumber = 7 }),
@@ -40,6 +36,7 @@ public sealed class AppWindowTests
         WindowEvent.DebugPreview("change_account"),
         WindowEvent.DebugSignInPreview(SignInSample.Nearby),
         WindowEvent.DebugPreview("requests"),
+        WindowEvent.DebugFailAccountChange(),
         WindowEvent.DebugClosePreviews());
 
     [Fact]
@@ -48,19 +45,18 @@ public sealed class AppWindowTests
         var samples = Samples("navigation.json");
         Same(samples["answers"]!,
             WindowAnswer.Done(),
-            WindowAnswer.Opens("change_account"),
-            WindowAnswer.Profile("sam"),
-            WindowAnswer.Removed(wasOpen: true),
-            WindowAnswer.Failed);
+            WindowAnswer.Done(false));
         Same(samples["facts"]!,
-            WindowAnswer.ShellFacts("Sam", "Home server", new Uri("https://home/sam.png")),
             WindowAnswer.CalendarFacts("all", CultureInfo.GetCultureInfo("de-DE")),
-            WindowAnswer.LibraryFacts("{}", preserve: true),
-            WindowAnswer.RequestsFacts(3));
+            WindowAnswer.LibraryFacts("{}", preserve: true));
         // Without anything, all of it is as it is by default.
-        Assert.All(new[] { WindowAnswer.NotDone, WindowAnswer.Done(false), WindowAnswer.Profile(null) },
+        Assert.All(new[] { WindowAnswer.NotDone, WindowAnswer.Done(false) },
             answer => Assert.Equal("{}", Encoding.UTF8.GetString(answer)));
     }
+
+    [Fact]
+    public void AServerGetsToKnowThisXboxAsTheWindowReadsIt() => Same(new JsonArray(Samples("window.json")["device"]!.DeepClone()),
+        WindowAnswer.Device(new("device", "Living Room", "xbox", "Bale", "0.1.0", "1", "dev", "tv", "Test Xbox")));
 
     [Fact]
     public void EverythingTheWindowAsksHasAnAnswer()
@@ -79,10 +75,10 @@ public sealed class AppWindowTests
     [Fact]
     public void EveryPartOfAPageIsGiven()
     {
-        var page = string.Concat(new[] { "HostedPage.cs", "HostedPage.Accounts.cs" }.Select(Read));
+        var page = Read("HostedPage.cs");
         foreach (var ask in Samples("window.json")["asks"]!.AsArray().Where(ask => ask!["parts"] is not null))
             foreach (var part in ask!["parts"]!.AsArray()) Assert.Contains($"_parts.Contains(\"{part}\")", page);
-        foreach (var part in new[] { "local_time", "on_this_xbox", "viewer" }) Assert.Contains($"_parts.Contains(\"{part}\")", page);
+        foreach (var part in new[] { "local_time", "on_this_xbox" }) Assert.Contains($"_parts.Contains(\"{part}\")", page);
     }
 
     private static JsonNode Samples(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AppData", name)))!;

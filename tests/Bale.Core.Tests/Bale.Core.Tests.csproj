@@ -162,6 +162,7 @@
     <None Include="../../src/Bale.Xbox/Package.appxmanifest" Link="Package.appxmanifest" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Build/FFmpegManifest.xslt" Link="FFmpegManifest.xslt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Core/SiloClient.cs" Link="SiloClient.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Bale.Core/SiloClient.AppPages.cs" Link="SiloClient.AppPages.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/Bale.Cli/PlayPlanCommand.cs" Link="PlayPlanCommand.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/Bale.Cli/Program.cs" Link="CliProgram.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Capabilities.cs" Link="DebugServer.Capabilities.cs.txt" CopyToOutputDirectory="PreserveNewest" />

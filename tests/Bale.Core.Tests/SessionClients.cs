@@ -30,8 +30,6 @@ internal interface ISessionClient : IDisposable
     Task<bool> ResumeAsync(string refreshToken);
     Task<Account?> GetAccountAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Profile>> GetProfilesAsync(CancellationToken cancellationToken = default);
-    /// <summary>Closes the profile, asks whether it can come back, and lets it.</summary>
-    Task<(bool Verified, bool Reopened)> ReopenAsync();
     Task SignOutAsync();
 }
 
@@ -62,11 +60,6 @@ internal sealed class SessionClient : ISessionClient
     public Task<bool> ResumeAsync(string refreshToken) => _client.ResumeAsync(refreshToken);
     public Task<Account?> GetAccountAsync(CancellationToken cancellationToken) => _client.GetAccountAsync(cancellationToken);
     public Task<IReadOnlyList<Profile>> GetProfilesAsync(CancellationToken cancellationToken) => _client.GetProfilesAsync(cancellationToken);
-    public async Task<(bool, bool)> ReopenAsync()
-    {
-        var closed = _client.CloseProfileForSwitch()!;
-        return (await closed.VerifyAsync(default), closed.TryReopen());
-    }
     public Task SignOutAsync() => _client.SignOutAsync();
     public void Dispose() => _client.Dispose();
 }
@@ -100,11 +93,6 @@ internal sealed class SessionClientReference : ISessionClient
     public async Task<Account?> GetAccountAsync(CancellationToken cancellationToken) => Copy<Account>(await _client.GetAccountAsync(cancellationToken));
     public async Task<IReadOnlyList<Profile>> GetProfilesAsync(CancellationToken cancellationToken) =>
         (await _client.GetProfilesAsync(cancellationToken)).Select(profile => Copy<Profile>(profile)!).ToArray();
-    public async Task<(bool, bool)> ReopenAsync()
-    {
-        var closed = _client.CloseProfileForSwitch()!;
-        return (await closed.VerifyAsync(default), closed.TryReopen());
-    }
 
     /// <summary>
     /// Without the generated client's own exception for a server that stayed busy. The class only meant to catch the server's

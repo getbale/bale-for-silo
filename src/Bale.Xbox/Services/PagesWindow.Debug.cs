@@ -262,8 +262,8 @@ internal static unsafe partial class PagesWindow
     /// <summary>The page hears that the host couldn't open another account. False: this isn't Change account.</summary>
     internal static bool DebugFailAccountChange()
     {
-        if (DebugDrawnPage is not { Kind: "change-account" } page || page.DebugServers is not { } servers) return false;
-        page.Page.TellAccountsChanged(servers.Snapshot, isDone: false);
+        if (DebugDrawnPage is not { Kind: "change-account" }) return false;
+        Tell(WindowEvent.DebugFailAccountChange());
         return true;
     }
 }

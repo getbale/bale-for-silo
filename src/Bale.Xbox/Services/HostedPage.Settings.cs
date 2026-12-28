@@ -5,7 +5,7 @@ using Windows.UI.Core;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>What Settings asks for: what this Xbox keeps, the account, and the connection to the server.</summary>
+/// <summary>What Settings asks for: what this Xbox keeps, and the connection to the server.</summary>
 internal sealed partial class HostedPage
 {
     private void OnSettingsRequest(string? what, JsonElement request, bool isCurrent)
@@ -15,9 +15,6 @@ internal sealed partial class HostedPage
         {
             case "save_setting":
                 SaveSetting(client, Text(request, "setting")!, Text(request, "value"));
-                break;
-            case "read_account":
-                _ = ReadAccountAsync(client);
                 break;
             case "read_connection":
                 _ = ReadConnectionAsync(client);
@@ -36,9 +33,7 @@ internal sealed partial class HostedPage
     private static OnThisXbox OnThisXboxOf(SiloClient client)
     {
         var usesXboxCaptions = client.SubtitleSettings.MatchDevice;
-        return new(AppSettings.GetServerBranding(client.Server).ServerName ?? client.Server.Host,
-            client.Server.GetLeftPart(UriPartial.Path), DeviceIdentity.Current().ClientVersion ?? string.Empty, Session.ProfileName,
-            client.Account?.Username, AppSettings.AccountName, StoredSettings.OpensLastProfile, StoredSettings.HardwareDecodingMode,
+        return new(DeviceIdentity.Current().ClientVersion ?? string.Empty, StoredSettings.OpensLastProfile, StoredSettings.HardwareDecodingMode,
             StoredSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
             client.Settings.RememberedBufferingQuality, ProfileAccent.Override, ProfileAccent.Server, ConnectionSpeedService.Known(client));
     }

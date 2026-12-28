@@ -3,6 +3,7 @@
 //! lives on until then, and goes to rest while it fades.
 
 use bale_app::host::{Attach, Request, Told};
+use bale_app::in_session::household;
 use bale_app::navigation::target::Target;
 use bale_app::navigation::{Event, Screen};
 use bale_app::window::host::{Ask, Holder, Wanted};
@@ -254,6 +255,16 @@ fn attach(app: u64) -> Option<Box<Attach>> {
     let viewer = session::viewer();
     let visit = way(|way| way.visit(app, viewer.as_ref()))?;
     visit.complete(&mut attach);
+    if let Some(session) = run::session_of(app) {
+        let sessions = session::sessions();
+        household::attach(
+            &target,
+            &mut attach,
+            &session,
+            &sessions,
+            &session::device(),
+        );
+    }
     Some(attach)
 }
 

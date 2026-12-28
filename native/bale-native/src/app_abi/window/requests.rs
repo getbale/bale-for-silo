@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use bale_app::host::Request;
 use bale_app::navigation::{Event, Navigation};
+use bale_app::session_calls::{self, From};
 use bale_app::window::host::{Ask, is_for_reading};
 
 use super::{ask, guarded, happen, screens, session, way};
@@ -36,6 +37,9 @@ fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
     if !is_on_screen && is_over {
         return;
     }
+    if does(app, handle, is_on_screen, &request) {
+        return;
+    }
     let viewer = session::viewer();
     let is_current = way(|way| way.visit(app, viewer.as_ref()).is_current);
     ask(&Ask::Request {
@@ -44,4 +48,28 @@ fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
         is_current: is_current.unwrap_or_default(),
         request: &request,
     });
+}
+
+/// Does what a page wants of the session. False: the host has something to do.
+fn does(app: u64, handle: u64, is_on_screen: bool, request: &Request) -> bool {
+    let viewer = session::viewer();
+    let about = way(|way| Some((way.target(app)?.clone(), way.visit(app, viewer.as_ref()))));
+    let (Some((target, visit)), Some(session)) = (about.flatten(), run::session_of(app)) else {
+        return false;
+    };
+    let stop = run::visit(handle);
+    let from = From {
+        page: app,
+        target: &target,
+        session: &session,
+        is_on_screen,
+        is_current: visit.is_current,
+        stop: &stop,
+    };
+    let Some(done) = session_calls::does(request, &from, &session::sessions()) else {
+        return false;
+    };
+    let is_done = session::finish(done).is_done;
+    // The host has the colours of the server that the page is about now.
+    !(is_done && matches!(request, Request::Connect { .. }))
 }

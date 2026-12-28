@@ -128,67 +128,11 @@ internal sealed class SiloClientReference : IDisposable
         return await Profiles.ListAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public void UseProfile(string? profileId) => SetProfile(profileId, null);
-
-    private void SetProfile(string? profileId, string? proof)
+    public void UseProfile(string? profileId)
     {
         Interlocked.Increment(ref _playbackProfileGeneration);
         ProfileId = profileId;
-        ProfileToken = proof;
-    }
-
-    public ClosedProfile? CloseProfileForSwitch()
-    {
-        var id = ProfileId;
-        var proof = ProfileToken;
-        var account = Interlocked.Read(ref _accountGeneration);
-        UseProfile(null);
-        return IsSignedIn && !string.IsNullOrEmpty(id)
-            ? new(this, id, proof, account, Interlocked.Read(ref _playbackProfileGeneration))
-            : null;
-    }
-
-    public sealed class ClosedProfile
-    {
-        private readonly SiloClientReference _client;
-        private readonly string _id;
-        private readonly string? _proof;
-        private readonly long _account;
-        private readonly long _selection;
-        private int _attempted;
-        private bool _verified;
-
-        internal ClosedProfile(SiloClientReference client, string id, string? proof, long account, long selection)
-        {
-            _client = client;
-            _id = id;
-            _proof = proof;
-            _account = account;
-            _selection = selection;
-        }
-
-        private bool CanReopen() => _client.IsSignedIn && _client.ProfileId is null
-            && _account == Interlocked.Read(ref _client._accountGeneration)
-            && _selection == Interlocked.Read(ref _client._playbackProfileGeneration);
-
-        public async Task<bool> VerifyAsync(CancellationToken cancellationToken)
-        {
-            if (Interlocked.Exchange(ref _attempted, 1) != 0 || !CanReopen()) return false;
-            cancellationToken.ThrowIfCancellationRequested();
-            // The account-level picker list does not check the acting profile. The libraries route
-            // uses the viewer gate, which rejects a deleted profile or stale PIN proof.
-            var libraries = await _client.Api.Api.V2.User.Libraries.GetAsync(config =>
-                config.Options.Add(new ActingProfileOption(new(_id, _proof, CanReopen))), cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            return _verified = libraries is not null && CanReopen();
-        }
-
-        public bool TryReopen()
-        {
-            if (!_verified || !CanReopen()) return false;
-            _client.SetProfile(_id, _proof);
-            return true;
-        }
+        ProfileToken = null;
     }
 
     public async Task SignOutAsync(CancellationToken cancellationToken = default)

@@ -17,13 +17,7 @@ public static class WindowEvent
     /// <summary>The app was launched.</summary>
     public static byte[] Start() => Json("start");
 
-    /// <summary>The server ended the open login.</summary>
-    public static byte[] LoginOver() => Json("login_over");
-
     public static byte[] LeftForeground() => Json("left_foreground");
-
-    /// <summary>The server said whether the profile that was closed last may be opened again.</summary>
-    public static byte[] ClosedProfileChecked(bool isValid) => Json("closed_profile_checked", json => json.WriteBoolean("is_valid", isValid));
 
     /// <summary>The viewer stays in Bale.</summary>
     public static byte[] LeaveDeclined() => Json("leave_declined");
@@ -33,16 +27,6 @@ public static class WindowEvent
     {
         if (removesServer is { } removes) json.WriteBoolean("removes_server", removes);
         else json.WriteNull("removes_server");
-    });
-
-    public static byte[] SignedOut() => Json("signed_out");
-
-    /// <summary>Signing out of one of the saved accounts is over.</summary>
-    /// <param name="wasOpen">It was the account that is open.</param>
-    public static byte[] AccountSignedOut(bool isDone, bool wasOpen) => Json("account_signed_out", json =>
-    {
-        json.WriteBoolean("is_done", isDone);
-        json.WriteBoolean("was_open", wasOpen);
     });
 
     /// <summary>What a card of this page plays is read, and the player is ready to open with it.</summary>
@@ -97,6 +81,9 @@ public static class WindowEvent
     /// <summary>Sign-in with made-up servers, of which none is asked anything.</summary>
     public static byte[] DebugSignInPreview(SignInSample sample) =>
         DebugPreview("sign_in", json => json.WriteString("sample", JsonNamingPolicy.SnakeCaseLower.ConvertName(sample.ToString())));
+
+    /// <summary>Change account hears that another account couldn't be opened.</summary>
+    public static byte[] DebugFailAccountChange() => Json("debug_fail_account_change");
 
     public static byte[] DebugClosePreviews() => Json("debug_close_previews");
 

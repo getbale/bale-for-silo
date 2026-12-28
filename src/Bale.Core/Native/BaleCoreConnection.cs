@@ -26,14 +26,6 @@ internal static class BaleCoreConnection
             writer.WriteString("url", url);
         }, BaleCoreJson.Default.String);
 
-    /// <param name="server">In the form the native library needs (<see cref="NativeAddress.OfServer"/>).</param>
-    public static string? ServerAsset(string server, string address) =>
-        BaleCoreNative.Call("server_address.asset", writer =>
-        {
-            writer.WriteString("server", server);
-            writer.WriteString("address", address);
-        }, BaleCoreJson.Default.String);
-
     public static string IdFor(string url) =>
         BaleCoreNative.Call("server_address.id_for", writer =>
         {
@@ -66,112 +58,19 @@ internal static class BaleCoreConnection
         }, BaleCoreJson.Default.SavedAccountDtoArray).Select(FromDto)];
 
     /// <returns>The list and its version; null when that is <paramref name="version"/> still.</returns>
-    public static (ulong Version, SavedServerState State)? KnownList(ulong list, ulong version) =>
-        BaleCoreNative.Call("saved_list.known", writer =>
-        {
-            writer.WriteNumber("list", list);
-            writer.WriteNumber("version", version);
-        }, BaleCoreJson.Default.KnownListDto) is { } known ? (known.Version, FromDto(known.State)) : null;
-
-    /// <param name="change">The name in calls.rs.</param>
-    public static void ChangeList(ulong list, string change, Action<Utf8JsonWriter> write) => Ask("saved_list.change", writer =>
-    {
-        writer.WriteNumber("list", list);
-        writer.WriteString("do", change);
-        write(writer);
-    });
-
-    public static bool RequiresHttpApproval(ulong list, string server) =>
-        BaleCoreNative.Call("saved_list.requires_http_approval", writer =>
-        {
-            writer.WriteNumber("list", list);
-            writer.WriteString("server", server);
-        }, BaleCoreJson.Default.Boolean);
-
-#if DEBUG_SERVER
-    /// <returns>The number of a new made-up list.</returns>
-    public static ulong MakeUpList() =>
-        BaleCoreNative.Call("saved_list.preview", static _ => { }, BaleCoreJson.Default.NullableUInt64)
-            ?? throw new BaleCoreException("There is no made-up list.");
-#endif
-
-    public static int ReadProfileCounts(ulong list, long ticket) =>
-        BaleCoreNative.Call("app.read_profile_counts", writer =>
-        {
-            writer.WriteNumber("list", list);
-            writer.WriteNumber("ticket", ticket);
-        }, BaleCoreJson.Default.Int32);
-
-    public static void StopProfileCounts(long ticket) =>
-        BaleCoreNative.Call("app.stop_profile_counts", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.JsonElement);
-
-    public static AppOpening OpenPage(IEnumerable<KeyValuePair<string, string>> device) =>
-        FromDto(BaleCoreNative.Call("app.open_page", writer =>
-        {
-            writer.WriteStartArray("device");
-            foreach (var (name, value) in device)
-            {
-                writer.WriteStartArray();
-                writer.WriteStringValue(name);
-                writer.WriteStringValue(value);
-                writer.WriteEndArray();
-            }
-            writer.WriteEndArray();
-        }, BaleCoreJson.Default.AppOpeningDto));
+    public static (ulong Version, SavedServerState State)? KnownList(ulong version) =>
+        BaleCoreNative.Call("saved_list.known", writer => writer.WriteNumber("version", version), BaleCoreJson.Default.KnownListDto) is { } known ? (known.Version, FromDto(known.State)) : null;
 
     /// <returns>Null before the session is open.</returns>
     public static KnownSessionDto? KnownSession() =>
         BaleCoreNative.Call("app.known", static _ => { }, BaleCoreJson.Default.KnownSessionDto);
 
-    public static AppOpening? OpenSaved(string server) =>
-        BaleCoreNative.Call("app.open_saved", server, BaleCoreJson.Default.String, BaleCoreJson.Default.AppOpeningDto) is { } opens ? FromDto(opens) : null;
-
-    public static bool ActivateServer(string server, string? name, string? verifiedId, string? shownName, Uri? shownPicture) =>
-        BaleCoreNative.Call("app.activate_server", writer =>
-        {
-            writer.WriteString("server", server);
-            writer.Text("name", name);
-            writer.Text("verified_id", verifiedId);
-            writer.WriteStartObject("shown");
-            WriteShown(writer, shownName, shownPicture);
-            writer.WriteEndObject();
-        }, BaleCoreJson.Default.Boolean);
-
-    public static LeftSession Leave(string name, string server) =>
-        BaleCoreNative.Call(name, server, BaleCoreJson.Default.String, BaleCoreJson.Default.LeftSession);
-
-    public static LeftSession Leave(string name, string account, bool removesServer) =>
-        BaleCoreNative.Call(name, writer =>
-        {
-            writer.WriteString("id", account);
-            writer.WriteBoolean("removes_server", removesServer);
-        }, BaleCoreJson.Default.LeftSession);
-
-    public static int Revoke(long ticket) => BaleCoreNative.Call("app.revoke", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.Int32);
-
-    public static void KeepSignIn(long ticket) =>
-        BaleCoreNative.Call("app.keep_sign_in", ticket, BaleCoreJson.Default.Int64, BaleCoreJson.Default.JsonElement);
-
     /// <summary>The server whose login the command-line tool's file holds (sign_in/in_a_file.rs).</summary>
     public static string? ServerOfFile(string path) =>
         BaleCoreNative.Call("sign_in.server_of_file", path, BaleCoreJson.Default.String, BaleCoreJson.Default.String);
 
-    public static void Ask(string name) => Ask(name, static _ => { });
-
-    public static void Ask(string name, Action<Utf8JsonWriter> write) => BaleCoreNative.Call(name, write, BaleCoreJson.Default.JsonElement);
-
-    public static void Ask(string name, string? argument) =>
-        BaleCoreNative.Call(name, argument!, BaleCoreJson.Default.String, BaleCoreJson.Default.JsonElement);
-
     public static void Ask(string name, bool argument) =>
         BaleCoreNative.Call(name, argument, BaleCoreJson.Default.Boolean, BaleCoreJson.Default.JsonElement);
-
-    /// <summary>A profile as it is shown, in an object that the caller began.</summary>
-    public static void WriteShown(Utf8JsonWriter writer, string? name, Uri? picture)
-    {
-        writer.Text("name", name);
-        writer.Text("picture", picture?.AbsoluteUri);
-    }
 
     // --- ConnectionSettings ---
 
@@ -358,17 +257,6 @@ internal static class BaleCoreConnection
     private static SavedServerState FromDto(SavedServerStateDto s) => new(
         [.. s.Entries.Select(FromDto)], [.. s.Accounts.Select(FromDto)],
         s.ActiveServerId, s.ActiveAccountId, s.ApprovedHttpOrigins);
-
-    private static AppOpening FromDto(AppOpeningDto opens) => new(
-        opens.Page switch
-        {
-            "change_account" => AppOpens.ChangeAccount,
-            "address" => AppOpens.Address,
-            "account" => AppOpens.Account,
-            _ => AppOpens.Login,
-        },
-        opens.IsStart, opens.Read, opens.Server is { } server ? new Uri(server) : null, opens.Profile?.Name,
-        Uri.TryCreate(opens.Profile?.Picture, UriKind.Absolute, out var picture) ? picture : null);
 }
 
 internal sealed record SavedServerDto(
@@ -386,11 +274,6 @@ internal sealed record SavedServerStateDto(
 
 internal sealed record KnownListDto(ulong Version, SavedServerStateDto State);
 
-internal sealed record KnownSessionDto(bool IsUnreachable, string? ServerVersion);
-
-/// <param name="IsStart">Only for the app's page: one that is opened later never says it.</param>
-internal sealed record AppOpeningDto(string Page, bool IsStart = false, ReadList? Read = null, string? Server = null, OpeningProfileDto? Profile = null);
-
-internal sealed record OpeningProfileDto(string? Name, string? Picture);
+internal sealed record KnownSessionDto(bool IsUnreachable, string? ServerVersion, string? Server);
 
 internal sealed record ConnectionSpeedNoticeDto(string Kind, long? RetryUntilTicks);

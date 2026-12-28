@@ -136,6 +136,9 @@
 //! ABI 85: that window is all there is, and the host makes, opens and closes no pages itself. ABI 86: `bale_app_create`,
 //! `_open`, `_over_shell`, `_back`, `_free`, `bale_app_overlays_key`, `bale_ui_return_slot` and `bale_ui_artwork_pending` are
 //! gone. What ABI 63 to 83 say of them is how it was. ABI 87: `bale_ui_surface_set` takes an error only.
+//!
+//! ABI 110: who is signed in is decided here (`app_abi/window/session.rs`), and the host's player follows it
+//! (`bale_core_app_client`): `bale_app_window_session` is gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

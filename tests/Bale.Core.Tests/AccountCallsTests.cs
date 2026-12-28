@@ -32,7 +32,6 @@ public sealed class AccountCallsTests
         ["session.refresh"] = (Refresh, async client => await client.ResumeAsync($"{Secret}-saved-rt")),
         ["session.logout"] = ("/api/v2/auth/logout", async client => { await SignOutAsync(client); return null; }),
         ["account.me"] = ("/api/v2/account/me", async client => await client.GetAccountAsync()),
-        ["account.libraries as a closed profile"] = ("/api/v2/user/libraries", async client => await client.ReopenAsync()),
         ["profiles.list"] = ("/api/v2/profiles", async client => (await client.GetProfilesAsync(), client.MaxProfiles)),
     };
 

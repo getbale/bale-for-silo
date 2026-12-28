@@ -50,12 +50,7 @@ public sealed partial class AppPage
     private static void WriteOnThisXbox(Utf8JsonWriter json, OnThisXbox xbox, TimeZoneInfo zone)
     {
         json.WriteStartObject("on_this_xbox");
-        json.WriteString("server_name", xbox.ServerName);
-        json.WriteString("server_address", xbox.ServerAddress);
         json.WriteString("app_version", xbox.AppVersion);
-        json.WriteString("profile_name", xbox.ProfileName);
-        json.WriteString("username", xbox.Username);
-        json.WriteString("saved_username", xbox.SavedUsername);
         json.WriteBoolean("opens_last_profile", xbox.OpensLastProfile);
         json.WriteString("hardware_decoding", xbox.HardwareDecoding);
         json.WriteNumber("sdr_white_nits", xbox.SdrWhiteNits);

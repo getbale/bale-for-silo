@@ -3,7 +3,6 @@
 //! - `bale_app_window_open(compositor, container, width, height, scale, assets, assets_length, asks)`: once, before anything
 //!   else. `asks(text, length)` gets `Ask`'s JSON on the UI thread, also inside a call to the DLL: the host does it at once,
 //!   and may call back. What has an answer gets it with `bale_app_window_answer(json, length)` before `asks` returns.
-//! - `bale_app_window_session(session)`: whose session is open from now on; null for none.
 //! - `bale_app_window_tell(json, length)`: what happened, as `Event`. The first is `start`.
 //! - `bale_app_window_key(key, original, is_down, is_repeat)`: a key while the host's element has the focus; [`key_code`].
 //! - `bale_app_window_back()`: Back. 0: Bale is to close.
@@ -14,14 +13,12 @@
 //! - `bale_app_window_open_again()`: Retry, where the host has to say that nothing could be drawn.
 
 use std::ffi::c_void;
-use std::sync::Arc;
 
 use bale_app::host::Told;
 use bale_app::navigation::Event;
 use bale_app::overlays::host::Ask as LayerAsk;
 use bale_app::window::host::Holder;
 use bale_app::window::keys::Key;
-use bale_core::abi_api::ApiSession;
 use ui::log;
 use ui::win::UiThread;
 use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
@@ -83,7 +80,8 @@ pub unsafe extern "C" fn bale_app_window_open(
                 compositor: compositor.cast::<Compositor>()?,
                 assets: assets.into(),
                 ui: UiThread::current()?,
-                session: None,
+                device: None,
+                told: None,
                 size,
                 highlight: None,
                 stage: Stage::new(container.cast::<ContainerVisual>()?),
@@ -118,26 +116,6 @@ fn size(width: f32, height: f32, scale: f32) -> Option<Size> {
     })
 }
 
-/// The session that the pages from now on read with, as `bale_core_api_open` gave it; null when no server is open.
-///
-/// # Safety
-/// `session` is null or an open session.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_window_session(session: *const ApiSession) {
-    let session = if session.is_null() {
-        None
-    } else {
-        // SAFETY: the session is open, so this takes one more reference to it.
-        Some(unsafe {
-            Arc::increment_strong_count(session);
-            Arc::from_raw(session)
-        })
-    };
-    // The last one may end here, outside the borrow.
-    let before = with(|window| std::mem::replace(&mut window.session, session));
-    drop(before);
-}
-
 /// Something happened that the way between the pages follows.
 ///
 /// # Safety
@@ -151,6 +129,8 @@ pub unsafe extern "C" fn bale_app_window_tell(json: *const u8, length: usize) ->
         return E_INVALIDARG;
     };
     export("an event", || {
+        #[cfg(feature = "debug-probes")]
+        super::session::begin_preview(&event);
         happen(event);
         Ok(())
     })

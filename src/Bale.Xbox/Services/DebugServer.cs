@@ -1146,8 +1146,8 @@ internal sealed partial class DebugServer
             return ("200 OK", "profile preview opened; Save/Delete only change this disposable household; primary PIN 1234; Back or show home returns; signed-in profile unchanged\n");
         }
 
-        // Only disposable fixtures: even Connect, password submission, switch/remove and consent stay in memory.
-        HostedPage.Preview = new ConnectionPreview();
+        // Only disposable fixtures: even Connect, password submission, switch/remove and consent stay in memory. Each preview has new
+        // ones (native/bale-native/src/app_abi/window/session.rs).
         PagesWindow.Tell(path switch
         {
             "/show/servers" => WindowEvent.DebugPreview("accounts"),

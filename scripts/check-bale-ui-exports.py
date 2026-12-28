@@ -25,7 +25,6 @@ REQUIRED = frozenset("""
     bale_app_window_open_again
     bale_app_window_player
     bale_app_window_power
-    bale_app_window_session
     bale_app_window_size
     bale_app_window_tell
     bale_player_accepts_system_toggle

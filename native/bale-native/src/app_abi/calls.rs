@@ -3,6 +3,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+pub use bale_app::failure_text::failure_kind as kind_of;
 use bale_app::page::Call;
 use bale_core::abi_api::ApiSession;
 use bale_core::api::{Api, ApiError, Stop};
@@ -67,18 +68,6 @@ fn make<C: Call>(call: &C, api: Api, memory: &Memory) -> Result<C::Answer, ApiEr
         return empty.ok_or(ApiError::NoAnswer(bale_core::http_request::Failure::Other));
     }
     call.make(api, memory)
-}
-
-/// Why there is no answer, without what the server or the address says.
-pub fn kind_of(error: &ApiError) -> String {
-    match error {
-        ApiError::Stopped => "stopped".to_owned(),
-        ApiError::NoAnswer(failure) => format!("no answer ({failure:?})"),
-        ApiError::Refused(refusal) => format!("refused with {}", refusal.status),
-        ApiError::Unreadable | ApiError::Invalid(_) | ApiError::OtherQuery => {
-            "an answer that can't be read".to_owned()
-        }
-    }
 }
 
 /// Calls that are not to reach the server, for the debug server.

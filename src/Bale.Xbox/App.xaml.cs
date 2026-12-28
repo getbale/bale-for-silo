@@ -36,7 +36,7 @@ public sealed partial class App : Application
                 await dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
                 {
                     PagesWindow.TellPower(isOn: true);
-                    Session.SetForeground(Window.Current?.Visible == true);
+                    PagesWindow.SetForeground(Window.Current?.Visible == true);
                     if (Window.Current?.Visible == true)
                     {
                         _inBackground = false;
@@ -67,7 +67,7 @@ public sealed partial class App : Application
         ConnectionSpeedService.CancelTest();
         var deferral = e.GetDeferral();
         _inBackground = true;
-        Session.SetForeground(false);
+        PagesWindow.SetForeground(false);
         try { await ReleaseBackgroundResourcesAsync("background"); }
         catch (Exception ex) { Log.Info($"background cleanup hr=0x{unchecked((uint)ex.HResult):X8}"); }
         finally { deferral.Complete(); }
@@ -78,7 +78,7 @@ public sealed partial class App : Application
         var deferral = e.SuspendingOperation.GetDeferral();
         _inBackground = true;
         PagesWindow.TellPower(isOn: false);
-        Session.SetForeground(false);
+        PagesWindow.SetForeground(false);
         try { await ReleaseBackgroundResourcesAsync("suspend", e.SuspendingOperation.Deadline); }
         catch (Exception ex) { Log.Info($"suspend cleanup hr=0x{unchecked((uint)ex.HResult):X8}"); }
         finally { deferral.Complete(); }
@@ -124,7 +124,7 @@ public sealed partial class App : Application
             _uiDispatcher = root.Dispatcher;
             UiResidency.Attach(root);
             UiCollection.Start();
-            Window.Current.VisibilityChanged += (_, args) => Session.SetForeground(args.Visible);
+            Window.Current.VisibilityChanged += (_, args) => PagesWindow.SetForeground(args.Visible);
             root.PreviewKeyDown += OnPreviewKeyDown;
             root.PreviewKeyUp += OnPreviewKeyUp;
             root.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) => OnBackKey(args)), handledEventsToo: false);
@@ -141,11 +141,10 @@ public sealed partial class App : Application
         }
 #endif
 
-        Session.Attach(Window.Current.Dispatcher);
         PagesWindow.Start();
 
         Window.Current.Activate();
-        Session.SetForeground(Window.Current.Visible);
+        PagesWindow.SetForeground(Window.Current.Visible);
         // The HDMI modes belong to the view, so read them once the window is active.
         PlaybackClaims.RefreshVersionMatch();
         DolbyOutputProbe.Start();
