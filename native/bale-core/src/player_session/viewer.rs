@@ -2,7 +2,7 @@
 //! profile is another viewer.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -36,6 +36,14 @@ pub struct Viewer {
     interval: Duration,
     /// None until the journal is open.
     reports: Mutex<Option<ReporterQueue>>,
+    /// What still runs for the viewer's questions in Rust.
+    running: Mutex<Running>,
+}
+
+#[derive(Default)]
+struct Running {
+    is_closed: bool,
+    stops: Vec<Weak<Stop>>,
 }
 
 #[derive(Deserialize)]
@@ -69,7 +77,52 @@ impl Viewer {
             asks: Arc::new(asks),
             interval,
             reports: Mutex::default(),
+            running: Mutex::default(),
         }
+    }
+
+    /// Whether requests may still be sent as this viewer.
+    pub fn is_current(&self) -> bool {
+        !self.running().is_closed && self.server.check().is_ok()
+    }
+
+    pub fn has_journal(&self) -> bool {
+        self.reports().is_some()
+    }
+
+    /// For one question in Rust: it ends when its owner stops it, or with the viewer.
+    pub fn begin(&self) -> Arc<Stop> {
+        let stop = Arc::<Stop>::default();
+        let mut running = self.running();
+        if running.is_closed {
+            stop.stop();
+        }
+        running.stops.retain(|stop| stop.strong_count() > 0);
+        running.stops.push(Arc::downgrade(&stop));
+        stop
+    }
+
+    /// Somebody else watches from now on. What this viewer still asks ends, and the journal has another writer: a stop that
+    /// didn't reach the server is in it, and is sent from there.
+    pub fn close(&self) {
+        let stops = {
+            let mut running = self.running();
+            running.is_closed = true;
+            std::mem::take(&mut running.stops)
+        };
+        for stop in stops.iter().filter_map(Weak::upgrade) {
+            stop.stop();
+        }
+        self.asks.call_off_all();
+        self.reports().take();
+    }
+
+    fn running(&self) -> MutexGuard<'_, Running> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn reports(&self) -> MutexGuard<'_, Option<ReporterQueue>> {
+        self.reports.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Never waits. What needs no server is answered at once, on this thread, and the rest from another.
@@ -80,7 +133,7 @@ impl Viewer {
                 return self.plays.ask(&self.asks, number, request, stop);
             }
             Ok(Question::Report(job)) => {
-                let reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+                let reports = self.reports();
                 if let Some(reports) = reports.as_ref() {
                     let asks = self.asks.clone();
                     return reports.ask(job, stop, move |reported| {
@@ -118,16 +171,17 @@ impl Viewer {
         self.plays.played_tracks(attempt, title)
     }
 
-    /// What a report's owner in Rust has done, as [`ReporterQueue::ask`] says it. The journal must be open.
+    /// Asks for a report as [`ReporterQueue::ask`] does. The journal must be open.
     pub fn report(
         &self,
         job: Job,
         stop: Arc<Stop>,
         hear: impl FnOnce(Result<Reported, SessionError>) + Send + 'static,
     ) {
-        let reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+        let reports = self.reports();
         match reports.as_ref() {
             Some(reports) => reports.ask(job, stop, hear),
+            None if self.running().is_closed => hear(Err(SessionError::STOPPED)),
             None => hear(Err(SessionError::Impossible("the journal is not open"))),
         }
     }
@@ -143,7 +197,7 @@ impl Viewer {
         journal_of: Owner,
         path: Option<PathBuf>,
     ) -> Result<(), SessionError> {
-        let mut reports = self.reports.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut reports = self.reports();
         if reports.is_some() {
             return Err(SessionError::Impossible("the journal is open"));
         }
@@ -170,6 +224,6 @@ fn json_of(reported: Reported) -> Answer {
 
 impl Drop for Viewer {
     fn drop(&mut self) {
-        self.asks.call_off_all();
+        self.close();
     }
 }
