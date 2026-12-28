@@ -1174,5 +1174,8 @@ internal sealed partial class DebugServer
         builder.Append("  Bale decodes: ").Append(string.Join(", ", Bale.Core.Playback.ConsoleEvidence.Default.AudioDecodeCodecs)).Append("; passthrough=unclaimed\n");
         builder.Append("  Decoder enumeration and graph mix do not prove encoded passthrough or output-channel limits.\n");
     }
+
+    private static string EscapeText(string text) =>
+        text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
 }
 #endif

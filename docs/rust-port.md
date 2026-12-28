@@ -1038,7 +1038,7 @@ What the C# player's tests proved is proven in Rust: the flows in `player_flow/t
 Only until docs/rust-app-plan.md is done (owner 2026-12-26: all of it moves, .NET leaves Bale):
 
 - The app shell (`src/Bale.Xbox`): page frames, navigation, the player's page around the Rust player, and the C# that feeds the Rust UI.
-- `DebugServer` (debug-only, mostly drives C# objects).
+- What the debug server is asked of C# objects ("The debug server", below).
 - Logic that is only glue between C# objects.
 
 ## The app's log (2026-12-28)
@@ -1050,6 +1050,18 @@ to it directly, C#'s `Services/Log.cs` through `bale_app_log_write`. A debug bui
 
 The lines of `ui::log::write` stay in their own ring of 500 (`rust-player`, `"log"`): a page writes 40 to 60 of them each time it opens,
 one for each card and row, most of them on the UI thread while it draws.
+
+## The debug server (2026-12-28)
+
+Debug builds only (the feature `debug-probes`). `native/bale-app/src/debug_server` has every request and answer, tested on Linux
+against a made-up window (`Around`); `native/bale-native/src/debug_server` has the socket, the window's thread and the pressed keys.
+It answers what is about the window, the pages, the player and what is stored by itself, and starts with
+`bale_debug_server_start`, for a host in C# or in Rust alike.
+
+What is about C# objects goes on to the host through a callback, as JSON (`HOSTS` in `routes.rs` is the list): the player's
+rows (`stats`, `stats-rows`), what the console and the memory are, the probes with a player of their own, the decoders' and the tone
+map's switches, and `suboverlay`, whose download and text decoding are .NET's. `Services/DebugServer.cs` answers those. Without a
+host they say so.
 
 ## Rules
 

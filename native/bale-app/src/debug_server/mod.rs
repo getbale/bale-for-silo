@@ -144,9 +144,13 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("POST", "/type") => press::text(request.query.get("text").unwrap_or_default(), around),
         ("POST", path) if path.starts_with(PRESS) => press::button(&path[PRESS.len()..], around),
         ("POST", path) if path.starts_with(KEY) => press::key(&path[KEY.len()..], around),
-        (_, path) if routes::is_hosts(path) => around
-            .ask_host(request)
-            .unwrap_or_else(|| Answer::text(NOT_FOUND, routes::without_host(path))),
+        (method, path) if routes::is_hosts(path) => {
+            let answer = match (method, path) {
+                ("POST", "/rust-home") => going::sample_of_home(request, around),
+                _ => around.ask_host(request),
+            };
+            answer.unwrap_or_else(|| Answer::text(NOT_FOUND, routes::without_host(path)))
+        }
         ("POST", path) if path.starts_with(FAULT) => {
             faults::next_call(&path[FAULT.len()..], &request.query, around).unwrap_or_else(nobodys)
         }

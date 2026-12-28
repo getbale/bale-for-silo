@@ -22,10 +22,12 @@ internal sealed partial class DebugServer
         finally { bale_ui_free(text, length); }
     }
 
-    /// <summary>Opens RustHomePage over the page shown, or goes back from it; returns once the fade has ended.</summary>
+    /// <summary>
+    /// Opens RustHomePage over the page shown, or goes back from it; returns once the fade has ended. Rust asks for it while no
+    /// other command is on its way (native/bale-app/src/debug_server/going).
+    /// </summary>
     private static async Task<(string Status, string Body)> RustHomeAsync(bool open)
     {
-        if (!NavigationGate.Wait(0)) return ("409 Conflict", "another debug navigation is in progress\n");
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
@@ -40,7 +42,6 @@ internal sealed partial class DebugServer
         {
             return ("500 Internal Server Error", $"rust-home failed hr=0x{unchecked((uint)ex.HResult):X8}\n");
         }
-        finally { NavigationGate.Release(); }
     }
 
     private static async Task<(string Status, string Body)?> RustHomeOnUiAsync(bool open, CancellationToken cancellation)
