@@ -1,7 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 6, the player's first four parts (7a to 7d) and the first part of step 9 (9a) are done; 7e is under
-way. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply
+Status: approved by the owner on 2026-12-26. Steps 0 to 7 and the first part of step 9 (9a) are done; 7e has yet to be tried on
+the Xbox. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply
 here too.
 
 ## Where Bale stands
@@ -89,7 +89,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 | 7b (done 2026-12-27) | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
 | 7c (done 2026-12-27) | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d (done 2026-12-28) | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
-| 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
+| 7e (code done 2026-12-28) | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
 
 7d began with what goes instead of moving (owner, 2026-12-27): `MediaPlayer` as the way out when the engine refuses a film, and the
 debug tools `present-engine`, `idle-test`, `player-backend` and `frame-delivery`. `frame-log` stays: the rav1g project reads its lines.
@@ -249,6 +249,11 @@ Its starts showed two older mistakes. Home's rows came 0.35 s later in nine of t
 four connections were open, and which request had to open one was up to chance. They are opened now while Who's watching is on screen: the
 bar comes after 0.14 s (0.55 before), the first picture after 0.55 s (0.69), the last after 0.74 to 0.81 s, in five starts of five. And
 when nothing at all can be drawn, the window's own "This page couldn't open" with its Retry shows again instead of a black screen.
+
+Part 7e is meant to change nothing that a viewer sees. Who may do what when in the player is one state in Rust, without a lock, tested on
+Linux with a pretended film and server; the page in C# keeps its elements, the keys, HDMI's switch and .NET's memory. New is what happens
+when the player's own code fails: the film closes and the viewer is back on the page before, where the app used to end. Not tried on the
+Xbox yet. The app has 10,400 lines of C# less.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without

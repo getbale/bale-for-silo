@@ -48,8 +48,8 @@ progress bar and times a few times a second rather than per frame, and draw noth
 
 Since 2026-12-27 everything the viewer sees over the film and presses is Rust: `native/bale-app/src/player_face/`, one object per visit
 to the player (docs/rust-port.md "The player's controls"). The C# classes and page files that the steps below used to name are gone;
-each step names the Rust file that does its work now. `PlayerPage.Face.cs` and `PlayerPage.FaceLayer.cs` tell the object what the film
-does and carry out what it asks for.
+each step names the Rust file that does its work now. The player's owner (`native/bale-native/src/player/`) tells the object what
+the film does, and the flows (`player_flow/`) carry out what it asks for.
 
 ## Proposed order (each step verified on the console before the next)
 
@@ -120,7 +120,7 @@ does and carry out what it asks for.
    becomes a bottom shelf above the timeline; the controls stay up with the Options disc focused. Rows scroll sideways,
    Stats shows nine values a page (stream, health, display) and flips with Left/Right, Back returns to the Options disc.
    Stats, Audio and Subtitles tabs, code done 2026-11-17 (`player_face/shelf/`,
-   with the values from `PlayerPage.HudStats.cs`): tabs in the TV order Info · Stats · Video · Audio · Subtitles · Chapters, hidden when
+   with the values from `native/bale-native/src/player/stats.rs`): tabs in the TV order Info · Stats · Video · Audio · Subtitles · Chapters, hidden when
    empty (Stats while it has rows, Audio with any audio track, Subtitles with any subtitle track as on tvOS,
    Chapters with chapters). Stats shows TvPlayerHud.kt's hudRows() only (Backend, Route, Hard containers, codecs,
    resolution, frame rate, HDR mode, decoders, Estimated bandwidth, dropped frames / underruns when non-zero) in two
@@ -137,7 +137,7 @@ does and carry out what it asks for.
    Verified on 0.1.574 (subtitles): PGS -> SRT replanned `playable` and remounted at the same
    position in about 2 s with the new track; Off replanned and no subtitles load. Audio list not
    exercised (the title had one language). Left/Right along the button row are explicit since.
-   Track preferences, code done 2026-11-25 (bale-core's `player_session/track_picks.rs`, asked by `PlayerPage.Tracks.cs`; Android
+   Track preferences, code done 2026-11-25 (bale-core's `player_session/track_picks.rs`, asked by `player_flow/tracks.rs`; Android
    `TvPlayerViewModel.kt` rememberSeriesAudioChoice / rememberSeriesSubtitleChoice, Roku `3ae62aa`): a pick in either
    menu, the checked row included, is saved as the series' (an episode) or movie's track preference once a plan plays
    it, with the body a Detail pick writes: on the local audio switch, the in-place subtitle answer, or the opened

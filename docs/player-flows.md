@@ -1,8 +1,9 @@
 # The player's flows
 
 Who may do what when in the player: starting, mounting, recovering, seeking, changing tracks and quality, the watchdogs, reconnecting,
-renewing a lost session, the end of a film, leaving. This page says what each flow does, as events and orders. It was written from the C#
-player (`src/Bale.Xbox/PlayerPage*.cs`) before the flows moved to `native/bale-app/src/player_flow/`, and is what the state there is tested against.
+renewing a lost session, the end of a film, leaving. This page says what each flow does, as events and orders. The state is
+`native/bale-app/src/player_flow/`, its owner `native/bale-native/src/player/` (docs/rust-port.md, "The player's flows"). The page was written from the
+C# player before the flows moved there on 2026-12-28, and the state is tested against it.
 `docs/playback/` has the rules behind them (when a failure costs a claim, how a skip behaves, what the log may say).
 
 ## Words
@@ -302,9 +303,11 @@ Each has a test whose name ends in `as_it_was`, so that correcting one is a smal
 - The end of a film while the next episode is still being read (4.12b) is decided by the controls now (`player_face`).
 - The names in 4.12e are gone with Windows' MediaPlayer.
 
-## The .NET tests that read these files
+## Where the .NET tests went
 
-They pin the C# text, because the page runs on the console only. In Rust the same is a test that runs. "Flow" is `native/bale-app/src/player_flow/tests/`, "owner" is `native/bale-native/src/player/`.
+They pinned the C# text, because the page ran on the console only. In Rust the same is a test that runs, and the .NET tests are gone or keep
+only what the C# page still does (`PlayerHostTests`, the debug commands, the claims' samples). What they asked of the rules is recorded in
+`native/bale-core/tests/fixtures/film-rule-questions.txt`. "Flow" is `native/bale-app/src/player_flow/tests/`, "owner" is `native/bale-native/src/player/`.
 
 | Test | Case | Goes to |
 |---|---|---|
