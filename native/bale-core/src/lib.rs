@@ -47,6 +47,7 @@ pub mod calendar_view;
 pub mod card_overlay;
 pub mod catalog;
 pub mod catalog_browse;
+pub mod client_identity;
 pub mod connection_settings;
 pub mod connection_speed;
 pub mod device_code;

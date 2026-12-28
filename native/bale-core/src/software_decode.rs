@@ -412,10 +412,10 @@ pub fn software_video_supported(avx2: bool, device_form: Option<&str>) -> bool {
 /// The capability lists a device filter rewrites.
 #[derive(Deserialize)]
 pub struct DeviceLists {
-    video_codecs: Vec<String>,
-    video_decode: Vec<crate::models::VideoDecode>,
-    audio_decode_codecs: Vec<String>,
-    containers: Vec<String>,
+    pub video_codecs: Vec<String>,
+    pub video_decode: Vec<crate::models::VideoDecode>,
+    pub audio_decode_codecs: Vec<String>,
+    pub containers: Vec<String>,
 }
 
 /// What survives a filter. `video_decode` holds the indices of the kept entries, in order.
@@ -423,8 +423,8 @@ pub struct DeviceLists {
 /// mapping, progressive).
 #[derive(Serialize, Debug, PartialEq)]
 pub struct FilteredDevice {
-    video_codecs: Vec<String>,
-    video_decode: Vec<usize>,
+    pub video_codecs: Vec<String>,
+    pub video_decode: Vec<usize>,
     audio_decode_codecs: Vec<String>,
     containers: Vec<String>,
     drop_ffmpeg_executors: bool,
@@ -448,9 +448,9 @@ pub enum DeviceFilter {
 
 #[derive(Deserialize)]
 pub struct FilterDeviceArgs {
-    device: DeviceLists,
+    pub device: DeviceLists,
     #[serde(flatten)]
-    filter: DeviceFilter,
+    pub filter: DeviceFilter,
 }
 
 pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {

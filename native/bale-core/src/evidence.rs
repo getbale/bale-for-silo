@@ -9,6 +9,11 @@ use crate::software_decode::{
     AUDIO_CODECS, FALLBACK_ENVELOPES, FFMPEG_VIDEO_CODECS, SYSTEM_AUDIO_CODECS, VIDEO_CODECS,
 };
 
+mod console;
+pub use console::{
+    Asked, ClaimsOfConsole, Decoders, Stage, VersionMatch, claims_of, version_match,
+};
+
 /// Image subtitle codecs (silo-server's names) the overlay draws from the container.
 pub const EMBEDDED_BITMAP_SUBTITLE_CODECS: &[&str] =
     &["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"];
@@ -48,12 +53,12 @@ pub struct Subtitles {
     font_attachments: bool,
 }
 
-/// `ConsoleEvidence.Default`, every field written: System.Text.Json's generated code sets an
-/// init-only property missing from the JSON to null rather than to its C# initializer.
+/// `DeviceCapabilities`, every field written: System.Text.Json's generated code sets an init-only property missing from the
+/// JSON to null rather than to its C# initializer.
 #[derive(Serialize)]
-pub struct Baseline {
+pub struct DeviceClaims {
     containers: &'static [&'static str],
-    video_codecs: &'static [&'static str],
+    video_codecs: Vec<&'static str>,
     audio_decode_codecs: Vec<&'static str>,
     audio_passthrough_codecs: [&'static str; 0],
     max_channels: i32,
@@ -70,8 +75,10 @@ pub struct Baseline {
     original_audio_track_selection_supported: bool,
     original_dolby_vision8_base_layer_supported: bool,
     original_dolby_vision7_base_layer_supported: bool,
-    // Set per console once the pinned wrapper and bale_gpu tone-map ABI are found (PlaybackClaims).
+    // Set per console once the pinned wrapper and bale_gpu tone-map ABI are found (`claims_of`).
     original_dynamic_range_mapping_supported: bool,
+    av1_dynamic_range_mapping_supported: bool,
+    software_dynamic_range_mapping_supported: bool,
     progressive_supported: bool,
     hls_supported: bool,
     /// HLS through the Rust HLS reader and FFmpeg: packages carry the original's codecs but AV1.
@@ -84,14 +91,14 @@ const CONTAINERS: &[&str] = &[
     "mpeg", "vob", "ogg", "webm", "flv", "asf",
 ];
 
-pub fn baseline() -> Baseline {
-    Baseline {
+pub fn baseline() -> DeviceClaims {
+    DeviceClaims {
         // AVI needs FFmpeg; see docs/player-plan.md.
         containers: CONTAINERS,
         // VP9 joins only when the console's decoder probe reports it (for_hardware). A .webm file
         // needs no container claim: silo-server's detectContainer (internal/scanner/probe.go)
         // names Matroska and WebM both "mkv".
-        video_codecs: FFMPEG_VIDEO_CODECS,
+        video_codecs: FFMPEG_VIDEO_CODECS.to_vec(),
         // The system baseline plus bundled FFmpeg audio decode; no encoded output/passthrough promise.
         audio_decode_codecs: SYSTEM_AUDIO_CODECS
             .iter()
@@ -134,6 +141,8 @@ pub fn baseline() -> Baseline {
         original_dolby_vision8_base_layer_supported: true,
         original_dolby_vision7_base_layer_supported: true,
         original_dynamic_range_mapping_supported: false,
+        av1_dynamic_range_mapping_supported: false,
+        software_dynamic_range_mapping_supported: false,
         // Forward-only remuxes play through FFmpeg's non-seekable input; seeks reanchor (PlaybackProgressive).
         progressive_supported: true,
         hls_supported: true,
@@ -184,7 +193,7 @@ fn baseline_entry(codec: &'static str, bit_depths: Vec<i32>) -> VideoDecodeClaim
 
 /// Hardware claims from the decoder probe plus the AV1 and MPEG-4 software claims. Missing or empty
 /// limits keep the fixed H.264/HEVC 1080p baseline with no VP9. `rav1g`: rav1g.dll is usable
-/// (Rav1gLibrary), so its 2160p60 AV1 entry joins dav1d's 1080p60 one.
+/// (`av1_decoder::library_status`), so its 2160p60 AV1 entry joins dav1d's 1080p60 one.
 pub fn video_decode(hardware: Option<&Limits>, rav1g: bool) -> Vec<VideoDecodeClaim> {
     // Mirror silo-apple's iosApp/iosApp/Shared/AppleDecodeCapabilities.swift bounded attestation.
     let mut claims = Vec::new();
@@ -332,17 +341,23 @@ pub fn software_av1_claims(rav1g: bool) -> Vec<DecodeClaim> {
     video_decode(None, rav1g)
         .into_iter()
         .filter(|claim| claim.codec == "av1")
-        .map(|claim| DecodeClaim {
+        .map(|claim| DecodeClaim::from(&claim))
+        .collect()
+}
+
+impl From<&VideoDecodeClaim> for DecodeClaim {
+    fn from(claim: &VideoDecodeClaim) -> Self {
+        Self {
             codec: claim.codec.to_owned(),
             profiles: claim.profiles.iter().map(|&p| p.to_owned()).collect(),
-            bit_depths: claim.bit_depths,
+            bit_depths: claim.bit_depths.clone(),
             max_width: claim.max_width,
             max_height: claim.max_height,
             max_frame_rate: claim.max_frame_rate,
             max_bitrate_kbps: claim.max_bitrate_kbps,
             hardware: claim.hardware,
-        })
-        .collect()
+        }
+    }
 }
 
 /// One entry per codec at the probed size. If the 8-bit and 10-bit profiles report different

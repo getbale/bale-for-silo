@@ -35,6 +35,23 @@ pub fn first_fitted(names: &[Option<String>]) -> Option<FittedName> {
     })
 }
 
+/// The name the owner gave the device, else the hardware's, else "Xbox", so that the sign-in's approval page, the account's
+/// device list and the TV's own screen agree.
+pub fn device_name(own: &str, hardware: Option<&str>) -> String {
+    let names = [Some(own.to_owned()), hardware.map(str::to_owned)];
+    let Some(FittedName {
+        index,
+        start,
+        length,
+    }) = first_fitted(&names)
+    else {
+        return "Xbox".to_owned();
+    };
+    let name = names[index].as_deref().unwrap_or_default();
+    let units: Vec<_> = name.encode_utf16().skip(start).take(length).collect();
+    String::from_utf16_lossy(&units)
+}
+
 fn utf16_length(text: &str) -> usize {
     text.encode_utf16().count()
 }
