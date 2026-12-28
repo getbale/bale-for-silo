@@ -12,6 +12,7 @@ use crate::navigation::target::Target;
 
 const CONTRACT: &str = "/api/v2/settings/contract/capabilities";
 const SECTIONS: &str = "/api/v2/home/sections";
+const BADGES: &str = "/api/v2/settings/overlay-config";
 
 /// A server with an empty Home that knows every setting.
 fn server(request: &Request) -> Reply {
@@ -84,7 +85,12 @@ fn home_takes_what_was_read_when_the_profile_was_chosen() {
     let done = home.does(Call::ReadHome).rest();
     assert!(done.says("Early, Home's rows: read"));
     let asked = home.paths().len();
-    assert_eq!(asked, 4, "each of Home's requests once");
+    assert_eq!(
+        asked, 6,
+        "each of Home's requests once, and two for the badges"
+    );
+    assert_eq!(home.count(BADGES), 1);
+    assert!(home.client().memory.look.known().1.badges.is_some());
     for target in [Target::Shell, Target::Home] {
         page_comes(&target, &home.client());
     }

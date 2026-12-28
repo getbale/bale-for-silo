@@ -319,8 +319,7 @@ impl LandingPage {
 
     fn on_told(&mut self, told: Told) {
         match told {
-            // The next rows are drawn with it.
-            Told::Look(look) => self.look = *look,
+            Told::Look(look) => self.on_look(*look),
             Told::CardChosen { action } => self.on_chosen(action),
             Told::CardMenuLeft => self.pressed = None,
             Told::WarningRetry => {
@@ -328,6 +327,15 @@ impl LandingPage {
                 self.read(true);
             }
             _ => {}
+        }
+    }
+
+    /// Other badges come with the next rows; the first ones at once, on the cards that were there before them.
+    fn on_look(&mut self, look: Look) {
+        let had_badges = self.look.badges.is_some();
+        self.look = look;
+        if !had_badges && self.drawn.is_some() {
+            self.show_rows();
         }
     }
 

@@ -24,7 +24,7 @@ use crate::catalog::wire::{Section, SectionCollection};
 use crate::page_calls::{Widths, digest_text, read_answer, shown_libraries};
 use crate::session_memory::Memory;
 
-pub use early::read_home_early;
+pub use early::{read_badges_early, read_home_early};
 pub use library::{LibraryArguments, library};
 
 /// SectionRowLimits.kt: full sections live on their paged "Explore all" screen.

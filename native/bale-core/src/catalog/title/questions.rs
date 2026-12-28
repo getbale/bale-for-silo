@@ -12,8 +12,8 @@ use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
 use crate::playback_stats::plan_facts::plan_facts;
 use crate::skip_markers::{MarkerRange, MarkerTimeline};
 use crate::title_choice::{Launch, Pick, TitleChoice, Viewer};
+use crate::tone_map;
 use crate::track_preferences::{PlayedTitle, player_owner_id};
-use crate::{av1_decoder, tone_map};
 
 impl Title {
     /// Answers the question `name`; `None` for one that a title doesn't know.
@@ -48,12 +48,6 @@ impl Title {
             "tone_map.requires_tone_map" => answer(name, input, |a: ToneMapArgs| {
                 tone_map::requires_tone_map(&a.plan, a.sdr_output, files(), a.hls_through_ffmpeg)
             }),
-            "av1_decoder.prewarm_prepare" => {
-                answer(name, input, |a| av1_decoder::prewarm_prepare(&a, files()))
-            }
-            "av1_decoder.prewarm_candidate" => {
-                answer(name, input, |a| av1_decoder::prewarm_candidate(&a, files()))
-            }
             "playback_stats.plan_facts" => answer(name, input, |a| plan_facts(&a, files())),
             _ => return None,
         })

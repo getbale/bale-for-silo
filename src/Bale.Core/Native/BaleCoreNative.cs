@@ -95,7 +95,6 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(int?))]
-[JsonSerializable(typeof(uint?))]
 [JsonSerializable(typeof(long[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(JsonElement[]))]
@@ -112,8 +111,6 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(FilmRequest))]
 [JsonSerializable(typeof(FilmFigures))]
 [JsonSerializable(typeof(Playback.Rav1gLogEvent))]
-[JsonSerializable(typeof(Playback.Rav1gLibraryStatus))]
-[JsonSerializable(typeof(uint))]
 [JsonSerializable(typeof(Playback.HardwareDecodeLimits))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(Playback.VideoDecodeCapability[]))]
@@ -121,6 +118,11 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(SoftwareDecodeLists))]
 [JsonSerializable(typeof(FilteredDevice))]
 [JsonSerializable(typeof(DisplayHdr))]
+[JsonSerializable(typeof(ConsoleClaims))]
+[JsonSerializable(typeof(ConsoleRav1g))]
+[JsonSerializable(typeof(ConsoleStage))]
+[JsonSerializable(typeof(ConsoleDisplaySize))]
+[JsonSerializable(typeof(Connection.ClientIdentity))]
 [JsonSerializable(typeof(PlayerTrackPlayedDto[]))]
 [JsonSerializable(typeof(PlayerTrackChoiceReturnDto))]
 [JsonSerializable(typeof(SavedAccountDto[]))]
@@ -128,10 +130,7 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(KnownSessionDto))]
 [JsonSerializable(typeof(CardOverlayPreferencesDto))]
 [JsonSerializable(typeof(int[]))]
-#if DEBUG_SERVER
 [JsonSerializable(typeof(string[][]))]
-#endif
-[JsonSerializable(typeof(FittedNameDto))]
 [JsonSerializable(typeof(PlaybackPlanFactsDto))]
 [JsonSerializable(typeof(PlaybackStatsRowDto[]))]
 [JsonSerializable(typeof(PageSectionsOptions))]
@@ -147,7 +146,6 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(Browse.BrowseReturnTarget))]
 [JsonSerializable(typeof(PageRow[]))]
 [JsonSerializable(typeof(PageCard))]
-[JsonSerializable(typeof(Av1Title))]
 [JsonSerializable(typeof(PageGridOptions))]
 [JsonSerializable(typeof(CalendarDayQuestion))]
 [JsonSerializable(typeof(CalendarReleaseQuestion))]
@@ -164,7 +162,3 @@ internal sealed record FilteredDevice(string[] VideoCodecs, int[] VideoDecode, s
     string[] Containers, bool DropFfmpegExecutors);
 
 internal sealed record HardwareClaims(string[] VideoCodecs, Playback.VideoDecodeCapability[] VideoDecode);
-
-internal sealed record FittedNameDto(int Index, int Start, int Length);
-
-internal sealed record DisplayHdr(Playback.HdrCapabilities Hdr, string Evidence);

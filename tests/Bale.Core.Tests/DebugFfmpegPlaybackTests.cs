@@ -77,7 +77,6 @@ public class DebugFfmpegPlaybackTests
         Assert.Contains("public string FfmpegMode { get; } = DebugFfmpegPlayback.Mode", source);
         Assert.Contains("var capabilities = await DetectClaimsAsync(attempt);", source);
         Assert.Contains("await PlaybackClaims.DetectAsync(", source);
-        Assert.Contains("var capabilities = DisplayHdrOutput.DetectCapabilities(ConsoleEvidence.ForHardware(hardware, rav1g))", Read("PlaybackClaims.cs.txt"));
         Assert.Contains("capabilities = DebugFfmpegPlayback.Capabilities(attempt.FfmpegMode, capabilities)", source);
         Assert.Contains("public bool FfmpegEnabled => true", source);
         Assert.Contains("public bool FfmpegEnabled => FfmpegMode != \"off\"", source);
@@ -107,9 +106,7 @@ public class DebugFfmpegPlaybackTests
     [Fact]
     public void PlayerUsesTheCachedDolbyAnswerAndSharesTheRouteWithAudioReopens()
     {
-        Assert.Contains("PlaybackClaims.RefreshVersionMatch();\n        DolbyOutputProbe.Start();", Read("App.cs.txt"));
-        // Back in the app it is asked again (native/bale-app/src/coming_back.rs).
-        Assert.Contains("case \"read_audio_output\":\n                DolbyOutputProbe.Refresh();", XboxSource.Read("Services/PagesWindow.Asks.cs"));
+        // When it is asked: native/bale-native/src/console/tests, and native/bale-app/src/coming_back.rs.
         var player = Read("PlayerPage.Media.cs.txt");
         var cached = player.IndexOf("var dolbyOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
         var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);
@@ -122,13 +119,6 @@ public class DebugFfmpegPlaybackTests
             Assert.Equal(route, Option(Open(new(), change: Output), "bale_system_decoder_dolby"));
             Assert.Equal("2", Option(Open(new(DolbyRoute: DolbyDecoderRoute.SystemForAtmos), change: Output), "bale_system_decoder_dolby"));
         }
-
-        var probe = Read("DolbyOutputProbe.cs.txt");
-        // One question at a time off the UI thread; a change meanwhile asks once more.
-        Assert.Contains("if (Interlocked.Exchange(ref _state, 2) == 0) _ = Task.Run(Run);", probe);
-        Assert.Contains("while (Interlocked.CompareExchange(ref _state, 0, 1) != 1);", probe);
-        Assert.Contains("MediaDevice.DefaultAudioRenderDeviceChanged += (_, _) => Refresh();", probe);
-        Assert.Contains("private static extern int bale_gpu_dolby_output();", probe);
     }
 
     [Fact]

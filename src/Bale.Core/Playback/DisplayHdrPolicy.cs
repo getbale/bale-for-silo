@@ -14,21 +14,6 @@ public sealed record DisplayModeFacts(bool Smpte2084, bool Metadata2086, bool St
 public static class DisplayHdrPolicy
 {
     /// <summary>
-    /// HDR10 when any non-stereo mode carries SMPTE 2084; HDR10+, HLG and Dolby Vision stay
-    /// unclaimed (Xbox Dolby Vision is low-latency profile 5 only). Evidence is "exact" when the
-    /// modes could be read.
-    /// </summary>
-    public static (HdrCapabilities Hdr, string Evidence) FromModes(bool readSucceeded, IReadOnlyList<DisplayModeFacts> modes)
-    {
-        var result = BaleCoreNative.Call("display.from_modes", writer =>
-        {
-            writer.WriteBoolean("read_succeeded", readSucceeded);
-            writer.Records("modes", modes, BaleCoreJson.Default.DisplayModeFacts);
-        }, BaleCoreJson.Default.DisplayHdr);
-        return (result.Hdr, result.Evidence);
-    }
-
-    /// <summary>
     /// Returns an index into the supported modes, never a synthesized HDMI mode: the smallest HDR10
     /// resolution that holds the current one, then the closest refresh (at most 60 Hz, never stereo).
     /// </summary>

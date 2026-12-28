@@ -14,6 +14,7 @@ pub struct OnThisXbox {
     pub server_name: String,
     #[serde(skip)]
     pub server_address: String,
+    #[serde(skip)]
     pub app_version: String,
     #[serde(skip)]
     pub profile_name: Option<String>,
@@ -24,6 +25,8 @@ pub struct OnThisXbox {
     pub saved_username: Option<String>,
     /// Bale starts with the last profile.
     pub opens_last_profile: bool,
+    /// Not from the host either.
+    #[serde(skip)]
     pub hardware_decoding: DecodingMode,
     pub sdr_white_nits: i32,
     /// Subtitles are drawn as [`Self::xbox_captions`] has it.
@@ -41,12 +44,10 @@ pub struct OnThisXbox {
     pub connection: Connection,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DecodingMode {
     #[default]
-    #[serde(rename = "on")]
     On,
-    #[serde(rename = "above_1080p")]
     Above1080p,
 }
 
@@ -88,7 +89,7 @@ pub enum CaptionFont {
 }
 
 impl DecodingMode {
-    /// As the host stores it.
+    /// As it is stored (`bale_core::app_storage::device`).
     pub fn name(self) -> &'static str {
         match self {
             Self::On => "on",

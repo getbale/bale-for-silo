@@ -127,10 +127,7 @@ public sealed class SoftwareStageTests
         Assert.Equal(device.VideoDecode, SoftwareDecodePolicy.ForSoftwareStage(device, supported: true).VideoDecode);
         var file = SoftwareFallbackTests.File("h264", "high", 8, 3840, 2160, 29.97, "yuv420p");
         Assert.False(Decodes(file.Versions[0], without.VideoDecode));
-        // The player's claims do this from the runtime and the pinned wrapper (PlaybackClaims.DetectAsync).
-        var claims = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PlaybackClaims.cs.txt"));
-        Assert.Contains("SoftwareDecodePolicy.ForSoftwareStage(capabilities, softwareStage && ConsoleToneMapRuntime.SupportsSdrDownscale)", claims);
-        Assert.Contains("SoftwareDynamicRangeMappingSupported = softwareStage,", claims);
+        // A start's claims do this from the library and the wrapper: native/bale-core/src/evidence/console/tests.rs.
     }
 
     [Fact]

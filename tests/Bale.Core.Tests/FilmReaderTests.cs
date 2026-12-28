@@ -69,7 +69,7 @@ public sealed class FilmReaderTests
             Assert.Equal("test-profile-proof", Value("x-profile-token"));
             Assert.Equal(PlaybackTestSupport.Identity.DeviceId, Value("x-silo-device-id"));
             Assert.Equal(PlaybackTestSupport.Identity.ClientName, Value("x-silo-client"));
-            Assert.Equal(SiloRequestHeaders.UserAgent(PlaybackTestSupport.Identity), Value("user-agent"));
+            Assert.Equal(Reference.SiloRequestHandler.UserAgent(PlaybackTestSupport.Identity), Value("user-agent"));
         });
     }
 

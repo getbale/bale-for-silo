@@ -1,16 +1,19 @@
 //! What cards and lists follow besides their own answers: the profile's badges, and whose ratings the server shows. The
 //! shell reads both, and every page of the session looks here.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::api::{Api, ApiError};
+use crate::api::{Api, ApiError, Stop};
 use crate::card_overlay::{CardOverlayPreferencesData, FromResponsesArgs, from_responses};
 use crate::rating_sources;
 use crate::settings_calls::{CardOverlayArguments, card_overlays};
 
 /// The badges aren't read again so soon, also when they couldn't be read.
 const FRESH: Duration = Duration::from_secs(60);
+
+/// How often whoever waits for the badges looks whether it was stopped.
+const STOP_CHECK: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Look {
@@ -21,7 +24,11 @@ pub struct Look {
 }
 
 #[derive(Default)]
-pub struct LookMemory(Mutex<State>);
+pub struct LookMemory {
+    state: Mutex<State>,
+    /// A read of the badges ended, or they are somebody else's.
+    is_over: Condvar,
+}
 
 #[derive(Default)]
 struct State {
@@ -43,7 +50,7 @@ enum Reading {
 
 impl LookMemory {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// What is known, and its version: another one is another look.
@@ -62,12 +69,14 @@ impl LookMemory {
         state.viewer += 1;
         state.badges = Reading::Never;
         state.change(Look::default());
+        self.is_over.notify_all();
     }
 
-    /// Reads the badges, unless they are being read or were just now. `has_profile`: someone watches, who may have chosen
-    /// otherwise than the server. When it fails, what was known still counts, else Bale's own badges.
+    /// Reads the badges, unless they were read just now; while somebody else reads them, it waits for that. `has_profile`:
+    /// someone watches, who may have chosen otherwise than the server. When it fails, what was known still counts, else Bale's
+    /// own badges.
     pub fn read_badges(&self, api: Api, has_profile: bool) -> Result<(), ApiError> {
-        let Some(viewer) = self.begin_badges() else {
+        let Some(viewer) = self.begin_badges(api.stop)? else {
             return Ok(());
         };
         let answer = card_overlays(api, &CardOverlayArguments { has_profile });
@@ -75,6 +84,7 @@ impl LookMemory {
         if state.viewer != viewer {
             return Ok(());
         }
+        self.is_over.notify_all();
         if matches!(answer, Err(ApiError::Stopped)) {
             state.badges = Reading::Never;
             return answer.map(drop);
@@ -95,18 +105,23 @@ impl LookMemory {
         result
     }
 
-    /// Whom the badges are read for; None: not now.
-    fn begin_badges(&self) -> Option<u64> {
+    /// Whom the badges are read for; None: they are known, or another viewer came meanwhile.
+    fn begin_badges(&self, stop: &Stop) -> Result<Option<u64>, ApiError> {
         let mut state = self.state();
-        let is_due = match state.badges {
-            Reading::Never => true,
-            Reading::Now => false,
-            Reading::EndedAt(end) => end.elapsed() >= FRESH,
-        };
-        if is_due {
-            state.badges = Reading::Now;
+        let viewer = state.viewer;
+        while matches!(state.badges, Reading::Now) && state.viewer == viewer {
+            if stop.is_stopped() {
+                return Err(ApiError::Stopped);
+            }
+            let waited = self.is_over.wait_timeout(state, STOP_CHECK);
+            state = waited.unwrap_or_else(PoisonError::into_inner).0;
         }
-        is_due.then_some(state.viewer)
+        let is_known = matches!(state.badges, Reading::EndedAt(end) if end.elapsed() < FRESH);
+        if is_known || state.viewer != viewer {
+            return Ok(None);
+        }
+        state.badges = Reading::Now;
+        Ok(Some(viewer))
     }
 
     /// Reads whose ratings the server shows. When it fails, what was known still counts.

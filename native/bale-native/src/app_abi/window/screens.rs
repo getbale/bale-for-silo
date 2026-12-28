@@ -12,7 +12,8 @@ use windows::UI::Composition::ContainerVisual;
 
 use super::stage::{PagePlace, ScreenPlace, ShellPlace, Size};
 use super::{
-    answer, ask, connection, fades, focus, ground, happen, is_failure, session, way, with,
+    answer, ask, connection, fades, focus, ground, happen, is_failure, session, this_xbox, way,
+    with,
 };
 use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
@@ -160,6 +161,7 @@ pub fn end(screen: ScreenPlace) {
 }
 
 fn close_page(app: u64, handle: Option<u64>) {
+    this_xbox::page_closes(app);
     set_over_shell(app, false);
     if let Some(handle) = handle {
         bale_ui_close(handle, 1);
@@ -268,6 +270,7 @@ fn attach(app: u64) -> Option<Box<Attach>> {
             &session::device(),
         );
     }
+    this_xbox::complete(&mut attach);
     if let Some(xbox) = &mut attach.on_this_xbox {
         xbox.connection = connection::shown();
     }
@@ -283,6 +286,7 @@ pub fn open_again(app: u64) {
     let Some(handle) = page.flatten() else {
         return;
     };
+    this_xbox::page_closes(app);
     if let Some(handle) = handle {
         bale_ui_close(handle, 0);
     }

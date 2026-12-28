@@ -65,10 +65,6 @@ public sealed class AppWindowTests
         SystemEvent.Collected(1));
 
     [Fact]
-    public void AServerGetsToKnowThisXboxAsTheWindowReadsIt() => Same(new JsonArray(Samples("window.json")["device"]!.DeepClone()),
-        WindowAnswer.Device(new("device", "Living Room", "xbox", "Bale", "0.1.0", "1", "dev", "tv", "Test Xbox")));
-
-    [Fact]
     public void WhatWindowsSaysOfTheNetworkIsAsRustReadsIt() => Same(new JsonArray(Samples("window.json")["network"]!.DeepClone()),
         WindowAnswer.Network(isMetered: true, "cellular"));
 

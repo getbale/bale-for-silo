@@ -21,14 +21,7 @@ public sealed class HardwareDecodingTests
 
     /// <summary>How it is stored: native/bale-core/src/app_storage/tests/device.rs.</summary>
     [Fact]
-    public void LocalPreferenceIsOnUnlessItIsFourKOnly()
-    {
-        Assert.Equal(HardwareDecoding.On, StoredSettings.HardwareDecodingMode);
-        StoredSettings.HardwareDecodingMode = HardwareDecoding.Above1080p;
-        Assert.Equal(HardwareDecoding.Above1080p, StoredSettings.HardwareDecodingMode);
-        StoredSettings.HardwareDecodingMode = "invalid";
-        Assert.Equal(HardwareDecoding.On, StoredSettings.HardwareDecodingMode);
-    }
+    public void LocalPreferenceIsOnUntilItIsChosen() => Assert.Equal(HardwareDecoding.On, StoredSettings.HardwareDecodingMode);
 
     [Fact]
     public void ClaimsAddOnlyBoundedSoftwareAndKeepHardwareAndAv1()

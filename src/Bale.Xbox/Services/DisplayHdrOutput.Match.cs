@@ -1,7 +1,6 @@
-using System.Globalization;
 #if DEBUG_SERVER
+using System.Globalization;
 using Bale.Core.Playback;
-#endif
 using Windows.Graphics.Display;
 using Windows.Graphics.Display.Core;
 
@@ -9,7 +8,6 @@ namespace Bale.Xbox.Services;
 
 internal sealed partial class DisplayHdrOutput
 {
-#if DEBUG_SERVER
     private (long Width, long Height, double MilliFrameRate, bool Hdr10)? _lastMatch;
 
     internal async Task<bool> TryMatchContentAsync(PlaybackPlan plan)
@@ -70,22 +68,6 @@ internal sealed partial class DisplayHdrOutput
         return applied;
     }
 
-#endif
-
-    internal static string CurrentModeText()
-    {
-        try
-        {
-            if (HdmiDisplayInformation.GetForCurrentView()?.GetCurrentDisplayMode() is { } current)
-            {
-                var range = CurrentHdr() switch { true => "HDR", false => "SDR", null => "HDR/SDR unavailable" };
-                return ModeText(current) + "Hz · " + range;
-            }
-        }
-        catch { }
-        return "unavailable";
-    }
-
     private static string ModeText(HdmiDisplayMode mode) => string.Create(CultureInfo.InvariantCulture,
         $"{mode.ResolutionWidthInRawPixels}x{mode.ResolutionHeightInRawPixels}@{mode.RefreshRate:0.###}");
 
@@ -100,3 +82,4 @@ internal sealed partial class DisplayHdrOutput
         catch { return null; }
     }
 }
+#endif

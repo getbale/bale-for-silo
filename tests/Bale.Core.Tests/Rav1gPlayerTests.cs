@@ -8,27 +8,6 @@ namespace Bale.Core.Tests;
 public sealed class Rav1gPlayerTests
 {
     [Fact]
-    public void SettingTheSwitchToRav1gStillPrewarmsOffTheUiThread()
-    {
-        var server = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "DebugServer.cs.txt"));
-        var handler = server[server.IndexOf("case (\"POST\", \"/av1-decoder\"):", StringComparison.Ordinal)..];
-        handler = handler[..handler.IndexOf("case (", 10, StringComparison.Ordinal)];
-        Assert.Contains("if (DebugAv1DecoderSwitch.Mode == \"rav1g\") Rav1gPrewarm.Start();", handler);
-        var prewarm = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Rav1gPrewarm.cs.txt"));
-        // The debug trigger asks at once on the thread pool, through the checks and log line the Detail page's request
-        // shares (Rav1gReleaseTests), and marks the process's prewarm as asked.
-        var start = prewarm[prewarm.IndexOf("#if DEBUG_SERVER\n    /// <summary>Debug <c>av1-decoder rav1g</c>", StringComparison.Ordinal)..];
-        start = start[..start.IndexOf("#endif", StringComparison.Ordinal)];
-        Assert.Contains("internal static void Start()", start);
-        Assert.Contains("Interlocked.Exchange(ref _requested, 1);\n        _ = Task.Run(() => Request(null));", start);
-        Assert.Contains("[DllImport(\"FFmpegInteropX.dll\", ExactSpelling = true)]\n    private static extern int bale_rav1g_prewarm();", prewarm);
-        Assert.Contains("Rav1gPolicy.PrewarmSupported(FfmpegWrapperVersion.Value)", prewarm);
-        Assert.Contains("catch (EntryPointNotFoundException)", prewarm);
-        // Never at app start: the switch handler, a resting Home and the Detail page call it.
-        Assert.DoesNotContain("Rav1gPrewarm", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "App.cs.txt")));
-    }
-
-    [Fact]
     public void SwitchStartsOnRav1gAndRejectsOtherNames()
     {
         var previous = DebugAv1DecoderSwitch.Mode;

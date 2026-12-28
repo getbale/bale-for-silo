@@ -173,47 +173,10 @@ public class HardwareDecodeClaimsTests
     }
 
     [Fact]
-    public void TheProbeAnswersFoldIntoTheLargestSizePerProfileAndItsOwnOutputFormat()
+    public void LegacyHardwareVideoIsClaimedAt8Bits()
     {
-        const int nv12 = HardwareDecodeLimits.Nv12, p010 = HardwareDecodeLimits.P010;
-        var limits = HardwareDecodeLimits.FromAcceptedSizes(
-        [
-            (HardwareDecodeLimits.H264Profile, nv12, 1920, 1080),
-            (HardwareDecodeLimits.HevcMainProfile, nv12, 7680, 4320),
-            (HardwareDecodeLimits.HevcMainProfile, nv12, 1920, 1080),
-            (HardwareDecodeLimits.HevcMainProfile, nv12, 3840, 2160),
-            (HardwareDecodeLimits.HevcMain10Profile, p010, 1920, 1080),
-            (HardwareDecodeLimits.HevcMain10Profile, p010, 3840, 2160),
-            // A 10-bit profile's NV12 answer and an 8-bit profile's P010 answer are not playback paths.
-            (HardwareDecodeLimits.HevcMain10Profile, nv12, 7680, 4320),
-            (HardwareDecodeLimits.Vp9Profile0Profile, p010, 3840, 2160),
-            (HardwareDecodeLimits.Vp9Profile2Profile, p010, 3840, 2160),
-            // H264 multiview (d3d11.h D3D11_DECODER_PROFILE_H264_VLD_MULTIVIEW_NOFGT) is not a claim.
-            (new Guid("705b9d82-76cf-49d6-b7e6-ac8872db013c"), nv12, 7680, 4320),
-            (HardwareDecodeLimits.H264Profile, nv12, 0, 0),
-        ]);
-        Assert.Equal(new HardwareDecodeLimits(new(1920, 1080), new(7680, 4320), new(3840, 2160), null, new(3840, 2160)), limits);
-        Assert.False(limits.IsEmpty);
-        Assert.True(HardwareDecodeLimits.FromAcceptedSizes([]).IsEmpty);
-        Assert.True(HardwareDecodeLimits.FromAcceptedSizes([(Guid.NewGuid(), nv12, 1920, 1080)]).IsEmpty);
-    }
-
-    [Fact]
-    public void LegacyHardwareVideoNeedsItsOwnVldProfileAndNv12Output()
-    {
-        var limits = HardwareDecodeLimits.FromAcceptedSizes(
-        [
-            (HardwareDecodeLimits.Vc1Profile, HardwareDecodeLimits.Nv12, 1920, 1080),
-            (HardwareDecodeLimits.Mpeg2Profile, HardwareDecodeLimits.Nv12, 720, 480),
-            (HardwareDecodeLimits.Mpeg2Profile, HardwareDecodeLimits.Nv12, 1920, 1080),
-            // Neither P010 nor the older partial-acceleration IDCT profile admits this path.
-            (HardwareDecodeLimits.Vc1Profile, HardwareDecodeLimits.P010, 3840, 2160),
-            (HardwareDecodeLimits.Mpeg2Profile, HardwareDecodeLimits.P010, 3840, 2160),
-            (new Guid("1b81bea2-a0c7-11d3-b984-00c04f2e73c5"), HardwareDecodeLimits.Nv12, 3840, 2160),
-            (new Guid("bf22ad00-03ea-4690-8077-473346209b7e"), HardwareDecodeLimits.Nv12, 3840, 2160),
-        ]);
-        Assert.False(limits.IsEmpty);
-        Assert.Equal(new HardwareDecodeLimits(Vc1: new(1920, 1080), Mpeg2: new(1920, 1080)), limits);
+        // Which decoders count as these: native/bale-core/src/hardware.rs.
+        var limits = new HardwareDecodeLimits(Vc1: new(1920, 1080), Mpeg2: new(1920, 1080));
         var claims = ConsoleEvidence.ForHardware(limits);
         // No H.264/HEVC/VP9 decoder reported: those are named only through their bounded software fallback.
         Assert.Equal(SoftwareDecodePolicy.FfmpegVideoCodecs.Where(codec => codec is "vc1" or "mpeg2video"
@@ -223,12 +186,6 @@ public class HardwareDecodeClaimsTests
         Assert.Equal(new[] { ("vc1", "8", 1920, 1080), ("mpeg2video", "8", 1920, 1080) },
             claims.VideoDecode.Where(decode => decode.Hardware).Select(Shape));
         Assert.DoesNotContain(ConsoleEvidence.Default.VideoDecode, decode => decode.Codec is "vc1" or "mpeg2video" && decode.Hardware);
-        var wrongFormat = HardwareDecodeLimits.FromAcceptedSizes(
-        [
-            (HardwareDecodeLimits.Vc1Profile, HardwareDecodeLimits.P010, 1920, 1080),
-            (HardwareDecodeLimits.Mpeg2Profile, HardwareDecodeLimits.P010, 1920, 1080),
-        ]);
-        Assert.True(wrongFormat.IsEmpty);
     }
 
     [Theory]
@@ -356,44 +313,12 @@ public class HardwareDecodeClaimsTests
             SoftwareDecodePolicy.VideoCodecs.Order());
     }
 
-    [Fact]
-    public void TheProductionProbeIsSharedGuardedAndLogsNothingSensitive()
-    {
-        var probe = Read("HardwareDecodeProbe.cs.txt");
-        // Production code: outside the debug guard, D3D11 only via bale_gpu.dll, one cached run on a pool thread.
-        Assert.DoesNotContain("#if", probe);
-        Assert.DoesNotContain("D3D12", probe.Replace("the D3D12 video query removed the", "", StringComparison.Ordinal));
-        Assert.DoesNotContain("d3d12.dll", probe);
-        Assert.DoesNotContain("d3d11.dll", probe);
-        Assert.Contains("[DllImport(\"bale_gpu.dll\", ExactSpelling = true)]", probe);
-        Assert.Contains("bale_gpu_decode_probe_abi_version()", probe);
-        Assert.Contains("bale_gpu_decode_probe(", probe);
-        Assert.Contains("private static readonly Lazy<Task<HardwareDecodeLimits?>> Probe = new(() => Task.Run(Detect));", probe);
-        Assert.Contains("HardwareDecodeLimits.FromAcceptedSizes(", probe);
-        // A failure logs one fixed line or the HRESULT, never exception text, and gives the baseline.
-        Assert.DoesNotContain(".Message", probe);
-        Assert.DoesNotContain("ToString()", probe);
-        Assert.Contains("error = ex.HResult;", probe);
-        Assert.Equal(2, probe.Split("using the 1080p baseline claims").Length - 1);
-        Assert.Equal(2, probe.Split("return null;").Length - 1);
-        // One failing profile is skipped; the walk and the measured profiles carry on.
-        Assert.Contains("profileErrors.Add((item.Index, item.HasProfile != 0 ? item.Profile : null, item.HResult));", probe);
-        Assert.Contains("with { Partial = partial }", probe);
-        // Native report allocations are released on every path.
-        var cleanup = probe[probe.IndexOf("finally", StringComparison.Ordinal)..];
-        Assert.Contains("bale_gpu_decode_probe_release(&nativeReport);", cleanup);
-
-        var claims = Read("PlaybackClaims.cs.txt");
-        Assert.Contains("var hardware = await HardwareDecodeProbe.Limits;", claims);
-        Assert.Contains("DisplayHdrOutput.DetectCapabilities(ConsoleEvidence.ForHardware(hardware, rav1g))", claims);
-        Assert.Contains("var claims = ConsoleEvidence.ForHardware(hardware, rav1g && softwareVideo);", claims);
-        Assert.DoesNotContain("ConsoleEvidence.Default", claims);
-        // The debug command prints the same walk instead of its own copy.
-        Assert.Contains("var report = HardwareDecodeProbe.Enumerate(", Read("DebugServer.Capabilities.cs.txt"));
-        // FFmpeg hands every system codec, VP9 included, to the system decoder.
-        foreach (var film in new[] { "h264 1080p", "hevc 1080p", "vp9 4k" })
-            Assert.Equal("system", FilmOpeningTestSupport.Open(film: film, change: on => on with { Display = (3840, 2160) }).Source!.Settings.Decoder);
-    }
+    [Theory]
+    [InlineData("h264 1080p")]
+    [InlineData("hevc 1080p")]
+    [InlineData("vp9 4k")]
+    public void FfmpegHandsEverySystemCodecToTheSystemDecoder(string film) =>
+        Assert.Equal("system", FilmOpeningTestSupport.Open(film: film, change: on => on with { Display = (3840, 2160) }).Source!.Settings.Decoder);
 
     private static (string Codec, string Depths, int Width, int Height) Shape(VideoDecodeCapability decode) =>
         (decode.Codec, string.Join(',', decode.BitDepths), decode.MaxWidth ?? 0, decode.MaxHeight ?? 0);

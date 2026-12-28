@@ -5,22 +5,6 @@ namespace Bale.Core.Tests;
 
 public class SoftwareVideoSupportTests
 {
-    [Theory]
-    [InlineData(true, "Xbox Series X", true)]
-    [InlineData(true, "Xbox Series S", true)]
-    [InlineData(true, "Xbox Series X DevKit", true)]
-    [InlineData(true, null, true)] // Unknown form keeps the claim.
-    [InlineData(true, "", true)]
-    [InlineData(true, "Unknown", true)]
-    [InlineData(true, "Xbox One", false)]
-    [InlineData(true, "Xbox One S", false)]
-    [InlineData(true, "Xbox One X", false)]
-    [InlineData(true, "xbox one x devkit", false)]
-    [InlineData(false, "Xbox Series X", false)] // No AVX2 excludes it whatever the form says.
-    [InlineData(false, null, false)]
-    public void OnlyAvx2ConsolesThatAreNotXboxOneClaimSoftwareVideo(bool avx2, string? form, bool expected) =>
-        Assert.Equal(expected, SoftwareDecodePolicy.SoftwareVideoSupported(avx2, form));
-
     [Fact]
     public void WithoutSoftwareVideoDropsAv1AndMpeg4ButKeepsHardwareVideoAndAudioFallbacks()
     {

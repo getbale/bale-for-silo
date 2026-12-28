@@ -1,28 +1,21 @@
 using System.Text.Json;
 using Bale.Core;
-using Bale.Core.Detail;
 using Bale.Core.Native;
 using Bale.Core.Playback;
 using Windows.System;
-using Windows.UI.Xaml;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>What a page starts: the player, its programs and its AV1 decoder ahead of it, and the app that opens a trailer's link.</summary>
+/// <summary>What a page starts: the player, and the app that opens a trailer's link.</summary>
 internal sealed partial class HostedPage
 {
     // What went out for the player while the page still read its title.
     private PlaybackHeadStart? _headStart;
     private bool _isLoadingPlay;
 
-    /// <summary>What Auto goes by as far as the console knows it.</summary>
-    private static AppPlayback Playback(SiloClient client)
-    {
-        // The TV may have changed since launch: refresh before the page picks a version.
-        PlaybackClaims.RefreshVersionMatch();
-        return new(XboxAudioCapabilities.Current, client.Settings.AudioLanguage is { Known: true } setting ? setting.Language : null,
-            DisplayVersionMatch.Current);
-    }
+    /// <summary>What Auto goes by as far as the player's side knows it: the display is Rust's.</summary>
+    private static AppPlayback Playback(SiloClient client) =>
+        new(XboxAudioCapabilities.Current, client.Settings.AudioLanguage is { Known: true } setting ? setting.Language : null);
 
     private bool OnTitleRequest(string? what, JsonElement request)
     {
@@ -97,15 +90,6 @@ internal sealed partial class HostedPage
         }
     }
 
-    /// <summary>
-    /// An AV1 version the viewer may play warms rav1g while they read the page, once per process and off the UI thread (owner,
-    /// 2026-11-26; Rav1gPrewarm).
-    /// </summary>
-    private void WarmDecoder(string contentId, string? file)
-    {
-        if (!Rav1gPrewarm.Requested && Page.Title(contentId, library: null) is { } title) Rav1gPrewarm.ForDetail(title.Files, file);
-    }
-
     /// <summary>A trailer goes to the app that opens its link, which is never logged. The page says when there is none.</summary>
     private async Task OpenLinkAsync(string url)
     {
@@ -119,38 +103,5 @@ internal sealed partial class HostedPage
             Log.Info($"Rust page: link type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}");
         }
         Page.TellLink(opened);
-    }
-
-    // ---- Home at rest
-
-    // Made when first asked for; looks twice a second whether the page rests, until it has rested once.
-    private DispatcherTimer? _rest;
-    private long _restSince, _restMs;
-    private Av1Title? _restAv1;
-
-    /// <summary>
-    /// Once Home rests, AV1's and the tone map's GPU programs are built ahead of the title that will need them (host.rs's
-    /// <c>PrepareAtRest</c>). A button counts wherever it was pressed, also in the shell's bar.
-    /// </summary>
-    private void PrepareAtRest(JsonElement request)
-    {
-        if (_wasLeft || (Rav1gPrewarm.Requested && !ToneMapPrepare.Wanted)) return;
-        _restSince = Environment.TickCount64;
-        _restMs = request.GetProperty("after_ms").GetInt64();
-        _restAv1 = request.GetProperty("av1") is { ValueKind: JsonValueKind.Object } av1 ? new Av1Title(Text(av1, "resolution"), Text(av1, "hdr")) : null;
-        if (_rest is null)
-        {
-            _rest = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-            _rest.Tick += (_, _) => OnRest();
-        }
-        _rest.Start();
-    }
-
-    private void OnRest()
-    {
-        if (Environment.TickCount64 - Math.Max(_restSince, UiCollection.LastInput) < _restMs) return;
-        _rest?.Stop();
-        Rav1gPrewarm.ForHome(_restAv1);
-        ToneMapPrepare.ForHome();
     }
 }

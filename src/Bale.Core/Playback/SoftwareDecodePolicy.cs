@@ -46,17 +46,6 @@ public static class SoftwareDecodePolicy
     public static IReadOnlyList<string> AudioCodecs { get; } = Array.AsReadOnly(Lists.AudioCodecs);
 
     /// <summary>
-    /// Software video is measured only on Xbox Series (Zen 2 with AVX2): Xbox One consoles and any
-    /// CPU without AVX2 claim none, and the server transcodes. An unknown device form keeps the claim.
-    /// </summary>
-    public static bool SoftwareVideoSupported(bool avx2, string? deviceForm) =>
-        BaleCoreNative.Call("software_decode.video_supported", writer =>
-        {
-            writer.WriteBoolean("avx2", avx2);
-            writer.Text("device_form", deviceForm);
-        }, BaleCoreJson.Default.Boolean);
-
-    /// <summary>
     /// Adds the bounded 1080p software entries used by Hardware Decoding → Above 1080p. Retains hardware claims for larger
     /// or unsupported streams; apply the ordinary software-device gate afterwards. On returns the original device unchanged.
     /// </summary>

@@ -788,7 +788,7 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", "mode must be dav1d or rav1g\n");
                 Log.Info($"Debug AV1 decoder: {DebugAv1DecoderSwitch.Mode}; applies to the next playback attempt");
                 // rav1g's device and pipeline compiles start now, on the thread pool, not in the first open.
-                if (DebugAv1DecoderSwitch.Mode == "rav1g") Rav1gPrewarm.Start();
+                if (DebugAv1DecoderSwitch.Mode == "rav1g") _ = ConsoleFacts.Read("warm_rav1g", ConsoleAnswer.Text);
                 return ("200 OK", Av1DecoderStatus());
 
             case ("GET", "/rav1g-tune"):

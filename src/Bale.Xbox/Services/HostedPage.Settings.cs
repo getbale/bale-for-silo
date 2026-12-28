@@ -23,8 +23,7 @@ internal sealed partial class HostedPage
     private static OnThisXbox OnThisXboxOf(SiloClient client)
     {
         var usesXboxCaptions = client.SubtitleSettings.MatchDevice;
-        return new(DeviceIdentity.Current().ClientVersion ?? string.Empty, StoredSettings.OpensLastProfile, StoredSettings.HardwareDecodingMode,
-            StoredSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
+        return new(StoredSettings.OpensLastProfile, StoredSettings.SdrWhiteNits, usesXboxCaptions, usesXboxCaptions ? SystemCaptions.Read() : null,
             client.Settings.RememberedBufferingQuality, ProfileAccent.Override, ProfileAccent.Server);
     }
 
@@ -53,13 +52,6 @@ internal sealed partial class HostedPage
                 // First, so that the sample changes once.
                 if (uses) Page.TellCaptionStyle(SystemCaptions.Read());
                 Page.TellSettingKept(setting, followsXbox, OnOff(uses));
-                break;
-            case "hardware_decoding":
-                Keep(setting, () =>
-                {
-                    StoredSettings.HardwareDecodingMode = HardwareDecoding.FromStored(value);
-                    PlaybackClaims.RefreshVersionMatch();
-                }, () => StoredSettings.HardwareDecodingMode);
                 break;
             case "sdr_white_nits":
                 Keep(setting, () => StoredSettings.SdrWhiteNits = SdrBrightness.FromId(value), () => SdrBrightness.Id(StoredSettings.SdrWhiteNits));

@@ -33,7 +33,7 @@ public class SiloRequestHeadersTests
 
     /// <summary>What the generated client sent, with Bale's own name in place of its library's.</summary>
     private static IEnumerable<KeyValuePair<string, string>> Named(IEnumerable<KeyValuePair<string, string>> sent, ClientIdentity identity) =>
-        sent.Select(header => header.Key == "User-Agent" ? new("User-Agent", SiloRequestHeaders.UserAgent(identity)) : header);
+        sent.Select(header => header.Key == "User-Agent" ? new("User-Agent", SiloRequestHandler.UserAgent(identity)) : header);
 
     [Theory]
     [InlineData("Bale", "0.2.9032", "Xbox One S", "sideload", "Bale/0.2.9032 (Xbox One S; sideload)")]
@@ -44,7 +44,7 @@ public class SiloRequestHeadersTests
     public void TheUserAgentNamesTheAppAndTheConsoleButNotItsOwner(string app, string? version, string? model, string? channel, string expected)
     {
         var identity = new ClientIdentity("id-of-this-console", "Living room of Sofia", "xbox", app, version, "9032", channel, "tv", model);
-        Assert.Equal(expected, SiloRequestHeaders.UserAgent(identity));
+        Assert.Equal(expected, SiloRequestHandler.UserAgent(identity));
     }
 
     [Fact]

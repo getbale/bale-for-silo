@@ -1,6 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 6 and the player's first three parts (7a to 7c) are done; 7d is under way. When a step is done, its row gets the date and the readings. docs/rust-port.md
+Status: approved by the owner on 2026-12-26. Steps 0 to 6 and the player's first four parts (7a to 7d) are done; 7e is under way, and beside it a first part of
+step 9 (9a): what this Xbox can decode, show and pass on as sound, found out in Rust. When a step is done, its row gets the date and the readings. docs/rust-port.md
 holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
@@ -87,11 +88,25 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 | 7a (done 2026-12-27) | The session with the server: start, head start, new plans, progress, stop, the journal, lost and ended sessions | no screen, no film, tested on Linux; the journal must change hands in one step, with the same file |
 | 7b (done 2026-12-27) | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
 | 7c (done 2026-12-27) | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
-| 7d | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
+| 7d (done 2026-12-28) | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
 | 7e | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
 
-7d begins with what goes instead of moving (owner, 2026-12-27): `MediaPlayer` as the way out when the engine refuses a film, and the
+7d began with what goes instead of moving (owner, 2026-12-27): `MediaPlayer` as the way out when the engine refuses a film, and the
 debug tools `present-engine`, `idle-test`, `player-backend` and `frame-delivery`. `frame-log` stays: the rav1g project reads its lines.
+
+### Step 9 in parts
+
+What is left of C# once the player is Rust asks Windows something, keeps something, or only serves XAML. The first two kinds move while
+the C# app still runs, so that the switch itself is small.
+
+| Part | What | Why there |
+|---|---|---|
+| 9a | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
+| 9b | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test | each of them goes from Rust to C# and often back to Rust today |
+| 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
+| 9d | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
+
+C# that only serves XAML (elements, focus helpers, Narrator's stand-ins, the memory collection around a film) isn't ported: it goes.
 
 ## The proof (step 0)
 
@@ -210,6 +225,19 @@ Home and from a film; the Guide over a film; the speed test in Settings, and one
 public test server: signing out, adding the server and signing in again, changing the account and going back. Not tested there: a second
 profile chosen before the first one's Home is in, a login that the server ends, the reset of a learned limit (all three have tests on
 Linux). The app has 6,300 lines of C# and XAML less.
+
+Part 7d (0.2.9032.428) changes nothing that a viewer sees or a script reads. Fourteen kinds of film (H.264, HEVC, AV1 through rav1g and
+dav1d, MPEG-2, VP9, HDR10 in HEVC and AV1, software HEVC 4:2:2 and H.264 10-bit, HLS, a remux) were opened, moved to another place,
+paused and left on 427 and 428: the player's log and its statistics are the same but for the order of a few lines and three debug lines
+that went with their tools. A film starts in 0.82 s (median of fourteen; 0.86 before) and none of the films missed a frame. The player's controls over a paused
+film are the same picture to the pixel. After twelve films the app can get as much memory as before the first (3,278 MiB). The tour reads 150, 585
+and 173 MiB (142, 601 and 176), half the keys 1.02 ms and at most 8.07. Tested on the Xbox: Back at ten moments of a start, four
+skips in a row, sound switched in place, text and picture subtitles, quality lowered after a stall, twelve seconds without a network, a film that
+fails twice and Retry, an episode running into the next, the Guide over a film, Bale left for Edge during a film. Not tested
+there: Dolby Vision, HDR output (our TV has none), a media remote. The app has 3,900 lines of C# less.
+
+0.2.9032.431 mends what Home's quicker start (6c) had brought: its cards were often drawn before the profile's badges were known, and got
+them three seconds later. In eight starts they had them at once, and the last picture came after 0.74 to 0.93 s.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without

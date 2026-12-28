@@ -9,7 +9,4 @@ public static class HardwareDecoding
 {
     public const string On = "on";
     public const string Above1080p = "above_1080p";
-
-    /// <summary>Missing, unknown or wrongly typed stored values keep today's decoder policy.</summary>
-    public static string FromStored(string? value) => value == Above1080p ? Above1080p : On;
 }

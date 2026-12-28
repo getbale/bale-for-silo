@@ -5,6 +5,7 @@
 //!   and may call back. What has an answer gets it with `bale_app_window_answer(json, length)` before `asks` returns.
 //! - `bale_app_window_tell(json, length)`: what happened, as `Event`. The first is `start`.
 //! - `bale_app_window_key(key, original, is_down, is_repeat)`: a key while the host's element has the focus; [`key_code`].
+//! - `bale_app_window_pressed()`: any key goes down, wherever it goes: Home doesn't rest yet.
 //! - `bale_app_window_back()`: Back. 0: Bale is to close.
 //! - `bale_app_window_drops_key(is_back)`: 1 while keys go nowhere, because one page fades into another.
 //! - `bale_app_window_focus(has_focus)`, `_size(width, height, scale)` and `_colours(highlight, backdrop)`: what changed for everything
@@ -39,6 +40,7 @@ use crate::abi::app_abi::overlays;
 #[cfg(feature = "debug-probes")]
 use crate::abi::app_abi::run;
 use crate::abi::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, bale_ui_set_accent, pixels, text};
+use crate::console::rest;
 
 /// Gives everything that is drawn its place: a container over the whole window that nothing else draws in, `width` by `height`
 /// of the host's units, each `scale` pixels.
@@ -164,6 +166,12 @@ pub extern "C" fn bale_app_window_key(
         is_repeat: is_repeat != 0,
     };
     guarded("a key", || keys::key(key)).map_or(0, key_code)
+}
+
+/// A key goes down, whoever gets it: a page, the player or a text field.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_app_window_pressed() {
+    rest::pressed(super::now());
 }
 
 /// The lowest eight bits are the reply (`Reply`), the next eight who had the key: 1 the page, 2 the shell's bar, 3 what is open

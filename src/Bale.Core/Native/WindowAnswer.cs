@@ -2,7 +2,6 @@ using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 using Bale.Core.Browse;
-using Bale.Core.Connection;
 
 namespace Bale.Core.Native;
 
@@ -37,22 +36,6 @@ public static class WindowAnswer
     {
         json.WriteString("filter", filter);
         json.WriteBoolean("preserve", preserve);
-    });
-
-    /// <summary>What a server gets to know of this Xbox (native/bale-app/src/host.rs's <c>SignInDevice</c>).</summary>
-    public static byte[] Device(ClientIdentity device) => Json(json =>
-    {
-        json.WriteString("name", device.DeviceName);
-        json.WriteString("platform", device.Platform);
-        json.WriteStartArray("headers");
-        foreach (var (name, value) in SiloRequestHeaders.All(device))
-        {
-            json.WriteStartArray();
-            json.WriteStringValue(name);
-            json.WriteStringValue(value);
-            json.WriteEndArray();
-        }
-        json.WriteEndArray();
     });
 
     /// <summary>The network now (native/bale-core/src/connection_speed.rs's <c>Network</c>).</summary>
