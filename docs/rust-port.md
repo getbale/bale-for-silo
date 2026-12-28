@@ -1003,7 +1003,7 @@ Texts are what .NET wrote: `tests/fixtures/region-formats.json` and `time-zones.
 every culture and every Windows time zone. The one known difference is the Hebrew calendar chosen by hand: Bale then uses the
 language's usual calendar.
 
-Three settings are still C#'s, because the player reads them there: the audio language, the buffering quality and whether subtitles
+Three settings are still read and written by C#'s classes for the Settings page: the audio language, the buffering quality and whether subtitles
 look as the console's captions. A page gets them as it goes on screen (`KeptByHost`).
 
 ### The player's flows (docs/rust-app-plan.md, part 7e)

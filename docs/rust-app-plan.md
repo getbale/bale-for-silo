@@ -1,8 +1,8 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 7 and the first part of step 9 (9a) are done; 7e has yet to be tried on
-the Xbox. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply
-here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 7 and, of step 9, 9a and the first half of 9b are done; 7e has yet to be tried on
+the Xbox. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every
+port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -102,7 +102,7 @@ the C# app still runs, so that the switch itself is small.
 | Part | What | Why there |
 |---|---|---|
 | 9a (done 2026-12-28) | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
-| 9b | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test | each of them goes from Rust to C# and often back to Rust today |
+| 9b (first half done 2026-12-28) | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test. Second half, after 7e: the settings that the player shares (audio language, buffering quality, the Xbox's caption style) | each of them goes from Rust to C# and often back to Rust today |
 | 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
 | 9d | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
 
@@ -249,6 +249,15 @@ Its starts showed two older mistakes. Home's rows came 0.35 s later in nine of t
 four connections were open, and which request had to open one was up to chance. They are opened now while Who's watching is on screen: the
 bar comes after 0.14 s (0.55 before), the first picture after 0.55 s (0.69), the last after 0.74 to 0.81 s, in five starts of five. And
 when nothing at all can be drawn, the window's own "This page couldn't open" with its Retry shows again instead of a black screen.
+
+The first half of 9b (0.2.9032.446) changes nothing that a viewer sees either. Numbers, times and days are written by Windows' own rules for
+the viewer's region, asked in Rust: a comparison on the Xbox with what .NET writes, over 889 languages and 144 time zones, found no
+difference. The settings kept on this Xbox are read where the C# app left them. Also tested there: the Calendar's days and filter, an accent
+changed in Settings, the Xbox's caption style, a library's order over a restart, the QR codes and Open in Edge, leaving Bale, the connection
+test, and signing out and in again on the public demo server. Home starts as before (bar 0.18 s, first picture 0.38 to 0.67 s, whichever
+version runs). About one start in seven still gets its bar 0.4 s later: an answer of the server that takes three times as long as the
+others, on a connection that was open. Asking on every connection twice beforehand didn't rule it out, so it was left out again. The app has
+1,100 lines of C# less.
 
 Part 7e is meant to change nothing that a viewer sees. Who may do what when in the player is one state in Rust, without a lock, tested on
 Linux with a pretended film and server; the page in C# keeps its elements, the keys, HDMI's switch and .NET's memory. New is what happens
