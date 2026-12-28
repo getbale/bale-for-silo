@@ -117,6 +117,9 @@ impl<'a> Iterator for Images<'a> {
 type MessageCallback =
     unsafe extern "C" fn(level: c_int, format: *const c_char, args: *mut c_void, data: *mut c_void);
 
+/// How much libass keeps of letters and lines that it has drawn. By itself it lets moving signs take 350 MiB; with 64 they
+/// take 140, and sixty blurred signs at 4K still aren't drawn anew for each picture, as they are with 32.
+const PICTURE_CACHE_MIB: c_int = 64;
 const FONTPROVIDER_AUTODETECT: c_int = 1;
 /// libass `MSGL_INFO`: includes the `fontselect:` lines; `MSGL_V` and below are too chatty.
 const MSGL_INFO: c_int = 4;
@@ -138,6 +141,7 @@ unsafe extern "C" {
     fn ass_renderer_init(library: *mut Library) -> *mut Renderer;
     fn ass_renderer_done(renderer: *mut Renderer);
     fn ass_set_frame_size(renderer: *mut Renderer, width: c_int, height: c_int);
+    fn ass_set_cache_limits(renderer: *mut Renderer, glyph_max: c_int, bitmap_max_mib: c_int);
     fn ass_set_storage_size(renderer: *mut Renderer, width: c_int, height: c_int);
     fn ass_set_margins(
         renderer: *mut Renderer,
@@ -277,8 +281,11 @@ impl Session {
         if session.renderer.is_null() {
             return Err("ass_renderer_init failed");
         }
-        // SAFETY: valid renderer.
-        unsafe { ass_set_frame_size(session.renderer, width, height) };
+        // SAFETY: valid renderer. 0 leaves libass's own limit for the glyphs' outlines.
+        unsafe {
+            ass_set_frame_size(session.renderer, width, height);
+            ass_set_cache_limits(session.renderer, 0, PICTURE_CACHE_MIB);
+        }
         Ok(session)
     }
 

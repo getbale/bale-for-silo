@@ -89,7 +89,7 @@ buffers, Media Foundation).
 | dav1d (1080p only) | ~600 MiB, ≤ 3 threads | — | one CPU pass per frame |
 | Stage output (tone map/downscale/dither) | 6-8 frames at display size (~24 MiB at 1080p P010) | — | display depth (dithered 8-bit on SDR 8-bit); ≤ 10% of the frame's GPU time |
 | Film grain (GPU) | ≤ 2 ms per frame | — | a few MiB |
-| Subtitles | ~32 MiB | — | libass on one thread off the frame path; PGS composited on the GPU |
+| Subtitles | ~32 MiB; up to ~140 with moving signs | — | libass on one thread off the frame path; PGS composited on the GPU |
 | Swap chain | 2-3 buffers at display size (16-24 MiB) | — | display depth; 10-bit only for HDR passthrough |
 | Audio | < 0.25 core, ~20 MiB | — | passthrough is nearly free |
 
