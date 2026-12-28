@@ -13,7 +13,6 @@ use super::{StoreError, Stores, device, names, profile, server};
 #[derive(Deserialize)]
 #[serde(tag = "setting", rename_all = "snake_case")]
 enum Setting {
-    DeviceId,
     OpensLastProfile,
     RememberOfferAnswered,
     SdrWhiteNits,
@@ -111,7 +110,6 @@ fn no_folder(error: StoreError) -> String {
 
 fn read(stores: &Stores, setting: &Setting) -> Result<Json, StoreError> {
     Ok(match setting {
-        Setting::DeviceId => json!(device::device_id(stores)?),
         Setting::OpensLastProfile => json!(device::opens_last_profile(stores)?),
         Setting::RememberOfferAnswered => json!(device::remember_offer_answered(stores)?),
         Setting::SdrWhiteNits => json!(device::sdr_white_nits(stores)),
@@ -138,8 +136,8 @@ fn keep(stores: &Stores, setting: &Setting, value: &Json) -> Option<Result<(), S
     // Null removes the value of the settings that may have none.
     let optional = || (value.is_null() || text.is_some()).then_some(text);
     Some(match setting {
-        // The device's stays, and the player's journal gets another one only with a sign-in.
-        Setting::DeviceId | Setting::PlaybackLogin { .. } => return None,
+        // Kept by Rust alone: the one with Settings, the other with a sign-in.
+        Setting::HardwareDecoding | Setting::PlaybackLogin { .. } => return None,
         Setting::OpensLastProfile => device::set_opens_last_profile(stores, value.as_bool()?),
         Setting::RememberOfferAnswered => {
             device::set_remember_offer_answered(stores, value.as_bool()?)
@@ -147,7 +145,6 @@ fn keep(stores: &Stores, setting: &Setting, value: &Json) -> Option<Result<(), S
         Setting::SdrWhiteNits => {
             device::set_sdr_white_nits(stores, i32::try_from(value.as_i64()?).ok()?)
         }
-        Setting::HardwareDecoding => device::set_hardware_decoding(stores, text?),
         Setting::CalendarFilter => device::set_calendar_filter(stores, optional()?),
         Setting::ServerAccent { server } => server::keep_accent(stores, server, optional()?),
         Setting::ProfileAccent { profile_scope } => {

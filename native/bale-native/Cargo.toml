@@ -30,18 +30,26 @@ windows-numerics = "0.3.1"
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
 features = [
+    "ApplicationModel",
     "Foundation",
     "Foundation_Collections",
+    "Graphics_Display",
+    "Graphics_Display_Core",
     "Media",
     "Media_Core",
+    "Media_Devices",
     "Media_MediaProperties",
     "Media_Playback",
+    "Security_ExchangeActiveSyncProvisioning",
+    "Storage",
     "Storage_Streams",
     "System",
+    "System_Profile",
     "UI_Composition",
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",
+    "Win32_System_Threading",
     "Win32_System_WinRT",
     "Win32_System_WinRT_Composition",
 ]

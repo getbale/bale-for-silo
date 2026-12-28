@@ -344,7 +344,7 @@ GPU-decoded films, bale.148 also to those of films decoded in software; without 
 until the app ends, for every device. On a freshly started app the first picture took 0.79 s in the 4K PQ to 1080p
 build and 0.17 to 0.33 s in the others (the pixel passes: 0.2 s); 0.02 to 0.04 s once compiled. So a resting
 Home runs each build this display can need once on a tiny picture and a device of its own (`bale_tonemap_prepare`,
-`Services/ToneMapPrepare.cs`): the 2:1 builds for a 1080p display only, PQ and HLG for an SDR display only. It runs
+`native/bale-native/src/console/stage.rs`): the 2:1 builds for a 1080p display only, PQ and HLG for an SDR display only. It runs
 on a thread below the others, one build per call, and stops when a playback starts. All six took 2.6 s on a Series X.
 
 **When it fails.** The first picture of an output format and pass is tested as before ("Ownership and GPU work"),

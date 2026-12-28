@@ -99,7 +99,6 @@ pub const LIBRARY_EXPORTS: &[&str] = &[
 
 /// What the app's own check of rav1g.dll found (once per process, off the UI thread): the same
 /// steps as the fork's loader, short of creating rav1g's device.
-#[derive(Deserialize)]
 pub struct LibraryArgs {
     /// rav1g.dll is in the package root (an empty pin in scripts/rav1g.json packages none).
     pub present: bool,
@@ -110,7 +109,7 @@ pub struct LibraryArgs {
     pub abi_version: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LibraryStatus {
     /// The fork will load it: the rav1g route and its 2160p60 AV1 claim apply.
     pub usable: bool,
@@ -271,7 +270,6 @@ fn wrapper_revision(version: &str) -> Option<i32> {
     revision.parse().ok()
 }
 
-#[derive(Deserialize)]
 pub struct PrepareArgs {
     /// The Detail page's selected or Auto version (the one [`prewarm_candidate`] admitted), by its file's id.
     pub file: Option<String>,
@@ -334,12 +332,11 @@ pub fn prewarm_result(code: i32) -> String {
     }
 }
 
-#[derive(Deserialize)]
 pub struct PrewarmArgs {
     /// The AV1 decoder, as [`RouteArgs::selected`]: "rav1g" in release builds, the debug switch
     /// (default rav1g) in debug ones.
     pub selected: String,
-    /// The claims may carry rav1g's AV1 entry, as PlaybackClaims.DetectAsync's `rav1g`: always in
+    /// The claims may carry rav1g's AV1 entry, as `evidence::Asked`'s `rav1g`: always in
     /// release builds; debug `av1-claim 1080` passes false.
     pub rav1g_claim: bool,
     /// rav1g.dll is usable ([`library_status`]).
@@ -374,7 +371,6 @@ fn takes_av1(selected: &str, library_usable: bool, software_video: bool) -> bool
 }
 
 /// An AV1 title on Home, as the badges of its best file name it.
-#[derive(Deserialize)]
 pub struct HomeTitle {
     /// "4K", "1080P".
     pub resolution: Option<String>,
@@ -382,7 +378,6 @@ pub struct HomeTitle {
     pub hdr: Option<String>,
 }
 
-#[derive(Deserialize)]
 pub struct HomePrewarmArgs {
     /// As [`PrewarmArgs::selected`], [`PrewarmArgs::library_usable`] and [`PrewarmArgs::software_video`].
     pub selected: String,
@@ -1595,13 +1590,17 @@ mod tests {
     }
 
     #[test]
-    fn the_library_list_is_the_forks() {
+    fn the_library_list_is_the_forks_and_the_pinned_releases() {
         assert_eq!(LIBRARY_EXPORTS.len(), 14);
-        assert_eq!(LIBRARY_EXPORTS[0], "rav1g_abi_version");
-        assert!(
-            LIBRARY_EXPORTS
-                .iter()
-                .all(|name| name.starts_with("rav1g_"))
-        );
+        let pin = include_str!("../../../scripts/rav1g.json");
+        let pin: serde_json::Value = serde_json::from_str(pin).unwrap();
+        assert_eq!(pin["abi_version"], LIBRARY_ABI_VERSION);
+        // What the package's check looks for.
+        let check = include_str!("../../../scripts/rav1g-common.ps1");
+        assert!(check.contains(&format!("$Rav1gWrapperAbiVersion = {LIBRARY_ABI_VERSION}")));
+        let list = check.split_once("$Rav1gExports = @(").unwrap().1;
+        let list = list.split_once(')').unwrap().0;
+        let exports: Vec<_> = list.split('\'').skip(1).step_by(2).collect();
+        assert_eq!(exports, LIBRARY_EXPORTS);
     }
 }

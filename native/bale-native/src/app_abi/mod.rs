@@ -69,6 +69,7 @@ pub use self::overlays::key_of_page;
 pub use self::run::{
     app_power, direction_pressed, host_focus, key_beside, leave, off_screen, resized,
 };
+pub use self::window::tell_display;
 
 /// A reference of its own to the session, or a session of nobody for null.
 ///

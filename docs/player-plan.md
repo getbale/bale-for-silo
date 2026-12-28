@@ -76,7 +76,7 @@ Still to test with real library files: TrueHD/DTS passthrough to a receiver.
 
 The capability claims Bale sends the server must come from this kind of evidence, never from
 guesses. For hardware video, the hardware decoder's own report is that evidence: at launch Bale
-asks the D3D11 video device (`HardwareDecodeProbe`, the same walk `caps gpu` prints) for the
+asks the D3D11 video device (`native/bale-native/src/console/decoders.rs`, the same walk `caps gpu` prints) for the
 largest of 1080p, 4K and 8K each decoder profile accepts, and claims exactly that. Software
 decode and audio still need measured playback. `playtest` (debug only) checks actual playback,
 not just installed decoders.
@@ -1220,8 +1220,8 @@ It stays off in production until the owner verifies on an HDR TV. VP9 HDR motiva
 `default` removes the key; the debug wrapper logs `Bale compressed colour info: transfer=.. primaries=.. matrix=.. range=.. hdr=..` (source policy, not proof of display HDR).
 
 Display HDR is detected at runtime on the UI thread at each player start, not inferred from the
-developer's SDR display or installed codecs. `DisplayHdrOutput` reads the supported HDMI modes;
-`DisplayHdrPolicy` claims HDR10 if any non-stereo mode supports SMPTE ST 2084 (PQ). ST 2086
+developer's SDR display or installed codecs. `native/bale-native/src/console/display.rs` reads the supported HDMI modes;
+`display::hdr_of` claims HDR10 if any non-stereo mode supports SMPTE ST 2084 (PQ). ST 2086
 metadata support is recorded but is not required for that claim. A successful read reports
 `output.display.hdr_evidence = "exact"`, including an empty claim for a non-HDR display. A failed
 or unavailable/empty read reports `"unknown"` with empty HDR, so the server fails closed. Both production
@@ -1683,23 +1683,23 @@ Why: on a 1080p TV the 4K version costs several times the bandwidth, and on this
 server transcode as well, for a picture the TV can't show. The 1080p version of the same title
 plays directly. It is on by default with no switch yet; the toggle arrives with the 0.2.x Settings
 menu, so a cinephile who wants the highest-quality file every time can turn it off. Off leaves
-`DisplayVersionMatch.Current` null, which is exactly the official behaviour.
+the match (`evidence::VersionMatch`, C#'s `DisplayVersionMatch.Current`) empty, which is exactly the official behaviour.
 
 **Codec claims stay decoder-based.** The capabilities sent to the server say what the console can
 decode and never shrink to the display; the display's size lives only in this version choice. The
-choice reads the same production decode claims the player sends (`PlaybackClaims`), so the Detail
+choice reads the same production decode claims the player sends (`evidence::claims_of`), so the Detail
 readout names the file the player will ask for. The hardware claims follow the decoder probe, so
 on a Series console a 4K TV gets a title's 4K HEVC version and a 1080p TV its 1080p one. The
 debug-only claim overrides stay in `PlayerPage` and are not seen by the matching.
 
-`PlaybackClaims.RefreshVersionMatch` sets the match on the UI thread at launch, once the window
-is active, and again each time a Detail page opens, since the TV can change. The launch call also
+`native/bale-native/src/console/claims.rs` sets the match on the UI thread at launch, once the window
+is active, and again each time a Detail page opens, since the TV can change, and when Hardware Decoding is kept. The launch call also
 starts the decoder probe on a pool thread; the match is set when it finishes. The safe log is
 `version match: display=<height>p claims=<count>` or `version match: off (no display modes)`,
 written when it changes. This is separate from phase 6's display *mode* matching below, which
 switches the HDMI mode to fit the content and logs `display match:`.
 
-Core tests cover the rule and the claim bounds; the Xbox read has tests with an HDMI stand-in.
+Core tests cover the rule and the claim bounds; the Xbox read has tests with a made-up console (`console/tests`).
 **Not yet verified on the console.**
 
 ### What the server decided
@@ -1884,7 +1884,7 @@ The lifecycle audit found these ownership paths (code evidence, not a console he
 | Subtitle overlay / PGS | Overlay destruction already joined its worker and detached the swap chain. PGS windows are scoped CPU data; the overlay owns bitmap textures/queues. | Keep that destruction, detach the panel before worker GPU teardown, unbind resources and trim the private D3D11 device after its textures/views drop. |
 | NativeFrameDelivery | Debug-only: Dispose requests stop and joins up to 1 s; the worker destroys the native observer even if the join times out (with the frame log on, after a last drain and write). No sample survives its callback. An engine observer's clock is emptied when the engine session closes. | Unsubscribe/dispose before source Close and clear the mount's observer fields; a late worker owns its remaining cleanup. |
 | Grain | Each wrapper provider owns its `bale_grain_gpu` handle and frame textures. The zero-copy handles, heaps, landing textures and `ZeroCopyRuntime` were removed on 2026-11-27. | Normal wrapper Close destroys the grain handle; the trim after Close releases the driver's idle memory. Registries hold only Weak references. |
-| Other caches/devices | PlaybackSessions caches client/reporting services, not GPU objects. HardwareDecodeProbe caches only its report. Rust engine devices exist only during debug probes. Artwork keeps up to 48 decoded logos. | Trim short-lived probe devices before final release; drop the logo cache on background/suspend and player entry, including ignoring late cache insertions. Keep disk artwork and the OS-owned XAML compositor; `UiResidency` now clears decoded model/visible sources and Composition art/shadows on background and underneath the player (see `docs/ui-memory.md`). Release DisplayRequest and restore HDMI as before. |
+| Other caches/devices | PlaybackSessions caches client/reporting services, not GPU objects. The console's answers (`native/bale-native/src/console`) cache only reports. Rust engine devices exist only during debug probes. Artwork keeps up to 48 decoded logos. | Trim short-lived probe devices before final release; drop the logo cache on background/suspend and player entry, including ignoring late cache insertions. Keep disk artwork and the OS-owned XAML compositor; `UiResidency` now clears decoded model/visible sources and Composition art/shadows on background and underneath the player (see `docs/ui-memory.md`). Release DisplayRequest and restore HDMI as before. |
 
 `App.EnteredBackground` and `App.Suspending` take deferrals, release decoded UI sources/surfaces,
 shut down an on-screen player using the same idempotent path as `PlayerPage.OnSuspending`, then
@@ -2304,7 +2304,7 @@ title, "player: start" to picture for the second):
 2.9 s of the 4K film's first start went into the self-test of the stage that scales and tone maps: it drew with shaders the
 film never uses, and the driver compiles a shader at its first draw ([gpu-tone-map.md](gpu-tone-map.md#ownership-and-gpu-work)).
 What is left: 0.2 s for the stage's own two shaders, about 0.3 s more for the engine, the decoder and the FFmpeg stream than
-later on, and for a film from a server 0.25 s of first handshakes. AV1's programs are built while Home rests (`Rav1gPrewarm`);
+later on, and for a film from a server 0.25 s of first handshakes. AV1's programs are built while Home rests (`native/bale-native/src/console/rav1g.rs`);
 the rest could be prepared there too.
 
 ## Start budget (silo-apple `b9446d5d`), 2026-11-18
@@ -2752,7 +2752,7 @@ beside dav1d's 1080p60 entry with no bitrate bound, and promises the HDR AV1 ton
 matching counts the same entries, so a 4K display now prefers a 4K AV1 version within them.
 
 - **Library check (every build):** once per process, on the thread pool (first used by the launch's version match),
-  `Rav1gLibrary` checks rav1g.dll as the fork's loader will (`BaleRav1gExports`): packaged, loads (`NativeLibrary`),
+  `native/bale-native/src/console/rav1g.rs` checks rav1g.dll as the fork's loader will (`BaleRav1gExports`): packaged, loads (`LoadPackagedLibrary`),
   has the 12 exports the fork resolves and interface version 3 (`rav1g_abi_version`, a constant); then frees it, since
   the fork loads it again for its first stream. No D3D12 device is created, and consoles without measured software
   video (Xbox One, no AVX2), which claim no software AV1 at all, skip the load. The verdict is Rust's
@@ -2792,13 +2792,13 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   led to the feeder: bale.50 measured rate ~21.7/s against 23.976 with an empty queue, ~93 ms request-to-delivery,
   where rav1g alone takes ~15 ms a frame when kept fed.
 - **Prewarm (every build since 2026-11-26, owner; wrapper bale.48):** the fork's plain C export
-  `int bale_rav1g_prewarm(void)` from FFmpegInteropX.dll (`Rav1gPrewarm`, DllImport with ExactSpelling) creates rav1g's
+  `int bale_rav1g_prewarm(void)` from FFmpegInteropX.dll (`native/bale-native/src/console/rav1g.rs`) creates rav1g's
   process device and starts its ~99 pipeline compiles (about 6.5 s and 77 MiB on a Series X, 6 compile threads), so the
   first rav1g open does not do them itself (with 2 threads, inside the 45 s start budget). **First trigger: a resting
   Home** (owner, 2026-12-22; until then never on Home). Its rows have been on screen, and no button pressed anywhere in
-  the app, for two seconds (`landing_page/home.rs`, `RustAppPage.Rest.cs`, `UiCollection.LastInput`), and at least one title on it is AV1:
+  the app, for two seconds (`landing_page/home.rs`, `console/rest.rs`), and at least one title on it is AV1:
   the server names the codec of each title's best file with its card (`overlay_summary.video_codec`), so nothing extra is
-  asked for and a library without AV1 never pays (`Rav1gPolicy.PrewarmHome`, Rust `av1_decoder::prewarm_home`). It
+  asked for and a library without AV1 never pays (`av1_decoder::prewarm_home`). It
   prepares every pipeline state, since the title isn't chosen yet. It needs rav1g 0.9.0-alpha.4, whose threads build at
   the lowest priority and raise only the states a stream waits for. Measured on a Series X (2026-12-22): 2 UI calls over
   33 ms during the build, none over 100 (alpha.2: 21 and 1); a key press takes 177 ms at the 95th percentile (174
@@ -2809,7 +2809,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   bits 1.8), a 4K HDR10 one 0.95-0.99 s (without 2.0, alpha.4 3.1), and no frame is missed while the rest builds.
   **Second trigger: the Detail page**, for a title Home doesn't show or one opened before Home rested, when it shows a
   playable item whose selected or Auto version (the readout's `formatting::select_version`)
-  will play on rav1g. `Rav1gPolicy.PrewarmCandidate` (Rust `av1_decoder::prewarm_candidate`) decides it as a playback's
+  will play on rav1g. `av1_decoder::prewarm_candidate` decides it as a playback's
   claims and route would: the decoder is rav1g, software AV1 is claimed (a measured console), rav1g.dll is usable (the
   library check, awaited on the pool) and the AV1 claims admit the version (`formatting::decodes` over dav1d's 1080p60
   and rav1g's 2160p60 40 Mbps entries), so the server sends the original and its software AV1 route takes rav1g. A
@@ -2817,17 +2817,16 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   process-wide flag besides the fork's own idempotence, so a later Detail page costs one read), on the thread pool (the
   UI thread reads the flag and queues the rest), never while a player holds playback resources
   (`PlaybackResources.Lifetime.Active`: a rav1g playback's own open makes the device, and beside any other playback the
-  6 compile threads would only compete with it), never at app start (`Rav1gReleaseTests` scans every Xbox
-  source for callers), never with an unusable library. Debug builds pass the captured `av1-decoder` switch and
+  6 compile threads would only compete with it), never at app start (only `console/rest.rs` and the title page's request ask), never with an unusable library. Debug builds pass the captured `av1-decoder` switch and
   `av1-claim` (2160 carries rav1g's entry) and keep the switch's own trigger: `bale-debug.sh av1-decoder rav1g` asks at
-  once. Skipped when the pinned wrapper is older than bale.48 (`Rav1gPolicy.PrewarmSupported`) or rav1g.dll is not
+  once. Skipped when the pinned wrapper is older than bale.48 (`av1_decoder::prewarm_supported`) or rav1g.dll is not
   packaged; a missing export is caught. The log reads `player: rav1g prewarm started (return 0)`, `already started
   (return 1)` or `failed (could not start its thread) (return -1)`, then (debug FFmpeg log provider, installed at launch
   since 2026-11-28 so a Detail-page prewarm logs before any player opens) the fork's
   `ffmpeg: Bale rav1g: prewarm ready ms=N (device ms=D pipelines=S)` (wrapper bale.85+: N lasts until every pipeline
   state exists, S is the wait's status, 0 = OK; before bale.85 N stopped at device creation and missed the compiles). **Prepare bits (wrapper bale.86, rav1g 0.9.0-alpha.1, interface 4):** with a
   known bit depth the Detail page calls `bale_rav1g_prewarm_prepare(prepare)` instead, which compiles only the
-  version's states (rav1g.h `RAV1G_PREPARE_*`, `Rav1gPolicy.PrewarmPrepare` / Rust `av1_decoder::prewarm_prepare`):
+  version's states (rav1g.h `RAV1G_PREPARE_*`, `av1_decoder::prewarm_prepare`):
   `RAV1G_PREPARE_ONLY` (0x40000000) | bit depth (8-bit 1, more 2) | the display pass the route will run: PQ 8 / HLG 16
   on a known SDR display (none on an HDR one), SDR 4 when SDR is larger than the display mode or BT.2020 SDR is mapped
   for an SDR display. Film grain and super-resolution are not in the catalog; a stream that needs a state the prewarm
@@ -2865,7 +2864,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (buffer time, guard, device, frame delivery, media type, engine source) | `film/source.rs`, `film/playing.rs` | On the film's worker, before the engine opens |
   | `Close` of the source and of the item's `MediaSource` (MSS Closed → `Close(true)`) | `film/worker.rs`, in `film_order`'s order | Was the UI thread at stop/seek/replan, while a sample request may wait; now the film's worker, one film after another (`film_order/turns.rs`); the next mount and the page's shutdown (before the idle trim) await it for up to 5 s without blocking, then log and continue |
   | `CurrentVideoStream`, `CurrentAudioStream`, `CreateMediaPlaybackItem`, `PlaybackSession =`, `AddExternalSubtitleAsync`, `Dispose` in the `playtest-ffmpeg`, subtitle and engine probes | `DebugServer.Ffmpeg.cs`, `DebugServer.Subtitles.cs`, `DebugServer.Engine.cs` | Debug-server request threads (UI work hops through `OnFfmpegUiAsync`): they can delay that probe's reply, never the UI |
-  | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `Rav1gPrewarm` (a resting Home, the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
+  | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `native/bale-native/src/console/rav1g.rs` (a resting Home, the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
   | `MetadataTags`, `PlaybackItem`, `StartBuffering`, `ExtractThumbnail`, filter setters | none | Not called |
 
   Not on the lock: `VideoStreams`, `AudioStreams`, `SubtitleStreams` (read in MediaOpened) return the open-time lists.

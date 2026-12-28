@@ -1,0 +1,184 @@
+//! [`System`] on the Xbox.
+
+use bale_core::app_storage::{self, device};
+use bale_core::client_identity::DeviceFacts;
+use bale_core::evidence::VersionMatch;
+use bale_core::hardware::Report;
+use bale_core::models::DisplayMode;
+use ui::win::{UiThread, ms_since_process_start};
+use windows::ApplicationModel::Package;
+use windows::Foundation::TypedEventHandler;
+use windows::Media::Devices::MediaDevice;
+use windows::Security::ExchangeActiveSyncProvisioning::EasClientDeviceInformation;
+use windows::System::Profile::AnalyticsInfo;
+use windows::Win32::System::Threading::{
+    GetCurrentThread, IsProcessorFeaturePresent, PF_AVX2_INSTRUCTIONS_AVAILABLE, SetThreadPriority,
+    THREAD_PRIORITY_BELOW_NORMAL,
+};
+
+use super::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, System, display, libraries};
+
+/// The C# side of the app. The functions stay callable until the process ends.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct HostCalls {
+    /// A line for the log. From any thread.
+    pub log: Option<extern "C" fn(*const u8, usize)>,
+    /// 1 while a film is there, or on its way in or out. From any thread.
+    pub film_runs: Option<extern "C" fn() -> i32>,
+    /// The debug server's switches: bit 0 when rav1g is the AV1 decoder, bit 1 when the claims have its entry. From any thread;
+    /// null in a build without the server, where both are on.
+    pub av1: Option<extern "C" fn() -> i32>,
+    /// What Auto goes by now (`DisplayVersionMatch` as JSON), or null. On the UI thread.
+    pub display_match: Option<extern "C" fn(*const u8, usize)>,
+}
+
+const _: () = assert!(size_of::<HostCalls>() == 32);
+
+pub struct Windows {
+    ui: UiThread,
+    log: extern "C" fn(*const u8, usize),
+    film_runs: extern "C" fn() -> i32,
+    av1: Option<extern "C" fn() -> i32>,
+    display_match: extern "C" fn(*const u8, usize),
+}
+
+impl Windows {
+    /// None: a function is missing.
+    pub fn new(ui: UiThread, calls: HostCalls) -> Option<Self> {
+        Some(Self {
+            ui,
+            log: calls.log?,
+            film_runs: calls.film_runs?,
+            av1: calls.av1,
+            display_match: calls.display_match?,
+        })
+    }
+}
+
+impl System for Windows {
+    fn log(&self, line: &str) {
+        (self.log)(line.as_ptr(), line.len());
+    }
+
+    fn now_ms(&self) -> u64 {
+        ms_since_process_start() as u64
+    }
+
+    fn on_ui_thread(&self, work: Box<dyn FnOnce() + Send>) {
+        self.ui.post(work);
+    }
+
+    fn yield_to_others(&self) {
+        // SAFETY: the calling thread's own handle, which needs no closing. Without it the thread is as the others.
+        _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    }
+
+    fn film_runs(&self) -> bool {
+        (self.film_runs)() != 0
+    }
+
+    fn av1(&self) -> Av1Switches {
+        let bits = self.av1.map_or(3, |switches| switches());
+        Av1Switches {
+            uses_rav1g: bits & 1 != 0,
+            claims_rav1g: bits & 2 != 0,
+        }
+    }
+
+    fn decodes_only_4k_in_hardware(&self) -> bool {
+        device::hardware_decoding(app_storage::here()) == device::HARDWARE_ABOVE_1080P
+    }
+
+    fn show_match(&self, found: Option<&VersionMatch>) {
+        let json = found.and_then(|found| serde_json::to_vec(found).ok());
+        match json {
+            Some(json) => (self.display_match)(json.as_ptr(), json.len()),
+            None => (self.display_match)(std::ptr::null(), 0),
+        }
+    }
+
+    fn device_id(&self) -> Result<String, i32> {
+        device::device_id(app_storage::here()).map_err(|error| error.0)
+    }
+
+    fn avx2(&self) -> [bool; 2] {
+        // SAFETY: a question about the processor.
+        let windows = unsafe { IsProcessorFeaturePresent(PF_AVX2_INSTRUCTIONS_AVAILABLE) };
+        [is_x86_feature_detected!("avx2"), windows.as_bool()]
+    }
+
+    fn device_form(&self) -> Option<String> {
+        Some(AnalyticsInfo::DeviceForm().ok()?.to_string_lossy())
+    }
+
+    fn device(&self) -> Result<DeviceFacts, i32> {
+        device_facts().map_err(|error| error.code().0)
+    }
+
+    fn decoders(&self, trace: Option<&dyn Fn(u32, u32)>) -> Report {
+        libraries::decoders(trace)
+    }
+
+    fn stage_formats(&self) -> Option<u32> {
+        libraries::stage_formats()
+    }
+
+    fn compile_shader(&self, display_width: u32, is_sdr: bool, step: u32) -> i32 {
+        libraries::compile_shader(display_width, is_sdr, step)
+    }
+
+    fn sound_output(&self) -> i32 {
+        libraries::sound_output()
+    }
+
+    fn watch_sound_output(&self, changed: Box<dyn Fn() + Send + Sync>) -> Result<(), i32> {
+        let changed = TypedEventHandler::new(move |_, _| {
+            changed();
+            Ok(())
+        });
+        // It is watched until the app ends.
+        let watched = MediaDevice::DefaultAudioRenderDeviceChanged(&changed);
+        watched.map(drop).map_err(|error| error.code().0)
+    }
+
+    fn has_rav1g(&self) -> bool {
+        let folder = || Package::Current()?.InstalledLocation()?.Path();
+        folder().is_ok_and(|path| {
+            let path = std::path::PathBuf::from(path.to_os_string());
+            path.join("rav1g.dll").is_file()
+        })
+    }
+
+    fn look_at_rav1g(&self) -> Result<Rav1gLibrary, u32> {
+        libraries::look_at_rav1g()
+    }
+
+    fn warm_rav1g(&self, prepare: Option<u32>) -> Result<i32, Missing> {
+        libraries::warm_rav1g(prepare)
+    }
+
+    fn display_modes(&self) -> Option<Vec<DisplayMode>> {
+        display::modes()
+    }
+
+    fn display_mode(&self) -> Result<Option<CurrentMode>, i32> {
+        display::mode()
+    }
+
+    fn is_display_hdr(&self) -> Option<bool> {
+        display::is_hdr()
+    }
+}
+
+fn device_facts() -> windows_core::Result<DeviceFacts> {
+    let device = EasClientDeviceInformation::new()?;
+    let version = Package::Current()?.Id()?.Version()?;
+    Ok(DeviceFacts {
+        is_xbox: AnalyticsInfo::VersionInfo()?.DeviceFamily()? == "Windows.Xbox",
+        // The console's own name: Settings › System › Console info.
+        friendly_name: device.FriendlyName()?.to_string_lossy(),
+        product_name: device.SystemProductName()?.to_string_lossy(),
+        version: [version.Major, version.Minor, version.Build],
+    })
+}

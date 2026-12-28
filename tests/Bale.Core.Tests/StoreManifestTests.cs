@@ -97,12 +97,9 @@ public sealed class StoreManifestTests
     {
         // silo-server stores the channel verbatim and leaves "release" out of its labels (docs/settings-api.md); the official
         // clients send "release" from their stores.
-        var source = Read("DeviceIdentity.cs.txt");
-        Assert.Contains("internal const string Channel = \"sideload\";", source);
-        var release = Rav1gReleaseTests.Release("DeviceIdentity.cs.txt");
-        Assert.Contains("internal const string Channel = \"release\";", release);
-        Assert.DoesNotContain("sideload\";", release);
-        Assert.Contains("ClientChannel: Channel,", release);
+        // Which name each kind of build has: native/bale-core/src/client_identity.rs. The DLL's kind is the package's (ci.yml).
+        Assert.Contains("ClientIdentity::of(\n            &facts,\n            id,\n            cfg!(feature = \"debug-probes\"),", Read("console-identity.rs.txt"));
+        Assert.Contains("if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--features', 'debug-probes') }", Read("ci.yml.txt"));
     }
 
     private static readonly (XNamespace, string)[] StoreCapabilities =

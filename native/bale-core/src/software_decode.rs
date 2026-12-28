@@ -412,10 +412,10 @@ pub fn software_video_supported(avx2: bool, device_form: Option<&str>) -> bool {
 /// The capability lists a device filter rewrites.
 #[derive(Deserialize)]
 pub struct DeviceLists {
-    video_codecs: Vec<String>,
-    video_decode: Vec<crate::models::VideoDecode>,
-    audio_decode_codecs: Vec<String>,
-    containers: Vec<String>,
+    pub video_codecs: Vec<String>,
+    pub video_decode: Vec<crate::models::VideoDecode>,
+    pub audio_decode_codecs: Vec<String>,
+    pub containers: Vec<String>,
 }
 
 /// What survives a filter. `video_decode` holds the indices of the kept entries, in order.
@@ -423,8 +423,8 @@ pub struct DeviceLists {
 /// mapping, progressive).
 #[derive(Serialize, Debug, PartialEq)]
 pub struct FilteredDevice {
-    video_codecs: Vec<String>,
-    video_decode: Vec<usize>,
+    pub video_codecs: Vec<String>,
+    pub video_decode: Vec<usize>,
     audio_decode_codecs: Vec<String>,
     containers: Vec<String>,
     drop_ffmpeg_executors: bool,
@@ -448,9 +448,9 @@ pub enum DeviceFilter {
 
 #[derive(Deserialize)]
 pub struct FilterDeviceArgs {
-    device: DeviceLists,
+    pub device: DeviceLists,
     #[serde(flatten)]
-    filter: DeviceFilter,
+    pub filter: DeviceFilter,
 }
 
 pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
@@ -569,6 +569,31 @@ pub fn video_decoders_allowed(args: VideoDecodersArgs) -> bool {
 #[cfg(test)]
 mod tests {
     use super::normalize_codec;
+
+    #[test]
+    fn only_a_console_with_avx2_that_is_no_xbox_one_decodes_in_software() {
+        for (avx2, form, expected) in [
+            (true, Some("Xbox Series X"), true),
+            (true, Some("Xbox Series S"), true),
+            (true, Some("Xbox Series X DevKit"), true),
+            // An unknown one keeps the claim.
+            (true, None, true),
+            (true, Some(""), true),
+            (true, Some("Unknown"), true),
+            (true, Some("Xbox One"), false),
+            (true, Some("Xbox One S"), false),
+            (true, Some("Xbox One X"), false),
+            (true, Some(" xbox one x devkit"), false),
+            (false, Some("Xbox Series X"), false),
+            (false, None, false),
+        ] {
+            assert_eq!(
+                super::software_video_supported(avx2, form),
+                expected,
+                "{form:?}"
+            );
+        }
+    }
 
     #[test]
     fn software_av1_claim_needs_no_zero_copy_capability() {

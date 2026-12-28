@@ -13,25 +13,11 @@ public static class ConsoleToneMapPolicy
         BaleCoreNative.Call("tone_map.has_hdr_output", hdr, BaleCoreJson.Default.HdrCapabilities, BaleCoreJson.Default.Boolean);
 
     /// <summary>
-    /// bale.29 adds HLG eligibility; earlier stages only promised PQ. Keep the whole production
-    /// claim behind that revision and a runtime ABI/export check in the Xbox app.
-    /// </summary>
-    public static bool WrapperSupported(string version) =>
-        BaleCoreNative.Call("tone_map.wrapper_supported", version, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);
-
-    /// <summary>
     /// bale.80 runs the stage on FFmpeg software frames too (tone map, downscale, output depth, white nits), through a
     /// staged D3D11 upload (docs/software-decode.md phase B).
     /// </summary>
     public static bool SoftwareStageWrapperSupported(string version) =>
         BaleCoreNative.Call("tone_map.software_stage_wrapper_supported", version, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);
-
-    /// <summary>
-    /// bale.147 hands the stage outputs its compute pass can write (D3D11_BIND_UNORDERED_ACCESS; docs/gpu-tone-map.md,
-    /// "The compute pass"); older wrappers' films are drawn by the pixel passes.
-    /// </summary>
-    public static bool ComputePassWrapperSupported(string version) =>
-        BaleCoreNative.Call("tone_map.compute_pass_wrapper_supported", version, BaleCoreJson.Default.String, BaleCoreJson.Default.Boolean);
 
     /// <summary>
     /// Protect even unexpected HDR video the server did not re-encode (the original file or the forward-only

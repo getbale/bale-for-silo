@@ -149,6 +149,9 @@
 //! film fills. What a film and the player's controls do by themselves has no export any more: `bale_video_output_guard_*`,
 //! `bale_core_delivery_*`, `bale_core_trace_*`, `bale_core_hold_scan_*`, `bale_core_remote_key_action`,
 //! `bale_core_chapters_target`, and of `bale_core_smoothness_*` all but `_create`, `_read` and `_destroy`.
+//! ABI 114: what this console decodes, shows and passes on as sound, and what the app is to a server, is found out here
+//! (`console_abi.rs`: `bale_console_*`). The window needn't ask for it any more, and `bale_app_window_pressed` says that a key
+//! goes down.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -157,6 +160,8 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
+#[cfg(any(windows, test))]
+mod console;
 #[cfg(any(windows, test))]
 mod film;
 #[cfg(any(windows, test))]

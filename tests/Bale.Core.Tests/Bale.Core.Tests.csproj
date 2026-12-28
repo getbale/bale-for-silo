@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <None Include="../../native/bale-app/tests/data/*.json" Link="AppData/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../native/bale-native/tests/data/console.json" Link="AppData/console.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -118,7 +119,6 @@
     <None Include="../../src/Bale.Xbox/Services/DebugProcessCpu.cs" Link="DebugProcessCpu.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/NativeFrameDelivery.cs" Link="NativeFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugFfmpegPlayback.cs" Link="DebugFfmpegPlayback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/DolbyOutputProbe.cs" Link="DolbyOutputProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/FfmpegLogging.cs" Link="FfmpegLogging.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegLogFilter.cs" Link="DebugFfmpegLogFilter.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugFfmpegSource.cs" Link="DebugFfmpegSource.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -148,12 +148,10 @@
     <None Include="../../tools/Bale.Cli/Program.cs" Link="CliProgram.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Capabilities.cs" Link="DebugServer.Capabilities.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.cs" Link="DebugServer.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/Rav1gPrewarm.cs" Link="Rav1gPrewarm.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every Xbox source, for Rav1gReleaseTests and XamlStartupSafetyTests. -->
     <None Include="../../src/Bale.Xbox/**/*.cs" Exclude="../../src/Bale.Xbox/obj/**;../../src/Bale.Xbox/bin/**" LinkBase="xbox-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../src/Bale.Xbox/**/*.xaml" Exclude="../../src/Bale.Xbox/obj/**;../../src/Bale.Xbox/bin/**" LinkBase="xbox-xaml" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <!-- rav1g in release builds (Rav1gReleaseTests): the library check, the guard and the switches as text, the pin and its scripts. -->
-    <None Include="../../src/Bale.Xbox/Services/Rav1gLibrary.cs" Link="Rav1gLibrary.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugAv1DecoderSwitch.cs" Link="DebugAv1DecoderSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/rav1g.json" Link="rav1g.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/rav1g-common.ps1" Link="rav1g-common.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -182,13 +180,12 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugDisplayMatch.cs" Link="DebugDisplayMatch.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugDisplayMatch.cs" Link="DebugDisplayMatch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/PlaybackClaims.cs" Link="PlaybackClaims.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/HardwareDecodeProbe.cs" Link="HardwareDecodeProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFrameLogSwitch.cs" Link="DebugFrameLogSwitch.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugFrameLogSwitch.cs" Link="DebugFrameLogSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFrameLog.cs" Link="DebugFrameLog.cs" />
     <None Include="../../scripts/xbox-logs.sh" Link="xbox-logs.sh" CopyToOutputDirectory="PreserveNewest" />
     <!-- Store readiness (StoreManifestTests): the client channel per build and the CsWinRT check's explicit debug build. -->
-    <None Include="../../src/Bale.Xbox/Services/DeviceIdentity.cs" Link="DeviceIdentity.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../native/bale-native/src/console/identity.rs" Link="console-identity.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/check-cswinrt.sh" Link="check-cswinrt.sh" CopyToOutputDirectory="PreserveNewest" />
     <!-- CI's Store checks (StorePackageCheckTests): the production package check and the WACK runner. -->
     <None Include="../../scripts/check-production-package.ps1" Link="check-production-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />

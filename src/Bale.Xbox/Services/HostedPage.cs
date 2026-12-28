@@ -76,7 +76,6 @@ internal sealed partial class HostedPage
     internal void Close()
     {
         _wasLeft = true;
-        _rest?.Stop();
         _headStart = null;
     }
 
@@ -158,14 +157,8 @@ internal sealed partial class HostedPage
             case "preserve":
                 _library?.SetPreserve(Is(request, "on"), request.GetProperty("filter").GetRawText());
                 return true;
-            case "prepare_at_rest":
-                PrepareAtRest(request);
-                return true;
             case "day":
                 Page.TellDay(Text(request, "time")!);
-                return true;
-            case "warm_decoder":
-                WarmDecoder(Text(request, "content_id")!, Text(request, "file"));
                 return true;
             default:
                 return false;

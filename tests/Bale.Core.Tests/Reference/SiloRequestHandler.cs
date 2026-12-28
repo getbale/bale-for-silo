@@ -30,8 +30,8 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         var profile = request.GetRequestOption<ActingProfileOption>()?.Profile;
         profile?.CheckCurrent();
         // Bale's name in place of Kiota's own.
-        if (headers.Remove("User-Agent")) headers.TryAddWithoutValidation("User-Agent", SiloRequestHeaders.UserAgent(_identity));
-        foreach (var (name, value) in SiloRequestHeaders.Device(_identity)) headers.TryAddWithoutValidation(name, value);
+        if (headers.Remove("User-Agent")) headers.TryAddWithoutValidation("User-Agent", UserAgent(_identity));
+        foreach (var (name, value) in SiloRequestHeaders.All(_identity).Skip(1)) headers.TryAddWithoutValidation(name, value);
 
         // Kiota asks only for application/problem+json on calls that answer 204 with no body (watchlist,
         // favorites, watched). Silo refuses that with 406, so also accept application/json.
@@ -98,6 +98,9 @@ internal sealed class SiloRequestHandler : DelegatingHandler
         // never a refresh loop or a page's guess that otherwise valid credentials must be deleted.
         return await base.SendAsync(retry, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Bale's own, the first of its headers.</summary>
+    internal static string UserAgent(ClientIdentity identity) => SiloRequestHeaders.All(identity)[0].Value;
 
     private static void SetCredentials(HttpRequestHeaders headers, RequestCredentials credentials, ActingProfile? profile)
     {

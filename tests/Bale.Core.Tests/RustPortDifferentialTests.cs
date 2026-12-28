@@ -78,11 +78,6 @@ public class RustPortDifferentialTests
             Assert.Equal(Reference.ConsoleToneMapPolicy.CanManage(version, device), ManagesDynamicRange(version, device));
             Assert.Equal(Reference.ConsoleToneMapPolicy.HasHdrOutput(device.Hdr), ConsoleToneMapPolicy.HasHdrOutput(device.Hdr));
         }
-        foreach (var wrapper in new[] { "2.1.0-bale.29", "2.1.0-bale.28", "2.1.0-bale.100", "2.1.0-bale.", "2.1.0-bale.+30",
-                     "2.1.0-bale. 30", "2.1.0-bale.99999999999", "2.1.0-bale.٣٠", "2.1.0-BALE.30", "" })
-        {
-            Assert.Equal(Reference.ConsoleToneMapPolicy.WrapperSupported(wrapper), ConsoleToneMapPolicy.WrapperSupported(wrapper));
-        }
     }
 
     [Fact]
@@ -100,37 +95,6 @@ public class RustPortDifferentialTests
             // PickMode changed rules on 2026-11-17 (whole multiples only); DisplayMatchPolicyTests cover it.
             _ = (width, height, rate, hdr);
             Assert.Equal(Reference.DisplayHdrPolicy.PickHdr10Mode(current, modes), DisplayHdrPolicy.PickHdr10Mode(current, modes));
-            var read = random.Next(4) != 0;
-            var (expectedHdr, expectedEvidence) = Reference.DisplayHdrPolicy.FromModes(read, modes);
-            var (actualHdr, actualEvidence) = DisplayHdrPolicy.FromModes(read, modes);
-            Assert.Equal((expectedHdr.Hdr10, expectedHdr.Hdr10Plus, expectedHdr.Hlg, expectedHdr.DolbyVisionProfiles.Count, expectedEvidence),
-                (actualHdr.Hdr10, actualHdr.Hdr10Plus, actualHdr.Hlg, actualHdr.DolbyVisionProfiles.Count, actualEvidence));
-        }
-    }
-
-    [Fact]
-    public void DecoderProbeFoldingMatches()
-    {
-        var random = new Random(5);
-        Guid[] profiles =
-        [
-            HardwareDecodeLimits.H264Profile, HardwareDecodeLimits.HevcMainProfile, HardwareDecodeLimits.HevcMain10Profile,
-            HardwareDecodeLimits.Vp9Profile0Profile, HardwareDecodeLimits.Vp9Profile2Profile, HardwareDecodeLimits.Vc1Profile,
-            HardwareDecodeLimits.Mpeg2Profile, Guid.Empty, new("6f3ec719-3735-42cc-8063-65cc3cb36616"),
-        ];
-        foreach (var profile in profiles)
-        {
-            Assert.Equal(Reference.HardwareDecodeLimits.ProfileName(profile), HardwareDecodeLimits.ProfileName(profile));
-        }
-        for (var run = 0; run < Runs; run++)
-        {
-            var accepted = Enumerable.Range(0, random.Next(12)).Select(_ => (Pick(random, profiles),
-                Pick(random, new[] { HardwareDecodeLimits.Nv12, HardwareDecodeLimits.P010, 87 }),
-                Pick(random, new[] { 0, -1, 1280, 1920, 3840, 4096, 7680 }), Pick(random, new[] { 0, 720, 1080, 2160, 4320 }))).ToArray();
-            var expected = Reference.HardwareDecodeLimits.FromAcceptedSizes(accepted);
-            var actual = HardwareDecodeLimits.FromAcceptedSizes(accepted);
-            Assert.Equal((expected.H264, expected.HevcMain, expected.HevcMain10, expected.Vp9Profile0, expected.Vp9Profile2, expected.Vc1, expected.Mpeg2),
-                (actual.H264, actual.HevcMain, actual.HevcMain10, actual.Vp9Profile0, actual.Vp9Profile2, actual.Vc1, actual.Mpeg2));
         }
     }
 
@@ -142,15 +106,6 @@ public class RustPortDifferentialTests
         Assert.Equal(Reference.SoftwareDecodePolicy.SystemVideoCodecs, SoftwareDecodePolicy.SystemVideoCodecs);
         Assert.Equal(Reference.SoftwareDecodePolicy.DemuxedVideoCodecs, SoftwareDecodePolicy.DemuxedVideoCodecs);
         Assert.Equal(Reference.SoftwareDecodePolicy.SystemAudioCodecs, SoftwareDecodePolicy.SystemAudioCodecs);
-        foreach (var form in new[] { null, "", "Xbox One", " xbox one x", "XBOX ONE S", "Xbox Series X", "Xbox", "Windows.Xbox" })
-        {
-            foreach (var avx2 in new[] { true, false })
-            {
-                Assert.Equal(Reference.SoftwareDecodePolicy.SoftwareVideoSupported(avx2, form),
-                    SoftwareDecodePolicy.SoftwareVideoSupported(avx2, form));
-            }
-        }
-
     }
 
     [Fact]

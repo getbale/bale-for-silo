@@ -32,138 +32,6 @@ public class DisplayHdrOutputTests : IDisposable
     }
 
     [Fact]
-    public void OutputDepthReadsTheCurrentModeInsteadOfTheSupportedModes()
-    {
-        _hdmi.Current = new() { BitsPerPixel = 24 };
-        _hdmi.ReadModes = () => [new() { BitsPerPixel = 30 }];
-        Assert.Equal(24, DisplayHdrOutput.CurrentBitsPerPixel());
-        _hdmi.Current = new() { BitsPerPixel = 30 };
-        Assert.Equal(30, DisplayHdrOutput.CurrentBitsPerPixel());
-        Assert.Equal(0, _hdmi.Switches);
-        Assert.Empty(Log.Messages);
-    }
-
-    [Theory]
-    [InlineData("view")]
-    [InlineData("mode")]
-    [InlineData("throws")]
-    public void MissingOrFailedCurrentModeReadsGiveUnknownDepth(string failure)
-    {
-        if (failure == "view") HdmiDisplayInformation.ForCurrentView = () => null;
-        if (failure == "mode") _hdmi.Current = null;
-        if (failure == "throws") HdmiDisplayInformation.ForCurrentView = () => throw new InvalidOperationException("private diagnostic");
-        Assert.Null(DisplayHdrOutput.CurrentBitsPerPixel());
-        Assert.Empty(Log.Messages);
-    }
-
-    [Fact]
-    public void TheFactsAreTheCurrentModesSizeAndWhetherTheDisplayIsSdr()
-    {
-        _hdmi.ReadModes = () => [];
-        _hdmi.Current = new() { ResolutionWidthInRawPixels = 3840, ResolutionHeightInRawPixels = 2160 };
-        Assert.Equal((3840, 2160, true), DisplayHdrOutput.CurrentFacts());
-        _hdmi.Current = null;
-        Assert.Equal((0, 0, true), DisplayHdrOutput.CurrentFacts());
-        Assert.Equal(0, _hdmi.Switches);
-    }
-
-    [Fact]
-    public void DetectionReportsTheConnectedDisplayWithoutChangingIt()
-    {
-        var capabilities = DisplayHdrOutput.DetectCapabilities();
-        Assert.True(capabilities.Hdr.Hdr10);
-        Assert.Equal("exact", capabilities.DisplayHdrEvidence);
-        Assert.Equal(0, _hdmi.Switches);
-        Assert.Equal(0, _hdmi.Restores);
-        Assert.Equal("display HDR: read=True modes=2 pq=1 metadata=1 stereo=0 hdr10=True", Assert.Single(Log.Messages));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void UnavailableOrThrowingReadIsUnknownAndNeverLogsTheException(bool throws)
-    {
-        HdmiDisplayInformation.ForCurrentView = () => throws ? throw new InvalidOperationException("private diagnostic") : null;
-        var capabilities = DisplayHdrOutput.DetectCapabilities();
-        Assert.False(capabilities.Hdr.Hdr10);
-        Assert.Equal("unknown", capabilities.DisplayHdrEvidence);
-        Assert.Equal("display HDR: read=False modes=0 pq=0 metadata=0 stereo=0 hdr10=False", Assert.Single(Log.Messages));
-    }
-
-    [Fact]
-    public void EmptyModesDoNotEstablishAnSdrDisplayForToneMapping()
-    {
-        _hdmi.ReadModes = () => [];
-        var capabilities = DisplayHdrOutput.DetectCapabilities();
-        Assert.False(capabilities.Hdr.Hdr10);
-        Assert.Equal("unknown", capabilities.DisplayHdrEvidence);
-    }
-
-    [Fact]
-    public void EnumerationFailureDiscardsTheDisplayClaim()
-    {
-        _hdmi.ReadModes = () => throw new InvalidOperationException("private diagnostic");
-        var capabilities = DisplayHdrOutput.DetectCapabilities();
-        Assert.False(capabilities.Hdr.Hdr10);
-        Assert.Equal("unknown", capabilities.DisplayHdrEvidence);
-        Assert.DoesNotContain(Log.Messages, message => message.Contains("private diagnostic", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void VersionMatchReadsTheLargestSupportedModeWithoutChangingTheDisplay()
-    {
-        var claims = ConsoleEvidence.Default.VideoDecode;
-        Assert.Equal(1080, DisplayHdrOutput.DetectVersionMatch(claims)?.DisplayMaxHeight);
-        _hdmi.ReadModes = () => [new(), new() { ResolutionWidthInRawPixels = 3840, ResolutionHeightInRawPixels = 2160 },
-            new() { ResolutionWidthInRawPixels = 1280, ResolutionHeightInRawPixels = 720 }];
-        var match = DisplayHdrOutput.DetectVersionMatch(claims);
-        Assert.Equal(2160, match?.DisplayMaxHeight);
-        Assert.Same(claims, match?.VideoDecode);
-        Assert.Equal(0, _hdmi.Switches);
-        Assert.Equal(0, _hdmi.Restores);
-        Assert.Empty(Log.Messages);
-    }
-
-    [Theory]
-    [InlineData("unavailable")]
-    [InlineData("throws")]
-    [InlineData("enumeration")]
-    [InlineData("empty")]
-    public void UnreadableOrMissingModesGiveNoVersionMatch(string failure)
-    {
-        if (failure == "unavailable") HdmiDisplayInformation.ForCurrentView = () => null;
-        if (failure == "throws") HdmiDisplayInformation.ForCurrentView = () => throw new InvalidOperationException("private diagnostic");
-        if (failure == "enumeration") _hdmi.ReadModes = () => throw new InvalidOperationException("private diagnostic");
-        if (failure == "empty") _hdmi.ReadModes = () => [];
-        Assert.Null(DisplayHdrOutput.DetectVersionMatch(ConsoleEvidence.Default.VideoDecode));
-        Assert.Empty(Log.Messages);
-    }
-
-    [Fact]
-    public void ThePlayerAndDisplayMatchingShareTheProductionClaims()
-    {
-        static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
-        var claims = Read("PlaybackClaims.cs.txt");
-        // Debug claim overrides stay in the player; the readout matches against production claims.
-        Assert.DoesNotContain("DEBUG_SERVER", claims);
-        Assert.Equal(2, claims.Split("SoftwareDecodePolicy.ForSoftwareVideo(").Length - 1);
-        Assert.Contains("private static bool SoftwareVideo() => DeviceIdentity.SoftwareVideoSupported;", claims);
-        Assert.DoesNotContain("ZeroCopyRuntime.Register()", claims);
-        Assert.Contains("DisplayVersionMatch.Current = match;", claims);
-        Assert.DoesNotContain("ex.Message", claims);
-        var player = Read("PlayerPage.cs.txt");
-        Assert.Contains("var capabilities = await DetectClaimsAsync(attempt);", player);
-        Assert.DoesNotContain("ZeroCopyRuntime.Register()", player);
-        Assert.DoesNotContain("DisplayVersionMatch", player);
-        // Set once the window is active, then again before a title's page picks a version (HostedPageWiringTests).
-        var app = Read("App.cs.txt");
-        Assert.True(app.IndexOf("Window.Current.Activate();", StringComparison.Ordinal)
-            < app.IndexOf("PlaybackClaims.RefreshVersionMatch();", StringComparison.Ordinal));
-        // A page that opened before the console's decoders were known hears of it.
-        Assert.Contains("PagesWindow.PageOnScreen?.Page.TellDisplay(DisplayVersionMatch.Current);", claims);
-    }
-
-    [Fact]
     public async Task SwitchUsesAnEnumeratedPqModeAndRestoreIsIdempotent()
     {
         var output = new DisplayHdrOutput();
@@ -193,13 +61,15 @@ public class DisplayHdrOutputTests : IDisposable
     [Fact]
     public async Task MountRechecksModesRatherThanUsingAStaleStartSnapshot()
     {
-        Assert.True(DisplayHdrOutput.DetectCapabilities().Hdr.Hdr10);
-        _hdmi.ReadModes = () => [new(), new() { IsSmpte2084Supported = true, StereoEnabled = true }];
+        // The display takes HDR10 when the film starts, and no longer when it opens.
         var output = new DisplayHdrOutput();
+        Assert.True(await output.TryEnableHdr10Async());
+        await output.RestoreAsync();
+        _hdmi.ReadModes = () => [new(), new() { IsSmpte2084Supported = true, StereoEnabled = true }];
         Assert.False(await output.TryEnableHdr10Async());
         await output.RestoreAsync();
-        Assert.Equal(0, _hdmi.Switches);
-        Assert.Equal(0, _hdmi.Restores);
+        Assert.Equal(1, _hdmi.Switches);
+        Assert.Equal(1, _hdmi.Restores);
     }
 
     [Fact]
@@ -373,22 +243,6 @@ public class DisplayHdrOutputTests : IDisposable
         Assert.True(await new DisplayHdrOutput().TryMatchContentAsync(plan));
         Assert.Equal(0, _hdmi.Switches);
         Assert.Equal("display match: skipped (unknown video size)", Assert.Single(Log.Messages));
-    }
-
-    [Theory]
-    [InlineData(false, "SDR")]
-    [InlineData(true, "HDR")]
-    public void DisplayStatsReadCurrentTimingAndActiveHdrRatherThanPqSupport(bool hdr, string expected)
-    {
-        _hdmi.Current = new() { RefreshRate = 59.94, IsSmpte2084Supported = true };
-        DisplayInformation.ReadColor = () => new() { CurrentAdvancedColorKind = hdr
-            ? AdvancedColorKind.HighDynamicRange : AdvancedColorKind.StandardDynamicRange };
-        Assert.Equal("1920x1080@59.94Hz · " + expected, DisplayHdrOutput.CurrentModeText());
-        DisplayInformation.ReadColor = () => throw new InvalidOperationException("private diagnostic");
-        Assert.Equal("1920x1080@59.94Hz · HDR/SDR unavailable", DisplayHdrOutput.CurrentModeText());
-        HdmiDisplayInformation.ForCurrentView = () => null;
-        Assert.Equal("unavailable", DisplayHdrOutput.CurrentModeText());
-        Assert.Empty(Log.Messages);
     }
 
     private static PlaybackPlan Plan(double? fps, bool hdr = false) => new()

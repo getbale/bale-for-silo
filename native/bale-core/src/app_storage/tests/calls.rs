@@ -30,11 +30,6 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
             json!(true),
         ),
         (of("sdr_white_nits", json!({})), json!(100), json!(150)),
-        (
-            of("hardware_decoding", json!({})),
-            json!("on"),
-            json!("above_1080p"),
-        ),
         (of("calendar_filter", json!({})), json!(null), json!("all")),
         (of("server_accent", server), json!(null), json!("#102030")),
         (
@@ -85,11 +80,21 @@ fn every_setting_can_be_read_and_written_by_what_it_is() {
         );
     }
     let all = settings.all().unwrap();
-    assert_eq!(all.len(), 11);
+    assert_eq!(all.len(), 10);
     assert!(
         all.iter()
             .all(|(name, _)| names::of_setting(name).is_some())
     );
+}
+
+#[test]
+fn what_rust_keeps_itself_is_only_read() {
+    let (stores, settings, _) = new_device();
+    let of = json!({ "setting": "hardware_decoding" });
+    assert_eq!(ask(&stores, "storage.read_setting", of), Ok(json!("on")));
+    let write = json!({ "setting": "hardware_decoding", "value": "above_1080p" });
+    assert!(ask(&stores, "storage.write_setting", write).is_err());
+    assert!(settings.all().unwrap().is_empty());
 }
 
 #[test]

@@ -15,9 +15,6 @@ use crate::navigation::target::{Needs, Target};
 pub enum Ask<'a> {
     /// Do something for the way between the pages: [`Answer`](crate::navigation::host::Answer).
     Call(Call),
-    /// What a server gets to know of this Xbox: [`SignInDevice`](crate::host::SignInDevice). Asked once, before anything goes to
-    /// a server.
-    Device,
     /// The open login or its profile is another one, or there is none any more. The host has it from the session, and its player
     /// goes by it from now on.
     Session,
@@ -35,15 +32,11 @@ pub enum Ask<'a> {
         request: &'a Request,
     },
     /// The page is not on screen any more: nothing is to be told to it, nor watched for it.
-    Closed {
-        page: u64,
-    },
+    Closed { page: u64 },
     /// The element that has the pages takes the window's focus.
     TakeFocus,
     /// A screen reader is to find this in that element.
-    Reads {
-        whose: Holder,
-    },
+    Reads { whose: Holder },
     /// The player that was made ready opens over the pages. The host says when it is there to be seen.
     PlayerComes,
     /// The player on screen ends now, whatever it does: something else takes its place.
@@ -54,29 +47,17 @@ pub enum Ask<'a> {
     PlayerBack,
     /// Nothing of this page can be drawn, not even that it can't: the host has to say so, with a Retry, until the page is
     /// closed. None: it isn't about one page.
-    CannotDraw {
-        page: Option<u64>,
-    },
+    CannotDraw { page: Option<u64> },
     /// The fade that was going on is over.
     Settled,
     /// Leaving Bale and coming back ([`Step`](crate::coming_back::Step)): the player closes. The host says when it has, as [`Event`](crate::coming_back::Event).
-    ClosePlayer {
-        leave: u64,
-    },
+    ClosePlayer { leave: u64 },
     /// The host frees what the last film left in its own memory, and says when it has, after `wait_ms` at the latest.
-    Collect {
-        leave: u64,
-        wait_ms: u64,
-    },
+    Collect { leave: u64, wait_ms: u64 },
     /// The graphics devices that nobody uses go.
-    ReleaseIdle {
-        why: Why,
-    },
+    ReleaseIdle { why: Why },
     /// The system needn't wait for this leave any longer.
-    Left {
-        leave: u64,
-    },
-    ReadAudioOutput,
+    Left { leave: u64 },
     /// A player that was closed goes back to its page.
     PlayerGoesBack,
     /// What the system says of the network now: [`Network`](bale_core::connection_speed::Network).
@@ -86,9 +67,7 @@ pub enum Ask<'a> {
     /// The player's settings are read again: a start says whether the server's learned limit counts.
     ReadPlaybackSettings,
     /// The day of this moment, in Unix seconds, on the viewer's calendar: [`LocalDay`].
-    LocalDay {
-        time: i64,
-    },
+    LocalDay { time: i64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -190,7 +169,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::host::SignInDevice;
     use crate::navigation::target::Title;
     use crate::sign_in_page::Opens;
 
@@ -323,7 +301,6 @@ mod tests {
                 &Target::who_is_watching(false, Some("sam".into())),
             )),
             Ask::Attach(Wanted::of(6, &Target::sign_in(Opens::Address, false))),
-            Ask::Device,
             Ask::Session,
             Ask::Request {
                 page: 4,
@@ -347,7 +324,6 @@ mod tests {
             },
             Ask::ReleaseIdle { why: Why::Suspend },
             Ask::Left { leave: 1 },
-            Ask::ReadAudioOutput,
             Ask::PlayerGoesBack,
             Ask::Network,
             Ask::Connection(&Known::default()),
@@ -366,12 +342,6 @@ mod tests {
         assert_eq!(network, expected);
         let day: LocalDay = serde_json::from_value(samples["local_day"].clone()).unwrap();
         assert_eq!((day.month, day.day), (10, 18));
-        let device: SignInDevice = serde_json::from_value(samples["device"].clone()).unwrap();
-        let texts = (device.name.as_str(), device.platform.as_str());
-        assert_eq!(texts, ("Living Room", "xbox"));
-        assert_eq!(device.headers.len(), 10);
-        let header = ("X-Silo-Client".to_owned(), "Bale".to_owned());
-        assert_eq!(device.headers[5], header);
     }
 
     #[test]

@@ -9,8 +9,6 @@ namespace Bale.Core.Settings;
 /// </summary>
 public static class StoredSettings
 {
-    public static string DeviceId => Text(new("device_id"))!;
-
     /// <summary>The device-wide choice survives sign-out, as in ProfileLaunchPreferences.kt; a new TV asks.</summary>
     public static bool OpensLastProfile
     {
@@ -32,11 +30,7 @@ public static class StoredSettings
     }
 
     /// <summary><see cref="HardwareDecoding"/>; On when the stored value can't be read or isn't one.</summary>
-    public static string HardwareDecodingMode
-    {
-        get => Text(new("hardware_decoding"))!;
-        set => Write(new("hardware_decoding"), value);
-    }
+    public static string HardwareDecodingMode => Text(new("hardware_decoding"))!;
 
     /// <summary>CalendarViewModel remembers the Following / Trending / All view across launches.</summary>
     public static string? CalendarFilter

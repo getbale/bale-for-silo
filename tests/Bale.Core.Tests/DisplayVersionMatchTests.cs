@@ -49,25 +49,6 @@ public class DisplayVersionMatchTests
         Assert.Equal("4k60-50m", AutosFile(av14K, new(2160, ConsoleEvidence.BuildVideoDecode())));
     }
 
-    [Fact]
-    public void TheDisplayHeightIsItsLargestSupportedMode()
-    {
-        var claims = ConsoleEvidence.Default.VideoDecode;
-        var match = DisplayVersionMatch.FromModes([Mode(1920, 1080), Mode(3840, 2160), Mode(1280, 720)], claims);
-        Assert.Equal(2160, match?.DisplayMaxHeight);
-        Assert.Same(claims, match?.VideoDecode);
-        Assert.Equal(1080, DisplayVersionMatch.FromModes([Mode(1920, 1080)], claims)?.DisplayMaxHeight);
-    }
-
-    [Fact]
-    public void NoReadableModeGivesNoMatch()
-    {
-        Assert.Null(DisplayVersionMatch.FromModes([], ConsoleEvidence.Default.VideoDecode));
-        Assert.Null(DisplayVersionMatch.FromModes([Mode(0, 0)], ConsoleEvidence.Default.VideoDecode));
-    }
-
-    private static DisplayModeFacts Mode(uint width, uint height) => new(false, false, false) { Width = width, Height = height, RefreshRate = 60 };
-
     private static FileVersion Version(string id, string codec, int width, int height, long bitDepth,
         long? bitrate = null, string? frameRate = "24000/1001", string? profile = null) => new()
     {

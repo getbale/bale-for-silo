@@ -36,7 +36,8 @@ public sealed partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs e)
     {
         Log.Info($"Launched {Windows.ApplicationModel.Package.Current.Id.Version.Build} on {Windows.System.Profile.AnalyticsInfo.VersionInfo.DeviceFamily}");
-        _ = DeviceIdentity.SoftwareVideoSupported; // Logs the console's software video decision once per launch.
+        // Before anything asks what this console is; it logs whether it decodes video in software.
+        ConsoleFacts.Begin();
         if (Window.Current.Content is null)
         {
             PictureStore.Open();
@@ -71,8 +72,7 @@ public sealed partial class App : Application
         Window.Current.Activate();
         PagesWindow.OnVisible(Window.Current.Visible);
         // The HDMI modes belong to the view, so read them once the window is active.
-        PlaybackClaims.RefreshVersionMatch();
-        DolbyOutputProbe.Start();
+        ConsoleFacts.Launched();
     }
 
 #if DEBUG_SERVER
@@ -103,6 +103,7 @@ public sealed partial class App : Application
     private static void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         UiCollection.NoteInput();
+        PagesWindow.NotePress();
         if (PagesWindow.DropsKey(IsBack(e.Key)))
             e.Handled = true;
         else if (PagesWindow.IsForLayer(e.OriginalSource))
