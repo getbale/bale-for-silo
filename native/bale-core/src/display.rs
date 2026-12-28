@@ -154,13 +154,13 @@ pub fn requires_hdr10(plan: &PlaybackPlan) -> bool {
 
 #[derive(Deserialize)]
 pub struct PickModeArgs {
-    current: DisplayMode,
-    modes: Vec<DisplayMode>,
-    video_width: i64,
-    video_height: i64,
+    pub current: DisplayMode,
+    pub modes: Vec<DisplayMode>,
+    pub video_width: i64,
+    pub video_height: i64,
     #[serde(deserialize_with = "crate::dotnet::double")]
-    frame_rate: f64,
-    requires_hdr10: bool,
+    pub frame_rate: f64,
+    pub requires_hdr10: bool,
 }
 
 /// Content-resolution/refresh selection.
