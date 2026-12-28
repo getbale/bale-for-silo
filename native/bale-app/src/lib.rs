@@ -58,4 +58,6 @@ pub mod title_page;
 pub mod window;
 
 #[cfg(test)]
+mod test_spec;
+#[cfg(test)]
 mod test_visit;

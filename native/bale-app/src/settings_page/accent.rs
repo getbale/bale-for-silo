@@ -102,3 +102,15 @@ fn sample(accent: &str) -> u32 {
     }
     u32::from_be_bytes(mixed)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::PAGE_BACKGROUND;
+    use crate::test_spec::Tokens;
+
+    #[test]
+    fn a_sample_is_mixed_over_the_specs_page_colour() {
+        let page = Tokens::xbox().argb("/colors/page_background");
+        assert_eq!(PAGE_BACKGROUND, page);
+    }
+}

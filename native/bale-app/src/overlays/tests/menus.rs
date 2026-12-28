@@ -3,6 +3,7 @@ use ui::panel::Content;
 
 use super::*;
 use crate::host::{Menu, MenuRow};
+use crate::test_spec::Tokens;
 
 fn row(title: &str) -> MenuRow {
     MenuRow {
@@ -90,6 +91,28 @@ fn a_menu_opens_under_the_title_lines_pills() {
     assert_eq!(content.rows_height, 3.0 * content.one_line_h);
     let around = 2.0 * content.pad + content.header_h;
     assert_eq!(height, content.rows_height + around);
+}
+
+/// ui-components.md B.3 items 3 and 4.
+#[test]
+fn a_menu_has_the_specs_sizes_and_scrim() {
+    let tokens = Tokens::xbox();
+    let (_, content) = opens(&mut layer(), three());
+    let menu = |name: &str| tokens.number(&format!("/pages/menu/{name}"));
+    assert_eq!(content.scrim, tokens.number("/colors/scrim/menu/alpha"));
+    let [left, _, width, _] = content.panel;
+    assert_eq!((left, width), (menu("left"), menu("width")));
+    assert_eq!(content.pad, menu("padding"));
+    assert_eq!(width - 2.0 * content.pad, menu("inner_width"));
+    assert_eq!(content.header_h, menu("header_height"));
+    assert_eq!(content.header_top, tokens.number("/tokens/gap/S") / 2.0);
+    assert_eq!(content.radius, tokens.number("/tokens/radius/panel"));
+    let heights = [content.one_line_h, content.two_line_h];
+    let expected = ["menu_row_height", "menu_detail_row_height"];
+    assert_eq!(
+        heights,
+        expected.map(|name| tokens.number(&format!("/tokens/{name}")))
+    );
 }
 
 /// The Calendar's filter: its bottom decides, wherever the shell's bar is.
