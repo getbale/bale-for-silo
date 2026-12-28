@@ -2,12 +2,13 @@
 //! then takes the answer, or waits for it (bale_core::early_answer).
 
 use std::sync::Arc;
+use std::thread;
 
 use bale_core::abi_api::ApiSession;
 use bale_core::api::ApiError;
 use bale_core::app_storage::server;
 use bale_core::artwork_settings::read_contract_early;
-use bale_core::landing_calls::read_home_early;
+use bale_core::landing_calls::{read_badges_early, read_home_early};
 use bale_core::page_calls::Widths;
 use bale_core::saved_servers::to_base_url;
 
@@ -37,9 +38,16 @@ pub fn read_home(sessions: &Sessions) -> Done {
     // What this Xbox can't read or keep is asked for once more, and nothing else.
     let kept = server::row_limit(stores, &server).ok().flatten();
     session.memory.item_limit.expect(kept);
+    let badges = read_badges_early(session.clone());
     let read = read_home_early(session.clone(), Widths::TV).map(|read| {
         move || {
-            let end = read();
+            // What becomes of the badges is the shell's to say: it asks for them too, and waits for these. Without a thread
+            // it reads them itself.
+            let end = thread::scope(|scope| {
+                let badges = move || badges.map(|read| read());
+                _ = thread::Builder::new().spawn_scoped(scope, badges);
+                read()
+            });
             if let Some(said) = session
                 .memory
                 .item_limit

@@ -161,16 +161,49 @@ fn rows_that_changed_are_drawn_and_the_same_are_not() {
 }
 
 #[test]
-fn other_badges_are_drawn_with_the_next_answer() {
+fn the_first_badges_are_drawn_at_once_and_others_with_the_next_answer() {
     let mut visit = visit(recommended(None), library());
+    let mut look = Look {
+        ratings: vec!["imdb".into()],
+        ..Look::default()
+    };
+    visit.told(Told::Look(Box::new(look.clone())));
+    assert_eq!(visit.screen.drawings, 1, "no badges yet");
+    look.badges = Some(crate::cards::tests::preferences());
+    visit.told(Told::Look(Box::new(look.clone())));
+    assert_eq!(visit.screen.drawings, 2);
+    look.badges.as_mut().unwrap().enabled = false;
+    visit.told(Told::Look(Box::new(look)));
+    assert_eq!(visit.screen.drawings, 2);
+    visit.told(Told::WarningRetry);
+    assert_eq!(visit.screen.drawings, 3);
+}
+
+#[test]
+fn the_first_badges_wait_for_rows_to_be_drawn_on() {
+    let mut visit = Visit::of(LandingPage::new(recommended(None)), library());
+    visit.is_slow = true;
+    visit.enter();
+    let look = Look {
+        badges: Some(crate::cards::tests::preferences()),
+        ..Look::default()
+    };
+    visit.told(Told::Look(Box::new(look)));
+    assert_eq!(visit.screen.drawings, 0);
+    visit.answer();
+    assert_eq!(visit.screen.drawings, 1);
+}
+
+#[test]
+fn nothing_is_drawn_on_a_page_that_is_covered() {
+    let mut visit = visit(recommended(None), library());
+    visit.leave();
     let look = Look {
         badges: Some(crate::cards::tests::preferences()),
         ..Look::default()
     };
     visit.told(Told::Look(Box::new(look)));
     assert_eq!(visit.screen.drawings, 1);
-    visit.told(Told::WarningRetry);
-    assert_eq!(visit.screen.drawings, 2);
 }
 
 /// A library of films and series whose page shows series alone: a row that lacks some can't be filled again.

@@ -1,9 +1,10 @@
-//! Home's rows, asked for as soon as a profile is open: the shell comes first, and Home only once the libraries are known.
+//! Home's rows and the badges of its cards, asked for as soon as a profile is open: the shell comes first, and Home only once
+//! the libraries are known.
 
 use std::sync::Arc;
 
 use super::read_home;
-use crate::api::ApiError;
+use crate::api::{ApiError, Stop};
 use crate::api_session::ApiSession;
 use crate::page_calls::Widths;
 use crate::sign_in::{ActingAs, Asking, Renewal};
@@ -38,6 +39,26 @@ pub fn read_home_early(
         let end = answer.as_ref().map(|_| ()).map_err(Clone::clone);
         question.answer(answer);
         end
+    })
+}
+
+/// The badges, which the shell asks for as well: it waits for these (look.rs). Made and called as [`read_home_early`].
+pub fn read_badges_early(
+    session: Arc<ApiSession>,
+) -> Option<impl FnOnce() -> Result<(), ApiError> + Send + 'static> {
+    let sign_in = session.sign_in()?.clone();
+    let known = sign_in.known();
+    known.profile?;
+    let acting = ActingAs::Viewer(known.viewer);
+    Some(move || {
+        let asking = Asking {
+            server: &session.server,
+            acting: &acting,
+            stop: &Stop::default(),
+            renewal: Renewal::Once,
+        };
+        let read = sign_in.ask(asking, |api| session.memory.look.read_badges(api, true));
+        read.map_err(|why| why.for_page())
     })
 }
 

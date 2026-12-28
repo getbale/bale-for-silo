@@ -393,3 +393,25 @@ fn a_server_with_another_limit_now_is_asked_for_the_rows_once_more() {
         assert!(read(&session).unwrap().page.is_some());
     }
 }
+
+#[test]
+fn the_badges_are_asked_for_as_the_profile() {
+    let server = TestServer::start(usual);
+    let session = session(&server);
+    read_badges_early(session.clone()).unwrap()().unwrap();
+    assert!(session.memory.look.known().1.badges.is_some());
+    let requests = server.requests();
+    assert_eq!(requests.len(), 2);
+    for request in &requests {
+        assert_eq!(sent(request, "X-Profile-Id"), Some("sam"));
+        assert_eq!(sent(request, "X-Profile-Token"), Some("proof"));
+    }
+    // Another profile came before they went out.
+    let late = read_badges_early(session.clone()).unwrap();
+    session
+        .sign_in()
+        .unwrap()
+        .use_profile(Some("kim".into()), None);
+    late().unwrap_err();
+    assert_eq!(server.requests().len(), 2);
+}

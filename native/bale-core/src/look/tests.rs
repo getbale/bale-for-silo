@@ -1,5 +1,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, mpsc};
+use std::thread;
 
 use serde_json::json;
 
@@ -158,4 +161,57 @@ fn a_read_that_was_ended_can_be_made_again_at_once() {
     look.read_badges(api(&server, &Stop::default()), false)
         .unwrap();
     assert!(look.known().1.badges.is_some());
+}
+
+/// A server that says when it is asked for the badges, and answers once the sender says so.
+fn holding() -> (TestServer, mpsc::Receiver<()>, Sender<()>) {
+    let (is_asked, asked) = channel();
+    let (go, wait) = channel();
+    let wait = Mutex::new((is_asked, wait));
+    let server = TestServer::start(move |_| {
+        let (is_asked, wait) = &*wait.lock().unwrap();
+        is_asked.send(()).unwrap();
+        _ = wait.recv_timeout(Duration::from_secs(5));
+        ok(json!({ "enabled": false }))
+    });
+    (server, asked, go)
+}
+
+#[test]
+fn whoever_asks_while_they_are_read_waits_for_that() {
+    let (look, (server, asked, go)) = (LookMemory::default(), holding());
+    let stop = Stop::default();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| look.read_badges(api(&server, &stop), false));
+        asked.recv().unwrap();
+        let second = scope.spawn(|| look.read_badges(api(&server, &stop), false));
+        thread::sleep(STOP_CHECK * 2);
+        assert!(!second.is_finished());
+        go.send(()).unwrap();
+        second.join().unwrap().unwrap();
+        assert!(look.known().1.badges.is_some());
+        first.join().unwrap().unwrap();
+    });
+    assert_eq!(paths(&server), [CONFIG]);
+}
+
+#[test]
+fn the_wait_ends_when_it_is_stopped_and_when_another_viewer_comes() {
+    let (look, (server, asked, go)) = (LookMemory::default(), holding());
+    let (stop, stopped) = (Stop::default(), Stop::default());
+    stopped.stop();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| look.read_badges(api(&server, &stop), false));
+        asked.recv().unwrap();
+        let answer = look.read_badges(api(&server, &stopped), false);
+        assert!(matches!(answer, Err(ApiError::Stopped)));
+        let second = scope.spawn(|| look.read_badges(api(&server, &stop), false));
+        thread::sleep(STOP_CHECK * 2);
+        look.forget();
+        second.join().unwrap().unwrap();
+        go.send(()).unwrap();
+        first.join().unwrap().unwrap();
+    });
+    assert_eq!(paths(&server), [CONFIG]);
+    assert!(look.known().1.badges.is_none());
 }
