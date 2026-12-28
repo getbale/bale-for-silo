@@ -1058,8 +1058,7 @@ against a made-up window (`Around`); `native/bale-native/src/debug_server` has t
 It answers what is about the window, the pages, the player and what is stored by itself, and starts with
 `bale_debug_server_start`, for a host in C# or in Rust alike.
 
-What is about C# objects goes on to the host through a callback, as JSON (`HOSTS` in `routes.rs` is the list): the sound's tests,
-the probes with a player of their own, and `stats-rows` and `frame-trace`, which ask Rust for what they say.
+What is about C# objects goes on to the host through a callback, as JSON (`HOSTS` in `routes.rs` is the list): the probes with a player of their own, and `stats-rows` and `frame-trace`, which ask Rust for what they say.
 `Services/DebugServer.cs` answers those. Without a host they say so.
 
 What is measured of the film that plays is read on the player's own look, once a second: `native/bale-app/src/film_measures` makes the

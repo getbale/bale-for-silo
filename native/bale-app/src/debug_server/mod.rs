@@ -4,6 +4,9 @@
 
 pub mod answer;
 pub mod artwork_loads;
+pub mod audio_out;
+pub mod audio_probe;
+pub mod audio_tap;
 pub mod av1;
 pub mod badges;
 pub mod caps;
@@ -34,6 +37,7 @@ pub mod request;
 mod routes;
 mod samples;
 pub mod screen;
+pub mod sound;
 pub mod stage;
 pub mod stage_probes;
 pub mod stats;
@@ -158,6 +162,9 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET" | "POST", "/mem") => memory::answer(request, around),
         ("GET" | "POST", "/mem-pressure") => memory_pressure::answer(request, around),
         ("GET", "/caps") => caps::answer(&request.query, around),
+        ("GET", "/audio-probe") => audio_probe::answer(request, around),
+        ("GET", "/audio-out-test") => audio_out::answer(request, around),
+        ("GET" | "POST", "/audio-tap") => audio_tap::answer(request, around),
         ("GET", "/threads") => threads::answer(&request.query, around),
         ("GET", "/ui-delay") => ui_delay::answer(&request.query, around),
         ("GET", "/stats") => stats::answer(around),

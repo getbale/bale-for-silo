@@ -10,6 +10,7 @@ use super::film_switches::FilmSwitches;
 use super::memory::{Counts, Entry, Managed, XboxMemory};
 use super::memory_pressure::{Machine, Pressure};
 use super::probe_gate::ProbeGate;
+use super::sound::Sound;
 use super::stage_probes::NoGpu;
 use super::stats::HiddenRows;
 use super::threads::Thread;
@@ -42,6 +43,7 @@ pub trait Media {
 
     fn abilities(&self) -> &dyn Abilities;
     fn probes(&self) -> &ProbeGate;
+    fn sound(&self) -> &dyn Sound;
 
     // ---- Memory and threads
 

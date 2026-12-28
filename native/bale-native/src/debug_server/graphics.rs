@@ -24,7 +24,7 @@ fn gpu() -> Result<HMODULE, NoGpu> {
 type Exports<'a> = &'a dyn Fn(&std::ffi::CStr) -> Option<Export>;
 
 /// Once for each table, whether or not it is there.
-fn find<T: Copy>(
+pub(super) fn find<T: Copy>(
     found: &OnceLock<Result<T, NoGpu>>,
     table: impl FnOnce(Exports<'_>) -> Option<T>,
 ) -> Result<T, NoGpu> {
@@ -91,7 +91,7 @@ pub fn subtitle_events(count: u32) -> Result<String, NoGpu> {
 }
 
 /// The text that `write` puts there, of which it answers the length.
-fn report(room: usize, write: impl FnOnce(*mut u8, u32) -> u32) -> String {
+pub(super) fn report(room: usize, write: impl FnOnce(*mut u8, u32) -> u32) -> String {
     let mut text = vec![0; room];
     let written = write(text.as_mut_ptr(), room as u32) as usize;
     String::from_utf8_lossy(&text[..written.min(room)]).into_owned()

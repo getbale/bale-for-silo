@@ -105,18 +105,21 @@ pub fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The performance counter, and its counts in a second.
+pub fn performance_counter() -> (i64, i64) {
+    let (mut count, mut frequency) = (0, 0);
+    // SAFETY: two places to write a number to. Neither fails since Windows XP.
+    unsafe {
+        _ = QueryPerformanceCounter(&mut count);
+        _ = QueryPerformanceFrequency(&mut frequency);
+    }
+    (count, frequency.max(1))
+}
+
 /// The performance counter in seconds, which is the clock of the host's own measurements as well.
 pub fn seconds() -> f64 {
-    let (mut count, mut frequency) = (0, 0);
-    // SAFETY: two places to write a number to.
-    let read = unsafe {
-        QueryPerformanceCounter(&mut count).and_then(|()| QueryPerformanceFrequency(&mut frequency))
-    };
-    // Neither fails since Windows XP.
-    match read {
-        Ok(()) => count as f64 / frequency.max(1) as f64,
-        Err(_) => 0.0,
-    }
+    let (count, frequency) = performance_counter();
+    count as f64 / frequency as f64
 }
 
 pub fn now() -> Now {

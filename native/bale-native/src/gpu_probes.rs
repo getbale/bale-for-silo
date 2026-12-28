@@ -2,6 +2,8 @@
 
 use std::ffi::c_void;
 
+use bale_app::debug_server::audio_out::abi as output;
+use bale_app::debug_server::audio_tap as tap;
 use bale_app::film_measures::{stage_timing, tone_map_peak};
 
 use crate::gpu_layer::functions;
@@ -59,6 +61,41 @@ functions! {
 }
 
 functions! {
+    /// Which formats the sound's output takes. The pointer is mmdevapi.dll's, here and below.
+    SoundProbeFunctions {
+        bale_gpu_audio_probe: fn(Pointer, *mut u8, u32) -> u32;
+    }
+}
+
+functions! {
+    /// A sound output of its own.
+    SoundOutputFunctions {
+        bale_audio_out_create: fn(Pointer, *const output::Format, u32, *mut u32, *mut output::OpenInfo) -> i32;
+        bale_audio_out_write: fn(u32, *const c_void, u32, i64) -> u32;
+        bale_audio_out_start: fn(u32) -> i32;
+        bale_audio_out_pause: fn(u32) -> i32;
+        bale_audio_out_sync: fn(u32, i64, i64) -> i32;
+        bale_audio_out_stats: fn(u32, *mut output::Stats) -> i32;
+        bale_audio_out_destroy: fn(u32) -> i32;
+        bale_audio_out_init_variants: fn(Pointer, *mut u8, u32) -> u32;
+    }
+}
+
+functions! {
+    /// What is recorded of a film's sound.
+    SoundTapFunctions {
+        bale_audio_tap_abi_version: fn() -> u32;
+        bale_audio_tap_arm: fn(u32, u32) -> i32;
+        bale_audio_tap_state: fn(u32, *mut tap::State) -> i32;
+        bale_audio_tap_stop: fn(u32) -> i32;
+        bale_audio_tap_take_wav: fn(u32, *mut u8, u64, *mut u64) -> i32;
+        bale_audio_tap_take_log: fn(u32, *mut u8, u64, *mut u64) -> i32;
+        bale_audio_tap_disarm: fn(u32) -> i32;
+        bale_audio_tap_effect: fn(i32, *mut tap::EffectInfo) -> i32;
+    }
+}
+
+functions! {
     /// What the library counts of itself.
     CountFunctions {
         bale_gpu_device_release_counts: fn(*mut u64, *mut u64);
@@ -111,7 +148,15 @@ mod tests {
     const TONE_MAP_TYPES: &str = include_str!("../../bale-gpu/src/tonemap/types.rs");
     const BENCH: &str = include_str!("../../bale-gpu/src/tonemap/bench.rs");
     const GPU: &str = include_str!("../../bale-gpu/src/lib.rs");
+    const SOUND_PROBE: &str = include_str!("../../bale-gpu/src/audio_probe.rs");
+    const SOUND_OUTPUT: &str = include_str!("../../bale-gpu/src/audio_out/wasapi.rs");
+    const SOUND_OUTPUT_TYPES: &str = include_str!("../../bale-gpu/src/audio_out/mod.rs");
+    const SOUND_VARIANTS: &str = include_str!("../../bale-gpu/src/audio_out/variants.rs");
+    const SOUND_TAP: &str = include_str!("../../bale-gpu/src/audio_tap.rs");
+    const SOUND_EFFECT: &str = include_str!("../../bale-gpu/src/audio_tap/effect.rs");
     const OURS: &str = include_str!("gpu_probes.rs");
+    const OUTPUT: &str = include_str!("../../bale-app/src/debug_server/audio_out/abi.rs");
+    const TAP: &str = include_str!("../../bale-app/src/debug_server/audio_tap.rs");
     const TIMING: &str = include_str!("../../bale-app/src/film_measures/stage_timing.rs");
     const PEAK: &str = include_str!("../../bale-app/src/film_measures/tone_map_peak.rs");
 
@@ -126,6 +171,13 @@ mod tests {
         compare(TONE_MAP, PeakFunctions::SIGNATURES);
         compare(BENCH, BenchFunctions::SIGNATURES);
         compare(GPU, SubtitleEventFunctions::SIGNATURES);
+        compare(SOUND_PROBE, SoundProbeFunctions::SIGNATURES);
+        let (output, variants) = SoundOutputFunctions::SIGNATURES.split_at(7);
+        compare(SOUND_OUTPUT, output);
+        compare(SOUND_VARIANTS, variants);
+        let (tap, effect) = SoundTapFunctions::SIGNATURES.split_at(7);
+        compare(SOUND_TAP, tap);
+        compare(SOUND_EFFECT, effect);
         for (source, function, abi) in [
             (LEDGER, "bale_mem_abi_version", LEDGER_ABI),
             (MEMPROBE, "bale_memprobe_abi_version", MEMPROBE_ABI),
@@ -152,6 +204,20 @@ mod tests {
             (PEAK, "Info", "BaleToneMapPeakInfo"),
         ] {
             assert_eq!(fields(ours, name), fields(TONE_MAP_TYPES, theirs), "{name}");
+        }
+        for (ours, name, source, theirs) in [
+            (OUTPUT, "Format", SOUND_OUTPUT_TYPES, "BaleAudioFormat"),
+            (
+                OUTPUT,
+                "OpenInfo",
+                SOUND_OUTPUT_TYPES,
+                "BaleAudioOutOpenInfo",
+            ),
+            (OUTPUT, "Stats", SOUND_OUTPUT_TYPES, "BaleAudioOutStats"),
+            (TAP, "State", SOUND_TAP, "BaleAudioTapState"),
+            (TAP, "EffectInfo", SOUND_TAP, "BaleAudioTapEffectInfo"),
+        ] {
+            assert_eq!(fields(ours, name), fields(source, theirs), "{theirs}");
         }
         assert_eq!(size_of::<stage_timing::Stats>(), 112);
         assert_eq!(size_of::<tone_map_peak::Info>(), 40);

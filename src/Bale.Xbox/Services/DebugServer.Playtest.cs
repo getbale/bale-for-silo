@@ -265,5 +265,8 @@ internal sealed partial class DebugServer
             ("20504c4d-0000-0010-8000-00aa00389b71", "TrueHD/MLP"),
         ]);
     }
+
+    private static string EscapeText(string text) =>
+        text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
 }
 #endif

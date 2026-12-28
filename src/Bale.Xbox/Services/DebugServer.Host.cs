@@ -50,7 +50,7 @@ internal sealed partial class DebugServer
 
     private async Task AnswerAsync(ulong number, string json)
     {
-        string status, type = PlainText;
+        string status;
         byte[] body;
         try
         {
@@ -58,16 +58,11 @@ internal sealed partial class DebugServer
             var method = request.RootElement.GetProperty("method").GetString()!;
             var path = request.RootElement.GetProperty("path").GetString()!;
             var query = request.RootElement.GetProperty("query").EnumerateObject().ToDictionary(pair => pair.Name, pair => pair.Value.GetString()!);
-            // The audio tap's WAV is the one answer that isn't text (DebugServer.AudioTap.cs).
-            if (await TryAudioTapWavAsync(method, path, query) is { } wav) (status, type, body) = wav;
-            else
-            {
-                (status, var text) = await RouteAsync(method, path, query, request.RootElement.GetProperty("raw").GetString()!);
-                body = Encoding.UTF8.GetBytes(text);
-            }
+            (status, var text) = await RouteAsync(method, path, query, request.RootElement.GetProperty("raw").GetString()!);
+            body = Encoding.UTF8.GetBytes(text);
         }
         catch (Exception ex) { (status, body) = ("500 Internal Server Error", Encoding.UTF8.GetBytes(Failed(ex))); }
-        Answer(number, status, type, body);
+        Answer(number, status, PlainText, body);
     }
 
     /// <summary>A code only: parsing can fail on a query containing a stream grant.</summary>

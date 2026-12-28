@@ -25,6 +25,7 @@ mod media;
 mod memory;
 mod player;
 mod samples;
+mod sound;
 mod stage;
 
 const NOW: Moment = Moment {

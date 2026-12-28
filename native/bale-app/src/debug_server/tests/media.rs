@@ -13,12 +13,14 @@ use crate::debug_server::media::Media;
 use crate::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
 use crate::debug_server::memory_pressure::{Machine, Pressure, tests::FakeMachine};
 use crate::debug_server::probe_gate::ProbeGate;
+use crate::debug_server::sound::Sound;
 use crate::debug_server::stage_probes::NoGpu;
 use crate::debug_server::stats::HiddenRows;
 use crate::debug_server::threads::Thread;
 use crate::debug_server::ui_delay::Delay;
 
 use super::caps::FakeAbilities;
+use super::sound::FakeSound;
 
 #[derive(Default)]
 pub struct FakeMedia {
@@ -35,6 +37,7 @@ pub struct FakeMedia {
     /// What an address's file has. An address that isn't here has a server's 404.
     pub files: Vec<(&'static str, &'static [u8])>,
     pub probes: ProbeGate,
+    pub sound: FakeSound,
     pub abilities: FakeAbilities,
     pub machine: FakeMachine,
     pub pressure: Pressure,
@@ -100,6 +103,10 @@ impl Media for FakeMedia {
 
     fn probes(&self) -> &ProbeGate {
         &self.probes
+    }
+
+    fn sound(&self) -> &dyn Sound {
+        &self.sound
     }
 
     fn abilities(&self) -> &dyn Abilities {

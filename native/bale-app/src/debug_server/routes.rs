@@ -87,9 +87,6 @@ const ROUTES: &[&str] = &[
 /// What the host answers so far, by path.
 const HOSTS: &[&str] = &[
     "/asstest",
-    "/audio-out-test",
-    "/audio-probe",
-    "/audio-tap",
     "/dts-probe",
     "/engine-events",
     "/ffmpeg",

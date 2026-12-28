@@ -14,6 +14,7 @@ pub mod notes;
 mod packet_library;
 mod playing;
 pub mod screen;
+mod sound;
 pub mod stage;
 pub mod threads;
 mod ui_thread;

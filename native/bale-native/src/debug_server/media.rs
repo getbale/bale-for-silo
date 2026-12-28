@@ -11,6 +11,7 @@ use bale_app::debug_server::media::Media;
 use bale_app::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
 use bale_app::debug_server::memory_pressure::{Machine, Pressure};
 use bale_app::debug_server::probe_gate::ProbeGate;
+use bale_app::debug_server::sound::Sound;
 use bale_app::debug_server::stage_probes::NoGpu;
 use bale_app::debug_server::stats::HiddenRows;
 use bale_app::debug_server::threads::Thread;
@@ -111,6 +112,10 @@ impl Media for Server {
 
     fn probes(&self) -> &ProbeGate {
         &PROBES
+    }
+
+    fn sound(&self) -> &dyn Sound {
+        self
     }
 
     fn abilities(&self) -> &dyn Abilities {

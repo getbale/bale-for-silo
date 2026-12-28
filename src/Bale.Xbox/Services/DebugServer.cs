@@ -17,24 +17,9 @@ namespace Bale.Xbox.Services;
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
 ///   GET  /stats-rows      current row labels with on/off overlay state
 ///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
-///   GET  /audio-probe     audio passthrough probe (docs/audio-passthrough.md): the default endpoint's mix format and
-///                         exclusive-mode IsFormatSupported per IEC 61937 bitstream / PCM format (never Initialize), spatial audio
 ///   GET  /dts-probe?core=<url>&clips=<url1>,<url2>  one-off DTS check: bale_gpu lists Media Foundation audio decoder MFTs
 ///                         (per DTS subtype, then all with input subtypes) and decodes the raw DTS core file at core through any
 ///                         DTS MFT; each clip opens through the system MediaSource/MediaPlayer (track encodings, ~3 s muted play)
-///   GET  /audio-tap       debug audio tap (DebugServer.AudioTap.cs, native/bale-gpu/include/bale_audio_tap.h): both points'
-///                         state (JSON lines) and the POST effect. point=pre: the PCM the FFmpegInteropX wrapper hands to
-///                         Media Foundation; point=post: bale_gpu's effect inside the media engine, after Media Foundation's
-///                         own decoders (Dolby), right before the audio renderer
-///   GET  /audio-tap?point=pre|post&action=arm&seconds=1..30  record the first N s from now (stops when full; ~1.5 MB per
-///                         second, preallocated); action=state|stop|disarm; action=take&part=wav|log stops it and returns
-///                         the WAV (audio/wav, WAVE_FORMAT_EXTENSIBLE float32, the stream's channel mask) or the JSON event log
-///   POST /audio-tap?effect=on|off  insert the POST effect in every following engine open (memory only; off by default)
-///   GET  /audio-out-test?seconds=5&tone=440  bale_gpu exclusive-mode output (docs/audio-passthrough.md, "Exclusive output"):
-///                         a tone on front L/R, channels=2|6|8 (default 8, the console's 7.1) of 24 bits in 32, for 1-30 s, synced
-///                         to a wall-clock video position, with the offload fallbacks; create/device details and path, clock
-///                         drift, underruns, sync. 409 while a film plays. variants=1: Initialize variants (offload first), a fresh
-///                         client per row, released without Start (nothing plays). uisounds=off: XAML UI sounds off for the run
 ///   GET  /playtest?url=...  muted public http(s) stream probe; seconds=3 (1–10), open timeout 8 s
 ///   GET  /playtest-ffmpeg?url=...  muted FFmpegInteropX probe; seconds=3 (1–60), mode=auto|software|system
 ///                         optional threads=0–16, 10bit=on|off, rate=0.5–2.0 (default 1), ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only),
@@ -94,19 +79,9 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", DebugStatsRowFilter.Usage + "\n");
                 return await StatsRowsAsync(query.GetValueOrDefault("action"), query.GetValueOrDefault("labels"));
 
-            case ("GET", "/audio-probe"):
-                if (query.Count != 0) return ("400 Bad Request", DebugAudioProbe.Usage);
-                return await DebugAudioProbe.RunAsync();
-
             case ("GET", "/dts-probe"):
                 if (query.Keys.Any(key => key is not ("core" or "clips"))) return ("400 Bad Request", DebugDtsProbe.Usage);
                 return await DebugDtsProbe.RunAsync(query.GetValueOrDefault("core"), query.GetValueOrDefault("clips"));
-
-            case ("GET", "/audio-out-test"):
-                return await AudioOutTestAsync(query);
-
-            case ("GET" or "POST", "/audio-tap"):
-                return AudioTap(method, query);
 
             case ("GET", "/playtest"):
                 return await PlaytestAsync(query.GetValueOrDefault("url"), query.GetValueOrDefault("seconds"));
@@ -171,6 +146,10 @@ internal sealed partial class DebugServer
             // Not a command: the debug server in Rust asks it for its `mem`.
             case ("GET", "/managed-memory"):
                 return await ManagedMemoryAsync(query.ContainsKey("gc"));
+
+            // Nor this: its `audio-out-test` asks what XAML's own sounds are, and what they shall be from now on.
+            case ("GET", "/ui-sounds"):
+                return ("200 OK", await OnUiAsync(() => SwitchUiSounds(query.GetValueOrDefault("state"))));
 
             case ("GET", "/reentry"):
             case ("POST", "/reentry"):
@@ -267,6 +246,14 @@ internal sealed partial class DebugServer
 
     private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";
     private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
+
+    /// <summary>The state of XAML's own sounds, which is <paramref name="next"/> after that. UI thread.</summary>
+    private static string SwitchUiSounds(string? next)
+    {
+        var state = ElementSoundPlayer.State;
+        if (next is not null) ElementSoundPlayer.State = Enum.Parse<ElementSoundPlayerState>(next);
+        return state.ToString();
+    }
 
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()

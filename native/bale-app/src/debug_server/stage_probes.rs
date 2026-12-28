@@ -17,6 +17,26 @@ pub enum NoGpu {
     Refused(i32),
 }
 
+impl NoGpu {
+    /// As .NET names it, which the scripts that read the answers know.
+    pub fn exception_name(self) -> &'static str {
+        match self {
+            Self::Library => "DllNotFoundException",
+            Self::Function => "EntryPointNotFoundException",
+            Self::Refused(_) => "COMException",
+        }
+    }
+
+    pub fn exception(self) -> String {
+        let code = match self {
+            Self::Library => 0x8013_1524_u32 as i32,
+            Self::Function => 0x8013_1523_u32 as i32,
+            Self::Refused(code) => code,
+        };
+        format!("{} 0x{code:08X}", self.exception_name())
+    }
+}
+
 const WITHOUT_TIMING: &str = "requires a debug native build with stage-timing";
 const DEFAULT_FRAMES: &str = "60";
 
