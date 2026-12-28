@@ -46,8 +46,8 @@ impl WindowHost for Pages {
                 log::write("the viewer leaves Bale");
                 log::or_say("the end", CoreApplication::Exit());
             }
-            // narrator.rs has heard them, and the others are the debug server's.
-            Ask::Request { .. } | Ask::Reads { .. } | Ask::Session | Ask::Settled => {}
+            // narrator.rs has heard them.
+            Ask::Request { .. } | Ask::Reads { .. } => {}
         }
         None
     }
