@@ -178,7 +178,7 @@ fn a_notice_waits_until_nothing_covers_it() {
 #[test]
 fn its_words_are_those_of_the_spec() {
     let vectors: Value = serde_json::from_str(include_str!(
-        "../../../../../tests/Bale.Core.Tests/Fixtures/buffering-quality-v1-vectors.json"
+        "../../../../bale-core/tests/fixtures/buffering-quality-v1-vectors.json"
     ))
     .unwrap();
     assert_eq!(

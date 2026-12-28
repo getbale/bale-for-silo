@@ -40,6 +40,49 @@ fn a_refused_login_is_renewed_once() {
     assert!(session.sign_in().unwrap().known().is_signed_in);
 }
 
+fn redirect(status: u16, to: &str) -> Reply {
+    Reply::Full {
+        status,
+        headers: vec![("Location".into(), to.to_owned())],
+        body: Vec::new(),
+    }
+}
+
+/// Its refusal says nothing of this server's login, which it never got.
+#[test]
+fn another_servers_refusal_renews_nothing() {
+    let other = TestServer::start(|_| Reply::status(401));
+    let target = format!("{}/login", other.base);
+    let server = TestServer::start(move |_| redirect(307, &target));
+    let session = signed_in(&server.base, is_never_asked);
+    let error = read(&session).unwrap_err();
+    assert!(!error.is_login_rejected());
+    assert_eq!(server.requests().len(), 1);
+    let requests = other.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(header(&requests[0], "Authorization"), None);
+}
+
+#[test]
+fn a_login_refused_behind_a_redirect_sends_the_first_request_again() {
+    let server = TestServer::start(|request| match request.path() {
+        "/x" => redirect(303, "/done"),
+        _ => guarded(request),
+    });
+    let session = signed_in(&server.base, |_| tokens("new"));
+    let sent = session.with_login(&Stop::default(), |api| api.post_bytes("/x", &[], b"body"));
+    assert_eq!(sent.unwrap(), b"[]");
+    let requests = server.requests();
+    let asked: Vec<_> = requests
+        .iter()
+        .map(|request| (&*request.method, request.path()))
+        .collect();
+    let once = [("POST", "/x"), ("GET", "/done")];
+    assert_eq!(asked, [once, once].concat());
+    assert_eq!(requests[2].body, b"body");
+    assert_eq!(header(&requests[2], "Authorization"), Some("Bearer new"));
+}
+
 #[test]
 fn a_request_that_is_sent_once_keeps_its_refusal() {
     let server = TestServer::start(guarded);

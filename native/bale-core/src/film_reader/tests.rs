@@ -1,10 +1,11 @@
-//! A film through the engine's reader, over a server on this machine. The C# side's tests (`FilmReaderTests`) have the
-//! sign-in, the errors and closing.
+//! A film through the engine's reader, over a server on this machine.
 
 use super::*;
 use crate::media_fault;
 use crate::test_http::{Reply, TestServer};
 use std::sync::Arc;
+
+mod answers;
 
 fn payload(len: usize) -> Arc<Vec<u8>> {
     Arc::new((0..len).map(|i| (i * 31 % 251) as u8).collect())

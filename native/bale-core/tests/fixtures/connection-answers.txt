@@ -1,0 +1,27 @@
+"{\"type\":\"about:blank\",\"title\":\"Not found\",\"detail\":\"No such reading\",\"status\":404,\n \"access_token\":\"new-at\",\"refresh_token\":\"new-rt\",\"expires_in\":3600,\n \"allowed\":true,\"state\":\"available\",\"features\":[\"connection_speed_v1\",\"buffering_quality_v1\"],\"bandwidth_probe_url\":\"/probe?key=a\",\n \"bandwidth_probe_automatic\":false,\"bandwidth_probe_target_kbps\":25000,\"bandwidth_probe_max_age_seconds\":60,\n \"connection\":\"c\",\"probe\":{\"kbps\":48000,\"lower_bound\":true,\"measured_at\":\"2026-12-23T11:00:00Z\",\"transport\":\"wifi\"},\n \"playback_sample\":{\"kbps\":50000,\"measured_at\":\"2026-12-23T11:30:00Z\"},\n \"learned_limit\":{\"kbps\":8000,\"observed_at\":\"2026-12-23T11:30:00Z\",\"expires_at\":null},\"auto_budget_kbps\":38400}"
+{"to":"GET /api/v2/playback/capabilities","type":"application/json","text":«0»}
+"GET /api/v2/playback/connection"
+{"connection":"c","probe":{"kbps":48000,"lower_bound":true,"measured_at":17980236000000000,"transport":"wifi"},"playback_sample":{"kbps":50000,"measured_at":17980254000000000},"learned_limit":{"kbps":8000,"observed_at":17980254000000000},"auto_budget_kbps":38400}
+{"to":«2»,"status":301,"type":"application/json","headers":[["Location","/moved?x=1"]]}
+[["Location","http://elsewhere/moved"]]
+{"to":«2»,"status":301,"type":"application/json","headers":«5»}
+
+{"call":"connection.read","asked":[«1»,{"to":«2»,"type":"application/json","text":«0»}],"gives":«3»}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"type":"application/json","text":"{}"}],"gives":{"connection":null,"probe":null,"playback_sample":null,"learned_limit":null,"auto_budget_kbps":null}}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"type":"application/json","text":"null"}],"gives":null}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"type":"application/json","text":"{\"connection\":7}"}],"fails":{"error":"unreadable"}}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"type":"application/json","text":"{\"auto_budget_kbps\":1.5}"}],"fails":{"error":"unreadable"}}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"type":"application/json","text":"{\"probe\":{\"kbps\":7}}"}],"gives":{"connection":null,"probe":{"kbps":7,"lower_bound":false,"measured_at":null,"transport":null},"playback_sample":null,"learned_limit":null,"auto_budget_kbps":null}}
+{"call":"connection.read","asked":[«1»,«4»,{"to":"GET /moved?x=1","type":"application/json","text":«0»}],"gives":«3»}
+{"call":"connection.read","asked":[«1»,«6»,{"to":"elsewhere GET /moved","type":"application/json","text":«0»}],"gives":«3»}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":303,"type":"application/json","headers":[["Location","/moved?x=1"]]},{"to":"GET /moved?x=1","type":"application/json"}],"fails":{"error":"unreadable"}}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":302,"type":"application/json","headers":«5»},{"to":"elsewhere GET /moved","type":"application/json"}],"fails":{"error":"unreadable"}}
+{"call":"connection.read","asked":[«1»,«6»,{"to":"elsewhere GET /moved","status":401,"type":"application/problem+json","text":«0»}],"gives":null}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":308,"type":"application/json","headers":[["Location","/moved?x=1"]]},{"to":"GET /moved?x=1","status":410,"type":"application/problem+json","text":«0»}],"gives":null}
+{"call":"connection.read","asked":[«1»,«6»,{"to":"elsewhere GET /moved","status":410,"type":"application/problem+json","text":«0»}],"gives":null}
+{"call":"connection.read","asked":[«1»,«4»,{"to":"GET /moved?x=1","type":"text/html","text":"<html>"}],"fails":{"error":"unreadable"}}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":307,"type":"application/json","headers":«5»},{"to":"elsewhere GET /moved","type":"text/html","text":"<html>"}],"fails":{"error":"unreadable"}}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":301,"text":«0»,"headers":[["Retry-After","0"]]}],"gives":null}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":301,"type":"text/html","text":"<html><title>Sign in</title></html>","headers":[["Retry-After","0"]]}],"gives":null}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":301,"type":"application/json","text":"{\"access_token\":","headers":[["Retry-After","0"]]}],"gives":null}
+{"call":"connection.read","asked":[«1»,{"to":«2»,"status":301,"type":"application/json","text":"[]","headers":[["Retry-After","0"]]}],"gives":null}

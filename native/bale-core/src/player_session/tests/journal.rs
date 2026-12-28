@@ -4,8 +4,7 @@ use crate::player_session::error::SessionError;
 use crate::player_session::journal::*;
 
 /// As the app's last C# version wrote it (tests/Bale.Core.Tests/PlaybackJournalFileTests.cs writes it again).
-const WRITTEN_BEFORE: &str =
-    include_str!("../../../../../tests/Bale.Core.Tests/Fixtures/playback-journal-v1.json");
+const WRITTEN_BEFORE: &str = include_str!("../../../tests/fixtures/playback-journal-v1.json");
 
 fn files(folder: &Folder) -> usize {
     std::fs::read_dir(&folder.0).unwrap().count()

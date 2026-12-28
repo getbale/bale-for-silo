@@ -8,8 +8,7 @@ use crate::player_session::features::{Limits, negotiate_replan};
 use crate::player_session::replan_body::*;
 
 /// What openapi.json says of a new plan's body, with the revision it comes from.
-const RULES: &str =
-    include_str!("../../../../../tests/Bale.Core.Tests/Fixtures/PlaybackReplanEnvelope.json");
+const RULES: &str = include_str!("../../../tests/fixtures/playback-replan-envelope.json");
 
 fn ask(count: i32, make: impl FnOnce(&Playing) -> Result<ReplanBody, InvalidReplan>) -> ReplanBody {
     let (start, plan) = (samples::start(), samples::read_plan("plan-0123456789"));

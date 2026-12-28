@@ -1,0 +1,791 @@
+"preſet:dicebear:a:bpreset:dicebear::x𐐀"
+{"input":«0»}
+{"input":"Ghttpſ://a.bHTTPS://a.b//"}
+{"input":"Iab-cd ef ghALICE "}
+{"input":"ab-cd ef gh PRESET:DiceBear: identicon : x B"}
+{"input":"TV-Y7 https://a.b/x?code=1?2 "}
+"épreset:dicebear:initials:Ali"
+{"input":"Alice/ https://a.b/x?code=1?2 "}
+{"input":"pixel-art-neutralᾼ/stored.png"}
+{"input":"　 PRESET:DiceBear: identicon : x İ"}
+{"input":"Alicepreset:dicebear:fun-emoji:a:b?"}
+"http://10.0.0.2:8080/activate"
+"preset:dicebear:fun-emoji:a:bpreset:dicebear::x2"
+"preset:dicebear:initials:Al𐐨"
+"𐐨pixel-art-neutral https://a.b/x?code=1?2 "
+" PRESET:DiceBear: identicon : x "
+"http://192.168.1.10:8080/Prefix"
+"https://example.com:8443/A/B"
+"http://example.com:8090/Media"
+"https://user:pass@example.com/silo"
+{"url":"https://example.com/silo"}
+{"url":«18»}
+{"input":")+ é(\u0000F\n\u0000g{"}
+{"input":"\\}\"\"\n\ng\u0000\u0000,f"}
+"subtitle_appearance.sanitized"
+{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":100}
+{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}
+{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":100}
+["X-Silo-Device-Name","Test Xbox"]
+["X-Silo-Device-Platform","xbox"]
+["X-Silo-Client-Version","0.2.1"]
+["X-Silo-Client-Build","9032"]
+["X-Silo-Client-Version","0.1.0"]
+["X-Silo-Device-Id","id-of-this-console"]
+["X-Device-ID","id-of-this-console"]
+["X-Silo-Device-Name","Living room of Sofia"]
+["X-Silo-Client-Version","0.2.9032"]
+
+{"call":"device_code.display","with":{"input":"12-34"},"gives":"12 34"}
+{"call":"device_code.display","with":{"input":"4821-7730"},"gives":"4821 7730"}
+{"call":"device_code.display","with":{"input":"abcdefgh"},"gives":"ABCD EFGH"}
+{"call":"device_code.display","with":«1»,"gives":«0»}
+{"call":"device_code.display","with":{"input":"￿ᾳ"},"gives":"￿ᾳ"}
+{"call":"device_code.display","with":{"input":"initials "},"gives":"INIT IALS"}
+{"call":"device_code.display","with":{"input":"１２３４５６７８"},"gives":"１２３４ ５６７８"}
+{"call":"device_code.display","with":{"input":"1Alicea:b"},"gives":"1ALI CEAB"}
+{"call":"device_code.display","with":{"input":"　"},"gives":""}
+{"call":"device_code.display","with":{"input":"preset:dicebear:a😀TV-Y7"},"gives":"preset:dicebear:a😀TV Y7"}
+{"call":"device_code.display","with":«2»,"gives":"Ghttpſ://a.bHTTPS://a.b//"}
+{"call":"device_code.display","with":{"input":"ς𐐨HTTPS://a.b//"},"gives":"ΣHTT PSAB"}
+{"call":"device_code.display","with":{"input":"I　ı"},"gives":"I　ı"}
+{"call":"device_code.display","with":{"input":"σ１２３４５６７８https://"},"gives":"σ１２３４５６７８https://"}
+{"call":"device_code.display","with":{"input":"ßSShttpſ://a.b"},"gives":"ßSShttpſ://a.b"}
+{"call":"device_code.display","with":{"input":"ALICE /"},"gives":"ALICE /"}
+{"call":"device_code.display","with":{"input":"i😀1234567Σ"},"gives":"i😀1234567Σ"}
+{"call":"device_code.display","with":{"input":"fun-emoji PRESET:DiceBear: identicon : x /stored.png"},"gives":"fun emoji PRESET:DiceBear: identicon : x /stored.png"}
+{"call":"device_code.display","with":{"input":"bᾼG"},"gives":"bᾼG"}
+{"call":"device_code.display","with":{"input":"https://1"},"gives":"https://1"}
+{"call":"device_code.display","with":{"input":"ς?initials"},"gives":"ς?initials"}
+{"call":"device_code.display","with":{"input":"σ😀"},"gives":"σ😀"}
+{"call":"device_code.display","with":{"input":"😀1234567𐐨2"},"gives":"1234 5672"}
+{"call":"device_code.display","with":«3»,"gives":"Iab cd ef ghALICE"}
+{"call":"device_code.display","with":{"input":"G/SS"},"gives":"G/SS"}
+{"call":"device_code.display","with":{"input":"HTTPS://a.b//Σi"},"gives":"HTTPS://a.b//Σi"}
+{"call":"device_code.display","with":{"input":"ᾼRΣ"},"gives":"ᾼRΣ"}
+{"call":"device_code.display","with":«4»,"gives":"ab cd ef gh PRESET:DiceBear: identicon : x B"}
+{"call":"device_code.display","with":{"input":"?ı"},"gives":"?ı"}
+{"call":"device_code.display","with":{"input":"　ALICE É"},"gives":"ALICE É"}
+{"call":"device_code.display","with":{"input":"identicon2𐐀"},"gives":"identicon2𐐀"}
+{"call":"device_code.display","with":{"input":"sSᾳ"},"gives":"sSᾳ"}
+{"call":"device_code.display","with":{"input":"TV-Y7shttps://"},"gives":"TV Y7shttps://"}
+{"call":"device_code.display","with":{"input":"/￿http://a.b/"},"gives":"/￿http://a.b/"}
+{"call":"device_code.display","with":{"input":"http://a.b/𐐨ab-cd ef gh"},"gives":"http://a.b/𐐨ab cd ef gh"}
+{"call":"device_code.display","with":{"input":"𐐀Rᾼ"},"gives":"𐐀Rᾼ"}
+{"call":"device_code.display","with":{"input":"TV-Y7ſB"},"gives":"TV Y7ſB"}
+{"call":"device_code.display","with":{"input":"httpſ://a.bΣ😀"},"gives":"HTTP SABΣ"}
+{"call":"device_code.display","with":{"input":"fun-emoji￿"},"gives":"FUNE MOJI"}
+{"call":"device_code.display","with":«5»,"gives":"TV Y7 https://a.b/x?code=1?2"}
+{"call":"device_code.display","with":{"input":"I𐐨"},"gives":"I𐐨"}
+{"call":"device_code.display","with":{"input":«6»},"gives":«6»}
+{"call":"device_code.display","with":{"input":"ᾼi"},"gives":"ᾼi"}
+{"call":"device_code.display","with":«7»,"gives":"Alice/ https://a.b/x?code=1?2"}
+{"call":"device_code.display","with":{"input":"ſ𐐀ı"},"gives":"ſ𐐀ı"}
+{"call":"device_code.display","with":{"input":"𐐨https://"},"gives":"𐐨https://"}
+{"call":"device_code.display","with":{"input":"?a:bPG"},"gives":"?a:bPG"}
+{"call":"device_code.display","with":{"input":"4821-7730　a:b"},"gives":"4821 7730　a:b"}
+{"call":"device_code.display","with":{"input":"ǆ2345678éᾼ"},"gives":"ǆ2345678éᾼ"}
+{"call":"device_code.display","with":{"input":"😀1234567😀"},"gives":"😀1234567😀"}
+{"call":"device_code.display","with":{"input":"ALICE S?"},"gives":"ALICE S?"}
+{"call":"device_code.display","with":{"input":"￿é"},"gives":"￿é"}
+{"call":"device_code.display","with":{"input":"preset:dicebear::x　"},"gives":"preset:dicebear::x"}
+{"call":"device_code.display","with":{"input":"ᾳ "},"gives":"ᾳ"}
+{"call":"device_code.display","with":{"input":"AliceR"},"gives":"AliceR"}
+{"call":"device_code.display","with":{"input":"ßéi"},"gives":"ßéi"}
+{"call":"device_code.display","with":{"input":"é/ı"},"gives":"é/ı"}
+{"call":"device_code.display","with":{"input":"ᾼſ"},"gives":"ᾼſ"}
+{"call":"device_code.display","with":{"input":"2/"},"gives":"2/"}
+{"call":"device_code.display","with":{"input":" 𐐨"},"gives":"𐐨"}
+{"call":"device_code.display","with":{"input":"İ/stored.png/"},"gives":"İ/stored.png/"}
+{"call":"device_code.display","with":«8»,"gives":"pixel art neutralᾼ/stored.png"}
+{"call":"device_code.display","with":{"input":"σBſ"},"gives":"σBſ"}
+{"call":"device_code.display","with":{"input":"?S"},"gives":"?S"}
+{"call":"device_code.display","with":«9»,"gives":"PRESET:DiceBear: identicon : x İ"}
+{"call":"device_code.display","with":{"input":"ᾳᾼ"},"gives":"ᾳᾼ"}
+{"call":"device_code.display","with":{"input":"ıΣᾳ"},"gives":"ıΣᾳ"}
+{"call":"device_code.display","with":{"input":"B1"},"gives":"B1"}
+{"call":"device_code.display","with":{"input":"éG"},"gives":"éG"}
+{"call":"device_code.display","with":{"input":"TV-Y7éa:b"},"gives":"TV Y7éa:b"}
+{"call":"device_code.display","with":{"input":"　1"},"gives":"1"}
+{"call":"device_code.display","with":{"input":"identiconÉs"},"gives":"identiconÉs"}
+{"call":"device_code.display","with":{"input":"preset:dicebear:a𐐨"},"gives":"preset:dicebear:a𐐨"}
+{"call":"device_code.display","with":{"input":"1𐐀https://a.b/x/"},"gives":"1𐐀https://a.b/x/"}
+{"call":"device_code.display","with":{"input":"ᾼ1"},"gives":"ᾼ1"}
+{"call":"device_code.display","with":{"input":"pixel-art-neutral é"},"gives":"pixel art neutral é"}
+{"call":"device_code.display","with":«10»,"gives":"Alicepreset:dicebear:fun emoji:a:b?"}
+{"call":"device_code.display","with":{"input":"😀https://a.b/x/"},"gives":"HTTP SABX"}
+{"call":"device_code.display","with":{"input":"Éb1"},"gives":"Éb1"}
+{"call":"device_code.display","with":{"input":"ß　s"},"gives":"ß　s"}
+{"call":"device_code.display","with":{"input":"É1G"},"gives":"É1G"}
+{"call":"device_code.display","with":{"input":"É "},"gives":"É"}
+{"call":"device_code.display","with":{"input":"https:///BALICE "},"gives":"https:///BALICE"}
+{"call":"device_code.display","with":{"input":"HTTPS://a.b//　"},"gives":"HTTPS://a.b//"}
+{"call":"device_code.display","with":{"input":"SS😀σ"},"gives":"SS😀σ"}
+{"call":"device_code.display","with":{"input":"é alice 　"},"gives":"é alice"}
+{"call":"device_code.display","with":{"input":"One - Two: Three"},"gives":"One   Two: Three"}
+{"call":"device_code.activate_text","with":{"uri":«11»,"complete":""},"gives":«11»}
+{"call":"device_code.activate_text","with":{"uri":"https://silo.example.com/activate/","complete":""},"gives":"silo.example.com/activate"}
+{"call":"device_code.activate_text","with":{"uri":"","complete":"https://silo.example.com/activate?code=1"},"gives":"silo.example.com/activate"}
+{"call":"device_code.activate_text","with":{"uri":"?https:/// ","complete":"preset:dicebear:a"},"gives":"?https:"}
+{"call":"device_code.activate_text","with":{"uri":" ","complete":"b"},"gives":"b"}
+{"call":"device_code.activate_text","with":{"uri":"S","complete":"é"},"gives":"S"}
+{"call":"device_code.activate_text","with":{"uri":"𐐨","complete":"httpſ://a.b"},"gives":"𐐨"}
+{"call":"device_code.activate_text","with":{"uri":"4821-7730𐐨G","complete":"ᾳ"},"gives":"4821-7730𐐨G"}
+{"call":"device_code.activate_text","with":{"uri":"ς","complete":"ᾼTV-Y7identicon"},"gives":"ς"}
+{"call":"device_code.activate_text","with":{"uri":"4821-7730","complete":" alice "},"gives":"4821-7730"}
+{"call":"device_code.activate_text","with":{"uri":"i","complete":"preset:dicebear:initials:Al"},"gives":"i"}
+{"call":"device_code.activate_text","with":{"uri":"S￿https://","complete":"😀1234567"},"gives":"S￿https:"}
+{"call":"device_code.activate_text","with":{"uri":"𐐀𐐀","complete":"a:b"},"gives":"𐐀𐐀"}
+{"call":"device_code.activate_text","with":{"uri":"１２３４５６７８","complete":"é"},"gives":"１２３４５６７８"}
+{"call":"device_code.activate_text","with":{"uri":"I","complete":"TV-Y7"},"gives":"I"}
+{"call":"device_code.activate_text","with":{"uri":"R","complete":"ÉSS"},"gives":"R"}
+{"call":"device_code.activate_text","with":{"uri":"/stored.pngIhttpſ://a.b","complete":"SS"},"gives":"/stored.pngIhttpſ://a.b"}
+{"call":"device_code.activate_text","with":{"uri":"ᾳ","complete":"Iab-cd ef ghALICE "},"gives":"ᾳ"}
+{"call":"device_code.activate_text","with":{"uri":"1","complete":"G/SS"},"gives":"1"}
+{"call":"device_code.activate_text","with":{"uri":"😀","complete":"𐐨"},"gives":"😀"}
+{"call":"device_code.activate_text","with":{"uri":"Bhttp://a.b/","complete":"ς"},"gives":"Bhttp://a.b"}
+{"call":"device_code.activate_text","with":{"uri":«12»,"complete":"R"},"gives":«12»}
+{"call":"device_code.activate_text","with":{"uri":"iÉſ","complete":"￿4821-7730"},"gives":"iÉſ"}
+{"call":"device_code.activate_text","with":{"uri":"s","complete":"　ALICE É"},"gives":"s"}
+{"call":"device_code.activate_text","with":{"uri":"SS","complete":"ᾼpreſet:dicebear:a:bfun-emoji"},"gives":"SS"}
+{"call":"device_code.activate_text","with":{"uri":"2a:bALICE ","complete":"İ"},"gives":"2a:bALICE"}
+{"call":"device_code.activate_text","with":{"uri":"https:///ALICE 2","complete":"É"},"gives":"/ALICE 2"}
+{"call":"device_code.activate_text","with":{"uri":"İb😀","complete":"s"},"gives":"İb😀"}
+{"call":"device_code.activate_text","with":{"uri":"￿","complete":"fun-emoji"},"gives":"￿"}
+{"call":"device_code.activate_text","with":{"uri":"ǆ2345678","complete":"identicon2𐐀"},"gives":"ǆ2345678"}
+{"call":"device_code.activate_text","with":{"uri":"𐐀4821-7730Σ","complete":"ı"},"gives":"𐐀4821-7730Σ"}
+{"call":"device_code.activate_text","with":{"uri":"G","complete":"1"},"gives":"G"}
+{"call":"device_code.activate_text","with":{"uri":"ᾼ","complete":"　"},"gives":"ᾼ"}
+{"call":"device_code.activate_text","with":{"uri":"ı","complete":"http://a.b/𐐨ab-cd ef gh"},"gives":"ı"}
+{"call":"device_code.activate_text","with":{"uri":"B","complete":"𐐀"},"gives":"B"}
+{"call":"device_code.activate_text","with":{"uri":"é","complete":"ᾼ"},"gives":"é"}
+{"call":"device_code.activate_text","with":{"uri":"identicon","complete":" https://a.b/x?code=1?2  alice "},"gives":"identicon"}
+{"call":"device_code.activate_text","with":{"uri":"1SS","complete":"http://a.b/"},"gives":"1SS"}
+{"call":"device_code.activate_text","with":{"uri":"ſ","complete":"httpſ://a.bΣ😀"},"gives":"ſ"}
+{"call":"device_code.activate_text","with":{"uri":"TV-Y7","complete":"TV-Y7?"},"gives":"TV-Y7"}
+{"call":"device_code.activate_text","with":{"uri":"pixel-art-neutral","complete":"SS　HTTPS://a.b//"},"gives":"pixel-art-neutral"}
+{"call":"device_code.activate_text","with":{"uri":"2Bς","complete":"initials"},"gives":"2Bς"}
+{"call":"device_code.activate_text","with":{"uri":" https://a.b/x?code=1?2 ","complete":"ab-cd ef gh"},"gives":"a.b/x?code=1?2"}
+{"call":"device_code.activate_text","with":{"uri":"ß","complete":"PG"},"gives":"ß"}
+{"call":"device_code.activate_text","with":{"uri":"ßALICE https://","complete":"pixel-art-neutral"},"gives":"ßALICE https:"}
+{"call":"device_code.activate_text","with":{"uri":«13»,"complete":"I"},"gives":«13»}
+{"call":"device_code.activate_text","with":{"uri":"preſet:dicebear:a:b","complete":"éσ"},"gives":"preſet:dicebear:a:b"}
+{"call":"device_code.activate_text","with":{"uri":" alice ","complete":"１２３４５６７８"},"gives":"alice"}
+{"call":"device_code.activate_text","with":{"uri":"BÉS","complete":"preset:dicebear:fun-emoji:a:b"},"gives":"BÉS"}
+{"call":"device_code.activate_text","with":{"uri":"　SS𐐀","complete":"?"},"gives":"SS𐐀"}
+{"call":"device_code.activate_text","with":{"uri":"😀1234567","complete":"preset:dicebear:a4821-7730😀"},"gives":"😀1234567"}
+{"call":"device_code.activate_text","with":{"uri":"httpſ://a.bPG","complete":"https://a.b/x/"},"gives":"httpſ://a.bPG"}
+{"call":"device_code.activate_text","with":{"uri":"Σ𐐨ᾳ","complete":"Alice"},"gives":"Σ𐐨ᾳ"}
+{"call":"device_code.activate_text","with":{"uri":"a:b","complete":"1éSS"},"gives":"a:b"}
+{"call":"device_code.activate_text","with":{"uri":"HTTPS://a.b//","complete":"𐐨4821-7730É"},"gives":"a.b"}
+{"call":"device_code.activate_text","with":{"uri":"SSs","complete":"𐐨　"},"gives":"SSs"}
+{"call":"device_code.activate_text","with":{"uri":"fun-emoji","complete":"a:bSS"},"gives":"fun-emoji"}
+{"call":"device_code.activate_text","with":{"uri":"ab-cd ef gh","complete":"4821-7730B"},"gives":"ab-cd ef gh"}
+{"call":"device_code.activate_text","with":{"uri":"ᾼǆ2345678pixel-art-neutral","complete":"/stored.png"},"gives":"ᾼǆ2345678pixel-art-neutral"}
+{"call":"device_code.activate_text","with":{"uri":"HTTPS://a.b//ᾼB","complete":" "},"gives":"a.b//ᾼB"}
+{"call":"device_code.activate_text","with":{"uri":"Alice","complete":"é/ı"},"gives":"Alice"}
+{"call":"device_code.activate_text","with":{"uri":"identicon😀ς","complete":"ᾳ"},"gives":"identicon😀ς"}
+{"call":"device_code.activate_text","with":{"uri":"σ","complete":"B"},"gives":"σ"}
+{"call":"device_code.activate_text","with":{"uri":"ALICE ","complete":" 　ab-cd ef gh"},"gives":"ALICE"}
+{"call":"device_code.activate_text","with":{"uri":null,"complete":"spreset:dicebear::xᾼ"},"gives":"spreset:dicebear::xᾼ"}
+{"call":"device_code.activate_text","with":{"uri":"ǆ2345678 https://a.b/x?code=1?2 ","complete":"𐐨R"},"gives":"ǆ2345678 https://a.b/x?code=1?2"}
+{"call":"device_code.activate_text","with":{"uri":"ALICE ᾳ alice ","complete":"S"},"gives":"ALICE ᾳ alice"}
+{"call":"device_code.activate_text","with":{"uri":"ALICE I","complete":"Σ"},"gives":"ALICE I"}
+{"call":"device_code.activate_text","with":{"uri":"initials","complete":"𐐨ᾼ"},"gives":"initials"}
+{"call":"device_code.activate_text","with":{"uri":"2","complete":"éSS?"},"gives":"2"}
+{"call":"device_code.activate_text","with":{"uri":"😀😀http://a.b/","complete":"ß"},"gives":"😀😀http://a.b"}
+{"call":"device_code.activate_text","with":{"uri":"/G","complete":"ſ"},"gives":"/G"}
+{"call":"device_code.activate_text","with":{"uri":"éᾳ","complete":«14»},"gives":"éᾳ"}
+{"call":"device_code.activate_text","with":{"uri":"1ᾳς","complete":"I"},"gives":"1ᾳς"}
+{"call":"device_code.activate_text","with":{"uri":"SßR","complete":"ǆ2345678"},"gives":"SßR"}
+{"call":"device_code.activate_text","with":{"uri":"é","complete":"a:b"},"gives":"é"}
+{"call":"device_code.activate_text","with":{"uri":"Σ","complete":"ıΣᾳ"},"gives":"Σ"}
+{"call":"device_code.activate_text","with":{"uri":"PG","complete":"B1"},"gives":"PG"}
+{"call":"device_code.activate_text","with":{"uri":"HTTPS://a.b//é","complete":"G"},"gives":"a.b//é"}
+{"call":"device_code.activate_text","with":{"uri":null,"complete":"Iᾼ/stored.png"},"gives":"Iᾼ/stored.png"}
+{"call":"device_code.activate_text","with":{"uri":"sinitials","complete":"identiconÉs"},"gives":"sinitials"}
+{"call":"device_code.activate_text","with":{"uri":«15»,"complete":«15»},"gives":"PRESET:DiceBear: identicon : x"}
+{"call":"device_code.activate_text","with":{"uri":"𐐨ALICE ","complete":"i"},"gives":"𐐨ALICE"}
+{"call":"device_code.activate_text","with":{"uri":"😀 alice 4821-7730","complete":"/"},"gives":"😀 alice 4821-7730"}
+{"call":"device_code.activate_text","with":{"uri":"/","complete":"￿"},"gives":""}
+{"call":"device_code.activate_text","with":{"uri":"b?SS","complete":"ſ"},"gives":"b?SS"}
+{"call":"device_code.activate_text","with":{"uri":"İ","complete":"ab-cd ef ghHTTPS://a.b//￿"},"gives":"İ"}
+{"call":"device_code.activate_text","with":{"uri":"É","complete":"https://"},"gives":"É"}
+{"call":"device_code.activate_text","with":{"uri":"　","complete":"R https://a.b/x?code=1?2 "},"gives":"R https://a.b/x"}
+{"call":"device_code.activate_text","with":{"uri":"https://a.b/x/","complete":"ß　s"},"gives":"a.b/x"}
+{"call":"device_code.activate_text","with":{"uri":null,"complete":"É1G"},"gives":"É1G"}
+{"call":"device_code.activate_text","with":{"uri":"https:///","complete":"AliceB"},"gives":"https:"}
+{"call":"device_code.activate_text","with":{"uri":"/stored.png","complete":"SS😀σ"},"gives":"/stored.png"}
+{"call":"device_code.activate_text","with":{"uri":"　￿TV-Y7","complete":"2"},"gives":"￿TV-Y7"}
+{"call":"device_code.activate_text","with":{"uri":"?","complete":"ALICE "},"gives":"?"}
+{"call":"device_code.activate_text","with":{"uri":"\t ","complete":"x – y – z"},"gives":"x – y – z"}
+{"call":"device_code.activate_text","with":{"uri":"İstanbul ſtraße ı","complete":"line\nbreak"},"gives":"İstanbul ſtraße ı"}
+{"call":"device_code.activate_text","with":{"uri":"ΣΊΣΥΦΟΣ ς","complete":"Osélie"},"gives":"ΣΊΣΥΦΟΣ ς"}
+{"call":"device_code.activate_text","with":{"uri":": b","complete":": b"},"gives":": b"}
+{"call":"device_code.activate_text","with":{"uri":"日本 - 語","complete":"One - Two: Three"},"gives":"日本 - 語"}
+{"call":"device_code.activate_text","with":{"uri":" - ","complete":"日本 - 語"},"gives":"-"}
+{"call":"device_code.activate_text","with":{"uri":"dole: part two","complete":" "},"gives":"dole: part two"}
+{"call":"device_code.activate_text","with":{"uri":"line\nbreak","complete":" padded "},"gives":"line\nbreak"}
+{"call":"device_code.activate_text","with":{"uri":"One - Two: Three","complete":"😀: 𐐨 ok"},"gives":"One - Two: Three"}
+{"call":"device_code.activate_text","with":{"uri":"Dole","complete":"A: "},"gives":"Dole"}
+{"call":"device_code.activate_text","with":{"uri":"é: fin","complete":"dole: part two"},"gives":"é: fin"}
+{"call":"device_code.activate_text","with":{"uri":"😀: 𐐨 ok","complete":"é: fin"},"gives":"😀: 𐐨 ok"}
+{"call":"device_code.activate_text","with":{"uri":"\"quoted\" <b>&amp;</b>","complete":"\"quoted\" <b>&amp;</b>"},"gives":"\"quoted\" <b>&amp;</b>"}
+{"call":"device_code.activate_text","with":{"uri":"Osélie","complete":""},"gives":"Osélie"}
+{"call":"device_code.activate_text","with":{"uri":" padded ","complete":"\t "},"gives":"padded"}
+{"call":"device_code.activate_text","with":{"uri":"A: ","complete":"İstanbul ſtraße ı"},"gives":"A:"}
+{"call":"device_code.normalize","with":{"input":"a😀b𐐨c"},"gives":"ABC"}
+{"call":"device_code.normalize","with":{"input":"I"},"gives":"I"}
+{"call":"device_code.normalize","with":{"input":"/"},"gives":""}
+{"call":"device_code.normalize","with":«1»,"gives":"PRESETDICEBEARABPRESETDICEBEARX"}
+{"call":"device_code.normalize","with":{"input":"R"},"gives":"R"}
+{"call":"device_code.normalize","with":{"input":"G"},"gives":"G"}
+{"call":"device_code.normalize","with":{"input":"PG"},"gives":"PG"}
+{"call":"device_code.normalize","with":{"input":"SG"},"gives":"SG"}
+{"call":"device_code.normalize","with":{"input":"initials "},"gives":"INITIALS"}
+{"call":"device_code.normalize","with":{"input":"a:b"},"gives":"AB"}
+{"call":"device_code.normalize","with":«2»,"gives":"GHTTPSABHTTPSAB"}
+{"call":"device_code.normalize","with":{"input":"ς𐐨HTTPS://a.b//"},"gives":"ΣHTTPSAB"}
+{"call":"device_code.normalize","with":{"input":"a:bI"},"gives":"ABI"}
+{"call":"device_code.normalize","with":{"input":"épreset:dicebear::x"},"gives":"EPRESETDICEBEARX"}
+{"call":"device_code.normalize","with":{"input":"G/stored.png😀1234567"},"gives":"GSTOREDPNG1234567"}
+{"call":"device_code.normalize","with":{"input":"😀S"},"gives":"S"}
+{"call":"device_code.normalize","with":{"input":"İ😀"},"gives":"İ"}
+{"call":"device_code.normalize","with":«3»,"gives":"IABCDEFGHALICE"}
+{"call":"device_code.normalize","with":{"input":"ab-cd ef ghiΣ"},"gives":"ABCDEFGHIΣ"}
+{"call":"device_code.normalize","with":{"input":"ᾼRΣ"},"gives":"ᾼRΣ"}
+{"call":"device_code.normalize","with":{"input":"HTTPS://a.b//😀1234567TV-Y7"},"gives":"HTTPSAB1234567TVY7"}
+{"call":"device_code.normalize","with":«4»,"gives":"ABCDEFGHPRESETDICEBEARIDENTICONXB"}
+{"call":"device_code.normalize","with":{"input":"SR"},"gives":"SR"}
+{"call":"device_code.normalize","with":{"input":"?ı"},"gives":"ı"}
+{"call":"device_code.normalize","with":{"input":"￿4821-7730"},"gives":"48217730"}
+{"call":"device_code.normalize","with":{"input":"SSıinitials"},"gives":"SSıINITIALS"}
+{"call":"device_code.normalize","with":{"input":"ALICE É"},"gives":"ALICEÉ"}
+{"call":"device_code.normalize","with":{"input":"/￿http://a.b/"},"gives":"HTTPAB"}
+{"call":"device_code.normalize","with":{"input":" PRESET:DiceBear: identicon : x  "},"gives":"PRESETDICEBEARIDENTICONX"}
+{"call":"device_code.normalize","with":{"input":"𐐀TV-Y7"},"gives":"TVY7"}
+{"call":"device_code.normalize","with":{"input":"fun-emoji￿"},"gives":"FUNEMOJI"}
+{"call":"device_code.normalize","with":«5»,"gives":"TVY7HTTPSABXCODE12"}
+{"call":"device_code.normalize","with":{"input":"bPG"},"gives":"BPG"}
+{"call":"device_code.normalize","with":{"input":"ſ?S"},"gives":"SS"}
+{"call":"device_code.normalize","with":{"input":"http://a.b/Éa:b"},"gives":"HTTPABÉAB"}
+{"call":"device_code.normalize","with":{"input":"SSs"},"gives":"SSS"}
+{"call":"device_code.normalize","with":«7»,"gives":"ALICEHTTPSABXCODE12"}
+{"call":"device_code.normalize","with":{"input":"İsSS"},"gives":"İSSS"}
+{"call":"device_code.normalize","with":{"input":" alice 𐐨"},"gives":"ALICE"}
+{"call":"device_code.normalize","with":{"input":"4821-7730　a:b"},"gives":"48217730AB"}
+{"call":"device_code.normalize","with":{"input":"ǆ2345678éᾼ"},"gives":"Ǆ2345678Eᾼ"}
+{"call":"device_code.normalize","with":{"input":"/B"},"gives":"B"}
+{"call":"device_code.normalize","with":{"input":"😀1234567😀"},"gives":"1234567"}
+{"call":"device_code.normalize","with":{"input":"ALICE S?"},"gives":"ALICES"}
+{"call":"device_code.normalize","with":{"input":"￿é"},"gives":"E"}
+{"call":"device_code.normalize","with":{"input":"ǆ2345678ß4821-7730"},"gives":"Ǆ2345678ß48217730"}
+{"call":"device_code.normalize","with":{"input":"𐐨4821-7730É"},"gives":"48217730É"}
+{"call":"device_code.normalize","with":{"input":"1/１２３４５６７８"},"gives":"1１２３４５６７８"}
+{"call":"device_code.normalize","with":{"input":"2httpſ://a.bidenticon"},"gives":"2HTTPSABIDENTICON"}
+{"call":"device_code.normalize","with":{"input":"ᾳ "},"gives":"ᾼ"}
+{"call":"device_code.normalize","with":{"input":"Rᾼs"},"gives":"RᾼS"}
+{"call":"device_code.normalize","with":{"input":"σ/ǆ2345678"},"gives":"ΣǄ2345678"}
+{"call":"device_code.normalize","with":{"input":" 　ab-cd ef gh"},"gives":"ABCDEFGH"}
+{"call":"device_code.normalize","with":{"input":"2/"},"gives":"2"}
+{"call":"device_code.normalize","with":{"input":"σS𐐨"},"gives":"ΣS"}
+{"call":"device_code.normalize","with":{"input":"http://a.b/I　"},"gives":"HTTPABI"}
+{"call":"device_code.normalize","with":{"input":"ΣᾳALICE "},"gives":"ΣᾼALICE"}
+{"call":"device_code.normalize","with":{"input":"i　identicon"},"gives":"IIDENTICON"}
+{"call":"device_code.normalize","with":{"input":"ßıᾼ"},"gives":"ßıᾼ"}
+{"call":"device_code.normalize","with":{"input":"SShttpſ://a.b2"},"gives":"SSHTTPSAB2"}
+{"call":"device_code.normalize","with":{"input":"😀1234567𐐨İ"},"gives":"1234567İ"}
+{"call":"device_code.normalize","with":{"input":«14»},"gives":"PIXELARTNEUTRALHTTPSABXCODE12"}
+{"call":"device_code.normalize","with":«8»,"gives":"PIXELARTNEUTRALᾼSTOREDPNG"}
+{"call":"device_code.normalize","with":{"input":"😀ıfun-emoji"},"gives":"ıFUNEMOJI"}
+{"call":"device_code.normalize","with":{"input":" Σ/"},"gives":"Σ"}
+{"call":"device_code.normalize","with":{"input":"pixel-art-neutral１２３４５６７８preset:dicebear:initials:Al"},"gives":"PIXELARTNEUTRAL１２３４５６７８PRESETDICEBEARINITIALSAL"}
+{"call":"device_code.normalize","with":«9»,"gives":"PRESETDICEBEARIDENTICONXİ"}
+{"call":"device_code.normalize","with":{"input":"İ1"},"gives":"İ1"}
+{"call":"device_code.normalize","with":{"input":"𐐀ßİ"},"gives":"ßİ"}
+{"call":"device_code.normalize","with":{"input":"B1"},"gives":"B1"}
+{"call":"device_code.normalize","with":{"input":"identiconpreset:dicebear:aᾼ"},"gives":"IDENTICONPRESETDICEBEARAᾼ"}
+{"call":"device_code.normalize","with":{"input":"shttp://a.b/𐐨"},"gives":"SHTTPAB"}
+{"call":"device_code.normalize","with":{"input":" ß?"},"gives":"ß"}
+{"call":"device_code.normalize","with":{"input":"１２３４５６７８😀"},"gives":"１２３４５６７８"}
+{"call":"device_code.normalize","with":{"input":"1𐐀https://a.b/x/"},"gives":"1HTTPSABX"}
+{"call":"device_code.normalize","with":{"input":"bSS"},"gives":"BSS"}
+{"call":"device_code.normalize","with":{"input":"ᾼ1"},"gives":"ᾼ1"}
+{"call":"device_code.normalize","with":{"input":" https://a.b/x?code=1?2 /"},"gives":"HTTPSABXCODE12"}
+{"call":"device_code.normalize","with":«10»,"gives":"ALICEPRESETDICEBEARFUNEMOJIAB"}
+{"call":"device_code.normalize","with":{"input":"😀https://a.b/x/"},"gives":"HTTPSABX"}
+{"call":"device_code.normalize","with":{"input":"😀1234567ᾳΣ"},"gives":"1234567ᾼΣ"}
+{"call":"device_code.normalize","with":{"input":"initials/stored.png https://a.b/x?code=1?2 "},"gives":"INITIALSSTOREDPNGHTTPSABXCODE12"}
+{"call":"device_code.normalize","with":{"input":"/1"},"gives":"1"}
+{"call":"device_code.normalize","with":{"input":"￿Bſ"},"gives":"BS"}
+{"call":"device_code.normalize","with":{"input":"　AliceR"},"gives":"ALICER"}
+{"call":"device_code.normalize","with":{"input":"É "},"gives":"É"}
+{"call":"device_code.normalize","with":{"input":"ſ　ᾳ"},"gives":"Sᾼ"}
+{"call":"device_code.normalize","with":{"input":"?https:///"},"gives":"HTTPS"}
+{"call":"device_code.normalize","with":{"input":"HTTPS://a.b//　"},"gives":"HTTPSAB"}
+{"call":"server_address.try_parse","with":{"input":"https://example.com/silo"},"gives":"https://example.com/silo"}
+{"call":"server_address.try_parse","with":{"input":"silo.example.com"},"gives":"https://silo.example.com"}
+{"call":"server_address.try_parse","with":{"input":null},"gives":null}
+{"call":"server_address.try_parse","with":{"input":""},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"   "},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"SILO.EXAMPLE.COM"},"gives":"https://silo.example.com"}
+{"call":"server_address.try_parse","with":{"input":"  https://EXAMPLE.com:443/silo/  "},"gives":"https://example.com/silo"}
+{"call":"server_address.try_parse","with":{"input":"http://EXAMPLE.com:80/"},"gives":"http://example.com"}
+{"call":"server_address.try_parse","with":{"input":"http://192.168.1.10:8080"},"gives":"http://192.168.1.10:8080"}
+{"call":"server_address.try_parse","with":{"input":"http://192.168.1.10:8080/Prefix/"},"gives":«16»}
+{"call":"server_address.try_parse","with":{"input":"https://[::1]:8443/app/"},"gives":"https://[::1]:8443/app"}
+{"call":"server_address.try_parse","with":{"input":"http://[::1]:80/"},"gives":"http://[::1]"}
+{"call":"server_address.try_parse","with":{"input":"https://[::1]:443/"},"gives":"https://[::1]"}
+{"call":"server_address.try_parse","with":{"input":"ftp://example.com"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"https://"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"http://"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"https://example.com:8443/A/B/?q=1#frag"},"gives":«17»}
+{"call":"server_address.try_parse","with":{"input":"example.com/a/b///"},"gives":"https://example.com/a/b"}
+{"call":"server_address.try_parse","with":{"input":"HTTP://ExAmPlE.CoM:8090/Media"},"gives":«18»}
+{"call":"server_address.try_parse","with":{"input":"https://user:pass@EXAMPLE.com:443/silo/"},"gives":«19»}
+{"call":"server_address.try_parse","with":{"input":"https://example.com:/silo"},"gives":"https://example.com/silo"}
+{"call":"server_address.try_parse","with":{"input":"https://example.com:65535"},"gives":"https://example.com:65535"}
+{"call":"server_address.try_parse","with":{"input":"https://example.com:65536"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"https://example.com:abc"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"https://bad host.com"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"https://[]/"},"gives":null}
+{"call":"server_address.try_parse","with":{"input":"  https://silo.example.com/  "},"gives":"https://silo.example.com"}
+{"call":"server_address.try_parse","with":{"input":"https://example.com/silo/"},"gives":"https://example.com/silo"}
+{"call":"server_address.try_parse","with":{"input":"ftp://silo.example.com"},"gives":null}
+{"call":"server_address.to_base_url","with":{"url":"http://127.0.0.1:32911/mein server/ü/a%2Fb/"},"gives":"http://127.0.0.1:32911/mein server/ü/a%2Fb"}
+{"call":"server_address.to_base_url","with":{"url":"http://127.0.0.1:33209/silo/"},"gives":"http://127.0.0.1:33209/silo"}
+{"call":"server_address.to_base_url","with":{"url":"http://127.0.0.1:40409/"},"gives":"http://127.0.0.1:40409"}
+{"call":"server_address.to_base_url","with":«20»,"gives":"https://example.com/silo"}
+{"call":"server_address.to_base_url","with":{"url":"https://silo.example:8443/base/"},"gives":"https://silo.example:8443/base"}
+{"call":"server_address.to_base_url","with":{"url":"https://filme.müller.example/"},"gives":"https://filme.müller.example"}
+{"call":"server_address.to_base_url","with":{"url":"https://[::1]/"},"gives":"https://[::1]"}
+{"call":"server_address.to_base_url","with":«21»,"gives":«18»}
+{"call":"server_address.id_for","with":{"url":"https://silo.example.com/"},"gives":"aHR0cHM6Ly9zaWxvLmV4YW1wbGUuY29t"}
+{"call":"server_address.id_for","with":«20»,"gives":"aHR0cHM6Ly9leGFtcGxlLmNvbS9zaWxv"}
+{"call":"server_address.id_for","with":{"url":"http://example.com/"},"gives":"aHR0cDovL2V4YW1wbGUuY29t"}
+{"call":"server_address.id_for","with":{"url":"http://192.168.1.10:8080/"},"gives":"aHR0cDovLzE5Mi4xNjguMS4xMDo4MDgw"}
+{"call":"server_address.id_for","with":{"url":«16»},"gives":"aHR0cDovLzE5Mi4xNjguMS4xMDo4MDgwL1ByZWZpeA"}
+{"call":"server_address.id_for","with":{"url":"https://[::1]:8443/app"},"gives":"aHR0cHM6Ly9bOjoxXTo4NDQzL2FwcA"}
+{"call":"server_address.id_for","with":{"url":"http://[::1]/"},"gives":"aHR0cDovL1s6OjFd"}
+{"call":"server_address.id_for","with":{"url":"https://[::1]/"},"gives":"aHR0cHM6Ly9bOjoxXQ"}
+{"call":"server_address.id_for","with":{"url":«17»},"gives":"aHR0cHM6Ly9leGFtcGxlLmNvbTo4NDQzL0EvQg"}
+{"call":"server_address.id_for","with":{"url":"https://example.com/a/b"},"gives":"aHR0cHM6Ly9leGFtcGxlLmNvbS9hL2I"}
+{"call":"server_address.id_for","with":«21»,"gives":"aHR0cDovL2V4YW1wbGUuY29tOjgwOTAvTWVkaWE"}
+{"call":"server_address.id_for","with":{"url":«19»},"gives":"aHR0cHM6Ly91c2VyOnBhc3NAZXhhbXBsZS5jb20vc2lsbw"}
+{"call":"server_address.id_for","with":{"url":"https://example.com:65535/"},"gives":"aHR0cHM6Ly9leGFtcGxlLmNvbTo2NTUzNQ"}
+{"call":"server_address.display_name","with":{"url":"https://silo.example.com","fetched_name":null,"user_override_name":null},"gives":"silo.example.com"}
+{"call":"server_address.display_name","with":{"url":"https://example.com/silo","fetched_name":null,"user_override_name":null},"gives":"example.com"}
+{"call":"server_address.display_name","with":{"url":"http://example.com","fetched_name":null,"user_override_name":null},"gives":"example.com"}
+{"call":"server_address.display_name","with":{"url":"http://192.168.1.10:8080","fetched_name":null,"user_override_name":null},"gives":"192.168.1.10:8080"}
+{"call":"server_address.display_name","with":{"url":«16»,"fetched_name":null,"user_override_name":null},"gives":"192.168.1.10:8080"}
+{"call":"server_address.display_name","with":{"url":"https://[::1]:8443/app","fetched_name":null,"user_override_name":null},"gives":"[::1]:8443"}
+{"call":"server_address.display_name","with":{"url":"http://[::1]","fetched_name":null,"user_override_name":null},"gives":"[::1]"}
+{"call":"server_address.display_name","with":{"url":"https://[::1]","fetched_name":null,"user_override_name":null},"gives":"[::1]"}
+{"call":"server_address.display_name","with":{"url":«17»,"fetched_name":null,"user_override_name":null},"gives":"example.com:8443"}
+{"call":"server_address.display_name","with":{"url":"https://example.com/a/b","fetched_name":null,"user_override_name":null},"gives":"example.com"}
+{"call":"server_address.display_name","with":{"url":«18»,"fetched_name":null,"user_override_name":null},"gives":"example.com:8090"}
+{"call":"server_address.display_name","with":{"url":«19»,"fetched_name":null,"user_override_name":null},"gives":"example.com"}
+{"call":"server_address.display_name","with":{"url":"https://example.com:65535","fetched_name":null,"user_override_name":null},"gives":"example.com:65535"}
+{"call":"subtitle_appearance.hex","with":{"input":"Helvetica Neue"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"#ffffff"},"gives":"#ffffff"}
+{"call":"subtitle_appearance.hex","with":{"input":"😀\\ı0G-;é(;"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"G+g0)\t9F)ßg"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\t)F-'gA} gı"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\",,x};"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"}}+Ax+} ,"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":";😀{ -\n"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"a\n\t: \u0000F-"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"(9{\\F+()"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"{ı +a1')fgg"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"0F;- +İ#"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"a+)G:,g/"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"x-,\n9\u0000}#"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"-\"İ{A\tı\t"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\t\nı\né0\nGf#{"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":")g:F,\t,a\u0000 "},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"/😀;-é -;\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"ı1\t#x\\(/)/G"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":",AA0''\u0000; "},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"(é:/0😀İ İA1"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":";#{gİ1G"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":",#'"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":" :x'G(/()\\"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"}\u0000{\naıı:+;x"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"f\t+#(,) -/1"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\"G \u0000:İ:G \u0000İ"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":",İ 😀'FG0"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\t\n(\t\nG,)0/\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":" 9{ ,:9#+"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"'ß#0 \t g-F{"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"}f/;\u0000xG"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"F ıx#\na;\\/-"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":";\t\u0000😀,,\t{#"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"éx \t, ;A\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"a)ß):-)"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":")\n-\n-😀:\\\u0000"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\u0000,0a{\"-😀'99"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":" )0g '/ß\u00001é"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":" x\t(x;':F("},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"A/a:ı+\t'ı/"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"00\nF:{);\n"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\"éé)G'İ-"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\u0000f9ß\t)  \\1"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"fg'{ 9:}/ß"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"1:\u0000é{0ß;1"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"/,}{é\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"+ß😀-GF(+"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"İa;) x\nf+{f"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"+A\u0000/9x0:\"{#"},"gives":null}
+{"call":"subtitle_appearance.hex","with":«22»,"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"/{G\":\\\"\n {"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"ıx0;\"1{{"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":":\n--\t\";)'"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\u0000}Fß-ı}#}é\\"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"' 0,{# f;\t"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"A#\"(A\u0000ı"},"gives":null}
+{"call":"subtitle_appearance.hex","with":«23»,"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"ı9a ({+/İ"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"a\"+}A"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\"FıfG-+ı'--"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\\f}😀ı"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"a,ıß\tG),-x\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"#)f#x(Gg\t\u0000"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"ß+'😀'😀)\"\u0000\\"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":" ı((}\u0000\tg;F"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":":0\u0000#İ\t}é😀\u0000"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"-(-:😀#F}"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"9}GG;a}İ"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"'+ß9,(G9😀1"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"{'\n}\u0000}(,-}g"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"-\n😀\u0000 / '"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"ßf} \\\n/éG "},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":" x:İ\\Gİ'"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"#/+-é/ ))"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"(-fg#\\9İ\"😀"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"+\u0000(-: ıF  "},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":";+1(fı\"\tİx,"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"😀F-G,;İG-"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"aßıxG+\\'\\\t"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\n{('"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"}a\\😀\ta😀aA:"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"ıİ/xé'-#"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":",:  \n'##/:"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"}:'(a')\"f{\u0000"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"\\\\;\\  \"'0"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"+\n#ı#\u00009{"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"#9-\u0000\u0000-99\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"  AaGGé"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"Ga(\nİé\")1(/"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"A}9 }\n;x\u0000\""},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"1😀 9+\u0000'\n,0"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"G(:#,/("},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"1+:\t\tA','"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"}a{:f fé(0/"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"İ;{Gİfİ#"},"gives":null}
+{"call":"subtitle_appearance.hex","with":{"input":"x9\\, :(  0"},"gives":null}
+{"call":"subtitle_appearance.rgb","with":{"input":"#AbCdEf"},"gives":[171,205,239]}
+{"call":"subtitle_appearance.rgb","with":{"input":" True "},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"G+g0)\t9F)ßg"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\t)F-'gA} gı"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"é{g+f\\/;"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"}}+Ax+} ,"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":":gxG)f\n-\t"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"(9{\\F+()"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"😀:{\t)FgG"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"0F;- +İ#"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"a+)G:,g/"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":":😀),ı)\\ f\\"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":" 9{FG0ı "},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"ı1\t#x\\(/)/G"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"(é:/0😀İ İA1"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":",#'"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":":+#0 \u0000:\\😀\\"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"F:\u0000\tx+  \""},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"f\t+#(,) -/1"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\t\n(\t\nG,)0/\""},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"F ıx#\na;\\/-"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":";\t\u0000😀,,\t{#"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"éx \t, ;A\""},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\u0000,0a{\"-😀'99"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":" x\t(x;':F("},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"fİ0 é;ß9\"'"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"A/a:ı+\t'ı/"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"fg'{ 9:}/ß"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\n#-,\nF,'//"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"a-\"; }"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"-Ag\"ß😀\"\"+"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"İa;) x\nf+{f"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":«22»,"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"/{G\":\\\"\n {"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\n\"\\,"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\\{af#\t:\"(ßß"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\"#İ{(\"éxß\n"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"A#\"(A\u0000ı"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":«23»,"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"ı9a ({+/İ"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\"FıfG-+ı'--"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"😀AA\\::f  \"😀"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":",;😀#\\aa9"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"'+ß9,(G9😀1"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"{'\n}\u0000}(,-}g"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"-\n😀\u0000 / '"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"ßf} \\\n/éG "},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"};{ #-9##g"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":" x:İ\\Gİ'"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#/+-é/ ))"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\u0000GG}#),ı"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\\\\1\n,"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"' ,aß\t )é}"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"+\u0000(-: ıF  "},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":";+1(fı\"\tİx,"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"0-)/😀g:-1G"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"ß0İ G#9'{éx"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"}a\\😀\ta😀aA:"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"ıİ/xé'-#"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":",:  \n'##/:"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":" ;g{1x{#\\\n"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"}:'(a')\"f{\u0000"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"😀é-\\;,) G\""},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"Fİıf,a }G\u0000g"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"+\n#ı#\u00009{"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"9\u0000#0;\u0000)\\' ı"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"gGF;f\t1)x\\\t"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"{:İ;;;0"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"g)\\éF}#+;/"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"Ga(\nİé\")1(/"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"A}9 }\n;x\u0000\""},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"ı (''g\t \nß😀"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"G(:#,/("},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"1+:\t\tA','"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"\"G,'9\t\"{;#"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"x9\\, :(  0"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"g\tG}F;\n:,A"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"'İ:9}Gß,-+\\"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":",'A\"#}\t;"},"gives":[0,0,0]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#332A62"},"gives":[51,42,98]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#61155D"},"gives":[97,21,93]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#5E2919"},"gives":[94,41,25]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#233b4d"},"gives":[35,59,77]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#1d4214"},"gives":[29,66,20]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#06F148"},"gives":[6,241,72]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#2C3622"},"gives":[44,54,34]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#121824"},"gives":[18,24,36]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#63FEA5"},"gives":[99,254,165]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#0104E1"},"gives":[1,4,225]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#024903"},"gives":[2,73,3]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#073109"},"gives":[7,49,9]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#9ABF77"},"gives":[154,191,119]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#faf42f"},"gives":[250,244,47]}
+{"call":"subtitle_appearance.rgb","with":{"input":"#6E5AAA"},"gives":[110,90,170]}
+{"call":«24»,"with":{"font_family":"😀' (;{\nA,\u0000İ","font_color":"\tG\\;#)\u0000gA}a","background_color":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","text_outline_color":"+42","background_opacity":2147483647,"text_opacity":44},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":44}}
+{"call":«24»,"with":{"font_family":"İ","font_color":",F+'/} \u0000İ","background_color":":f':\\\u0000G","text_outline_color":"\u0000İ-)0ı-}/","background_opacity":2147483647,"text_opacity":-2147483648},"gives":{"font_family":"İ","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"G'#:😀\t(","font_color":"a\"b","background_color":"( ; ),+","text_outline_color":"bottom","background_opacity":95,"text_opacity":-47},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":95,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"","font_color":"f(0a#:ß)9","background_color":"\n;é\\0+\u0000ß:\n","text_outline_color":"😀:İF():","background_opacity":22,"text_opacity":0},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":22,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"xlarge","font_color":") /((é","background_color":"a\" aG\"\u0000;\n9","text_outline_color":"a(b","background_opacity":50,"text_opacity":-40},"gives":{"font_family":"xlarge","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":50,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"-'é-","font_color":"{1G\\(#'\n)9\n","background_color":"Top","text_outline_color":"a;b","background_opacity":-18,"text_opacity":72},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":72}}
+{"call":«24»,"with":{"font_family":"F+-","font_color":"0ß9\tgA(","background_color":"TRUE","text_outline_color":"aAa","background_opacity":25,"text_opacity":81},"gives":{"font_family":"F+-","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":25,"text_opacity":81}}
+{"call":«24»,"with":{"font_family":"xxlarge","font_color":"0F-","background_color":"a(b","text_outline_color":"0:+ \"A#\"#","background_opacity":2147483647,"text_opacity":-17},"gives":{"font_family":"xxlarge","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"+a\"' ,G/ #x","font_color":"none","background_color":"","text_outline_color":"none","background_opacity":2147483647,"text_opacity":101},"gives":«25»}
+{"call":«24»,"with":{"font_family":",;ga1x\u0000(\"😀a","font_color":"1e3","background_color":"large","text_outline_color":"lower-third","background_opacity":43,"text_opacity":56},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":43,"text_opacity":56}}
+{"call":«24»,"with":{"font_family":"#abcdef\n","font_color":"\\G ıf{g0 g#","background_color":"GFg;éa9f","text_outline_color":" True ","background_opacity":70,"text_opacity":52},"gives":{"font_family":"#abcdef\n","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":70,"text_opacity":52}}
+{"call":«24»,"with":{"font_family":"42\u0000","font_color":"{😀9\"# +\u0000a\t","background_color":"é0ß{F'  ''","text_outline_color":"  -é}\u0000+","background_opacity":2147483647,"text_opacity":31},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":31}}
+{"call":«24»,"with":{"font_family":"a:b","font_color":"Box","background_color":"\t9\"#}\t/ \"\u0000F","text_outline_color":"Aİ1:1{é \\:;","background_opacity":131,"text_opacity":93},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":93}}
+{"call":«24»,"with":{"font_family":"lower-third","font_color":"","background_color":"+Fa/İ;-(İ\"ı","text_outline_color":"a{Fx1g(,","background_opacity":124,"text_opacity":-32},"gives":{"font_family":"lower-third","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"1.0","font_color":"\n  f/#f-","background_color":" fA1:)0(\t{1","text_outline_color":" Arial","background_opacity":40,"text_opacity":-10},"gives":{"font_family":"1.0","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":40,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"1\\f\u0000ı","font_color":"\u0000true\u0000","background_color":",x\t,/\"}","text_outline_color":")A\n\\\u0000:#'İ'","background_opacity":85,"text_opacity":-2147483648},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":85,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"ı1xß{,g\u0000/ß","font_color":"; + 0","background_color":"F","text_outline_color":"\"{ffı,+)xG;","background_opacity":-9,"text_opacity":92},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":92}}
+{"call":«24»,"with":{"font_family":"İ9f\\'\n}\n{'","font_color":"0,é  İ\\,9g","background_color":"#FFFFFF","text_outline_color":"outline","background_opacity":83,"text_opacity":-8},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#ffffff","text_outline_color":"#000000","background_opacity":83,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"true","font_color":"ı-: ","background_color":"-5","text_outline_color":"\"+\"-İı'/G\u0000","background_opacity":20,"text_opacity":30},"gives":{"font_family":"true","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":20,"text_opacity":30}}
+{"call":«24»,"with":{"font_family":"\\9'()","font_color":"ßg😀9(f1}","background_color":"9(gx9(#","text_outline_color":"","background_opacity":14,"text_opacity":8},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":14,"text_opacity":8}}
+{"call":«24»,"with":{"font_family":"a(b","font_color":"é{G/😀xG+ı","background_color":"g: #)-F","text_outline_color":"#abcdef\n\n","background_opacity":2147483647,"text_opacity":35},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":35}}
+{"call":«24»,"with":{"font_family":"x\\y","font_color":" \tİF{'aG1İ","background_color":"g+:'\u0000\u0000GG\n{;","text_outline_color":"9223372036854775807","background_opacity":2147483647,"text_opacity":43},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":43}}
+{"call":«24»,"with":{"font_family":"/a/\\0,\tİ\nf+","font_color":"0\\","background_color":"-9223372036854775808","text_outline_color":"\t\txa,İ\"","background_opacity":96,"text_opacity":7},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":96,"text_opacity":7}}
+{"call":«24»,"with":{"font_family":" Arial","font_color":"monospace","background_color":"( : xf Fß\")","text_outline_color":"+😀\n\t\u0000gé\\0(:","background_opacity":121,"text_opacity":-19},"gives":«26»}
+{"call":«24»,"with":{"font_family":"1aİİ}0+","font_color":"/:G ;/)  ,","background_color":"ß1'9/G/é/","text_outline_color":"a\"b","background_opacity":5,"text_opacity":111},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":5,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":"TRUE","font_color":"ß\u0000 ;\nx","background_color":"a,b","text_outline_color":",9İ#\u0000😀)-{+","background_opacity":75,"text_opacity":-20},"gives":{"font_family":"TRUE","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":75,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":" 17 ","font_color":"ßA\\\u0000g,fF x)","background_color":"lower-third","text_outline_color":"TRUE","background_opacity":2147483647,"text_opacity":136},"gives":«25»}
+{"call":«24»,"with":{"font_family":"1e3","font_color":"9{)\"')a}1","background_color":" })\n\"\n","text_outline_color":"true","background_opacity":2147483647,"text_opacity":45},"gives":{"font_family":"1e3","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":45}}
+{"call":«24»,"with":{"font_family":"\nİ,\tx😀","font_color":"monospace","background_color":"1İa\n\u0000,é;# ","text_outline_color":"fGgf}İ\u0000\tıß ","background_opacity":2147483647,"text_opacity":3},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":3}}
+{"call":«24»,"with":{"font_family":"(ga(9)G\n","font_color":"9/ß\tFé'\" ","background_color":"x\\y","text_outline_color":"\t","background_opacity":2147483647,"text_opacity":13},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":13}}
+{"call":«24»,"with":{"font_family":"G{aéxı ,/","font_color":"top","background_color":"f0)'/ßA#G}","text_outline_color":"9:#'\n)ß,x","background_opacity":29,"text_opacity":-2147483648},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":29,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":":F","font_color":"Arial\n","background_color":"#abcdef\n","text_outline_color":"FF \"\t '1-A","background_opacity":78,"text_opacity":100},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#abcdef\n","text_outline_color":"#000000","background_opacity":78,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":")1,GF😀9\n09(","font_color":"',G","background_color":"#abcdef\n\n","text_outline_color":"}éG,ı#+a","background_opacity":132,"text_opacity":65},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":65}}
+{"call":«24»,"with":{"font_family":"/)\u0000,-{#İ","font_color":"xlarge","background_color":");ß:😀,a\\{","text_outline_color":" ","background_opacity":119,"text_opacity":55},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":55}}
+{"call":«24»,"with":{"font_family":"😀é#F:\t😀😀-\u0000é","font_color":"FG0\t;İ1'","background_color":"\",a\"0(G(#;","text_outline_color":"{(ßxg'G\\#","background_opacity":42,"text_opacity":4},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":42,"text_opacity":4}}
+{"call":«24»,"with":{"font_family":"outline","font_color":" Arial","background_color":"\na:+G\\:","text_outline_color":"+","background_opacity":66,"text_opacity":104},"gives":{"font_family":"outline","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":66,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":"a,b","font_color":"}Gß-\u0000Aé#\\9 ","background_color":"#abcde","text_outline_color":" Arial","background_opacity":-49,"text_opacity":96},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":96}}
+{"call":«24»,"with":{"font_family":"İxG++ıı","font_color":"#AbCdEf","background_color":"😀😀 İ\u0000f}}x","text_outline_color":"1.0","background_opacity":2147483647,"text_opacity":-43},"gives":{"font_family":"İxG++ıı","font_color":"#abcdef","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"+42","font_color":"}A;éf\t(g+'","background_color":";\t;f 0F\u0000(","text_outline_color":" 42","background_opacity":47,"text_opacity":15},"gives":{"font_family":"+42","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":47,"text_opacity":15}}
+{"call":«24»,"with":{"font_family":"#AbCdEf","font_color":":\t#\u0000)G#, \nı","background_color":")aG ++}\u0000:;","text_outline_color":"true","background_opacity":75,"text_opacity":38},"gives":{"font_family":"#AbCdEf","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":75,"text_opacity":38}}
+{"call":«24»,"with":{"font_family":"Top","font_color":"sans-serif","background_color":"Fİ :xG)\t/","text_outline_color":"xxé,(\u0000G#😀:{","background_opacity":-43,"text_opacity":23},"gives":{"font_family":"Top","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":23}}
+{"call":«24»,"with":{"font_family":"\t )'\t0","font_color":"\u0000\\x\\'İG\n😀","background_color":"+42","text_outline_color":"-(","background_opacity":2147483647,"text_opacity":28},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":28}}
+{"call":«24»,"with":{"font_family":"😀x\\ıf😀9","font_color":" 9","background_color":"x{-A-,\"\t,","text_outline_color":"ß😀ıa\nG😀é#","background_opacity":122,"text_opacity":140},"gives":«25»}
+{"call":«24»,"with":{"font_family":"😀G}A9,\\Gß'","font_color":"\t","background_color":"1.0","text_outline_color":"g\u0000)a😀+/","background_opacity":115,"text_opacity":15},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":15}}
+{"call":«24»,"with":{"font_family":"9223372036854775808","font_color":"x( F\\é\"}\t}x","background_color":" Arial","text_outline_color":"x\\y","background_opacity":133,"text_opacity":125},"gives":{"font_family":"9223372036854775808","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":" /\n","font_color":"true\u0000x","background_color":"a11\\\t{Gx' 0","text_outline_color":"#ı+\t/;+:\n:","background_opacity":2147483647,"text_opacity":-2147483648},"gives":«26»}
+{"call":«24»,"with":{"font_family":"tru","font_color":"small","background_color":",:} é1x; 0é","text_outline_color":"#abcdef\n","background_opacity":57,"text_opacity":42},"gives":{"font_family":"tru","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#abcdef\n","background_opacity":57,"text_opacity":42}}
+{"call":«24»,"with":{"font_family":"#abcdeg","font_color":"9ı \t\t","background_color":"éß,İ-İ)","text_outline_color":":,'#(F,#\n","background_opacity":139,"text_opacity":-31},"gives":{"font_family":"#abcdeg","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"A(\\}/x\"{ f}","font_color":"#AbCdEf","background_color":"true\u0000x","text_outline_color":"a'a9#","background_opacity":59,"text_opacity":-2147483648},"gives":{"font_family":"sans-serif","font_color":"#abcdef","background_color":"#000000","text_outline_color":"#000000","background_opacity":59,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"}😀\n/\"(G","font_color":" Arial","background_color":"gİ;+ß\\İ","text_outline_color":" ;#A\t) é(Aı","background_opacity":147,"text_opacity":59},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":59}}
+{"call":«24»,"with":{"font_family":"\n'9A\n/,0{","font_color":"#abcde","background_color":" ;}😀","text_outline_color":"1\n'0İ-İ:\u0000',","background_opacity":-3,"text_opacity":76},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":76}}
+{"call":«24»,"with":{"font_family":" \n,+A))ıİ","font_color":";01\u0000:#😀","background_color":"x/y","text_outline_color":"#\u0000x\"😀\né#","background_opacity":71,"text_opacity":122},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":71,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":"g+ 'x  \t😀/F","font_color":"-5","background_color":"ß:,ß {ı\t1 ","text_outline_color":"outline","background_opacity":101,"text_opacity":139},"gives":«25»}
+{"call":«24»,"with":{"font_family":"\u0000true\u0000","font_color":" \\İfı İ","background_color":")/\\()İA\"'","text_outline_color":"#ffffff","background_opacity":27,"text_opacity":33},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#ffffff","background_opacity":27,"text_opacity":33}}
+{"call":«24»,"with":{"font_family":"#１２３４５６","font_color":"İ\"","background_color":"Arial\n","text_outline_color":" x )😀\u0000","background_opacity":2147483647,"text_opacity":47},"gives":{"font_family":"#１２３４５６","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":47}}
+{"call":«24»,"with":{"font_family":"#\t}(G+{ #'x","font_color":"xxlarge","background_color":" 17 ","text_outline_color":"xlarge","background_opacity":21,"text_opacity":22},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":21,"text_opacity":22}}
+{"call":«24»,"with":{"font_family":"#a+é\nxxı\" \\","font_color":" 42","background_color":"serif","text_outline_color":"#( A\\,ffı","background_opacity":44,"text_opacity":58},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":44,"text_opacity":58}}
+{"call":«24»,"with":{"font_family":"😀","font_color":"/,)ı:(#","background_color":"42\u0000","text_outline_color":"/é +xß\\é#","background_opacity":80,"text_opacity":27},"gives":{"font_family":"😀","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":80,"text_opacity":27}}
+{"call":«24»,"with":{"font_family":"-9223372036854775808","font_color":"g}GG 0-İfx/","background_color":"x\nF\\😀A","text_outline_color":"İ","background_opacity":98,"text_opacity":-16},"gives":{"font_family":"-9223372036854775808","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":98,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"#)00\n0 \t'\né","font_color":"FA),😀+😀f\u00000","background_color":"{9😀+😀#é😀#(ß","text_outline_color":"box","background_opacity":2147483647,"text_opacity":-2147483648},"gives":«26»}
+{"call":«24»,"with":{"font_family":"'ß1G9\té)\n(","font_color":"1.0","background_color":"outline","text_outline_color":"a:b","background_opacity":4,"text_opacity":29},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":4,"text_opacity":29}}
+{"call":«24»,"with":{"font_family":" é(","font_color":"abcdefa","background_color":"İx","text_outline_color":"\\'--9;\u0000 AG","background_opacity":55,"text_opacity":6},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":55,"text_opacity":6}}
+{"call":«24»,"with":{"font_family":" True ","font_color":"éGfg;,/{:x\t","background_color":"{😀,é","text_outline_color":"Helvetica Neue","background_opacity":-14,"text_opacity":17},"gives":{"font_family":" True ","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":17}}
+{"call":«24»,"with":{"font_family":"\\-/}aFA\\İ}+","font_color":"large","background_color":"top","text_outline_color":"xxa;\n\tx\n}9-","background_opacity":36,"text_opacity":7},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":36,"text_opacity":7}}
+{"call":«24»,"with":{"font_family":"\u0000\\#;İ(","font_color":"(/İG#fxA+a\\","background_color":" İß :-","text_outline_color":" 17 ","background_opacity":-19,"text_opacity":137},"gives":«27»}
+{"call":«24»,"with":{"font_family":"bottom","font_color":"9223372036854775808","background_color":"9\t😀\\'ı{\\é","text_outline_color":"serif","background_opacity":1,"text_opacity":110},"gives":{"font_family":"bottom","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":1,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":"#FFFFFF","font_color":"a:b","background_color":"a{b}","text_outline_color":"\téG+,9 ","background_opacity":31,"text_opacity":63},"gives":{"font_family":"#FFFFFF","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":31,"text_opacity":63}}
+{"call":«24»,"with":{"font_family":"-5","font_color":"+42","background_color":"1{:ı,0)\t  ","text_outline_color":"İA\u00000);}ı","background_opacity":2147483647,"text_opacity":10},"gives":{"font_family":"-5","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":10}}
+{"call":«24»,"with":{"font_family":",😀:f+A#","font_color":"😀()(\t)İ(\n","background_color":"\n'}{1","text_outline_color":"Fß'(,\nAA,\n","background_opacity":-36,"text_opacity":105},"gives":«27»}
+{"call":«24»,"with":{"font_family":"'\u0000)}(😀9+","font_color":" ","background_color":"xxlarge","text_outline_color":"\n😀G(-:#A1F😀","background_opacity":6,"text_opacity":-37},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":6,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"ı; -ß0","font_color":"İ}({ß+{\\","background_color":"/\t''","text_outline_color":" ","background_opacity":125,"text_opacity":51},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":51}}
+{"call":«24»,"with":{"font_family":"#\nG\na9","font_color":"\u0000:-'9,:)+F-","background_color":"}99-)0ıf9G ","text_outline_color":"İx","background_opacity":42,"text_opacity":127},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":42,"text_opacity":100}}
+{"call":«24»,"with":{"font_family":"),:é-f \\;İ","font_color":"/+\u0000 );(f-\t","background_color":"monospace","text_outline_color":"}\"//F(01\"","background_opacity":-9,"text_opacity":31},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":31}}
+{"call":«24»,"with":{"font_family":"Arial\n","font_color":"TRUE","background_color":"\t","text_outline_color":"tru","background_opacity":105,"text_opacity":48},"gives":{"font_family":"Arial\n","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":48}}
+{"call":«24»,"with":{"font_family":"9:\"f'{-;😀:","font_color":" True ","background_color":"İx","text_outline_color":"a\\+\\\"😀;, ","background_opacity":-46,"text_opacity":-27},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"#abcde","font_color":"#FFFFFF","background_color":"a+/","text_outline_color":"x\"; / \\\\é\n","background_opacity":106,"text_opacity":37},"gives":{"font_family":"#abcde","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":37}}
+{"call":«24»,"with":{"font_family":"0","font_color":")(}1\\}\u0000)","background_color":"9223372036854775807","text_outline_color":"\t1(-+\"G😀\\/g","background_opacity":68,"text_opacity":12},"gives":{"font_family":"0","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":68,"text_opacity":12}}
+{"call":«24»,"with":{"font_family":",éf1+é\u0000\"F}","font_color":"(F1-; / #)","background_color":"42\u0000","text_outline_color":";1","background_opacity":120,"text_opacity":119},"gives":«25»}
+{"call":«24»,"with":{"font_family":"f\";#\u0000'é ","font_color":"true\u0000x","background_color":"'x\u0000/#0-g éı","text_outline_color":"1e3","background_opacity":26,"text_opacity":20},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":26,"text_opacity":20}}
+{"call":«24»,"with":{"font_family":"9f;\u0000a ßß","font_color":" a+}A\t9 ","background_color":"xİ \u0000\\)({\"9","text_outline_color":"42\u0000","background_opacity":35,"text_opacity":-14},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":35,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"-😀A}","font_color":",-\n\\{ı,#f F","background_color":"g)/(","text_outline_color":"ı-'- 9-f#","background_opacity":54,"text_opacity":-29},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":54,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"abcdefa","font_color":"G}ı\u0000\"\tG}{+","background_color":"\u0000\\}A0,)\\x","text_outline_color":"  }+-}/\t","background_opacity":2147483647,"text_opacity":9},"gives":{"font_family":"abcdefa","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":9}}
+{"call":«24»,"with":{"font_family":"#FFFFFF","font_color":"\u0000G:A#9#{\n\" ","background_color":" ","text_outline_color":"'\t}/ (g","background_opacity":-21,"text_opacity":-3},"gives":{"font_family":"#FFFFFF","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"1+xg+ x+","font_color":"0/\t'\\(A)G;","background_color":"true","text_outline_color":"😀","background_opacity":2147483647,"text_opacity":25},"gives":{"font_family":"1+xg+ x+","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":25}}
+{"call":«24»,"with":{"font_family":" 42","font_color":"a'b","background_color":"9x}ı\u00001f#g\"","text_outline_color":"f ","background_opacity":-48,"text_opacity":-22},"gives":{"font_family":" 42","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"gF\"\t';0 f","font_color":" 17 ","background_color":"İ\u0000(: g({f9\"","text_outline_color":",\\x;éF ","background_opacity":2147483647,"text_opacity":138},"gives":«25»}
+{"call":«24»,"with":{"font_family":"é-İı0","font_color":"\t'}\";\"\\ı\"+-","background_color":"\u0000true\u0000","text_outline_color":"+42","background_opacity":2147483647,"text_opacity":26},"gives":{"font_family":"é-İı0","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":26}}
+{"call":«24»,"with":{"font_family":"small","font_color":"42\u0000","background_color":"éx-G😀g#ß1","text_outline_color":"\" {İG\nı:","background_opacity":-38,"text_opacity":83},"gives":{"font_family":"small","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":0,"text_opacity":83}}
+{"call":«24»,"with":{"font_family":"fA-\\:)","font_color":",a\u0000İßı\\😀😀G","background_color":"x/y","text_outline_color":"Top","background_opacity":39,"text_opacity":-16},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":39,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"Fı","font_color":"\n","background_color":"f:(\\;/\\0ı A","text_outline_color":"İa9Gf,}g+;","background_opacity":2147483647,"text_opacity":88},"gives":{"font_family":"Fı","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":88}}
+{"call":«24»,"with":{"font_family":"\"g#é\t","font_color":" True ","background_color":")# \\#;ı\nG1","text_outline_color":"'ß/1g{'f\u0000","background_opacity":2147483647,"text_opacity":34},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":34}}
+{"call":«24»,"with":{"font_family":" 1İ{//é(\n","font_color":"Helvetica Neue","background_color":"truE\n","text_outline_color":"9é'-91😀(\"}a","background_opacity":42,"text_opacity":-23},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":42,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"Helvetica Neue","font_color":"#abcdef\n\n","background_color":"Helvetica Neue","text_outline_color":"large","background_opacity":2147483647,"text_opacity":1},"gives":{"font_family":"Helvetica Neue","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":100,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"x/#Fgİ,\"","font_color":"medium","background_color":"\n/;;F😀';\" #","text_outline_color":"\n","background_opacity":2147483647,"text_opacity":135},"gives":«25»}
+{"call":«24»,"with":{"font_family":"ßé(😀1-0(ß+😀","font_color":"9😀é(--9-ß","background_color":"a:b","text_outline_color":"x/y","background_opacity":52,"text_opacity":-50},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":52,"text_opacity":1}}
+{"call":«24»,"with":{"font_family":"ı#\\😀\"xaé}\u0000é","font_color":" é/😀'(\"\u0000gé:","background_color":"tru","text_outline_color":"a{b}","background_opacity":11,"text_opacity":102},"gives":{"font_family":"sans-serif","font_color":"#ffffff","background_color":"#000000","text_outline_color":"#000000","background_opacity":11,"text_opacity":100}}
+{"call":"client_identity.headers","with":{"device_id":"device","device_name":"Test Xbox","platform":"xbox","client_name":"Bale","client_version":"0.2.1","client_build":"9032","client_channel":null,"client_family":null,"device_model":null},"gives":[["User-Agent","Bale/0.2.1 (xbox)"],["X-Silo-Device-Id","device"],["X-Device-ID","device"],«28»,«29»,["X-Silo-Client","Bale"],«30»,«31»]}
+{"call":"client_identity.headers","with":{"device_id":"device","device_name":"Living Room","platform":"xbox","client_name":"Bale","client_version":"0.1.0","client_build":"1","client_channel":"dev","client_family":"tv","device_model":"Test Xbox"},"gives":[["User-Agent","Bale/0.1.0 (Test Xbox; dev)"],["X-Silo-Device-Id","device"],["X-Device-ID","device"],["X-Silo-Device-Name","Living Room"],«29»,["X-Silo-Client","Bale"],«32»,["X-Silo-Client-Build","1"],["X-Silo-Client-Channel","dev"],["X-Silo-Client-Family","tv"]]}
+{"call":"client_identity.headers","with":{"device_id":"device-1","device_name":"Test Xbox","platform":"xbox","client_name":"Bale","client_version":"0.1.0","client_build":null,"client_channel":null,"client_family":"tv","device_model":null},"gives":[["User-Agent","Bale/0.1.0 (xbox)"],["X-Silo-Device-Id","device-1"],["X-Device-ID","device-1"],«28»,«29»,["X-Silo-Client","Bale"],«32»,["X-Silo-Client-Family","tv"]]}
+{"call":"client_identity.headers","with":{"device_id":"device-id","device_name":"device-name","platform":"xbox","client_name":"Bale","client_version":null,"client_build":null,"client_channel":null,"client_family":null,"device_model":null},"gives":[["User-Agent","Bale (xbox)"],["X-Silo-Device-Id","device-id"],["X-Device-ID","device-id"],["X-Silo-Device-Name","device-name"],«29»,["X-Silo-Client","Bale"]]}
+{"call":"client_identity.headers","with":{"device_id":"d","device_name":"x","platform":"xbox","client_name":"Bale","client_version":null,"client_build":null,"client_channel":null,"client_family":null,"device_model":null},"gives":[["User-Agent","Bale (xbox)"],["X-Silo-Device-Id","d"],["X-Device-ID","d"],["X-Silo-Device-Name","x"],«29»,["X-Silo-Client","Bale"]]}
+{"call":"client_identity.headers","with":{"device_id":"device","device_name":" Sofía’s  Xbox ☃","platform":"xbox","client_name":"Bale","client_version":"0.2.1","client_build":"9032","client_channel":"debug","client_family":"tv","device_model":"Xbox Series X"},"gives":[["User-Agent","Bale/0.2.1 (Xbox Series X; debug)"],["X-Silo-Device-Id","device"],["X-Device-ID","device"],["X-Silo-Device-Name"," Sofía’s  Xbox ☃"],«29»,["X-Silo-Client","Bale"],«30»,«31»,["X-Silo-Client-Channel","debug"],["X-Silo-Client-Family","tv"]]}
+{"call":"client_identity.headers","with":{"device_id":"","device_name":" ","platform":"\t","client_name":"","client_version":" ","client_build":"","client_channel":"\t","client_family":null,"device_model":null},"gives":[["User-Agent","Bale"],["X-Silo-Device-Id",""],["X-Device-ID",""],["X-Silo-Device-Name"," "],["X-Silo-Device-Platform","\t"],["X-Silo-Client",""]]}
+{"call":"client_identity.headers","with":{"device_id":"a\nb","device_name":"c\r\nX-Other: d","platform":"xbox","client_name":"Bale","client_version":"1\r","client_build":"2","client_channel":"\n","client_family":null,"device_model":null},"gives":[["User-Agent","Bale/1 (xbox)"],["X-Silo-Device-Id","a\nb"],["X-Device-ID","a\nb"],["X-Silo-Device-Name","c\r\nX-Other: d"],«29»,["X-Silo-Client","Bale"],["X-Silo-Client-Version","1\r"],["X-Silo-Client-Build","2"]]}
+{"call":"client_identity.headers","with":{"device_id":"id-of-this-console","device_name":"Living room of Sofia","platform":"xbox","client_name":"☃","client_version":"☃","client_build":"9032","client_channel":"\t","client_family":"tv","device_model":"☃"},"gives":[["User-Agent","Bale"],«33»,«34»,«35»,«29»,["X-Silo-Client","☃"],["X-Silo-Client-Version","☃"],«31»,["X-Silo-Client-Family","tv"]]}
+{"call":"client_identity.headers","with":{"device_id":"id-of-this-console","device_name":"Living room of Sofia","platform":"xbox","client_name":"Ba le\r\nX-Other: d","client_version":"1\r\n2 (x)","client_build":"9032","client_channel":" ","client_family":"tv","device_model":"a(b)\\c;d\n☃"},"gives":[["User-Agent","BaleX-Otherd/12x (abcd)"],«33»,«34»,«35»,«29»,["X-Silo-Client","Ba le\r\nX-Other: d"],["X-Silo-Client-Version","1\r\n2 (x)"],«31»,["X-Silo-Client-Family","tv"]]}
+{"call":"client_identity.headers","with":{"device_id":"id-of-this-console","device_name":"Living room of Sofia","platform":"xbox","client_name":"Bale","client_version":"0.2.9032","client_build":"9032","client_channel":"sideload","client_family":"tv","device_model":"Xbox One S"},"gives":[["User-Agent","Bale/0.2.9032 (Xbox One S; sideload)"],«33»,«34»,«35»,«29»,["X-Silo-Client","Bale"],«36»,«31»,["X-Silo-Client-Channel","sideload"],["X-Silo-Client-Family","tv"]]}
+{"call":"client_identity.headers","with":{"device_id":"id-of-this-console","device_name":"Living room of Sofia","platform":"xbox","client_name":"Bale","client_version":"0.2.9032","client_build":"9032","client_channel":"release","client_family":"tv","device_model":null},"gives":[["User-Agent","Bale/0.2.9032 (xbox; release)"],«33»,«34»,«35»,«29»,["X-Silo-Client","Bale"],«36»,«31»,["X-Silo-Client-Channel","release"],["X-Silo-Client-Family","tv"]]}
+{"call":"dotnet.format_fixed","with":{"value":0,"decimals":0},"gives":"0"}
+{"call":"dotnet.format_fixed","with":{"value":-0.0,"decimals":0},"gives":"-0"}
+{"call":"dotnet.format_fixed","with":{"value":0.05,"decimals":1},"gives":"0.1"}
+{"call":"dotnet.format_fixed","with":{"value":0.15,"decimals":1},"gives":"0.2"}
+{"call":"dotnet.format_fixed","with":{"value":0.25,"decimals":1},"gives":"0.3"}
+{"call":"dotnet.format_fixed","with":{"value":0.35,"decimals":1},"gives":"0.4"}
+{"call":"dotnet.format_fixed","with":{"value":0.45,"decimals":1},"gives":"0.5"}
+{"call":"dotnet.format_fixed","with":{"value":0.95,"decimals":1},"gives":"1.0"}
+{"call":"dotnet.format_fixed","with":{"value":41.75,"decimals":0},"gives":"42"}
+{"call":"dotnet.format_fixed","with":{"value":41.25,"decimals":0},"gives":"41"}
+{"call":"dotnet.format_fixed","with":{"value":1.45,"decimals":1},"gives":"1.5"}
+{"call":"dotnet.format_fixed","with":{"value":2.675,"decimals":1},"gives":"2.7"}
+{"call":"dotnet.format_fixed","with":{"value":1e-07,"decimals":1},"gives":"0.0"}
+{"call":"dotnet.format_fixed","with":{"value":9.95,"decimals":0},"gives":"10"}
+{"call":"dotnet.format_fixed","with":{"value":99.95,"decimals":0},"gives":"100"}
+{"call":"dotnet.format_fixed","with":{"value":"NaN","decimals":2},"gives":"NaN"}
+{"call":"dotnet.format_fixed","with":{"value":"Infinity","decimals":0},"gives":"Infinity"}
+{"call":"dotnet.format_fixed","with":{"value":"-Infinity","decimals":0},"gives":"-Infinity"}
+{"call":"dotnet.format_fixed","with":{"value":451.4,"decimals":0},"gives":"451"}
+{"call":"dotnet.format_fixed","with":{"value":3284,"decimals":0},"gives":"3284"}
+{"call":"dotnet.format_fixed","with":{"value":7462,"decimals":0},"gives":"7462"}
+{"call":"dotnet.format_fixed","with":{"value":1945,"decimals":0},"gives":"1945"}
+{"call":"dotnet.format_fixed","with":{"value":979,"decimals":0},"gives":"979"}
+{"call":"dotnet.format_fixed","with":{"value":172,"decimals":0},"gives":"172"}
+{"call":"dotnet.format_fixed","with":{"value":6278,"decimals":0},"gives":"6278"}
+{"call":"dotnet.format_fixed","with":{"value":6512,"decimals":0},"gives":"6512"}
+{"call":"dotnet.format_fixed","with":{"value":9962,"decimals":0},"gives":"9962"}
+{"call":"dotnet.format_fixed","with":{"value":4410,"decimals":0},"gives":"4410"}
+{"call":"dotnet.format_fixed","with":{"value":61.25,"decimals":0},"gives":"61"}
+{"call":"dotnet.format_fixed","with":{"value":211,"decimals":0},"gives":"211"}
+{"call":"dotnet.format_fixed","with":{"value":7220,"decimals":0},"gives":"7220"}
+{"call":"dotnet.format_fixed","with":{"value":4049,"decimals":0},"gives":"4049"}
+{"call":"dotnet.format_fixed","with":{"value":0.7,"decimals":0},"gives":"1"}
+{"call":"dotnet.format_fixed","with":{"value":5801,"decimals":0},"gives":"5801"}
+{"call":"dotnet.format_fixed","with":{"value":9886,"decimals":0},"gives":"9886"}
+{"call":"dotnet.format_fixed","with":{"value":3570,"decimals":0},"gives":"3570"}
+{"call":"dotnet.format_fixed","with":{"value":7030,"decimals":0},"gives":"7030"}
+{"call":"dotnet.format_fixed","with":{"value":1030,"decimals":0},"gives":"1030"}
+{"call":"dotnet.format_fixed","with":{"value":3208,"decimals":0},"gives":"3208"}
+{"call":"dotnet.format_fixed","with":{"value":1619,"decimals":0},"gives":"1619"}
+{"call":"dotnet.format_fixed","with":{"value":3281,"decimals":0},"gives":"3281"}
+{"call":"dotnet.format_fixed","with":{"value":944,"decimals":0},"gives":"944"}
+{"call":"dotnet.format_fixed","with":{"value":5980,"decimals":0},"gives":"5980"}
+{"call":"dotnet.format_fixed","with":{"value":395,"decimals":0},"gives":"395"}
+{"call":"dotnet.format_fixed","with":{"value":285.9,"decimals":0},"gives":"286"}
+{"call":"dotnet.format_fixed","with":{"value":6694,"decimals":0},"gives":"6694"}
+{"call":"dotnet.format_fixed","with":{"value":5879,"decimals":0},"gives":"5879"}
+{"call":"dotnet.format_fixed","with":{"value":685.5,"decimals":0},"gives":"686"}
+{"call":"dotnet.format_fixed","with":{"value":9540,"decimals":0},"gives":"9540"}
+{"call":"dotnet.format_fixed","with":{"value":6496,"decimals":0},"gives":"6496"}
+{"call":"dotnet.format_fixed","with":{"value":4747,"decimals":0},"gives":"4747"}
+{"call":"dotnet.format_fixed","with":{"value":7391,"decimals":0},"gives":"7391"}
+{"call":"dotnet.format_fixed","with":{"value":91.39,"decimals":0},"gives":"91"}
+{"call":"dotnet.format_fixed","with":{"value":389,"decimals":0},"gives":"389"}
+{"call":"dotnet.format_fixed","with":{"value":34.5,"decimals":0},"gives":"35"}
+{"call":"dotnet.format_fixed","with":{"value":84.94,"decimals":0},"gives":"85"}
+{"call":"dotnet.format_fixed","with":{"value":206,"decimals":0},"gives":"206"}
+{"call":"dotnet.format_fixed","with":{"value":52.25,"decimals":0},"gives":"52"}
+{"call":"dotnet.format_fixed","with":{"value":557,"decimals":0},"gives":"557"}
+{"call":"dotnet.format_fixed","with":{"value":716,"decimals":0},"gives":"716"}
+{"call":"dotnet.format_fixed","with":{"value":629,"decimals":0},"gives":"629"}
+{"call":"dotnet.format_fixed","with":{"value":3,"decimals":0},"gives":"3"}
+{"call":"dotnet.format_fixed","with":{"value":48,"decimals":0},"gives":"48"}
+{"call":"dotnet.format_fixed","with":{"value":28.75,"decimals":0},"gives":"29"}
+{"call":"dotnet.format_fixed","with":{"value":301,"decimals":0},"gives":"301"}
+{"call":"dotnet.format_fixed","with":{"value":33.25,"decimals":0},"gives":"33"}
+{"call":"dotnet.format_fixed","with":{"value":53,"decimals":0},"gives":"53"}
+{"call":"dotnet.format_fixed","with":{"value":81.09,"decimals":0},"gives":"81"}
+{"call":"dotnet.format_fixed","with":{"value":752,"decimals":0},"gives":"752"}
+{"call":"dotnet.format_fixed","with":{"value":26.5,"decimals":0},"gives":"27"}
+{"call":"dotnet.format_fixed","with":{"value":10.5,"decimals":0},"gives":"11"}
+{"call":"dotnet.format_fixed","with":{"value":861,"decimals":0},"gives":"861"}
+{"call":"dotnet.format_fixed","with":{"value":524,"decimals":0},"gives":"524"}
+{"call":"dotnet.format_fixed","with":{"value":42.5,"decimals":0},"gives":"43"}
+{"call":"dotnet.format_fixed","with":{"value":4.75,"decimals":0},"gives":"5"}
+{"call":"dotnet.format_fixed","with":{"value":70.21,"decimals":0},"gives":"70"}
+{"call":"dotnet.format_fixed","with":{"value":45.5,"decimals":0},"gives":"46"}
+{"call":"dotnet.format_fixed","with":{"value":642,"decimals":0},"gives":"642"}
+{"call":"dotnet.format_fixed","with":{"value":7.97,"decimals":0},"gives":"8"}
+{"call":"dotnet.format_fixed","with":{"value":310,"decimals":0},"gives":"310"}
+{"call":"dotnet.format_fixed","with":{"value":975,"decimals":0},"gives":"975"}
+{"call":"dotnet.format_fixed","with":{"value":666,"decimals":0},"gives":"666"}
+{"call":"dotnet.format_fixed","with":{"value":6.48,"decimals":0},"gives":"6"}
+{"call":"dotnet.format_fixed","with":{"value":18.61,"decimals":0},"gives":"19"}
+{"call":"dotnet.format_fixed","with":{"value":25.42,"decimals":0},"gives":"25"}
+{"call":"dotnet.format_fixed","with":{"value":9.25,"decimals":0},"gives":"9"}
+{"call":"dotnet.format_fixed","with":{"value":594,"decimals":0},"gives":"594"}
+{"call":"dotnet.format_fixed","with":{"value":1.25,"decimals":1},"gives":"1.3"}
+{"call":"dotnet.format_fixed","with":{"value":16.64,"decimals":0},"gives":"17"}
+{"call":"dotnet.format_fixed","with":{"value":200,"decimals":0},"gives":"200"}
+{"call":"dotnet.format_fixed","with":{"value":18,"decimals":1},"gives":"18.0"}
+{"call":"dotnet.format_fixed","with":{"value":2.5,"decimals":1},"gives":"2.5"}
+{"call":"dotnet.format_fixed","with":{"value":17.75,"decimals":0},"gives":"18"}
+{"call":"dotnet.format_fixed","with":{"value":558,"decimals":0},"gives":"558"}
+{"call":"dotnet.format_fixed","with":{"value":12,"decimals":0},"gives":"12"}
+{"call":"dotnet.format_fixed","with":{"value":945,"decimals":0},"gives":"945"}
+{"call":"dotnet.format_fixed","with":{"value":82.75,"decimals":0},"gives":"83"}
+{"call":"dotnet.format_fixed","with":{"value":28,"decimals":0},"gives":"28"}
+{"call":"dotnet.format_fixed","with":{"value":72.5,"decimals":0},"gives":"73"}
+{"call":"dotnet.format_fixed","with":{"value":0.63,"decimals":1},"gives":"0.6"}
+{"call":"dotnet.format_fixed","with":{"value":295,"decimals":0},"gives":"295"}
+{"call":"dotnet.format_fixed","with":{"value":241,"decimals":0},"gives":"241"}
+{"call":"dotnet.format_fixed","with":{"value":38.78,"decimals":0},"gives":"39"}
+{"call":"dotnet.format_fixed","with":{"value":603,"decimals":0},"gives":"603"}

@@ -10,6 +10,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod answers;
+mod cache;
+mod waits;
+mod without_ranges;
+
 const MIB: u64 = BLOCK_SIZE;
 
 fn payload(len: usize) -> Arc<Vec<u8>> {
@@ -86,6 +91,16 @@ fn wait_until(what: &str, condition: impl Fn() -> bool) {
         assert!(started.elapsed() < Duration::from_secs(10), "{what}");
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// A stream of a signed-in owner that fetches `depth` blocks ahead.
+fn open_ahead(server: &TestServer, depth: u32) -> RangeStream {
+    let headers = vec![
+        ("Authorization".into(), "Bearer one".into()),
+        ("X-Profile-Id".into(), "profile".into()),
+    ];
+    let url = format!("{}/api/v2/stream/f", server.base);
+    RangeStream::open(url, headers, depth, Duration::ZERO).expect("open")
 }
 
 fn open(server: &TestServer, policy: Policy) -> RangeStream {

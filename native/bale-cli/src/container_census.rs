@@ -111,10 +111,14 @@ mod tests {
         for (container, expected) in [
             ("MATROSKA,WEBM", "MKV/WebM"),
             (" .mkv ", "MKV/WebM"),
+            ("mkv", "MKV/WebM"),
             ("mov,mp4,m4a,3gp,3g2,mj2", "MP4/M4V/MOV"),
+            (".m4v", "MP4/M4V/MOV"),
             ("MPEGTS", "TS/M2TS/MTS"),
+            ("m2ts", "TS/M2TS/MTS"),
             ("avi", "AVI"),
             ("ogg, ,asf", "other: ogg,asf"),
+            ("MPEG", "other: mpeg"),
             ("  ", UNKNOWN),
         ] {
             assert_eq!(group(Some(container)), expected, "{container}");

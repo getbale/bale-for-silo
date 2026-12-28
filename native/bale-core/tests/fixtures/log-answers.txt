@@ -1,0 +1,934 @@
+"first=3 last=7 start=12 tokens are fine"
+"player: seek target=12.5 player=10.0 ranges=1 action=native"
+"frame: t=1234.5 pts=20000000 dur=417083 pos=1.958 lead=12 kind=video flags=0"
+"back: key=GamepadB original=GamepadB"
+"player: transport key=179 play-pause"
+"hls /api/v2/playback/transcode/s1/st/abc123/master.m3u8 404"
+"hls /api/v2/playback/transcode/s1/st/[redacted]/master.m3u8 404"
+"headers authorization=abc, accept=*/*"
+"headers authorization=[redacted], accept=*/*"
+"retry ?access_token=eyJ.x.y;refresh_token=r1 id_token=i2"
+"retry ?access_token=[redacted];refresh_token=[redacted] id_token=[redacted]"
+"Authorization: Bearer eyJhbGciOi.payload.signature"
+"rejected Bearer abc.DEF-ghi_9~+/= after refresh"
+"rejected Bearer [redacted] after refresh"
+"stream https://media.example.com/api/v2/stream/s/f?st=abc123&start=5"
+"sig=1 signature=2 api_key=3 apikey=4 password=5 secret=6"
+"sig=[redacted] signature=[redacted] api_key=[redacted] apikey=[redacted] password=[redacted] secret=[redacted]"
+"{\"access_token\":\"abc\",\"refresh_token\": \"def\",\"expires_in\":3600}"
+"{\"access_token\":\"[redacted]\",\"refresh_token\":\"[redacted]\",\"expires_in\":3600}"
+"K<Proxy-AuthorizationKK KBearer:"
+":;]authorizationauthorizationBearer​Bearer(-"
+"‿KProxy-AuthorizationProxy-Authorization(;"
+" :𝟎 = +:'²'BearerBearer Basic "
+" , 'authorization１,　: : \tBearerK"
+" fake1�​~Proxy-Authorization="
+", 'xauthorization;²: +Beareŕ"
+" 250.0.2.(249.1.99.255)Z~٣1٣²\""
+";;Ⅷ/sſ/́ //st///st/[redacted],"
+" //st//  %  //st///st///st////st//"
+"/st/fake1/master.m3u8st/;𝟎;'𝟎�/sſ/ "
+"/st/[redacted]/master.m3u8st/;𝟎;'𝟎�/sſ/ "
+"toKentoKena\"b\u0000:<\"token\""
+"?ſ[é\n\"refresh_token\"\"password\":"
+"STstsigsignature==STst apikey"
+"passwordST�STstsig=besttoken"
+"‿ST;STtokenkey=GamepadBapi_key٣="
+"=%_fake1&signaturesignature　api_keyapikey‿password"
+"password>-st;==fake1bestbest"
+"Z😀STbestbestkey=GamepadBtoken=fake1&"
+"Z😀STbestbestkey=GamepadBtoken=[redacted]&"
+"²_key=GamepadBtoken ===STpasswordpassword"
+"= apikey secret\n(secrettoKen+api_keybest"
+"key=GamepadB7token= fake1😀tokentokenasig"
+" =fake1&😀access_token-=ST　st"
+"api_Keykey=GamepadB?key=GamepadB]&&password_‿"
+"tokensST²STstsigsignature=toKen"
+"ST<best+&bestfake1==key=GamepadBkey=GamepadBsignature"
+"́Bearer )Bearer ;[REDACTED][REDACTED](１Ka=bx"
+" ‍]́==KK[REDACTED][REDACTED]K "
+"[redacted])\")httpx <)httpms-appx:///A+a"
+"httphttp:/éhttp://x=éhttp://xZ_a://b_a://b- ,"
+"/ a\n<</x?y/z?w q/x?y/z?w q="
+"/a b?c?Z?b=ca?bıa?b? No./?１\n"
+"signature api_key 0__-ſ‍.,;:=&?,/"
+". .a=ba=b=Ⅷ>    ([redacted]token)٣\t٣"
+"7 \u0000]<]7\"_-]]+:_ :80İ\"x\""
+"1.2:3_ax Z7_  \u0000fake.1===😀="
+">&>(Basic host.invalid<host.invalid-25٣Bearer Bearer >> (:),Ⅷ]],'😀,;&"
+"]\"token\":]~K/sſ/_>>(é)[~] +(249.1.99.255)"
+" /ST/))[=]:% ​+--\"+\"secret\" :b=c‌b=c"
+">‿()[]+\"\"token\u0000\"--).._a://b/_a://b́-)_a://b250"
+" tokentoken\":\",]:　]+~% 1٣1٣25٣host .invalid"
+"[]𝟎>+~% +   [redacted]%]] +/7_?ST="
+"\"  \"K<²<~~%Ⅷ   __ 7;https://a.invalid/x?y"
+"&\u0000access_tokena?�?  //st//"
+">ST+STst[sigfake1 fake1\"//st//᠎"
+"<x<25٣-->́  )/afake1fake1<<  fake.1== \"\"AUTHORIZATION:"
+")\u0000'[[/ /KKa=b=‍�. a\"bx [redacted][redacted]"
+">key=GamepadB​key=GamepadB‌,1http://--.%~%"
+"(249.1.99.255)K٣1٣‿;fake1 198.51.100.7,)+a-\""
+" 00==_ :  fake.1fake.1==%,%   "
+".​Ⅷ  .invalid:[80_<<fake1.~fake1\""
+"))\"\"𝟎'<٣))  []+~;;:=Proxy-Authorization : "
+" >()__\"x- .,; : =&)?~]/\"'<> _a://b"
+"++/123456'xxZ7_²/ ))[́]+~%   /st/"
+"bestkey=GamepadB(] (᠎)[']  ]_\n;..256000fake1fake1"
+"aaa?s1,a\"\":(249.1.99.255)..\n249('= (__&-. ??ST&"
+".\"));.. ı\"~\"İfake1\"/sſ/?:))/a?"
+"[ ]+//a__a[REDACTED]?st=a<<>()([    "
+"\"/a]?b)?c�<249<<K_K�\"passwords\";&://Z>fake1&"
+"https://a.invalid/x?yms-appx:///Aa\"b== +a𝟎+á://a://b://c :/"
+"\"token\"\"a=ba=b)1http://　_(())<''<%tokens"
+"%>x)٣x]?st=[redacted]²]], ı, '"
+"a=b= _'(249.1.99.255)' 00\u0000000110 ²99100toKentoKenapi_Key"
+",+'+٣ ~<-/0secret/st,=]password(()[]+//://://\""
+":+]sig~sigİ.fake1ms-appx:///Ams-appx:///A\u0000=.= &"
+"ſ./?key=GamepadB--. ,; )+25٣25٣"
+"1http://, a‿, [redacted]' bearersigsig"
+"?? a\t??= =　STstsigsignature~~²%< "
+"-api_Key_%api_Keytokens\"+invalidinvalid:&&?/\"'<>"
+"00\".... ٣ı x\t[redacted]:8096́a.b:3-c.d:51.2:3_ax"
+"token= fake11.2:3a1.2:3_a:²٣[٣besta "
+"?/ \"' <]>K(?''<>/st/[redacted]'. 'Z"
+" /‿/ı\"'a.b:3-c.d:5a.b:3-c.d:5=..&(fake1/st-"
+"<>()=[]😀+[redacted]~//st////st//\"token٣( ("
+" //st//\"token01 01?:?/\"]  '<>１>&Zstst&sigBasic "
+"255.256𝟎0='..],,<&éhttp://x٣٣]x[REDACTED][REDACTED]K::/~:/"
+" host+__axZ77bestbearerbearer :"
+"a?b\u0000;a?b? No./a b?c--)~~toKentoKensigsig​ ,٣:٣x ="
+"bearer [redacted]a?bBasic ]]\u0000.<Bearer ]]+;[httphttpa\"ba\"b authorization"
+"[ ][-[�]abest/?/?  a?b? No.- a\"ba\"b&"
+"249.\"\".​.,éé(http ://host.invalid="
+"fake1᠎''\"\"7:\"Z)‍Z7_-.\u0000,;/ "
+"a__a%-- .,<;+:=&?/\"'<>()01"
+"[[=;?\u0000?/\">‍‍-((\u0000[\"//st////st//\"token"
+"passwordfake1fake1/&=bestbestkey=GamepadB: : 01)tokens]7://://..,>; _a://b)"
+" ,100 �;tokentokenb=c0101  10 99'"
+"́,[]+~%aax Z' '<>fake.1fake.1--=]]="
+"K+ s1s1?st=a)__?1.2:3‿;% ;[: --"
+"K+ s1s1?st=[redacted])__?1.2:3‿;% ;[: --"
+"]+7((x>)[Basic ;)_)tokens, 99 99\"\"\"'--."
+"-authorization-K.KxⅧ(Ⅷx_a://b_a://b-)&&]Ⅷ]‌[[]"
+"b=c<<>100100+ ms-appx:///Ams-appx:///A\",  ????/?a?b=٣ ٣&bearer [redacted]"
+"/x?__\"refresh_token\" fake1fake1fake1-𝟎&token�tokenkey=GamepadBKK a=b=tokenST\u0000"
+"http[REDACTED]_7_[)\n)x/bearer  "
+".bestbestkey=GamepadB�٣]٣1٣80xxZ"
+"Launched 812 on Windows.Xbox, package 0.1.812.0, OS 10.0.26100.4652"
+"HTTP 404 Not Found at 12:30:45"
+"at Bale.Xbox.PlayerPage.OnSeek() in PlayerPage.Seek.cs:line 42"
+": ́_fake1]fake1Proxy-Authorization"
+"Proxy-Authorization  fake1&K/K"
+"fake1>‿́Proxy-Authorization = "
+"'K.<invalid:.).123456�123456"
+"\"+> :  : tokentokena\"ba\"b"
+" \":²\"fake1'\" :  \"refresh_token\"token"
+"tokens>\u0000STtokenstokens&STST?<ST"
+"aa‿+?\t[redacted]:80961.2:31.2:3_ax????_? No.[hosthost.invalid:"
+"_.,tokentokentoKen< <>(a)[((᠎)[?"
+"100/Ⅷ-199200  fake.1==250[٣٣1٣\n 25٣ host"
+"==\"Bearer ?\u0000\"ééZ Z\"7_-250_"
+"\"x?:tokens\n' '<>(&)+[/a b?c/"
+":  st/a𝟎st/; ;é%-/sſ/..250.>,9999   :"
+"?　)[]\"a=ba=b=<‍\"\"\">>(()[;] =+249"
+"<>() [''';;BEARER   ';-́ 'bearera(0101~"
+")ST\nst-,,;signature \t=signatureapi_key apikeý00"
+" ,é éhttp://é𝟎éhttp:// host.invalid"
+";  & &-_-)/__host/sſ/\t0000\" "
+".invalid:80100٣100199<~Z_Z7_-"
+"(123456́key=GamepadBkey=GamepadBst>>(K--]xx&&"
+"7apikeypasswordsecrettoKenapi_Keyapikey123456xİ%%]x77_-.~,%;:=&"
+":=)00😀00011099100())]]² =\u0000best‌fake1bestbest 6553565535,"
+"[[123456%/% fake1\"\"]'? ?b=c"
+" : Bearerkey=GamepadB=key=GamepadB:[[ "
+";\u0000  ​;_a://b_a://b)​'-ést"
+"tokenstokensbestkey=GamepadB᠎éé[[]+~\u0000%a"
+"[redacted][redacted] access_token::< = <+a-+a１\""
+">>²>()[httphttp[redacted]://host.invalidK<K>>()[.٣ "
+"key=GamepadB/st/\tfake1/ %[% "
+"https://siloserver.org/docs/api/v2/problems/conflict"
+{"location":"body","code":"invalid"}
+{"location":"body.attempt_count","code":"invalid"}
+"https://private.invalid/secret"
+[{"location":"body.secret","code":"secret"},{"location":«151»,"code":"secret"}]
+"http=422 problem=? title=\"?\" fields=[?:?]"
+"https://siloserver.org/docs/api/v2/problems/validation_failed"
+{"location":"body.attempt_count","code":"out_of_range"}
+"https://siloserver.org/docs/api/v2/problems/playback_session_not_found"
+[{"location":"body.position","code":"out_of_range"},{"location":"body.sequence","code":null}]
+"http=0 problem=? title=\"?\" fields=[]"
+"http=599 problem=? title=\"?\" fields=[]"
+"Playback session paused too long"
+"http=404 problem=? title=\"?\" fields=[]"
+"body.allow_alternate_versions.x[1]"
+"body.bandwidth_cap_kbps[0].x"
+
+{"call":"log.credentials","with":«0»,"gives":«0»}
+{"call":"log.credentials","with":«1»,"gives":«1»}
+{"call":"log.credentials","with":«2»,"gives":«2»}
+{"call":"log.credentials","with":«3»,"gives":«3»}
+{"call":"log.credentials","with":«4»,"gives":«4»}
+{"call":"log.credentials","with":«5»,"gives":«6»}
+{"call":"log.credentials","with":«7»,"gives":«8»}
+{"call":"log.credentials","with":«9»,"gives":«10»}
+{"call":"log.credentials","with":«11»,"gives":"Authorization: [redacted]"}
+{"call":"log.credentials","with":«12»,"gives":«13»}
+{"call":"log.credentials","with":«14»,"gives":"stream https://media.example.com/api/v2/stream/s/f?st=[redacted]&start=5"}
+{"call":"log.credentials","with":«15»,"gives":«16»}
+{"call":"log.credentials","with":«17»,"gives":«18»}
+{"call":"log.credentials","with":«19»,"gives":«19»}
+{"call":"log.credentials","with":"Z‌: +: Bearer=","gives":"Z‌: +: Bearer="}
+{"call":"log.credentials","with":" >‌, ;'fake1::᠎ = ","gives":" >‌, ;'fake1::᠎ = "}
+{"call":"log.credentials","with":" :Z fake1:&BearerBearer","gives":" :Z fake1:&BearerBearer"}
+{"call":"log.credentials","with":":< = K~Basic ","gives":":< = K~Basic "}
+{"call":"log.credentials","with":«20»,"gives":«20»}
+{"call":"log.credentials","with":":� = ","gives":":� = "}
+{"call":"log.credentials","with":«21»,"gives":«21»}
+{"call":"log.credentials","with":«22»,"gives":«22»}
+{"call":"log.credentials","with":", <'authorization': ‿","gives":", <'authorization': ‿"}
+{"call":"log.credentials","with":", , '\nauthorization:","gives":", , '\nauthorization:"}
+{"call":"log.credentials","with":", , �ſ'authorizationBasic ","gives":", , �ſ'authorizationBasic "}
+{"call":"log.credentials","with":" =  = 𝟎: : =","gives":" =  = 𝟎: : ="}
+{"call":"log.credentials","with":"   Basic <AUTHORIZATION:AUTHORIZATION:K\n , ","gives":"   Basic <AUTHORIZATION:[redacted]\n , "}
+{"call":"log.credentials","with":" fake1, :Ⅷ\t: = ","gives":" fake1, :Ⅷ\t: = "}
+{"call":"log.credentials","with":"~[==K Kſ&,  ","gives":"~[==K Kſ&,  "}
+{"call":"log.credentials","with":«23»,"gives":«23»}
+{"call":"log.credentials","with":"😀&‿: ==:, , 'BearerBearer ","gives":"😀&‿: ==:, , 'BearerBearer "}
+{"call":"log.credentials","with":"_:: = １�BearerBearer:: = /�","gives":"_:: = １�BearerBearer:: = /�"}
+{"call":"log.credentials","with":"'; 'K;KⅧ: BearerBearer ","gives":"'; 'K;KⅧ: BearerBearer "}
+{"call":"log.credentials","with":" (😀:: = Basic ","gives":" (😀:: = Basic "}
+{"call":"log.credentials","with":"(%Bearer","gives":"(%Bearer"}
+{"call":"log.credentials","with":"K'7';authorization","gives":"K'7';authorization"}
+{"call":"log.credentials","with":">\u0000 éBearer ","gives":">\u0000 éBearer "}
+{"call":"log.credentials","with":" = ~>Basic ","gives":" = ~>Basic "}
+{"call":"log.credentials","with":«24»,"gives":«24»}
+{"call":"log.credentials","with":" = [redacted]:\n:\t = ' ","gives":" = [redacted]:\n:\t = ' "}
+{"call":"log.credentials","with":" ''‿~authorization: ","gives":" ''‿~authorization: "}
+{"call":"log.credentials","with":«25»,"gives":«25»}
+{"call":"log.credentials","with":";\"..٣ x ́","gives":";\"..٣ x ́"}
+{"call":"log.credentials","with":"٣\u0000x_٣\"٣","gives":"٣\u0000x_٣\"٣"}
+{"call":"log.credentials","with":". 123456=123456?-Ⅷ..","gives":". 123456=123456?-Ⅷ.."}
+{"call":"log.credentials","with":"a.b:3-c.d:51.2:3-=²-٣x-","gives":"a.b:3-c.d:51.2:3-=²-٣x-"}
+{"call":"log.credentials","with":"1.2:3_host😀.  invalid:Ⅷ_ =:","gives":"1.2:3_host😀.  invalid:Ⅷ_ =:"}
+{"call":"log.credentials","with":«26»,"gives":«26»}
+{"call":"log.credentials","with":". Z.256\".","gives":". Z.256\"."}
+{"call":"log.credentials","with":" ,+/ST/s1�[?st=a) ;","gives":" ,+/ST/s1�[?st=[redacted]) ;"}
+{"call":"log.credentials","with":" fake1./\n//sſ/)=́);","gives":" fake1./\n//sſ/)=́);"}
+{"call":"log.credentials","with":"/7st/ s1s1?st=a);>)\t","gives":"/7st/ s1s1?st=[redacted]);>)\t"}
+{"call":"log.credentials","with":";;Ⅷ/sſ/́ //st///st/fake1,","gives":«27»}
+{"call":"log.credentials","with":";<[/sſ/a/st/st//stZ/st","gives":";<[/sſ/a/st/[redacted]//stZ/st"}
+{"call":"log.credentials","with":" Ⅷ >//st///st/fake1/s1s1 ;?st=a","gives":" Ⅷ >//st///st/[redacted]/s1s1 ;?st=[redacted]"}
+{"call":"log.credentials","with":«28»,"gives":«28»}
+{"call":"log.credentials","with":"//st// - st/.𝟎st//st","gives":"//st// - st/.𝟎st//st"}
+{"call":"log.credentials","with":"st//st;;,/sſ/< //st//","gives":"st//st;;,/sſ/< //st//"}
+{"call":"log.credentials","with":">%fake1 \t//st//","gives":">%fake1 \t//st//"}
+{"call":"log.credentials","with":" <́x /st//st/","gives":" <́x /st//st/"}
+{"call":"log.credentials","with":"\u0000/;//st// １ ‿&;","gives":"\u0000/;//st// １ ‿&;"}
+{"call":"log.credentials","with":"st/\"\n  //st//","gives":"st/\"\n  //st//"}
+{"call":"log.credentials","with":";😀_ /st/ fake1","gives":";😀_ /st/ fake1"}
+{"call":"log.credentials","with":" s1?st=a))Ⅷ;st/%st/","gives":" s1?st=[redacted]))Ⅷ;st/%st/"}
+{"call":"log.credentials","with":";/st7?st=ast/st/ ;\t;/sſ/","gives":";/st7?st=[redacted] ;\t;/sſ/"}
+{"call":"log.credentials","with":"s1s1st/st//st)","gives":"s1s1st/st//st)"}
+{"call":"log.credentials","with":"s1s1/ST//ST/s1Z[?st=a )%;","gives":"s1s1/ST//ST/s1Z[?st=[redacted] )%;"}
+{"call":"log.credentials","with":"[st//st(,/st/st/?)  st/","gives":"[st//st(,/st/[redacted]/?)  st/"}
+{"call":"log.credentials","with":"�²/ST/s1<; \n+ )//st//","gives":"�²/ST/s1<; \n+ )//st//"}
+{"call":"log.credentials","with":"�//st///st/));́/sſ/","gives":"�//st///st/));́/sſ/"}
+{"call":"log.credentials","with":"//st///st/'? fake1]","gives":"//st///st/'? fake1]"}
+{"call":"log.credentials","with":«29»,"gives":«30»}
+{"call":"log.credentials","with":«31»,"gives":«31»}
+{"call":"log.credentials","with":" a\"b\"token\":%²᠎ ","gives":" a\"b\"token\":%²᠎ "}
+{"call":"log.credentials","with":"Ⅷ\">Z","gives":"Ⅷ\">Z"}
+{"call":"log.credentials","with":"\"​\":+>\"","gives":"\"​\":+>\""}
+{"call":"log.credentials","with":"\" [\" : ","gives":"\" [\" : "}
+{"call":"log.credentials","with":«32»,"gives":«32»}
+{"call":"log.credentials","with":"toKen\n\"\"","gives":"toKen\n\"\""}
+{"call":"log.credentials","with":"\"?\":::'\"ZⅧfake1\"","gives":"\"?\":::'\"ZⅧfake1\""}
+{"call":"log.credentials","with":"7\"ı\":😀\"\"\"","gives":"7\"ı\":😀\"\"\""}
+{"call":"log.credentials","with":"\"�","gives":"\"�"}
+{"call":"log.credentials","with":",:\"\u0000İ","gives":",:\"\u0000İ"}
+{"call":"log.credentials","with":"\"²,\" \":","gives":"\"²,\" \":"}
+{"call":"log.credentials","with":"a\"b \"\tİ \"\"\"\"","gives":"a\"b \"\tİ \"\"\"\""}
+{"call":"log.credentials","with":"a\"b😀 : ","gives":"a\"b😀 : "}
+{"call":"log.credentials","with":"Ź\"　\"","gives":"Ź\"　\""}
+{"call":"log.credentials","with":"\"%(","gives":"\"%("}
+{"call":"log.credentials","with":"\tfake1\t'\"","gives":"\tfake1\t'\""}
+{"call":"log.credentials","with":"access_token ſ=%STtokens　 =","gives":"access_token ſ=%STtokens　 ="}
+{"call":"log.credentials","with":«33»,"gives":«33»}
+{"call":"log.credentials","with":"key=GamepadB[+","gives":"key=GamepadB[+"}
+{"call":"log.credentials","with":«34»,"gives":«34»}
+{"call":"log.credentials","with":"=fake1&１;access_token=","gives":"=fake1&１;access_token="}
+{"call":"log.credentials","with":"&%access_token=STapi_key","gives":"&%access_token=[redacted]"}
+{"call":"log.credentials","with":«35»,"gives":«35»}
+{"call":"log.credentials","with":"+ & access_token=,STstsigst","gives":"+ & access_token=,STstsigst"}
+{"call":"log.credentials","with":«36»,"gives":«36»}
+{"call":"log.credentials","with":"==𝟎-STst","gives":"==𝟎-STst"}
+{"call":"log.credentials","with":«37»,"gives":«37»}
+{"call":"log.credentials","with":«38»,"gives":«39»}
+{"call":"log.credentials","with":"==_ST=","gives":"==_ST="}
+{"call":"log.credentials","with":«40»,"gives":«40»}
+{"call":"log.credentials","with":"&a&=_=7ST\"sig","gives":"&a&=_=7ST\"sig"}
+{"call":"log.credentials","with":"=fake1&~ best best","gives":"=fake1&~ best best"}
+{"call":"log.credentials","with":«41»,"gives":«41»}
+{"call":"log.credentials","with":" api_key𝟎api_keyapikeytoken==&","gives":" api_key𝟎api_keyapikeytoken=[redacted]&"}
+{"call":"log.credentials","with":«42»,"gives":«42»}
+{"call":"log.credentials","with":"tokensbestékey=GamepadBST%","gives":"tokensbestékey=GamepadBST%"}
+{"call":"log.credentials","with":«43»,"gives":«43»}
+{"call":"log.credentials","with":"[&�access_token=STststsig","gives":"[&�access_token=[redacted]"}
+{"call":"log.credentials","with":"=+STst?+","gives":"=+STst?+"}
+{"call":"log.credentials","with":«44»,"gives":«44»}
+{"call":"log.credentials","with":"STst=１ST‿","gives":"STst=１ST‿"}
+{"call":"log.credentials","with":"=&́apikeyST","gives":"=&́apikeyST"}
+{"call":"log.credentials","with":"%&　 =tokenstokensbest","gives":"%&　 =tokenstokensbest"}
+{"call":"log.credentials","with":"==~=\n=ZST,stbest","gives":"==~=\n=ZST,stbest"}
+{"call":"log.credentials","with":"tokensigST１STst²/sig=stpassword","gives":"tokensigST１STst²/sig=[redacted]"}
+{"call":"log.credentials","with":";\u0000Z ==STstapikey","gives":";\u0000Z ==STstapikey"}
+{"call":"log.credentials","with":"key=GamepadB_","gives":"key=GamepadB_"}
+{"call":"log.credentials","with":«45»,"gives":«45»}
+{"call":"log.credentials","with":«46»,"gives":«46»}
+{"call":"log.credentials","with":"~st]+password=᠎&\t&","gives":"~st]+password=[redacted]&\t&"}
+{"call":"log.credentials","with":"=?😀fake1STST sigsig","gives":"=?😀fake1STST sigsig"}
+{"call":"log.credentials","with":"STst-'STkey=GamepadB~","gives":"STst-'STkey=GamepadB~"}
+{"call":"log.credentials","with":"= K_Bearer .ḰK","gives":"= K_Bearer .ḰK"}
+{"call":"log.credentials","with":"a=b‍%é+‍é[","gives":"a=b‍%é+‍é["}
+{"call":"log.credentials","with":"=‍ %[","gives":"=‍ %["}
+{"call":"log.credentials","with":"K_é́‍‍ébearer","gives":"K_é́‍‍ébearer"}
+{"call":"log.credentials","with":"‍éⅧZbearer","gives":"‍éⅧZbearer"}
+{"call":"log.credentials","with":"forbearer é é","gives":"forbearer é é"}
+{"call":"log.credentials","with":"[REDACTED]a[REDACTED]Bearer Bearer BEARER  forbearer [\t\t=","gives":"[REDACTED]a[REDACTED]Bearer [redacted] BEARER [redacted] [\t\t="}
+{"call":"log.credentials","with":"²);BEARER  ","gives":"²);BEARER  "}
+{"call":"log.credentials","with":"a=b =‍‍‍;_‍ébearerK","gives":"a=b =‍‍‍;_‍ébearerK"}
+{"call":"log.credentials","with":"forbearer ‍_,","gives":"forbearer ‍_,"}
+{"call":"log.credentials","with":"==‍\nébearer> ","gives":"==‍\nébearer> "}
+{"call":"log.credentials","with":"fake.1==Bearer ;‍K_Ka=b","gives":"fake.1==Bearer ;‍K_Ka=b"}
+{"call":"log.credentials","with":"=‍²é","gives":"=‍²é"}
+{"call":"log.credentials","with":"= ‍>ébearer","gives":"= ‍>ébearer"}
+{"call":"log.credentials","with":"==é;é","gives":"==é;é"}
+{"call":"log.credentials","with":"[REDACTED]K]\ta=b²","gives":"[REDACTED]K]\ta=b²"}
+{"call":"log.credentials","with":"a=bKK&K","gives":"a=bKK&K"}
+{"call":"log.credentials","with":«47»,"gives":«47»}
+{"call":"log.credentials","with":" [‍+)‍‿‍7‍=","gives":" [‍+)‍‿‍7‍="}
+{"call":"log.credentials","with":"==fake.1x%==‿�==,Bearer ","gives":"==fake.1x%==‿�==,Bearer "}
+{"call":"log.credentials","with":"a=b='‍(KK‍‍é‍a=b==","gives":"a=b='‍(KK‍‍é‍a=b=="}
+{"call":"log.credentials","with":"=&‍\t","gives":"=&‍\t"}
+{"call":"log.credentials","with":"-;=Z-‍","gives":"-;=Z-‍"}
+{"call":"log.credentials","with":"   =;�　","gives":"   =;�　"}
+{"call":"log.credentials","with":"\n~,K: )a=b,","gives":"\n~,K: )a=b,"}
+{"call":"log.credentials","with":"(=é","gives":"(=é"}
+{"call":"log.credentials","with":"+K‿a=b‍&","gives":"+K‿a=b‍&"}
+{"call":"log.credentials","with":"== ]‿[REDACTED]�","gives":"== ]‿[REDACTED]�"}
+{"call":"log.credentials","with":"‍\u0000+ébearerforbearer  ","gives":"‍\u0000+ébearerforbearer  "}
+{"call":"log.credentials","with":"‍?é~bearer ","gives":"‍?é~bearer "}
+{"call":"log.credentials","with":"  Ⅷ=","gives":"  Ⅷ="}
+{"call":"log.credentials","with":"Ké]é_KKa=b=‍é ==","gives":"Ké]é_KKa=b=‍é =="}
+{"call":"log.credentials","with":"𝟎𝟎=é ","gives":"𝟎𝟎=é "}
+{"call":"log.credentials","with":«48»,"gives":«48»}
+{"call":"log.credentials","with":"\n‍'é<====Bearer [REDACTED]","gives":"\n‍'é<====Bearer [REDACTED]"}
+{"call":"log.credentials","with":":/.éhttp://x_a://b.-=Ⅷ-","gives":":/.éhttp://x_a://b.-=Ⅷ-"}
+{"call":"log.credentials","with":"))+a+a://-<-)httphttp)=","gives":"))+a+a://-<-)httphttp)="}
+{"call":"log.credentials","with":"+a+a%://Ⅷ):/\"a://b://c","gives":"+a+a%://Ⅷ):/\"a://b://c"}
+{"call":"log.credentials","with":«49»,"gives":«49»}
+{"call":"log.credentials","with":«50»,"gives":«50»}
+{"call":"log.credentials","with":"?/??=;??(??</?","gives":"?/??=;??(??</?"}
+{"call":"log.credentials","with":«51»,"gives":«51»}
+{"call":"log.credentials","with":"</>[/?%\"~","gives":"</>[/?%\"~"}
+{"call":"log.credentials","with":"//\tb=cb=c]a?b ","gives":"//\tb=cb=c]a?b "}
+{"call":"log.credentials","with":"??b=cb=c????Ⅷ,","gives":"??b=cb=c????Ⅷ,"}
+{"call":"log.credentials","with":"??/?a?ba><:</x?y/z?w q\"/","gives":"??/?a?ba><:</x?y/z?w q\"/"}
+{"call":"log.credentials","with":"?? No.>aa?Kb=c","gives":"?? No.>aa?Kb=c"}
+{"call":"log.credentials","with":" /?b=caa?b=c","gives":" /?b=caa?b=c"}
+{"call":"log.credentials","with":"/?a?b;‿ <b=c b=c","gives":"/?a?b;‿ <b=c b=c"}
+{"call":"log.credentials","with":"+??\"<Z]/a]?b)?c/]","gives":"+??\"<Z]/a]?b)?c/]"}
+{"call":"log.credentials","with":"Ⅷ\"~??\t/??a?b","gives":"Ⅷ\"~??\t/??a?b"}
+{"call":"log.credentials","with":"\"  ","gives":"\"  "}
+{"call":"log.credentials","with":«52»,"gives":«52»}
+{"call":"log.credentials","with":"a?bb=cb=c/?/?/²b=cⅧ","gives":"a?bb=cb=c/?/?/²b=cⅧ"}
+{"call":"log.credentials","with":"?²=.","gives":"?²=."}
+{"call":"log.credentials","with":"a?b=c[(/","gives":"a?b=c[(/"}
+{"call":"log.credentials","with":"é &.. ,_;:=~","gives":"é &.. ,_;:=~"}
+{"call":"log.credentials","with":";:=(&?>:BearerK","gives":";:=(&?>:BearerK"}
+{"call":"log.credentials","with":"‍１‍é?==‍signaturest/\u0000","gives":"‍１‍é?==‍signaturest/\u0000"}
+{"call":"log.credentials","with":«53»,"gives":«53»}
+{"call":"log.credentials","with":«54»,"gives":«54»}
+{"call":"log.credentials","with":"�- -''>~bearer ","gives":"�- -''>~bearer "}
+{"call":"log.credentials","with":«55»,"gives":«55»}
+{"call":"log.credentials","with":«56»,"gives":«56»}
+{"call":"log.credentials","with":"\")aaxZıx%xZ 7Bearer","gives":"\")aaxZıx%xZ 7Bearer"}
+{"call":"log.credentials","with":«57»,"gives":«57»}
+{"call":"log.credentials","with":" :fake1%/st,-=�a\"b","gives":" :fake1%/st,-=�a\"b"}
+{"call":"log.credentials","with":":/~:/=１ =/ST/ ;;","gives":":/~:/=１ =/ST/ ;;"}
+{"call":"log.credentials","with":"Bearer  2562560‿00)>?\n>~~&&access_token=ST","gives":"Bearer [redacted]‿00)>?\n>~~&&access_token=[redacted]"}
+{"call":"log.credentials","with":«58»,"gives":«58»}
+{"call":"log.credentials","with":«59»,"gives":«59»}
+{"call":"log.credentials","with":"=fake1　+<+ ~%+ ","gives":"=fake1　+<+ ~%+ "}
+{"call":"log.credentials","with":".😀250\nK==‍<é²http","gives":".😀250\nK==‍<é²http"}
+{"call":"log.credentials","with":"// ==\t‍/? /?&&? \"\"'","gives":"// ==\t‍/? /?&&? \"\"'"}
+{"call":"log.credentials","with":"[REDACTED].? .,;:=&?;/\"'<","gives":"[REDACTED].? .,;:=&?;/\"'<"}
+{"call":"log.credentials","with":"host　.invalid [:80 ? '  AUTHORIZATION:<𝟎silo.invalid:443","gives":"host　.invalid [:80 ? '  AUTHORIZATION:[redacted]"}
+{"call":"log.credentials","with":«60»,"gives":«60»}
+{"call":"log.credentials","with":«61»,"gives":«61»}
+{"call":"log.credentials","with":"a\"\"'<>.[.�,,;:=&","gives":"a\"\"'<>.[.�,,;:=&"}
+{"call":"log.credentials","with":«62»,"gives":«62»}
+{"call":"log.credentials","with":«63»,"gives":«63»}
+{"call":"log.credentials","with":", \n'１bearerxx","gives":", \n'１bearerxx"}
+{"call":"log.credentials","with":«64»,"gives":«64»}
+{"call":"log.credentials","with":"&+\u0000~%   : :\"\"","gives":"&+\u0000~%   : :\"\""}
+{"call":"log.credentials","with":«65»,"gives":«65»}
+{"call":"log.credentials","with":" \".255²>.256=","gives":" \".255²>.256="}
+{"call":"log.credentials","with":".é256\"0---.,?;~:ı=&]?","gives":".é256\"0---.,?;~:ı=&]?"}
+{"call":"log.credentials","with":"25٣~ _>́_:-.,, ,   fake.1==","gives":"25٣~ _>́_:-.,, ,   fake.1=="}
+{"call":"log.credentials","with":"%.a?bkey=GamepadB&) /?[_","gives":"%.a?bkey=GamepadB&) /?[_"}
+{"call":"log.credentials","with":"=\"77_.''","gives":"=\"77_.''"}
+{"call":"log.credentials","with":«66»,"gives":«66»}
+{"call":"log.credentials","with":" ==&?-/ \"'<�>'/()[ ]+==","gives":" ==&?-/ \"'<�>'/()[ ]+=="}
+{"call":"log.credentials","with":«67»,"gives":«67»}
+{"call":"log.credentials","with":«68»,"gives":«68»}
+{"call":"log.credentials","with":"_-\n[.,~;:=7//>/a b?c/a b?c/a]?b)?cauthorization: Bearer fake1\"٣7::=&","gives":"_-\n[.,~;:=7//>/a b?c/a b?c/a]?b)?cauthorization: [redacted]\"٣7::=&"}
+{"call":"log.credentials","with":«69»,"gives":«69»}
+{"call":"log.credentials","with":"/\"/\"' <᠎ >�a()?[K, K","gives":"/\"/\"' <᠎ >�a()?[K, K"}
+{"call":"log.credentials","with":"]\"'<(>\"(  =&","gives":"]\"'<(>\"(  =&"}
+{"call":"log.credentials","with":«70»,"gives":«70»}
+{"call":"log.credentials","with":«71»,"gives":«71»}
+{"call":"log.credentials","with":">(fake1_�_axZ7?st=a?st=a ));ms-appx:///Ams-appx:///A,,_;:","gives":">(fake1_�_axZ7?st=[redacted] ));ms-appx:///Ams-appx:///A,,_;:"}
+{"call":"log.credentials","with":"25٣25٣hostBasic ²Basic \"&[","gives":"25٣25٣hostBasic ²Basic \"&["}
+{"call":"log.credentials","with":",_::=--../٣_]&_- .a=b&/st/","gives":",_::=--../٣_]&_- .a=b&/st/"}
+{"call":"log.credentials","with":"\")'  __😀-_a://b_a://b-)","gives":"\")'  __😀-_a://b_a://b-)"}
+{"call":"log.credentials","with":«72»,"gives":«72»}
+{"call":"log.credentials","with":"_-.ZZ <<~~/st/(","gives":"_-.ZZ <<~~/st/[redacted]"}
+{"call":"log.credentials","with":"&< : _ : http? ?/𝟎\"","gives":"&< : _ : http? ?/𝟎\""}
+{"call":"log.credentials","with":«73»,"gives":«73»}
+{"call":"log.credentials","with":"'=‍=fake1& access_token=ST>stsig&'&+?/.","gives":"'=‍=fake1& access_token=[redacted]>stsig&'&+?/."}
+{"call":"log.credentials","with":«74»,"gives":«74»}
+{"call":"log.credentials","with":"''<>(~)é::́1.2:3=\"b=c","gives":"''<>(~)é::́1.2:3=\"b=c"}
+{"call":"log.credentials","with":"/a>>))[[ ] +~==STa'b=c  ","gives":"/a>>))[[ ] +~==STa'b=c  "}
+{"call":"log.credentials","with":"tokens\"\":٣ ٣/?_Basic &","gives":"tokens\"\":٣ ٣/?_Basic &"}
+{"call":"log.credentials","with":";7;(249.1.99.255)<</x?y/z?w q1.249étokens??AUTHORIZATION:AUTHORIZATION:᠎& ²? No.‿%? No.[)","gives":";7;(249.1.99.255)<</x?y/z?w q1.249étokens??AUTHORIZATION:[redacted] ²? No.‿%? No.[)"}
+{"call":"log.credentials","with":"..bearera?-² -[","gives":"..bearera?-² -["}
+{"call":"log.credentials","with":"x)\"\"Ⅷ?st=akey=GamepadB=&/","gives":"x)\"\"Ⅷ?st=[redacted]&/"}
+{"call":"log.credentials","with":"xx80<<, ,;:>=&;??/'","gives":"xx80<<, ,;:>=&;??/'"}
+{"call":"log.credentials","with":"٣1٣<??\"\"'<>(')[< ]","gives":"٣1٣<??\"\"'<>(')[< ]"}
+{"call":"log.credentials","with":«75»,"gives":«75»}
+{"call":"log.credentials","with":«76»,"gives":«76»}
+{"call":"log.credentials","with":«77»,"gives":«77»}
+{"call":"log.credentials","with":" = =)\"==>=:,‍‍--)","gives":" = =)\"==>=:,‍‍--)"}
+{"call":"log.credentials","with":"%= )‿- );/sſ/ 00/250","gives":"%= )‿- );/sſ/ 00/250"}
+{"call":"log.credentials","with":".',.,;  :=?�&))=<=st","gives":".',.,;  :=?�&))=<=st"}
+{"call":"log.credentials","with":«78»,"gives":"[ ]+//a__a[REDACTED]?st=[redacted]<<>()([    "}
+{"call":"log.credentials","with":«79»,"gives":«79»}
+{"call":"log.credentials","with":"?‿\"\"😀","gives":"?‿\"\"😀"}
+{"call":"log.credentials","with":«80»,"gives":«80»}
+{"call":"log.credentials","with":"\" \"'Ⅷ<x>","gives":"\" \"'Ⅷ<x>"}
+{"call":"log.credentials","with":«81»,"gives":«81»}
+{"call":"log.credentials","with":"??/?//\"'<>²()[]>+:","gives":"??/?//\"'<>²()[]>+:"}
+{"call":"log.credentials","with":"[] ~   [[a=b-1010  %","gives":"[] ~   [[a=b-1010  %"}
+{"call":"log.credentials","with":"??[redacted]Z  Z&&?/\"'́<","gives":"??[redacted]Z  Z&&?/\"'́<"}
+{"call":"log.credentials","with":"%>x)٣x]?st=a²]], ı, '","gives":«82»}
+{"call":"log.credentials","with":«83»,"gives":«83»}
+{"call":"log.credentials","with":"  �x/ST/\ns1%?st=a %' 'bearer \t\"secret\" :.","gives":"  �x/ST/\ns1%?st=[redacted] %' 'bearer \t\"secret\" :."}
+{"call":"log.credentials","with":">> ()[---..AUTHORIZATION:250\"Z\"= %","gives":">> ()[---..AUTHORIZATION:[redacted]\"Z\"= %"}
+{"call":"log.credentials","with":«84»,"gives":«84»}
+{"call":"log.credentials","with":«85»,"gives":«85»}
+{"call":"log.credentials","with":"1http://+a٣://a://b://cZK1٣.́.::=&?/\"key=GamepadBkey=GamepadB/st/fake1","gives":"1http://+a٣://a://b://cZK1٣.́.::=&?/\"key=GamepadBkey=GamepadB/st/[redacted]"}
+{"call":"log.credentials","with":"77_-+.é +,..= /Z𝟎","gives":"77_-+.é +,..= /Z𝟎"}
+{"call":"log.credentials","with":"key=GamepadB./ .;-;? No.","gives":"key=GamepadB./ .;-;? No."}
+{"call":"log.credentials","with":">) )]; :x+xZZZ==:b=ca","gives":">) )]; :x+xZZZ==:b=ca"}
+{"call":"log.credentials","with":"\"~(\"fake11+a<<))-[]","gives":"\"~(\"fake11+a<<))-[]"}
+{"call":"log.credentials","with":«86»,"gives":«86»}
+{"call":"log.credentials","with":"??‿__-.,;:+Z==&0","gives":"??‿__-.,;:+Z==&0"}
+{"call":"log.credentials","with":«87»,"gives":«87»}
+{"call":"log.credentials","with":«88»,"gives":«88»}
+{"call":"log.credentials","with":" <..xx Z7 st/==ééK?http�://","gives":" <..xx Z7 st/==ééK?http�://"}
+{"call":"log.credentials","with":"&&7>++=","gives":"&&7>++="}
+{"call":"log.credentials","with":«89»,"gives":«89»}
+{"call":"log.credentials","with":«90»,"gives":«90»}
+{"call":"log.credentials","with":«91»,"gives":«91»}
+{"call":"log.credentials","with":"?/ \"' <]>K(?''<>/st/.'. 'Z","gives":«92»}
+{"call":"log.credentials","with":" \"secret\" :,,;Z\t(() [ı/st/st /st/st/ /ST/s1","gives":" \"secret\" :,,;Z\t(() [ı/st/[redacted] /st/[redacted]/ /ST/s1"}
+{"call":"log.credentials","with":«93»,"gives":«93»}
+{"call":"log.credentials","with":«94»,"gives":«94»}
+{"call":"log.credentials","with":"/st//st//st/fake1.==&?ST( ST_1","gives":"/st//st//st/[redacted]?ST( ST_1"}
+{"call":"log.credentials","with":"１?=  =://[[STSTst","gives":"１?=  =://[[STSTst"}
+{"call":"log.credentials","with":"=/😀/atokentoken\"","gives":"=/😀/atokentoken\""}
+{"call":"log.credentials","with":«95»,"gives":«95»}
+{"call":"log.credentials","with":«96»,"gives":«96»}
+{"call":"log.credentials","with":«97»,"gives":«97»}
+{"call":"log.credentials","with":«98»,"gives":«98»}
+{"call":"log.credentials","with":«99»,"gives":«99»}
+{"call":"log.credentials","with":"é%80[REDACTED]‿apikey-, , 'bearer fake.1==Bearer 😀BEARER  ","gives":"é%80[REDACTED]‿apikey-, , 'bearer [redacted]Bearer 😀BEARER  "}
+{"call":"log.credentials","with":"___-&& = ))/ =))==\u0000&","gives":"___-&& = ))/ =))==\u0000&"}
+{"call":"log.credentials","with":"st.<‿<>(.)1.2:31.2:3_+a~=٣ ","gives":"st.<‿<>(.)1.2:31.2:3_+a~=٣ "}
+{"call":"log.credentials","with":«100»,"gives":«100»}
+{"call":"log.credentials","with":"�.\t249 .250 = ","gives":"�.\t249 .250 = "}
+{"call":"log.credentials","with":«101»,"gives":«101»}
+{"call":"log.credentials","with":"=  ~'~\"~","gives":"=  ~'~\"~"}
+{"call":"log.credentials","with":«102»,"gives":«102»}
+{"call":"log.credentials","with":"]--.,[;: =&  ","gives":"]--.,[;: =&  "}
+{"call":"log.credentials","with":«103»,"gives":«103»}
+{"call":"log.credentials","with":"~__axZ 7_=","gives":"~__axZ 7_="}
+{"call":"log.credentials","with":«104»,"gives":«104»}
+{"call":"log.credentials","with":«105»,"gives":«105»}
+{"call":"log.credentials","with":«106»,"gives":«106»}
+{"call":"log.credentials","with":«107»,"gives":«107»}
+{"call":"log.credentials","with":" +a\"bb=cb=c/api/x?st=fake1&b=2-??/?]]²+~ ~","gives":" +a\"bb=cb=c/api/x?st=[redacted]&b=2-??/?]]²+~ ~"}
+{"call":"log.credentials","with":«108»,"gives":«109»}
+{"call":"log.credentials","with":"_toKen\ttoKenforbearer  ı//\"'_/<>80Ⅷ80> >\"secret\" :\"secret\" :","gives":"_toKen\ttoKenforbearer  ı//\"'_/<>80Ⅷ80> >\"secret\":\"[redacted]\" :"}
+{"call":"log.credentials","with":"7_\"\"-:~__/-%%KK, ","gives":"7_\"\"-:~__/-%%KK, "}
+{"call":"log.credentials","with":">, token_K Ka=b=~　 a\"ba\"b","gives":">, token_K Ka=b=~　 a\"ba\"b"}
+{"call":"log.credentials","with":"= =- -~..٣x","gives":"= =- -~..٣x"}
+{"call":"log.credentials","with":«110»,"gives":«110»}
+{"call":"log.credentials","with":";;\n:Bearerst?st=a\"[redacted]sttoken","gives":";;\n:Bearerst?st=[redacted]\"[redacted]sttoken"}
+{"call":"log.credentials","with":"key=GamepadB٣ -😀<","gives":"key=GamepadB٣ -😀<"}
+{"call":"log.credentials","with":«111»,"gives":«111»}
+{"call":"log.credentials","with":"//st////st//\"́token \"","gives":"//st////st//\"́token \""}
+{"call":"log.credentials","with":«112»,"gives":«112»}
+{"call":"log.credentials","with":" \"'<\u0000>()[[>>'010110","gives":" \"'<\u0000>()[[>>'010110"}
+{"call":"log.credentials","with":"=&\")²''<_/","gives":"=&\")²''<_/"}
+{"call":"log.credentials","with":«113»,"gives":«113»}
+{"call":"log.credentials","with":«114»,"gives":«114»}
+{"call":"log.credentials","with":«115»,"gives":«115»}
+{"call":"log.credentials","with":"Ast=aAb \"Atoken\"A:\"x\" toAen=1 authorization:AAbAc AbearerAaA=","gives":"Ast=aAb \"Atoken\"A:\"x\" toAen=1 authorization:[redacted]"}
+{"call":"log.credentials","with":"¡st=a¡b \"¡token\"¡:\"x\" to¡en=1 authorization:¡Ab¡c ¡bearer¡a¡=","gives":"¡st=[redacted] \"¡token\"¡:\"x\" to¡en=1 authorization:[redacted] ¡bearer¡a¡="}
+{"call":"log.credentials","with":"¢st=a¢b \"¢token\"¢:\"x\" to¢en=1 authorization:¢Ab¢c ¢bearer¢a¢=","gives":"¢st=[redacted] \"¢token\"¢:\"x\" to¢en=1 authorization:[redacted] ¢bearer¢a¢="}
+{"call":"log.credentials","with":"¨st=a¨b \"¨token\"¨:\"x\" to¨en=1 authorization:¨Ab¨c ¨bearer¨a¨=","gives":"¨st=[redacted] \"¨token\"¨:\"x\" to¨en=1 authorization:[redacted] ¨bearer¨a¨="}
+{"call":"log.credentials","with":"ªst=aªb \"ªtoken\"ª:\"x\" toªen=1 authorization:ªAbªc ªbearerªaª=","gives":"ªst=[redacted] \"ªtoken\"ª:\"x\" toªen=1 authorization:[redacted] ªbearerªaª="}
+{"call":"log.credentials","with":"¬st=a¬b \"¬token\"¬:\"x\" to¬en=1 authorization:¬Ab¬c ¬bearer¬a¬=","gives":"¬st=[redacted] \"¬token\"¬:\"x\" to¬en=1 authorization:[redacted] ¬bearer¬a¬="}
+{"call":"log.credentials","with":"»st=a»b \"»token\"»:\"x\" to»en=1 authorization:»Ab»c »bearer»a»=","gives":"»st=[redacted] \"»token\"»:\"x\" to»en=1 authorization:[redacted] »bearer»a»="}
+{"call":"log.credentials","with":"ǅst=aǅb \"ǅtoken\"ǅ:\"x\" toǅen=1 authorization:ǅAbǅc ǅbearerǅaǅ=","gives":"ǅst=[redacted] \"ǅtoken\"ǅ:\"x\" toǅen=1 authorization:[redacted] ǅbearerǅaǅ="}
+{"call":"log.credentials","with":"ʰst=aʰb \"ʰtoken\"ʰ:\"x\" toʰen=1 authorization:ʰAbʰc ʰbearerʰaʰ=","gives":"ʰst=[redacted] \"ʰtoken\"ʰ:\"x\" toʰen=1 authorization:[redacted] ʰbearerʰaʰ="}
+{"call":"log.credentials","with":"͸st=a͸b \"͸token\"͸:\"x\" to͸en=1 authorization:͸Ab͸c ͸bearer͸a͸=","gives":"͸st=[redacted] \"͸token\"͸:\"x\" to͸en=1 authorization:[redacted] ͸bearer͸a͸="}
+{"call":"log.credentials","with":"҈st=a҈b \"҈token\"҈:\"x\" to҈en=1 authorization:҈Ab҈c ҈bearer҈a҈=","gives":"҈st=[redacted] \"҈token\"҈:\"x\" to҈en=1 authorization:[redacted] ҈bearer҈a҈="}
+{"call":"log.credentials","with":"֊st=a֊b \"֊token\"֊:\"x\" to֊en=1 authorization:֊Ab֊c ֊bearer֊a֊=","gives":"֊st=[redacted] \"֊token\"֊:\"x\" to֊en=1 authorization:[redacted] ֊bearer֊a֊="}
+{"call":"log.credentials","with":"ःst=aःb \"ःtoken\"ः:\"x\" toःen=1 authorization:ःAbःc ःbearerःaः=","gives":"ःst=[redacted] \"ःtoken\"ः:\"x\" toःen=1 authorization:[redacted] ःbearerःaः="}
+{"call":"log.credentials","with":"༺st=a༺b \"༺token\"༺:\"x\" to༺en=1 authorization:༺Ab༺c ༺bearer༺a༺=","gives":"༺st=[redacted] \"༺token\"༺:\"x\" to༺en=1 authorization:[redacted] ༺bearer༺a༺="}
+{"call":"log.credentials","with":"༻st=a༻b \"༻token\"༻:\"x\" to༻en=1 authorization:༻Ab༻c ༻bearer༻a༻=","gives":"༻st=[redacted] \"༻token\"༻:\"x\" to༻en=1 authorization:[redacted] ༻bearer༻a༻="}
+{"call":"log.credentials","with":"‘st=a‘b \"‘token\"‘:\"x\" to‘en=1 authorization:‘Ab‘c ‘bearer‘a‘=","gives":"‘st=[redacted] \"‘token\"‘:\"x\" to‘en=1 authorization:[redacted] ‘bearer‘a‘="}
+{"call":"log.credentials","with":"st=ab \"token\":\"x\" toen=1 authorization:Abc bearera=","gives":"st=[redacted] \"token\":\"x\" toen=1 authorization:[redacted] bearera="}
+{"call":"log.production","with":«0»,"gives":«0»}
+{"call":"log.production","with":«1»,"gives":«1»}
+{"call":"log.production","with":«116»,"gives":«116»}
+{"call":"log.production","with":«117»,"gives":«117»}
+{"call":"log.production","with":«2»,"gives":«2»}
+{"call":"log.production","with":«118»,"gives":«118»}
+{"call":"log.production","with":«3»,"gives":«3»}
+{"call":"log.production","with":«4»,"gives":«4»}
+{"call":"log.production","with":«5»,"gives":«6»}
+{"call":"log.production","with":«7»,"gives":«8»}
+{"call":"log.production","with":«9»,"gives":«10»}
+{"call":"log.production","with":«11»,"gives":"Authorization: [redacted]"}
+{"call":"log.production","with":«12»,"gives":«13»}
+{"call":"log.production","with":«14»,"gives":"stream https://[redacted]"}
+{"call":"log.production","with":«15»,"gives":«16»}
+{"call":"log.production","with":«17»,"gives":«18»}
+{"call":"log.production","with":"No connection could be made because the target machine actively refused it. (192.0.2.20:8096)","gives":"No connection could be made because the target machine actively refused it. ([redacted]:8096)"}
+{"call":"log.production","with":"discovered 198.51.100.7 and fe80 link","gives":"discovered [redacted] and fe80 link"}
+{"call":"log.production","with":"No such host is known. (silo.example.com:443)","gives":"No such host is known. ([redacted]:443)"}
+{"call":"log.production","with":"range /api/v2/stream/s/f?st=abc&start=5 failed","gives":"range /api/v2/stream/s/f?[redacted] failed"}
+{"call":"log.production","with":"Was it /api/x? No.","gives":"Was it /api/x? No."}
+{"call":"log.production","with":"open ms-appx:///Assets/x.png and http://192.0.2.20/x","gives":"open ms-appx://[redacted] and http://[redacted]"}
+{"call":"log.production","with":"Artwork 404 (https://media.example.com:8096/api/v2/images/item/abc/poster.jpg)","gives":"Artwork 404 (https://[redacted])"}
+{"call":"log.production","with":"[Bearer:%","gives":"[Bearer:%"}
+{"call":"log.production","with":" >‌, ;'fake1::᠎ = ","gives":" >‌, ;'fake1::᠎ = "}
+{"call":"log.production","with":" ''.authorization  😀 .","gives":" ''.authorization  😀 ."}
+{"call":"log.production","with":",')Bearer?BearerK, ","gives":",')Bearer?BearerK, "}
+{"call":"log.production","with":"+-?K","gives":"+-?K"}
+{"call":"log.production","with":", <'authorization': ‿","gives":", <'authorization': ‿"}
+{"call":"log.production","with":"Bearer😀Bearer==","gives":"Bearer😀Bearer=="}
+{"call":"log.production","with":"~[==K Kſ&,  ","gives":"~[==K Kſ&,  "}
+{"call":"log.production","with":«119»,"gives":«119»}
+{"call":"log.production","with":"_:: = １�BearerBearer:: = /�","gives":"_:: = １�BearerBearer:: = /�"}
+{"call":"log.production","with":«120»,"gives":«120»}
+{"call":"log.production","with":"'; 'K;KⅧ: BearerBearer ","gives":"'; 'K;KⅧ: BearerBearer "}
+{"call":"log.production","with":": ²[  ","gives":": ²[  "}
+{"call":"log.production","with":"‿:]","gives":"‿:]"}
+{"call":"log.production","with":" = [redacted]:\n:\t = ' ","gives":" = [redacted]:\n:\t = ' "}
+{"call":"log.production","with":":K )K'Basic ","gives":":K )K'Basic "}
+{"call":"log.production","with":":: : 7;Bearer","gives":":: : 7;Bearer"}
+{"call":"log.production","with":"KBasic \"K~Basic '=%","gives":"KBasic \"K~Basic '=%"}
+{"call":"log.production","with":«121»,"gives":«121»}
+{"call":"log.production","with":"-(-<..٣","gives":"-(-<..٣"}
+{"call":"log.production","with":"___‿....","gives":"___‿...."}
+{"call":"log.production","with":" Z=xx__host:....","gives":" Z=xx__host:...."}
+{"call":"log.production","with":"8080'_%+host٣..","gives":"8080'_%+host٣.."}
+{"call":"log.production","with":" :123456123456%　-%::-:","gives":" :123456123456%　-%::-:"}
+{"call":"log.production","with":"..;>٣xZ:٣","gives":"..;>٣xZ:٣"}
+{"call":"log.production","with":"a.b:3-c.d:51.2:3_host.٣Z٣x","gives":"[redacted]:3-c.d:51.2:3_host.٣Z٣x"}
+{"call":"log.production","with":"?ſ[é\n-..","gives":"?ſ[é\n-.."}
+{"call":"log.production","with":«122»,"gives":«122»}
+{"call":"log.production","with":"1.2:3\n6553565535","gives":"1.2:3\n6553565535"}
+{"call":"log.production","with":",65535123456-..+_𝟎_","gives":",65535123456-..+_𝟎_"}
+{"call":"log.production","with":" : 1.2:3\u00001.2:3","gives":" : 1.2:3\u00001.2:3"}
+{"call":"log.production","with":".._=_->","gives":".._=_->"}
+{"call":"log.production","with":"]1.2:3_host .(%&","gives":"]1.2:3_host .(%&"}
+{"call":"log.production","with":"-..","gives":"-.."}
+{"call":"log.production","with":":_Ⅷ_٣-_-..::","gives":":_Ⅷ_٣-_-..::"}
+{"call":"log.production","with":"host__?host .:&~invalid","gives":"host__?host .:&~invalid"}
+{"call":"log.production","with":"- -..٣٣>-","gives":"- -..٣٣>-"}
+{"call":"log.production","with":"_😀..","gives":"_😀.."}
+{"call":"log.production","with":"host:�..","gives":"host:�.."}
+{"call":"log.production","with":"_host..'. invalid.\u0000.","gives":"_host..'. invalid.\u0000."}
+{"call":"log.production","with":"~٣,silo.invalid:443","gives":"~٣,[redacted]:443"}
+{"call":"log.production","with":" 198.51.100.7,٣ı٣1٣1٣200","gives":" [redacted],٣ı٣1٣1٣200"}
+{"call":"log.production","with":"?99;11.25٣[�","gives":"?99;11.25٣[�"}
+{"call":"log.production","with":"256²1 1.𝟎","gives":"256²1 1.𝟎"}
+{"call":"log.production","with":".K٣\n٣","gives":".K٣\n٣"}
+{"call":"log.production","with":"256٣‿٣𝟎1٣25٣².","gives":"256٣‿٣𝟎1٣25٣²."}
+{"call":"log.production","with":" . ٣\u0000٣","gives":" . ٣\u0000٣"}
+{"call":"log.production","with":"25٣%~25٣1.","gives":"25٣%~25٣1."}
+{"call":"log.production","with":"Ź.　.","gives":"Ź.　."}
+{"call":"log.production","with":"\u00001...Ⅷ250  ","gives":"\u00001...Ⅷ250  "}
+{"call":"log.production","with":" fake1./\n//sſ/)=́);","gives":" fake1./\n//sſ/)=́);"}
+{"call":"log.production","with":";;Ⅷ/sſ/́ //st///st/fake1,","gives":«27»}
+{"call":"log.production","with":";²;;?st=a","gives":";²;;?st=[redacted]"}
+{"call":"log.production","with":">%fake1 \t//st//","gives":">%fake1 \t//st//"}
+{"call":"log.production","with":"s1  ?st=a ~ /_\t/ST///st//","gives":"s1  ?st=[redacted] ~ /_\t/ST///st//"}
+{"call":"log.production","with":"\u0000/;//st// １ ‿&;","gives":"\u0000/;//st// １ ‿&;"}
+{"call":"log.production","with":";😀_ /st/ fake1","gives":";😀_ /st/ fake1"}
+{"call":"log.production","with":":;/sſ/]","gives":":;/sſ/]"}
+{"call":"log.production","with":"Z᠎/st/ )) ","gives":"Z᠎/st/ )) "}
+{"call":"log.production","with":"  ;+;=/sſ/> st/  ","gives":"  ;+;=/sſ/> st/  "}
+{"call":"log.production","with":">]/st/<afake1","gives":">]/st/<afake1"}
+{"call":"log.production","with":"s1?st=a)   ] �)/st/","gives":"s1?st=[redacted])   ] �)/st/"}
+{"call":"log.production","with":"�²/ST/s1<; \n+ )//st//","gives":"�²/ST/s1<; \n+ )//st//"}
+{"call":"log.production","with":"😀s1𝟎?st=ast///st////st//᠎)","gives":"😀s1𝟎?st=[redacted])"}
+{"call":"log.production","with":«29»,"gives":«30»}
+{"call":"log.production","with":"))😀;/sſ/[redacted] :","gives":"))😀;/sſ/[redacted] :"}
+{"call":"log.production","with":"?st=a[redacted]);/sſ/Ⅷ 𝟎+?st=a","gives":"?st=[redacted]]);/sſ/Ⅷ 𝟎+?st=[redacted]"}
+{"call":"log.production","with":"\"\" tokentoken::Ⅷ\"  \n","gives":"\"\" tokentoken::Ⅷ\"  \n"}
+{"call":"log.production","with":"toKena\"b\u0000<","gives":"toKena\"b\u0000<"}
+{"call":"log.production","with":" : \"\"token \n\"́:","gives":" : \"\"token \n\"́:"}
+{"call":"log.production","with":":́","gives":":́"}
+{"call":"log.production","with":"fake1\" ‿%Z : ","gives":"fake1\" ‿%Z : "}
+{"call":"log.production","with":"\"\"<\"passwords\"Ⅷ","gives":"\"\"<\"passwords\"Ⅷ"}
+{"call":"log.production","with":"\"\"\n:\"fake1\"\u0000: ","gives":"\"\"\n:\"fake1\"\u0000: "}
+{"call":"log.production","with":"\"?\":::'\"ZⅧfake1\"","gives":"\"?\":::'\"ZⅧfake1\""}
+{"call":"log.production","with":" : 𝟎 : ","gives":" : 𝟎 : "}
+{"call":"log.production","with":«123»,"gives":«123»}
+{"call":"log.production","with":«124»,"gives":«124»}
+{"call":"log.production","with":"\"%(","gives":"\"%("}
+{"call":"log.production","with":"tokentokentoken+\" \"","gives":"tokentokentoken+\" \""}
+{"call":"log.production","with":"token\"²: ;\"","gives":"token\"²: ;\""}
+{"call":"log.production","with":"\tfake1\t'\"","gives":"\tfake1\t'\""}
+{"call":"log.production","with":"~=� ST","gives":"~=� ST"}
+{"call":"log.production","with":«34»,"gives":«34»}
+{"call":"log.production","with":"ST==[==access_token?apikeyapi_Keyapi_Keyst","gives":"ST=[redacted]"}
+{"call":"log.production","with":"bestSTST[st==fake1'&","gives":"bestSTST[st=[redacted]'&"}
+{"call":"log.production","with":"&%access_token=STapi_key","gives":"&%access_token=[redacted]"}
+{"call":"log.production","with":«35»,"gives":«35»}
+{"call":"log.production","with":"+ & access_token=,STstsigst","gives":"+ & access_token=,STstsigst"}
+{"call":"log.production","with":"=-ST>","gives":"=-ST>"}
+{"call":"log.production","with":«36»,"gives":«36»}
+{"call":"log.production","with":"best bestxkey=GamepadB😀=","gives":"best bestxkey=GamepadB😀="}
+{"call":"log.production","with":"STstSTİST=api_Keyaccess_tokenaccess_token","gives":"STstSTİST=[redacted]"}
+{"call":"log.production","with":"Zbestkey=GamepadBtokens&😀&","gives":"Zbestkey=GamepadBtokens&😀&"}
+{"call":"log.production","with":"stst=𝟎STSTst ","gives":"stst=𝟎STSTst "}
+{"call":"log.production","with":«38»,"gives":«39»}
+{"call":"log.production","with":"STst:ST]STst sig>�","gives":"STst:ST]STst sig>�"}
+{"call":"log.production","with":"İ&１&&‿access_tokenaccess_token==secret‍","gives":"İ&１&&‿access_tokenaccess_token=[redacted]"}
+{"call":"log.production","with":"=~‍ST","gives":"=~‍ST"}
+{"call":"log.production","with":"=fake1&api_key&\u0000' &","gives":"=fake1&api_key&\u0000' &"}
+{"call":"log.production","with":«125»,"gives":«125»}
+{"call":"log.production","with":"&token²token=\tst","gives":"&token²token=\tst"}
+{"call":"log.production","with":"　&==sig\u0000sigST","gives":"　&==sig\u0000sigST"}
+{"call":"log.production","with":"bestkey=GamepadB.fake1STST","gives":"bestkey=GamepadB.fake1STST"}
+{"call":"log.production","with":"==~=\n=ZST,stbest","gives":"==~=\n=ZST,stbest"}
+{"call":"log.production","with":"sigsig==ST‿<astsecrettokens","gives":"sigsig==ST‿<astsecrettokens"}
+{"call":"log.production","with":"STst-'STkey=GamepadB~","gives":"STst-'STkey=GamepadB~"}
+{"call":"log.production","with":"²bestkey=GamepadB7","gives":"²bestkey=GamepadB7"}
+{"call":"log.production","with":"==Ⅷ‍Bearer ","gives":"==Ⅷ‍Bearer "}
+{"call":"log.production","with":"/~K²a=b  ","gives":"/~K²a=b  "}
+{"call":"log.production","with":"a=b‍%é+‍é[","gives":"a=b‍%é+‍é["}
+{"call":"log.production","with":"[REDACTED]K‍~𝟎‍ébearer ","gives":"[REDACTED]K‍~𝟎‍ébearer "}
+{"call":"log.production","with":"K_é́‍‍ébearer","gives":"K_é́‍‍ébearer"}
+{"call":"log.production","with":"=ı‍KKa=bKK7a=b","gives":"=ı‍KKa=bKK7a=b"}
+{"call":"log.production","with":"٣Ⅷ&Bearer Bearer BEARER   ","gives":"٣Ⅷ&Bearer [redacted] BEARER   "}
+{"call":"log.production","with":"𝟎=‍.ébearer bearerbearer","gives":"𝟎=‍.ébearer bearerbearer"}
+{"call":"log.production","with":"forbearer ‍_,","gives":"forbearer ‍_,"}
+{"call":"log.production","with":"=‍²é","gives":"=‍²é"}
+{"call":"log.production","with":"= ‍>ébearer","gives":"= ‍>ébearer"}
+{"call":"log.production","with":"éⅧ==‍éK","gives":"éⅧ==‍éK"}
+{"call":"log.production","with":" =‍-","gives":" =‍-"}
+{"call":"log.production","with":"[REDACTED]K]\ta=b²","gives":"[REDACTED]K]\ta=b²"}
+{"call":"log.production","with":"K[K+a=bK","gives":"K[K+a=bK"}
+{"call":"log.production","with":"é=BEARER   Ⅷ,‍ ‍[a=bé","gives":"é=BEARER   Ⅷ,‍ ‍[a=bé"}
+{"call":"log.production","with":" [‍+)‍‿‍7‍=","gives":" [‍+)‍‿‍7‍="}
+{"call":"log.production","with":"==fake.1x%==‿�==,Bearer ","gives":"==fake.1x%==‿�==,Bearer "}
+{"call":"log.production","with":"]K==(","gives":"]K==("}
+{"call":"log.production","with":"-;=Z-‍","gives":"-;=Z-‍"}
+{"call":"log.production","with":"\n~,K: )a=b,","gives":"\n~,K: )a=b,"}
+{"call":"log.production","with":"+K‿a=b‍&","gives":"+K‿a=b‍&"}
+{"call":"log.production","with":"==_Bearer ; BEARER  ","gives":"==_Bearer ; BEARER  "}
+{"call":"log.production","with":"‍\u0000+ébearerforbearer  ","gives":"‍\u0000+ébearerforbearer  "}
+{"call":"log.production","with":"‍?é~bearer ","gives":"‍?é~bearer "}
+{"call":"log.production","with":"  ]%Bearer ","gives":"  ]%Bearer "}
+{"call":"log.production","with":"‍ ‍(éBearer   bearerbearerBEARER  BEARER  forbearer ","gives":"‍ ‍(éBearer   bearerbearerBEARER  BEARER [redacted] "}
+{"call":"log.production","with":")éhttp://x-","gives":")éhttp://x-"}
+{"call":"log.production","with":"httphttpms-appx:///A²-host.invalidhost.invalidhttp","gives":"httphttpms-appx://[redacted]"}
+{"call":"log.production","with":" ?http/://host.invalid\nı<","gives":" ?http/://host.invalid\nı<"}
+{"call":"log.production","with":"_a://b= +a+a://\n","gives":"_a://b= +a+a://\n"}
+{"call":"log.production","with":"))http+𝟎--:/","gives":"))http+𝟎--:/"}
+{"call":"log.production","with":" _a://b_a://b-+\n< )","gives":" _a://b_a://b-+\n< )"}
+{"call":"log.production","with":"_a://b-)://) ſ)Ⅷ ","gives":"_a://b-)://) ſ)Ⅷ "}
+{"call":"log.production","with":"ms-appx:///Ams-appx:///Aéhttp://xhttp://://host.invalidhttps://a.invalid/x?yms-appx:///A_a://b","gives":"ms-appx://[redacted]"}
+{"call":"log.production","with":"  -٣́- )&httpa://b://c","gives":"  -٣́- )&httpa://[redacted]"}
+{"call":"log.production","with":"Ⅷ?+a--","gives":"Ⅷ?+a--"}
+{"call":"log.production","with":"_'[+a://-~1http://: a://b://c:/","gives":"_'[+a://[redacted] a://[redacted]"}
+{"call":"log.production","with":"‿[ms-appx:///A+a)\t):/","gives":"‿[ms-appx://[redacted])\t):/"}
+{"call":"log.production","with":"-‿)�http ٣://","gives":"-‿)�http ٣://"}
+{"call":"log.production","with":"a?bⅧ/a b?c /a b?c","gives":"a?bⅧ/a b?c /a b?c"}
+{"call":"log.production","with":"_/x?y/z?w q??‿??Ⅷ²/?","gives":"_/x?[redacted] q??‿??Ⅷ²/?"}
+{"call":"log.production","with":"????</‿/a ?b=c","gives":"????</‿/a ?b=c"}
+{"call":"log.production","with":"??́??<<a ","gives":"??́??<<a "}
+{"call":"log.production","with":"./? a?bxa?b😀? No./a b?caa","gives":"./? a?bxa?b😀? No./a b?caa"}
+{"call":"log.production","with":"//²<</x?y/z?w q　İ<","gives":"//²<</x?[redacted] q　İ<"}
+{"call":"log.production","with":"<<????>𝟎/?7a?b","gives":"<<????>𝟎/?[redacted]"}
+{"call":"log.production","with":"/?a?b? No.²? No.? No.�é","gives":"/?[redacted] No.²? No.? No.�é"}
+{"call":"log.production","with":"a?a a%?\nb=c /x?y/z?w q","gives":"a?a a%?\nb=c /x?[redacted] q"}
+{"call":"log.production","with":"<‿'b=c�/","gives":"<‿'b=c�/"}
+{"call":"log.production","with":"7<<?:??_?","gives":"7<<?:??_?"}
+{"call":"log.production","with":"/:b=c","gives":"/:b=c"}
+{"call":"log.production","with":"áa?](<<~ /a b?c??/a b?c","gives":"áa?](<<~ /a b?c??/a b?c"}
+{"call":"log.production","with":"? 'b=c","gives":"? 'b=c"}
+{"call":"log.production","with":"//api/x?st=fake1&b=2 \n?/?a/","gives":"//api/x?[redacted] \n?/?[redacted]"}
+{"call":"log.production","with":"?%:[? No.?~?\t\n","gives":"?%:[? No.?~?\t\n"}
+{"call":"log.production","with":«126»,"gives":«126»}
+{"call":"log.production","with":"&́=  123456123456-","gives":"&́=  123456123456-"}
+{"call":"log.production","with":"‍１‍é?==‍signaturest/\u0000","gives":"‍１‍é?==‍signaturest/\u0000"}
+{"call":"log.production","with":"/x?y/z?w qST~-STx","gives":"/x?[redacted] qST~-STx"}
+{"call":"log.production","with":"�- -''>~bearer ","gives":"�- -''>~bearer "}
+{"call":"log.production","with":«55»,"gives":«55»}
+{"call":"log.production","with":":==&>[~>Z()[]st","gives":":==&>[~>Z()[]st"}
+{"call":"log.production","with":«127»,"gives":«127»}
+{"call":"log.production","with":"? ?/é\"  ' ‿><>","gives":"? ?/é\"  ' ‿><>"}
+{"call":"log.production","with":«128»,"gives":«128»}
+{"call":"log.production","with":"\")aaxZıx%xZ 7Bearer","gives":"\")aaxZıx%xZ 7Bearer"}
+{"call":"log.production","with":«57»,"gives":«57»}
+{"call":"log.production","with":":/~:/=１ =/ST/ ;;","gives":":/~:/=１ =/ST/ ;;"}
+{"call":"log.production","with":"., ;:","gives":"., ;:"}
+{"call":"log.production","with":"/٣/+/=%''","gives":"/٣/+/=%''"}
+{"call":"log.production","with":"://://;/,]~7","gives":"://://;/,]~7"}
+{"call":"log.production","with":".😀250\nK==‍<é²http","gives":".😀250\nK==‍<é²http"}
+{"call":"log.production","with":":< <% /x?y/z?w q","gives":":< <% /x?[redacted] q"}
+{"call":"log.production","with":"éé ==;\t: = ++Basic -","gives":"éé ==;\t: = ++Basic -"}
+{"call":"log.production","with":"7=.‍]=-[-  %%   ","gives":"7=.‍]=-[-  %%   "}
+{"call":"log.production","with":"/ST/s1?st=a)_;)/sſ/ ,+] ‍Ⅷ‍éhttp :///== ","gives":"/ST/s1?[redacted])_;)/sſ/ ,+] ‍Ⅷ‍éhttp :///== "}
+{"call":"log.production","with":"xZ77x7_Bearer\tBearer fake1ı　secret","gives":"xZ77x7_Bearer\tBearer [redacted]ı　secret"}
+{"call":"log.production","with":".,~;","gives":".,~;"}
+{"call":"log.production","with":"10Z99٣??. .invalid[redacted]&:é80silo.invalid:443~²~.~~..[[&]","gives":"10Z99٣??. .invalid[redacted]&:é[redacted]:443~²~.~~..[[&]"}
+{"call":"log.production","with":"),,;(:","gives":"),,;(:"}
+{"call":"log.production","with":"&+\u0000~%   : :\"\"","gives":"&+\u0000~%   : :\"\""}
+{"call":"log.production","with":":)[]-++","gives":":)[]-++"}
+{"call":"log.production","with":" ==&?-/ \"'<�>'/()[ ]+==","gives":" ==&?-/ \"'<�>'/()[ ]+=="}
+{"call":"log.production","with":"x %)%%9999='=","gives":"x %)%%9999='="}
+{"call":"log.production","with":"1.2:3  _>:ax;‿=","gives":"1.2:3  _>:ax;‿="}
+{"call":"log.production","with":«129»,"gives":«129»}
+{"call":"log.production","with":"(==+&   ?","gives":"(==+&   ?"}
+{"call":"log.production","with":"?? /?  (249.1.99.255)\n(249.1.99.255)́ſ[0","gives":"?? /?  ([redacted])\n([redacted])́ſ[0"}
+{"call":"log.production","with":"/a]?b)?c<[ [tokenstokensbest","gives":"/a]?[redacted])?c<[ [tokenstokensbest"}
+{"call":"log.production","with":"]\"'<(>\"(  =&","gives":"]\"'<(>\"(  =&"}
+{"call":"log.production","with":"᠎<'<> (a>😀a?","gives":"᠎<'<> (a>😀a?"}
+{"call":"log.production","with":«130»,"gives":«130»}
+{"call":"log.production","with":"é..٣~\t-\t~%a?ba?b_K","gives":"é..٣~\t-\t~%a?ba?b_K"}
+{"call":"log.production","with":"xx𝟎7_))[]+?~%x xhost","gives":"xx𝟎7_))[]+?~%x xhost"}
+{"call":"log.production","with":",_::=--../٣_]&_- .a=b&/st/","gives":",_::=--../٣_]&_- .a=b&/st/"}
+{"call":"log.production","with":"-\"=x  -","gives":"-\"=x  -"}
+{"call":"log.production","with":")~/=","gives":")~/="}
+{"call":"log.production","with":".,[7?;:=>>77_","gives":".,[7?;:=>>77_"}
+{"call":"log.production","with":"[]�+:/AUTHORIZATION:AUTHORIZATION:,K�, ' ","gives":"[]�+:/AUTHORIZATION:[redacted],K�, ' "}
+{"call":"log.production","with":"[[\"\"/+/[","gives":"[[\"\"/+/["}
+{"call":"log.production","with":"token\"᠎:::=&?/>\"\t","gives":"token\"᠎:::=&?/>\"\t"}
+{"call":"log.production","with":"&< : _ : http? ?/𝟎\"","gives":"&< : _ : http? ?/𝟎\""}
+{"call":"log.production","with":«73»,"gives":«73»}
+{"call":"log.production","with":«74»,"gives":«74»}
+{"call":"log.production","with":"/a>>))[[ ] +~==STa'b=c  ","gives":"/a>>))[[ ] +~==STa'b=c  "}
+{"call":"log.production","with":"__fake1fake1 :Basic �(Basic authorization: Bearer fake1ahttps://a.invalid/x?y77 ''<>?(:// ","gives":"__fake1fake1 :Basic �(Basic authorization: [redacted] ''<>?(:// "}
+{"call":"log.production","with":"+,?b=c 198.51.100.7,","gives":"+,?b=c [redacted],"}
+{"call":"log.production","with":" 250.0.2.²ZⅧZ/&","gives":" 250.0.2.²ZⅧZ/&"}
+{"call":"log.production","with":"xx80<<, ,;:>=&;??/'","gives":"xx80<<, ,;:>=&;??/'"}
+{"call":"log.production","with":", 1٣(1٣25٣))[_‍.hosta","gives":", 1٣(1٣25٣))[_‍.hosta"}
+{"call":"log.production","with":«131»,"gives":«131»}
+{"call":"log.production","with":"‍‍é_+..,7 &)<)","gives":"‍‍é_+..,7 &)<)"}
+{"call":"log.production","with":«132»,"gives":«132»}
+{"call":"log.production","with":«75»,"gives":«75»}
+{"call":"log.production","with":«76»,"gives":"aaa?s1,a\"\":([redacted])..\n249('= (__&-. ??ST&"}
+{"call":"log.production","with":".',.,;  :=?�&))=<=st","gives":".',.,;  :=?�&))=<=st"}
+{"call":"log.production","with":"axZ7(,_-:😀éé=","gives":"axZ7(,_-:😀éé="}
+{"call":"log.production","with":«78»,"gives":"[ ]+//a__a[REDACTED]?[redacted]<<>()([    "}
+{"call":"log.production","with":"İx<<>()[]+<𝟎~%--.,.. ..100","gives":"İx<<>()[]+<𝟎~%--.,.. ..100"}
+{"call":"log.production","with":"a249.250&''<&&?) 　);","gives":"a249.250&''<&&?) 　);"}
+{"call":"log.production","with":"?‿\"\"😀","gives":"?‿\"\"😀"}
+{"call":"log.production","with":«133»,"gives":«133»}
+{"call":"log.production","with":"‍a'‍'é77_-. ,;:=~&??+a","gives":"‍a'‍'é77_-. ,;:=~&??+a"}
+{"call":"log.production","with":"\" \"'Ⅷ<x>","gives":"\" \"'Ⅷ<x>"}
+{"call":"log.production","with":"٣=1٣25٣: <::,:\"","gives":"٣=1٣25٣: <::,:\""}
+{"call":"log.production","with":"??[redacted]Z  Z&&?/\"'́<","gives":"??[redacted]Z  Z&&?/\"'́<"}
+{"call":"log.production","with":")\u0000)/.. ..","gives":")\u0000)/.. .."}
+{"call":"log.production","with":"<; _;~é:","gives":"<; _;~é:"}
+{"call":"log.production","with":"%>x)٣x]?st=a²]], ı, '","gives":«82»}
+{"call":"log.production","with":«84»,"gives":«84»}
+{"call":"log.production","with":«134»,"gives":«134»}
+{"call":"log.production","with":«135»,"gives":«135»}
+{"call":"log.production","with":"fake1&�\"&,,�,;:","gives":"fake1&�\"&,,�,;:"}
+{"call":"log.production","with":"1.2:3_01%�%","gives":"1.2:3_01%�%"}
+{"call":"log.production","with":")::\" \"\"٣<__axZ7","gives":")::\" \"\"٣<__axZ7"}
+{"call":"log.production","with":«136»,"gives":«136»}
+{"call":"log.production","with":"x .&&.249.250.‿255+a+a:// ","gives":"x .&&.249.250.‿255+a+a:// "}
+{"call":"log.production","with":«137»,"gives":«137»}
+{"call":"log.production","with":"\"~(\"fake11+a<<))-[]","gives":"\"~(\"fake11+a<<))-[]"}
+{"call":"log.production","with":"[é1;==:a&? /\".\"","gives":"[é1;==:a&? /\".\""}
+{"call":"log.production","with":"??‿__-.,;:+Z==&0","gives":"??‿__-.,;:+Z==&0"}
+{"call":"log.production","with":",) ;..-\u0000","gives":",) ;..-\u0000"}
+{"call":"log.production","with":«88»,"gives":«88»}
+{"call":"log.production","with":"tokens-�best:","gives":"tokens-�best:"}
+{"call":"log.production","with":".%.  (._/ST/__","gives":".%.  (._/ST/__"}
+{"call":"log.production","with":"&&7>++=","gives":"&&7>++="}
+{"call":"log.production","with":«138»,"gives":«138»}
+{"call":"log.production","with":"K,  '1٣'�? '~","gives":"K,  '1٣'�? '~"}
+{"call":"log.production","with":";�:=?&]?/\" '<....","gives":";�:=?&]?/\" '<...."}
+{"call":"log.production","with":">.\t.249. ?","gives":">.\t.249. ?"}
+{"call":"log.production","with":"\":‿  +/","gives":"\":‿  +/"}
+{"call":"log.production","with":"?/ \"' <]>K(?''<>/st/.'. 'Z","gives":«92»}
+{"call":"log.production","with":«139»,"gives":«139»}
+{"call":"log.production","with":"]+~% >;77_-.,　","gives":"]+~% >;77_-.,　"}
+{"call":"log.production","with":"token_(\"_a","gives":"token_(\"_a"}
+{"call":"log.production","with":"--Ⅷ)): ","gives":"--Ⅷ)): "}
+{"call":"log.production","with":"=/😀/atokentoken\"","gives":"=/😀/atokentoken\""}
+{"call":"log.production","with":". -/-&;&‍<","gives":". -/-&;&‍<"}
+{"call":"log.production","with":«140»,"gives":«140»}
+{"call":"log.production","with":"x�x~~%\"\";fake1fake1a.b:3-c.d:5\"\")'<BEARER  ","gives":"x�x~~%\"\";[redacted]:3-c.d:5\"\")'<BEARER  "}
+{"call":"log.production","with":"==?st=a?st=a? No.? No./a b?ć/st/st/:[REDACTED]\n[REDACTED]K??b=ca(+()","gives":"==?st=[redacted] No.? No./a b?ć/st/[redacted]/[redacted]]\n[REDACTED]K??b=ca(+()"}
+{"call":"log.production","with":"--.= [,;:","gives":"--.= [,;:"}
+{"call":"log.production","with":«141»,"gives":«141»}
+{"call":"log.production","with":«142»,"gives":«142»}
+{"call":"log.production","with":"KⅧK\"\"~' <>(~)","gives":"KⅧK\"\"~' <>(~)"}
+{"call":"log.production","with":"=)249249.250 /??token, , '7';]","gives":"=)249249.250 /?[redacted] , '7';]"}
+{"call":"log.production","with":"=  ~'~\"~","gives":"=  ~'~\"~"}
+{"call":"log.production","with":«143»,"gives":«143»}
+{"call":"log.production","with":«144»,"gives":«144»}
+{"call":"log.production","with":"%;:=²toKentoKen_<a\"bauthorization : 999910077_-.,-\n;:","gives":"%;:=²toKentoKen_<a\"bauthorization : [redacted],-\n;:"}
+{"call":"log.production","with":"< -:<１;<200.].250.","gives":"< -:<１;<200.].250."}
+{"call":"log.production","with":«107»,"gives":«107»}
+{"call":"log.production","with":"STx> staccess_token�~~+%   >>(/a]?b)?c_a://b_a://b-)1http://","gives":"STx> staccess_token�~~+%   >>(/a]?[redacted])?c_a://b_a://b-)1http://"}
+{"call":"log.production","with":«108»,"gives":«109»}
+{"call":"log.production","with":"7_\"\"-:~__/-%%KK, ","gives":"7_\"\"-:~__/-%%KK, "}
+{"call":"log.production","with":"&?/\"/st/","gives":"&?/\"/st/"}
+{"call":"log.production","with":">́１=STstsig","gives":">́１=STstsig"}
+{"call":"log.production","with":" : Bearer--..&(٣\"\"st/","gives":" : Bearer--..&(٣\"\"st/"}
+{"call":"log.production","with":«145»,"gives":«145»}
+{"call":"log.production","with":"key=GamepadB٣ -😀<","gives":"key=GamepadB٣ -😀<"}
+{"call":"log.production","with":«111»,"gives":«111»}
+{"call":"log.production","with":" \"'<\u0000>()[[>>'010110","gives":" \"'<\u0000>()[[>>'010110"}
+{"call":"log.production","with":"b=c;᠎,/api/x?st=fake1&b=2Ⅷ>BearerBearer fake1'passwordpassword","gives":"b=c;᠎,/api/x?[redacted]>BearerBearer fake1'passwordpassword"}
+{"call":"log.production","with":"=&\")²''<_/","gives":"=&\")²''<_/"}
+{"call":"log.production","with":".Bearer/api/x?st=fake1&b=2a'a?²&)&?٣fake1","gives":".Bearer/api/x?[redacted]'a?²&)&?٣fake1"}
+{"call":"log.production","with":«114»,"gives":«114»}
+{"call":"log.production","with":«115»,"gives":«115»}
+{"call":"log.production","with":«146»,"gives":«146»}
+{"call":"log.production","with":«147»,"gives":«147»}
+{"call":"log.production","with":"\bst=a\bb \"\btoken\"\b:\"x\" to\ben=1 authorization:\bAb\bc \bbearer\ba\b=","gives":"\bst=[redacted] \"\btoken\"\b:\"x\" to\ben=1 authorization:[redacted] \bbearer\ba\b="}
+{"call":"log.production","with":"\u000bst=a\u000bb \"\u000btoken\"\u000b:\"x\" to\u000ben=1 authorization:\u000bAb\u000bc \u000bbearer\u000ba\u000b=","gives":"\u000bst=[redacted]\u000bb \"\u000btoken\"\u000b:\"x\" to\u000ben=1 authorization:\u000b[redacted] \u000bbearer [redacted]\u000b="}
+{"call":"log.production","with":"\fhttp://a\fb /a\f?b\f \f1.2.3.\f \f1.2.3.1\f \fa.b:\f \fa.b:1\f a.b\fc:1","gives":"\fhttp://[redacted]\fb /a\f?b\f \f1.2.3.\f \f[redacted]\f \fa.b:\f \f[redacted]:1\f a.b\fc:1"}
+{"call":"log.production","with":"\rhttp://a\rb /a\r?b\r \r1.2.3.\r \r1.2.3.1\r \ra.b:\r \ra.b:1\r a.b\rc:1","gives":"\rhttp://[redacted]\rb /a\r?b\r \r1.2.3.\r \r[redacted]\r \ra.b:\r \r[redacted]:1\r a.b\rc:1"}
+{"call":"log.production","with":"!st=a!b \"!token\"!:\"x\" to!en=1 authorization:!Ab!c !bearer!a!=","gives":"!st=[redacted] \"!token\"!:\"x\" to!en=1 authorization:[redacted] !bearer!a!="}
+{"call":"log.production","with":"#st=a#b \"#token\"#:\"x\" to#en=1 authorization:#Ab#c #bearer#a#=","gives":"#st=[redacted] \"#token\"#:\"x\" to#en=1 authorization:[redacted] #bearer#a#="}
+{"call":"log.production","with":"*st=a*b \"*token\"*:\"x\" to*en=1 authorization:*Ab*c *bearer*a*=","gives":"*st=[redacted] \"*token\"*:\"x\" to*en=1 authorization:[redacted] *bearer*a*="}
+{"call":"log.production","with":"@st=a@b \"@token\"@:\"x\" to@en=1 authorization:@Ab@c @bearer@a@=","gives":"@st=[redacted] \"@token\"@:\"x\" to@en=1 authorization:[redacted] @bearer@a@="}
+{"call":"log.production","with":"\\st=a\\b \"\\token\"\\:\"x\" to\\en=1 authorization:\\Ab\\c \\bearer\\a\\=","gives":"\\st=[redacted] \"\\token\"\\:\"x\" to\\en=1 authorization:[redacted] \\bearer\\a\\="}
+{"call":"log.production","with":"`st=a`b \"`token\"`:\"x\" to`en=1 authorization:`Ab`c `bearer`a`=","gives":"`st=[redacted] \"`token\"`:\"x\" to`en=1 authorization:[redacted] `bearer`a`="}
+{"call":"log.production","with":"{st=a{b \"{token\"{:\"x\" to{en=1 authorization:{Ab{c {bearer{a{=","gives":"{st=[redacted] \"{token\"{:\"x\" to{en=1 authorization:[redacted] {bearer{a{="}
+{"call":"log.production","with":"|st=a|b \"|token\"|:\"x\" to|en=1 authorization:|Ab|c |bearer|a|=","gives":"|st=[redacted] \"|token\"|:\"x\" to|en=1 authorization:[redacted] |bearer|a|="}
+{"call":"log.production","with":"}st=a}b \"}token\"}:\"x\" to}en=1 authorization:}Ab}c }bearer}a}=","gives":"}st=[redacted] \"}token\"}:\"x\" to}en=1 authorization:[redacted] }bearer}a}="}
+{"call":"log.production","with":"¡http://a¡b /a¡?b¡ ¡1.2.3.¡ ¡1.2.3.1¡ ¡a.b:¡ ¡a.b:1¡ a.b¡c:1","gives":"¡http://[redacted] /a¡?[redacted] ¡1.2.3.¡ ¡[redacted]¡ ¡a.b:¡ ¡[redacted]:1¡ a.b¡c:1"}
+{"call":"log.production","with":"¢http://a¢b /a¢?b¢ ¢1.2.3.¢ ¢1.2.3.1¢ ¢a.b:¢ ¢a.b:1¢ a.b¢c:1","gives":"¢http://[redacted] /a¢?[redacted] ¢1.2.3.¢ ¢[redacted]¢ ¢a.b:¢ ¢[redacted]:1¢ a.b¢c:1"}
+{"call":"log.production","with":"¨http://a¨b /a¨?b¨ ¨1.2.3.¨ ¨1.2.3.1¨ ¨a.b:¨ ¨a.b:1¨ a.b¨c:1","gives":"¨http://[redacted] /a¨?[redacted] ¨1.2.3.¨ ¨[redacted]¨ ¨a.b:¨ ¨[redacted]:1¨ a.b¨c:1"}
+{"call":"log.production","with":"ªhttp://aªb /aª?bª ª1.2.3.ª ª1.2.3.1ª ªa.b:ª ªa.b:1ª a.bªc:1","gives":"ªhttp://aªb /aª?[redacted] ª1.2.3.ª ª[redacted]ª ªa.b:ª ªa.b:1ª a.bªc:1"}
+{"call":"log.production","with":"¬http://a¬b /a¬?b¬ ¬1.2.3.¬ ¬1.2.3.1¬ ¬a.b:¬ ¬a.b:1¬ a.b¬c:1","gives":"¬http://[redacted] /a¬?[redacted] ¬1.2.3.¬ ¬[redacted]¬ ¬a.b:¬ ¬[redacted]:1¬ a.b¬c:1"}
+{"call":"log.production","with":"»http://a»b /a»?b» »1.2.3.» »1.2.3.1» »a.b:» »a.b:1» a.b»c:1","gives":"»http://[redacted] /a»?[redacted] »1.2.3.» »[redacted]» »a.b:» »[redacted]:1» a.b»c:1"}
+{"call":"log.production","with":"ǅhttp://aǅb /aǅ?bǅ ǅ1.2.3.ǅ ǅ1.2.3.1ǅ ǅa.b:ǅ ǅa.b:1ǅ a.bǅc:1","gives":"ǅhttp://aǅb /aǅ?[redacted] ǅ1.2.3.ǅ ǅ[redacted]ǅ ǅa.b:ǅ ǅa.b:1ǅ a.bǅc:1"}
+{"call":"log.production","with":"ʰhttp://aʰb /aʰ?bʰ ʰ1.2.3.ʰ ʰ1.2.3.1ʰ ʰa.b:ʰ ʰa.b:1ʰ a.bʰc:1","gives":"ʰhttp://aʰb /aʰ?[redacted] ʰ1.2.3.ʰ ʰ[redacted]ʰ ʰa.b:ʰ ʰa.b:1ʰ a.bʰc:1"}
+{"call":"log.production","with":"͸http://a͸b /a͸?b͸ ͸1.2.3.͸ ͸1.2.3.1͸ ͸a.b:͸ ͸a.b:1͸ a.b͸c:1","gives":"͸http://[redacted] /a͸?[redacted] ͸1.2.3.͸ ͸[redacted]͸ ͸a.b:͸ ͸[redacted]:1͸ a.b͸c:1"}
+{"call":"log.production","with":"҈http://a҈b /a҈?b҈ ҈1.2.3.҈ ҈1.2.3.1҈ ҈a.b:҈ ҈a.b:1҈ a.b҈c:1","gives":"҈http://[redacted] /a҈?[redacted] ҈1.2.3.҈ ҈[redacted]҈ ҈a.b:҈ ҈[redacted]:1҈ a.b҈c:1"}
+{"call":"log.production","with":"֊http://a֊b /a֊?b֊ ֊1.2.3.֊ ֊1.2.3.1֊ ֊a.b:֊ ֊a.b:1֊ a.b֊c:1","gives":"֊http://[redacted] /a֊?[redacted] ֊1.2.3.֊ ֊[redacted]֊ ֊a.b:֊ ֊[redacted]:1֊ a.b֊c:1"}
+{"call":"log.production","with":"ःhttp://aःb /aः?bः ः1.2.3.ः ः1.2.3.1ः ःa.b:ः ःa.b:1ः a.bःc:1","gives":"ःhttp://[redacted] /aः?[redacted] ः1.2.3.ः ः[redacted]ः ःa.b:ः ः[redacted]:1ः a.bःc:1"}
+{"call":"log.production","with":"༺http://a༺b /a༺?b༺ ༺1.2.3.༺ ༺1.2.3.1༺ ༺a.b:༺ ༺a.b:1༺ a.b༺c:1","gives":"༺http://[redacted] /a༺?[redacted] ༺1.2.3.༺ ༺[redacted]༺ ༺a.b:༺ ༺[redacted]:1༺ a.b༺c:1"}
+{"call":"log.production","with":"༻http://a༻b /a༻?b༻ ༻1.2.3.༻ ༻1.2.3.1༻ ༻a.b:༻ ༻a.b:1༻ a.b༻c:1","gives":"༻http://[redacted] /a༻?[redacted] ༻1.2.3.༻ ༻[redacted]༻ ༻a.b:༻ ༻[redacted]:1༻ a.b༻c:1"}
+{"call":"log.production","with":"‘http://a‘b /a‘?b‘ ‘1.2.3.‘ ‘1.2.3.1‘ ‘a.b:‘ ‘a.b:1‘ a.b‘c:1","gives":"‘http://[redacted] /a‘?[redacted] ‘1.2.3.‘ ‘[redacted]‘ ‘a.b:‘ ‘[redacted]:1‘ a.b‘c:1"}
+{"call":"log.production","with":" st=a b \" token\" :\"x\" to en=1 authorization: Ab c  bearer a =","gives":" st=[redacted] b \" token\" :\"x\" to en=1 authorization: [redacted]  bearer [redacted] ="}
+{"call":"log.production","with":"http://ab /a?b 1.2.3. 1.2.3.1 a.b: a.b:1 a.bc:1","gives":"http://[redacted] /a?[redacted] 1.2.3. [redacted] a.b: [redacted]:1 a.bc:1"}
+{"call":"problem_log.describe","with":{"type":«148»,"title":"secret","response_status_code":409,"status":null,"errors":[«149»,«149»,«149»,«149»,«149»,«149»,«149»,«149»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»,«150»]},"gives":"http=409 problem=conflict title=\"?\" fields=[body:invalid]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/validation_failed?token=secret","title":"Validation failed","response_status_code":0,"status":422,"errors":«152»},"gives":«153»}
+{"call":"problem_log.describe","with":{"type":«151»,"title":"secret","response_status_code":0,"status":422,"errors":«152»},"gives":«153»}
+{"call":"problem_log.describe","with":{"type":"secret","title":"secret","response_status_code":0,"status":422,"errors":«152»},"gives":«153»}
+{"call":"problem_log.describe","with":{"type":«154»,"title":"Validation failed","response_status_code":422,"status":400,"errors":[«155»,{"location":"body.client_playback_context.deliveries.secret","code":"invalid"}]},"gives":"http=422 problem=validation_failed title=\"Validation failed\" fields=[body.attempt_count:out_of_range,body.client_playback_context:invalid]"}
+{"call":"problem_log.describe","with":{"type":«154»,"title":"Validation failed","response_status_code":422,"status":422,"errors":[«155»]},"gives":"http=422 problem=validation_failed title=\"Validation failed\" fields=[body.attempt_count:out_of_range]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":401,"status":404,"errors":«157»},"gives":"http=401 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":400,"status":404,"errors":«157»},"gives":"http=400 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":403,"status":404,"errors":«157»},"gives":"http=403 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":406,"status":404,"errors":«157»},"gives":"http=406 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":408,"status":404,"errors":«157»},"gives":"http=408 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":412,"status":404,"errors":«157»},"gives":"http=412 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":413,"status":404,"errors":«157»},"gives":"http=413 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":415,"status":404,"errors":«157»},"gives":"http=415 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":418,"status":404,"errors":«157»},"gives":"http=418 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":429,"status":404,"errors":«157»},"gives":"http=429 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":500,"status":404,"errors":«157»},"gives":"http=500 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":502,"status":404,"errors":«157»},"gives":"http=502 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":503,"status":404,"errors":«157»},"gives":"http=503 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":«156»,"title":"Not found","response_status_code":504,"status":404,"errors":«157»},"gives":"http=504 problem=? title=\"?\" fields=[body.position:out_of_range,body.sequence:?]"}
+{"call":"problem_log.describe","with":{"type":"","title":"Gone","response_status_code":409,"status":409,"errors":[]},"gives":"http=409 problem=? title=\"?\" fields=[]"}
+{"call":"problem_log.describe","with":{"type":"about:blank","title":"Gone","response_status_code":410,"status":410,"errors":[]},"gives":"http=410 problem=? title=\"?\" fields=[]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/idempotency_conflict","title":"","response_status_code":599,"status":-1,"errors":[{"location":"","code":"unknown_field"},{"location":"body.client_capabilities[0].x","code":"invalid_enum"},{"location":"body.file_id.x[1]","code":"invalid_type"},{"location":"body.playback_attempt_id.x[1]","code":"invalid_enum"}]},"gives":"http=599 problem=idempotency_conflict title=\"?\" fields=[?:unknown_field,body.client_capabilities:invalid_enum,body.file_id:invalid_type,body.playback_attempt_id:invalid_enum]"}
+{"call":"problem_log.describe","with":{"type":"rate_limited","title":"Rate limited","response_status_code":0,"status":100,"errors":[{"location":"body.playback_attempt_id[0].x","code":"malformed_json"},{"location":"body.bandwidth_estimate_kbps.x[1]","code":"out_of_range"},{"location":"body.attempt_count[0].x","code":"?"},{"location":"body.protocol_version","code":null},{"location":"query.subtitle_track_id","code":"out_of_range"},{"location":"body.start_position.x[1]","code":"conflict "},{"location":"body.failure.x[1]","code":"fake1"}]},"gives":"http=100 problem=? title=\"?\" fields=[body.playback_attempt_id:malformed_json,body.bandwidth_estimate_kbps:out_of_range,body.attempt_count:?,body.protocol_version:?,?:out_of_range,body.start_position:?,body.failure:?]"}
+{"call":"problem_log.describe","with":{"type":null,"title":"Validation failed","response_status_code":600,"status":100,"errors":[{"location":null,"code":"invalid"}]},"gives":"http=100 problem=? title=\"?\" fields=[?:invalid]"}
+{"call":"problem_log.describe","with":{"type":"playback_session_ended","title":"Body","response_status_code":2147483647,"status":9223372036854775807,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":"Body","title":"İ","response_status_code":599,"status":599,"errors":[{"location":"body.","code":"�"},{"location":"query.audio_track_index","code":"required"}]},"gives":"http=599 problem=? title=\"?\" fields=[?:?,?:required]"}
+{"call":"problem_log.describe","with":{"type":"playback_installation_changed","title":null,"response_status_code":600,"status":599,"errors":[]},"gives":«159»}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/","title":«160»,"response_status_code":-1,"status":600,"errors":[{"location":"query.failure","code":"\u0000"},{"location":"body.attempted_plan_keys[0].x","code":"unknown_field"},{"location":"body.operation.x[1]","code":"out_of_range"},{"location":"query.plan_attempt_id","code":"fake1"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?,body.attempted_plan_keys:unknown_field,body.operation:out_of_range]"}
+{"call":"problem_log.describe","with":{"type":"body..","title":"Rate limited","response_status_code":-2147483648,"status":2147483647,"errors":[{"location":"body.plan_attempt_key[0].x","code":"body"},{"location":"query.position_seconds","code":"body.."}]},"gives":"http=0 problem=? title=\"?\" fields=[body.plan_attempt_key:?,?:?]"}
+{"call":"problem_log.describe","with":{"type":"İ","title":"Playback progress conflict","response_status_code":100,"status":99,"errors":[{"location":"body.profile_id.x[1]","code":"unknown_parameter"}]},"gives":"http=100 problem=? title=\"?\" fields=[body.profile_id:unknown_parameter]"}
+{"call":"problem_log.describe","with":{"type":"session_expired","title":"Session expired","response_status_code":100,"status":600,"errors":[{"location":"body.audio_track_id.x[1]","code":"invalid_type"},{"location":"body.subtitle_track_index.x[1]","code":"invalid_type"}]},"gives":"http=100 problem=? title=\"?\" fields=[body.audio_track_id:invalid_type,body.subtitle_track_index:invalid_type]"}
+{"call":"problem_log.describe","with":{"type":"body..","title":"Playback installation changed","response_status_code":99,"status":404,"errors":[]},"gives":«161»}
+{"call":"problem_log.describe","with":{"type":"body[0]","title":"Conflict","response_status_code":600,"status":-1,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/malformed_request","title":"Playback progress conflict","response_status_code":99,"status":600,"errors":[{"location":"body.client_playback_context.x[1]","code":"invalid_type"}]},"gives":"http=0 problem=malformed_request title=\"?\" fields=[body.client_playback_context:invalid_type]"}
+{"call":"problem_log.describe","with":{"type":"permission_denied","title":"?","response_status_code":404,"status":-1,"errors":[{"location":"body.\u0000","code":"\u0000"},{"location":"�","code":"body."},{"location":"body.metered[0].x","code":"out_of_range"}]},"gives":"http=404 problem=? title=\"?\" fields=[?:?,body.metered:out_of_range]"}
+{"call":"problem_log.describe","with":{"type":"validation_failed","title":"Validation failed","response_status_code":0,"status":-2147483648,"errors":[{"location":"body.replan_request_id.x[1]","code":""},{"location":"query.start_position","code":"invalid_enum"},{"location":"İ","code":"İ"},{"location":"body.allow_alternate_versions[0].x","code":"out_of_range"}]},"gives":"http=0 problem=? title=\"?\" fields=[body.replan_request_id:?,?:invalid_enum,?:?,body.allow_alternate_versions:out_of_range]"}
+{"call":"problem_log.describe","with":{"type":"body","title":"body","response_status_code":600,"status":404,"errors":[]},"gives":«161»}
+{"call":"problem_log.describe","with":{"type":"HTTPS://SILOSERVER.ORG/DOCS/API/V2/PROBLEMS/capability_disabled","title":"Capability disabled","response_status_code":-2147483648,"status":99,"errors":[{"location":"body.body.","code":""},{"location":"�","code":"required"},{"location":"İ","code":"required"},{"location":"query.allow_alternate_versions","code":"body.."},{"location":"query.client_playback_context","code":"invalid_enum"},{"location":"body.sequence.x[1]","code":"?"},{"location":"body.profile_id[0].x","code":"invalid_type"},{"location":"body.protocol_version","code":"invalid"},{"location":"body.","code":null},{"location":"body.local_mutations[0].x","code":"unknown_field"},{"location":"body.failed_plan_id[0].x","code":"fake1"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?,?:required,?:invalid_enum,body.sequence:?,body.profile_id:invalid_type,body.protocol_version:invalid]"}
+{"call":"problem_log.describe","with":{"type":"fake1","title":"","response_status_code":100,"status":600,"errors":[]},"gives":"http=100 problem=? title=\"?\" fields=[]"}
+{"call":"problem_log.describe","with":{"type":"\u0000","title":"Profile verification required","response_status_code":-2147483648,"status":null,"errors":[{"location":"?","code":"İ"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/session_expired","title":"Session expired","response_status_code":99,"status":9223372036854775807,"errors":[{"location":"query.stop_id","code":"required"},{"location":«162»,"code":"out_of_range"},{"location":"body.client_features.x[1]","code":"invalid_type"},{"location":"body.?","code":"İ"},{"location":"body.installation_id","code":"malformed_json"},{"location":"query.installation_id","code":"out_of_range"},{"location":"body.installation_id.x[1]","code":"�"}]},"gives":"http=0 problem=session_expired title=\"Session expired\" fields=[?:required,body.allow_alternate_versions:out_of_range,body.client_features:invalid_type,?:?,body.installation_id:malformed_json,?:out_of_range,body.installation_id:?]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/capability_unsupported","title":"Capability unsupported","response_status_code":2147483647,"status":404,"errors":[{"location":"body.failure[0].x","code":"conflict "},{"location":"body.client_capabilities.x[1]","code":"unknown_field"},{"location":"query.file_id","code":"required"}]},"gives":"http=404 problem=capability_unsupported title=\"Capability unsupported\" fields=[body.failure:?,body.client_capabilities:unknown_field,?:required]"}
+{"call":"problem_log.describe","with":{"type":"HTTPS://SILOSERVER.ORG/DOCS/API/V2/PROBLEMS/idempotency_conflict","title":"Idempotency conflict","response_status_code":100,"status":0,"errors":[{"location":"query.replan_request_id","code":"unknown_field"},{"location":"body.Body","code":"required"},{"location":"query.failed_plan_id","code":"Body"},{"location":"body.installation_id","code":"out_of_range"},{"location":"body.protocol_version","code":"invalid_enum"},{"location":"body.local_mutations.x[1]","code":""},{"location":"body.plan_attempt_id.x[1]","code":"malformed_json"},{"location":"body.position.x[1]","code":"malformed_json"},{"location":"body.start_position[0].x","code":"invalid_type"},{"location":"body.sequence[0].x","code":"unknown_field"},{"location":"body.protocol_version[0].x","code":"unknown_field"}]},"gives":"http=100 problem=? title=\"?\" fields=[?:unknown_field,?:required,?:?,body.installation_id:out_of_range,body.protocol_version:invalid_enum,body.local_mutations:?,body.plan_attempt_id:malformed_json,body.position:malformed_json]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/invalid_token","title":"Invalid token","response_status_code":100,"status":0,"errors":[{"location":"body.client_features","code":"Body"},{"location":"query.profile_id","code":"malformed_json"},{"location":"body.learned_limit.x[1]","code":""},{"location":"\u0000","code":"body"},{"location":"query.local_mutations","code":"invalid_type"}]},"gives":"http=100 problem=invalid_token title=\"Invalid token\" fields=[body.client_features:?,?:malformed_json,body.learned_limit:?,?:?,?:invalid_type]"}
+{"call":"problem_log.describe","with":{"type":"session_expired","title":"Session expired","response_status_code":600,"status":0,"errors":[{"location":"body.quality_preference.x[1]","code":"body[0]"},{"location":"body.stop_id.x[1]","code":"unknown_field"},{"location":"İ","code":"invalid_enum"}]},"gives":"http=0 problem=? title=\"?\" fields=[body.quality_preference:?,body.stop_id:unknown_field,?:invalid_enum]"}
+{"call":"problem_log.describe","with":{"type":"internal_error","title":"Internal error","response_status_code":599,"status":99,"errors":[]},"gives":«159»}
+{"call":"problem_log.describe","with":{"type":"conflict","title":"Authentication required","response_status_code":600,"status":9223372036854775807,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":«154»,"title":"Capability unsupported","response_status_code":-1,"status":null,"errors":[{"location":"body.progress_persistence.x[1]","code":"invalid"},{"location":"body.progress_persistence[0].x","code":""},{"location":"query.file_id","code":"unknown_parameter"},{"location":null,"code":null}]},"gives":"http=0 problem=validation_failed title=\"?\" fields=[body.progress_persistence:invalid,body.progress_persistence:?,?:unknown_parameter,?:?]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/\u0000","title":"fake1","response_status_code":599,"status":-2147483648,"errors":[{"location":"body.subtitle_fidelity_preference.x[1]","code":"İ"},{"location":"body.body[0]","code":"unknown_field"},{"location":"body","code":"invalid_enum"}]},"gives":"http=599 problem=? title=\"?\" fields=[body.subtitle_fidelity_preference:?,?:unknown_field,body:invalid_enum]"}
+{"call":"problem_log.describe","with":{"type":"playback_progress_conflict","title":"Body","response_status_code":100,"status":100,"errors":[{"location":"body.is_paused[0].x","code":"out_of_range"},{"location":"body.metered.x[1]","code":"invalid"},{"location":"fake1","code":"invalid_enum"},{"location":null,"code":"invalid_type"},{"location":"query.attempt_count","code":"unknown_field"},{"location":"query.client_features","code":"out_of_range"}]},"gives":"http=100 problem=? title=\"?\" fields=[body.is_paused:out_of_range,body.metered:invalid,?:invalid_enum,?:invalid_type,?:unknown_field,?:out_of_range]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/İ","title":"Dependency unavailable","response_status_code":99,"status":404,"errors":[{"location":"body.audio_track_index[0].x","code":"unknown_field"},{"location":"query.quality_preference","code":"required"}]},"gives":"http=404 problem=? title=\"?\" fields=[body.audio_track_index:unknown_field,?:required]"}
+{"call":"problem_log.describe","with":{"type":"playback_progress_conflict","title":"body.","response_status_code":99,"status":-1,"errors":[{"location":"body.plan_attempt_key.x[1]","code":"malformed_json"},{"location":"query.metered","code":"malformed_json"},{"location":"body.body","code":"required"}]},"gives":"http=0 problem=? title=\"?\" fields=[body.plan_attempt_key:malformed_json,?:malformed_json,?:required]"}
+{"call":"problem_log.describe","with":{"type":"playback_session_paused_timeout","title":"Capability disabled","response_status_code":-1,"status":9223372036854775807,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":"?","title":"Not found","response_status_code":0,"status":2147483647,"errors":[{"location":"fake1","code":"body[0]"},{"location":"body.fake1","code":"unknown_field"},{"location":"body.operation[0].x","code":"invalid_type"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?,?:unknown_field,body.operation:invalid_type]"}
+{"call":"problem_log.describe","with":{"type":"authentication_required","title":"Malformed request","response_status_code":404,"status":2147483647,"errors":[]},"gives":«161»}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/�","title":"Capability not configured","response_status_code":100,"status":0,"errors":[{"location":"body.installation_id","code":"invalid_enum"},{"location":"body.file_id[0].x","code":"invalid_enum"},{"location":"body.audio_track_id[0].x","code":"required"},{"location":"query.subtitle_track_index","code":"malformed_json"}]},"gives":"http=100 problem=? title=\"?\" fields=[body.installation_id:invalid_enum,body.file_id:invalid_enum,body.audio_track_id:required,?:malformed_json]"}
+{"call":"problem_log.describe","with":{"type":"invalid_token","title":"body[0]","response_status_code":404,"status":0,"errors":[{"location":"?","code":"Body"}]},"gives":"http=404 problem=? title=\"?\" fields=[?:?]"}
+{"call":"problem_log.describe","with":{"type":«148»,"title":"Conflict","response_status_code":2147483647,"status":404,"errors":[{"location":"query.client_capabilities","code":"unknown_parameter"},{"location":"query.attempted_plan_keys","code":"\u0000"},{"location":"body.audio_track_index.x[1]","code":"required"},{"location":"body.installation_id[0].x","code":"invalid"},{"location":«163»,"code":"invalid_enum"},{"location":"body.attempt_count.x[1]","code":""},{"location":"body.bandwidth_estimate_kbps[0].x","code":"body[0]"}]},"gives":"http=404 problem=conflict title=\"Conflict\" fields=[?:unknown_parameter,?:?,body.audio_track_index:required,body.installation_id:invalid,body.bandwidth_cap_kbps:invalid_enum,body.attempt_count:?,body.bandwidth_estimate_kbps:?]"}
+{"call":"problem_log.describe","with":{"type":"HTTPS://SILOSERVER.ORG/DOCS/API/V2/PROBLEMS/capability_not_configured","title":"body","response_status_code":0,"status":100,"errors":[{"location":"","code":"body."},{"location":"body.selected_tracks[0].x","code":"invalid_type"},{"location":"query.operation","code":"unknown_field"},{"location":"body.quality_preference[0].x","code":"required"},{"location":"query.subtitle_fidelity_preference","code":"invalid_enum"},{"location":«163»,"code":"invalid_type"},{"location":"body.protocol_version.x[1]","code":"invalid_enum"},{"location":"body.subtitle_track_id.x[1]","code":"body.."},{"location":"query.bandwidth_estimate_kbps","code":null},{"location":"body.replan_request_id[0].x","code":"unknown_parameter"},{"location":"body..","code":"invalid_type"}]},"gives":"http=100 problem=? title=\"?\" fields=[?:?,body.selected_tracks:invalid_type,?:unknown_field,body.quality_preference:required,?:invalid_enum,body.bandwidth_cap_kbps:invalid_type,body.protocol_version:invalid_enum,body.subtitle_track_id:?]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/?","title":"Malformed request","response_status_code":599,"status":0,"errors":[{"location":"query.plan_attempt_key","code":"invalid"},{"location":"body.attempted_plan_keys.x[1]","code":"unknown_parameter"},{"location":"query.sequence","code":"malformed_json"},{"location":"body.subtitle_track_id[0].x","code":"invalid_enum"},{"location":"body[0]","code":"unknown_field"}]},"gives":"http=599 problem=? title=\"?\" fields=[?:invalid,body.attempted_plan_keys:unknown_parameter,?:malformed_json,body.subtitle_track_id:invalid_enum,?:unknown_field]"}
+{"call":"problem_log.describe","with":{"type":"capability_not_configured","title":"Capability not configured","response_status_code":99,"status":-1,"errors":[{"location":"body.body.","code":"invalid_type"},{"location":"body.�","code":"Body"},{"location":"body.fake1","code":"invalid"},{"location":"body.selected_tracks.x[1]","code":"out_of_range"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:invalid_type,?:?,?:invalid,body.selected_tracks:out_of_range]"}
+{"call":"problem_log.describe","with":{"type":"body.","title":«160»,"response_status_code":0,"status":-1,"errors":[{"location":"query.position","code":"unknown_parameter"},{"location":"body.bandwidth_estimate_source[0].x","code":"malformed_json"},{"location":"query.playback_attempt_id","code":"conflict "}]},"gives":"http=0 problem=? title=\"?\" fields=[?:unknown_parameter,body.bandwidth_estimate_source:malformed_json,?:?]"}
+{"call":"problem_log.describe","with":{"type":"https://siloserver.org/docs/api/v2/problems/Body","title":"Validation failed","response_status_code":599,"status":-1,"errors":[{"location":"body.bandwidth_estimate_source.x[1]","code":"unknown_field"},{"location":"body.bandwidth_cap_kbps.x[1]","code":"\u0000"},{"location":"body.client_features","code":"invalid"},{"location":"body.learned_limit[0].x","code":"unknown_field"}]},"gives":"http=599 problem=? title=\"?\" fields=[body.bandwidth_estimate_source:unknown_field,body.bandwidth_cap_kbps:?,body.client_features:invalid,body.learned_limit:unknown_field]"}
+{"call":"problem_log.describe","with":{"type":"dependency_unavailable","title":"Dependency unavailable","response_status_code":2147483647,"status":0,"errors":[{"location":"query.selected_tracks","code":null},{"location":"conflict ","code":"Body"},{"location":"body.failed_plan_id[0].x","code":"Body"},{"location":"body.?","code":"unknown_field"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?,body.failed_plan_id:?,?:unknown_field]"}
+{"call":"problem_log.describe","with":{"type":"capability_disabled","title":«160»,"response_status_code":-1,"status":-2147483648,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":"","title":"Playback session ended","response_status_code":599,"status":2147483647,"errors":[{"location":"query.bandwidth_estimate_source","code":"malformed_json"},{"location":"","code":"malformed_json"},{"location":"body.body..","code":"body"},{"location":"body.body","code":"?"}]},"gives":"http=599 problem=? title=\"?\" fields=[?:malformed_json,?:?]"}
+{"call":"problem_log.describe","with":{"type":"malformed_request","title":"�","response_status_code":600,"status":600,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":"İ","title":"Capability unsupported","response_status_code":99,"status":99,"errors":[{"location":"body.failed_plan_id.x[1]","code":"invalid_enum"},{"location":"body.is_paused.x[1]","code":"out_of_range"},{"location":"body.subtitle_fidelity_preference[0].x","code":"\u0000"},{"location":"query.learned_limit","code":"required"},{"location":"query.client_capabilities","code":"�"},{"location":"query.file_id","code":"invalid"},{"location":"body.client_features[0].x","code":"body.."},{"location":"query.operation","code":"required"},{"location":"body.audio_track_index.x[1]","code":"invalid"},{"location":"�","code":"out_of_range"},{"location":"body.client_playback_context[0].x","code":"malformed_json"},{"location":"body.client_features","code":"invalid_type"},{"location":"body.audio_track_index[0].x","code":"unknown_parameter"}]},"gives":"http=0 problem=? title=\"?\" fields=[body.failed_plan_id:invalid_enum,body.is_paused:out_of_range,body.subtitle_fidelity_preference:?,?:required,?:?,?:invalid,body.client_features:?]"}
+{"call":"problem_log.describe","with":{"type":"capability_unsupported","title":"Playback progress conflict","response_status_code":0,"status":null,"errors":[{"location":"query.protocol_version","code":"İ"},{"location":"body.stop_id[0].x","code":"invalid"},{"location":"query.bandwidth_cap_kbps","code":"Body"},{"location":"body.position[0].x","code":"invalid"},{"location":"body.audio_track_id.x[1]","code":"\u0000"},{"location":"body.plan_attempt_id[0].x","code":null},{"location":"body.subtitle_track_index[0].x","code":"\u0000"},{"location":"query.progress_persistence","code":"body[0]"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?,body.stop_id:invalid,body.position:invalid,body.audio_track_id:?,body.plan_attempt_id:?,body.subtitle_track_index:?]"}
+{"call":"problem_log.describe","with":{"type":"not_found","title":"conflict ","response_status_code":-1,"status":599,"errors":[]},"gives":«159»}
+{"call":"problem_log.describe","with":{"type":"conflict ","title":"Capability not configured","response_status_code":599,"status":9223372036854775807,"errors":[{"location":«162»,"code":"unknown_parameter"},{"location":"body.Body","code":"conflict "}]},"gives":"http=599 problem=? title=\"?\" fields=[body.allow_alternate_versions:unknown_parameter,?:?]"}
+{"call":"problem_log.describe","with":{"type":"�","title":"body..","response_status_code":100,"status":404,"errors":[{"location":"query.audio_track_id","code":"invalid_type"}]},"gives":"http=100 problem=? title=\"?\" fields=[?:invalid_type]"}
+{"call":"problem_log.describe","with":{"type":"idempotency_conflict","title":"Idempotency conflict","response_status_code":0,"status":0,"errors":[]},"gives":«158»}
+{"call":"problem_log.describe","with":{"type":"HTTPS://SILOSERVER.ORG/DOCS/API/V2/PROBLEMS/rate_limited","title":"Rate limited","response_status_code":100,"status":0,"errors":[{"location":"body..","code":"\u0000"},{"location":"body.position_seconds.x[1]","code":"fake1"},{"location":"body.installation_id","code":"body.."}]},"gives":"http=100 problem=? title=\"?\" fields=[?:?,body.position_seconds:?,body.installation_id:?]"}
+{"call":"problem_log.describe","with":{"type":"İ","title":"Permission denied","response_status_code":2147483647,"status":2147483647,"errors":[{"location":"body.conflict ","code":"?"},{"location":"Body","code":"invalid_enum"}]},"gives":"http=0 problem=? title=\"?\" fields=[?:?,?:invalid_enum]"}
+{"call":"problem_log.describe","with":{"type":"not_found","title":"Body","response_status_code":0,"status":9223372036854775807,"errors":[{"location":"body.position_seconds[0].x","code":"invalid"},{"location":"body.client_features[0].x","code":"unknown_field"},{"location":"body.file_id.x[1]","code":"body[0]"},{"location":"body.body","code":"invalid"}]},"gives":"http=0 problem=? title=\"?\" fields=[body.position_seconds:invalid,body.client_features:unknown_field,body.file_id:?,?:invalid]"}
+{"call":"problem_log.describe","with":{"type":"","title":"fake1","response_status_code":599,"status":100,"errors":[]},"gives":«159»}
+{"call":"problem_log.describe","with":{"type":"profile_verification_required","title":"\u0000","response_status_code":404,"status":600,"errors":[{"location":"query.is_paused","code":"required"},{"location":"body.İ","code":"invalid_enum"}]},"gives":"http=404 problem=? title=\"?\" fields=[?:required,?:invalid_enum]"}
