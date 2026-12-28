@@ -243,16 +243,16 @@ internal sealed partial class DebugServer
         }));
     }
 
-    private async Task<(string Status, string Body)> RouteAsync(string method, string path, Dictionary<string, string> query)
+    private async Task<(string Status, string Body)> RouteAsync(string method, string path, Dictionary<string, string> query, string raw)
     {
         (string Status, string Body) response;
-        try { response = await RouteCoreAsync(method, path, query); }
+        try { response = await RouteCoreAsync(method, path, query, raw); }
         catch (Exception ex) { response = ("500 Internal Server Error", Failed(ex)); }
         await RecordCommandAsync(path, query, response.Status);
         return response;
     }
 
-    private async Task<(string Status, string Body)> RouteCoreAsync(string method, string path, Dictionary<string, string> query)
+    private async Task<(string Status, string Body)> RouteCoreAsync(string method, string path, Dictionary<string, string> query, string raw)
     {
         switch (method, path)
         {
@@ -361,7 +361,7 @@ internal sealed partial class DebugServer
 
             case ("POST", "/suboverlay"):
                 // The raw query: font= may repeat, which the dictionary above cannot hold.
-                return await SubtitleOverlayAsync(target.Query);
+                return await SubtitleOverlayAsync(raw);
 
             case ("GET", "/captions"):
                 if (query.Count != 0) return ("400 Bad Request", CaptionsUsage);

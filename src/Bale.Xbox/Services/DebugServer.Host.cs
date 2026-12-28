@@ -26,12 +26,13 @@ internal sealed partial class DebugServer
         try
         {
             var json = Encoding.UTF8.GetString(request, checked((int)length));
-            _ = Task.Run(() => AnswerAsync(number, json));
+            var server = s_server!;
+            _ = Task.Run(() => server.AnswerAsync(number, json));
         }
         catch (Exception ex) { Answer(number, "500 Internal Server Error", PlainText, Encoding.UTF8.GetBytes(Failed(ex))); }
     }
 
-    private static async Task AnswerAsync(ulong number, string json)
+    private async Task AnswerAsync(ulong number, string json)
     {
         string status, type = PlainText;
         byte[] body;
@@ -45,7 +46,7 @@ internal sealed partial class DebugServer
             if (await TryAudioTapWavAsync(method, path, query) is { } wav) (status, type, body) = wav;
             else
             {
-                (status, var text) = await RouteAsync(method, path, query);
+                (status, var text) = await RouteAsync(method, path, query, request.RootElement.GetProperty("raw").GetString()!);
                 body = Encoding.UTF8.GetBytes(text);
             }
         }

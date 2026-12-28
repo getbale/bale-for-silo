@@ -14,6 +14,8 @@ pub struct Request {
     /// Without a slash at its end.
     pub path: String,
     pub query: Query,
+    /// The query as it came, for a command whose keys may repeat.
+    pub raw: String,
 }
 
 /// The values by their keys, in the order they came. A key that came twice has its last value.
@@ -52,6 +54,7 @@ impl Request {
             method: method.to_owned(),
             path: path.trim_end_matches('/').to_owned(),
             query: Query::read(query),
+            raw: query.to_owned(),
         })
     }
 
@@ -67,7 +70,7 @@ impl Request {
             .iter()
             .map(|(key, value)| (key.clone(), json!(value)))
             .collect();
-        json!({"method": self.method, "path": self.path, "query": query})
+        json!({"method": self.method, "path": self.path, "query": query, "raw": self.raw})
     }
 }
 
@@ -165,7 +168,8 @@ mod tests {
         assert_eq!(request.query, Query::of(&[("a", "1"), ("b", "two")]));
         assert_eq!(
             request.json(),
-            json!({"method": "POST", "path": "/press/down", "query": {"a": "1", "b": "two"}})
+            json!({"method": "POST", "path": "/press/down", "query": {"a": "1", "b": "two"},
+                "raw": "a=1&b=two"})
         );
         assert_eq!(Request::read("GET / HTTP/1.1").unwrap().path, "");
         assert_eq!(Request::read("GET /where").unwrap().path, "/where");

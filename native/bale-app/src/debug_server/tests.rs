@@ -90,7 +90,7 @@ fn what_is_not_answered_here_goes_to_the_host() {
     assert_eq!(ask(&around, "GET /caps?only=gpu"), said(OK, "host\n"));
     assert_eq!(
         *around.asked.borrow(),
-        [r#"{"method":"GET","path":"/caps","query":{"only":"gpu"}}"#]
+        [r#"{"method":"GET","path":"/caps","query":{"only":"gpu"},"raw":"only=gpu"}"#]
     );
     let routes = said(NOT_FOUND, &routes::unknown());
     // The host doesn't know it either.
