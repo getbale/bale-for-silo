@@ -1,7 +1,7 @@
-//! Ported from `SoftwareDecodePolicy` (src/Bale.Core/Playback/SoftwareDecodePolicy.cs): the
-//! bundled decoder policy, separate from the console's measured system decoders.
+//! The bundled decoder policy, separate from the console's measured system decoders.
 
-use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use serde::Deserialize;
 
 use crate::dotnet;
 
@@ -282,34 +282,6 @@ pub fn contains(list: &[&str], value: Option<&str>) -> bool {
     value.is_some_and(|value| list.contains(&value))
 }
 
-/// Every list above, for the C# properties that expose them.
-#[derive(Serialize)]
-pub struct Lists {
-    video_codecs: &'static [&'static str],
-    ffmpeg_video_codecs: &'static [&'static str],
-    packaged_video_codecs: &'static [&'static str],
-    ffmpeg_only_containers: &'static [&'static str],
-    system_video_codecs: &'static [&'static str],
-    demuxed_video_codecs: &'static [&'static str],
-    system_audio_codecs: &'static [&'static str],
-    audio_codecs: &'static [&'static str],
-    software_fallback_video_codecs: &'static [&'static str],
-}
-
-pub fn lists() -> Lists {
-    Lists {
-        video_codecs: VIDEO_CODECS,
-        ffmpeg_video_codecs: FFMPEG_VIDEO_CODECS,
-        packaged_video_codecs: PACKAGED_VIDEO_CODECS,
-        ffmpeg_only_containers: FFMPEG_ONLY_CONTAINERS,
-        system_video_codecs: SYSTEM_VIDEO_CODECS,
-        demuxed_video_codecs: DEMUXED_VIDEO_CODECS,
-        system_audio_codecs: SYSTEM_AUDIO_CODECS,
-        audio_codecs: AUDIO_CODECS,
-        software_fallback_video_codecs: SOFTWARE_FALLBACK_VIDEO_CODECS,
-    }
-}
-
 /// Whether the player decodes this file in FFmpeg software as a hardware codec's fallback (phases A
 /// and B of docs/software-decode.md; route.rs adds the stage rules): a software entry the attempt
 /// still claims admits it
@@ -410,7 +382,6 @@ pub fn software_video_supported(avx2: bool, device_form: Option<&str>) -> bool {
 }
 
 /// The capability lists a device filter rewrites.
-#[derive(Deserialize)]
 pub struct DeviceLists {
     pub video_codecs: Vec<String>,
     pub video_decode: Vec<crate::models::VideoDecode>,
@@ -421,7 +392,7 @@ pub struct DeviceLists {
 /// What survives a filter. `video_decode` holds the indices of the kept entries, in order.
 /// `drop_ffmpeg_executors` clears the executor flags that need FFmpeg (base layers, dynamic range
 /// mapping, progressive).
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct FilteredDevice {
     pub video_codecs: Vec<String>,
     pub video_decode: Vec<usize>,
@@ -430,12 +401,9 @@ pub struct FilteredDevice {
     drop_ffmpeg_executors: bool,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "filter", rename_all = "snake_case")]
 pub enum DeviceFilter {
-    /// Drops only the bundled software video claims; audio fallbacks stay.
-    WithoutSoftwareVideo,
-    /// dav1d uses D3D11 CPU buffers and grain; no D3D12 or zero-copy gate.
+    /// Not supported: drops only the bundled software video claims; audio fallbacks stay. dav1d uses D3D11 CPU buffers and
+    /// grain; no D3D12 or zero-copy gate.
     ForSoftwareVideo { supported: bool },
     /// Without the stage on software frames (wrapper bale.80+ and bale_gpu's SDR downscale), drops
     /// the software entries above 1080p (`needs_software_stage`); everything else stays.
@@ -446,10 +414,8 @@ pub enum DeviceFilter {
     WithoutFallbacks,
 }
 
-#[derive(Deserialize)]
 pub struct FilterDeviceArgs {
     pub device: DeviceLists,
-    #[serde(flatten)]
     pub filter: DeviceFilter,
 }
 
@@ -498,7 +464,6 @@ pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
         )
     };
     match args.filter {
-        DeviceFilter::WithoutSoftwareVideo => without_software(device),
         DeviceFilter::ForSoftwareVideo { supported: false } => without_software(device),
         DeviceFilter::ForSoftwareVideo { supported: true } => keep_all(device),
         DeviceFilter::ForSoftwareStage { supported: true } => keep_all(device),
@@ -597,18 +562,16 @@ mod tests {
 
     #[test]
     fn software_av1_claim_needs_no_zero_copy_capability() {
-        let args = serde_json::from_value(serde_json::json!({
-            "device": {
-                "video_codecs": ["av1", "h264"],
-                "video_decode": [{ "codec": "av1", "hardware": false, "max_height": 1080 }],
-                "audio_decode_codecs": [],
-                "containers": []
+        let av1 = serde_json::json!({ "codec": "av1", "hardware": false, "max_height": 1080 });
+        let result = super::filter_device(super::FilterDeviceArgs {
+            device: super::DeviceLists {
+                video_codecs: vec!["av1".to_owned(), "h264".to_owned()],
+                video_decode: vec![serde_json::from_value(av1).unwrap()],
+                audio_decode_codecs: vec![],
+                containers: vec![],
             },
-            "filter": "for_software_video",
-            "supported": true
-        }))
-        .unwrap();
-        let result = super::filter_device(args);
+            filter: super::DeviceFilter::ForSoftwareVideo { supported: true },
+        });
         assert!(result.video_codecs.iter().any(|codec| codec == "av1"));
         assert_eq!(result.video_decode, vec![0]);
     }

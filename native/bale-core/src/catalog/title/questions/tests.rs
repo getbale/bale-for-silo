@@ -1,12 +1,15 @@
 //! That every question takes the title's own files. The rules' own tests are in their modules, and the comparison with
 //! C# in tests/Bale.Core.Tests.
 
+mod player_rows;
+
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
 use crate::catalog::Page;
 use crate::catalog::title::Title;
+use crate::formatting::options::{SelectorKind, SelectorOption};
 use crate::skip_markers::{MarkerKind, MarkerRange};
 
 fn page(answer: &Value) -> Page {
@@ -41,20 +44,9 @@ fn film() -> Page {
 }
 
 #[test]
-fn the_player_reads_the_file_it_plays() {
-    let film = film();
-    let expected = json!({
-        "chapters": [{ "start_seconds": 0.0, "title": "Opening", "thumbnail_url": "/c/0.jpg" },
-            { "start_seconds": null, "title": null, "thumbnail_url": null }],
-        "audio_tracks": [{ "language": "en", "codec": "truehd", "channels": 8 },
-            { "language": "fr", "codec": "ac3", "channels": 6 }],
-        "video_track_count": 1,
-    });
-    assert_eq!(ask(&film, "file", json!("uhd")), expected);
-    let bare = json!({ "chapters": [], "audio_tracks": [], "video_track_count": 0 });
-    assert_eq!(ask(&film, "file", json!("hd")), bare);
-    assert_eq!(ask(&film, "file", json!("gone")), Value::Null);
-    assert_eq!(ask(&film, "file", Value::Null), Value::Null);
+fn a_title_says_whether_it_has_a_file() {
+    let has = |file: &str| ask(&film(), "file", json!(file));
+    assert_eq!([has("hd"), has("gone")], [json!(true), json!(false)]);
 }
 
 #[test]
@@ -107,26 +99,22 @@ fn a_marker_needs_both_ends() {
 #[test]
 fn the_running_players_rows_name_a_track_or_off() {
     let film = film();
-    let rows = |kind: &str, file: &str, audio: Value, subtitle: Value| {
-        let input = json!({ "kind": kind, "file": file, "audio": audio, "subtitle": subtitle, "match": null });
-        let rows = ask(&film, "tracks", input);
-        let row = |row: &Value| {
-            let text = |name: &str| row[name].as_str().unwrap().to_owned();
-            let index = row["track_index"].as_i64().unwrap();
-            (
-                index,
-                text("title"),
-                text("detail"),
-                row["is_selected"] == true,
-            )
+    let Page::Title(film) = &film else {
+        panic!("{film:?}");
+    };
+    let rows = |kind: SelectorKind, file: &str, audio: Option<i32>, subtitle: Option<i32>| {
+        let rows = film.track_rows(kind, Some(file), (audio, subtitle), None);
+        let row = |row: SelectorOption| {
+            let index = row.track_index.unwrap();
+            (index, row.title, row.detail, row.is_selected)
         };
-        rows.as_array().unwrap().iter().map(row).collect::<Vec<_>>()
+        rows.into_iter().map(row).collect::<Vec<_>>()
     };
     let row = |index, title: &str, detail: &str, selected| {
         (index, title.to_owned(), detail.to_owned(), selected)
     };
     assert_eq!(
-        rows("audio", "uhd", json!(1), json!(-1)),
+        rows(SelectorKind::Audio, "uhd", Some(1), Some(-1)),
         [
             row(0, "English", "Theatrical · TrueHD · 7.1", false),
             row(1, "French", "AC3 · 5.1", true)
@@ -134,7 +122,7 @@ fn the_running_players_rows_name_a_track_or_off() {
     );
     // The title's own subtitle language comes first; the external track has the first index.
     assert_eq!(
-        rows("subtitles", "uhd", json!(1), json!(1)),
+        rows(SelectorKind::Subtitles, "uhd", Some(1), Some(1)),
         [
             row(-1, "Off", "No subtitles", false),
             row(0, "French", "SRT · External", false),
@@ -142,9 +130,9 @@ fn the_running_players_rows_name_a_track_or_off() {
         ]
     );
     let off = [row(-1, "Off", "No subtitles", true)];
-    assert_eq!(rows("subtitles", "hd", Value::Null, json!(-1)), off);
+    assert_eq!(rows(SelectorKind::Subtitles, "hd", None, Some(-1)), off);
     // A file the title doesn't have: the rows of the one Auto takes.
-    assert_eq!(rows("audio", "gone", Value::Null, json!(-1)).len(), 2);
+    assert_eq!(rows(SelectorKind::Audio, "gone", None, Some(-1)).len(), 2);
 }
 
 #[test]
@@ -180,22 +168,6 @@ fn a_start_names_its_file_or_why_there_is_none() {
     assert_eq!(
         start(&empty, Value::Null, Value::Null),
         refused("nothing_playable")
-    );
-}
-
-#[test]
-fn the_rules_that_take_a_plan_get_the_titles_files() {
-    let film = film();
-    let plan = json!({ "requested_media_file_id": "uhd", "effective_media_file_id": "hd", "delivery": "original_http",
-        "source": { "media_file_id": "hd", "height": 1080 } });
-    let facts = ask(
-        &film,
-        "playback_stats.plan_facts",
-        json!({ "plan": plan, "is_hls": null }),
-    );
-    assert_eq!(
-        facts["decision"],
-        "Direct play · 1080P version instead of 4K · HDR"
     );
 }
 

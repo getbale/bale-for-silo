@@ -53,7 +53,6 @@ public sealed partial class BaleGpuDebugExportTests
         foreach (var name in List("coreCommon"))
             Assert.False(exports.GetValueOrDefault(name, true), $"{name} must be an ungated bale_core export");
         Assert.True(exports["bale_core_frames_create"]);
-        Assert.False(exports["bale_core_throughput_create"]);
         Assert.False(exports["bale_core_speed_create"]);
     }
 

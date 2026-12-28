@@ -44,7 +44,7 @@ pub struct DecideArgs {
     pub hardware_only_above_1080p: bool,
 }
 
-/// The way a mount plays, for the film and for the page (`PlaybackRouteDecision` in C#).
+/// The way a mount plays, for the film and for the page.
 #[derive(Clone, Default, Serialize, Debug, PartialEq)]
 #[cfg_attr(test, derive(serde::Deserialize), serde(default))]
 pub struct RouteDecision {

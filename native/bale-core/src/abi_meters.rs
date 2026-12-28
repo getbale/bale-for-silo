@@ -7,12 +7,11 @@
 //! `bale_core_free`.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[cfg(feature = "debug-probes")]
 use crate::frames::{DeliverySnapshot, Environment, FrameProcessor, FrameRecord};
-use crate::meters::{SpeedMeter, SpeedResult, ThroughputMeter};
-use crate::smoothness::{NativeSmoothnessSnapshot, SmoothnessMeter};
+use crate::meters::{SpeedMeter, SpeedResult};
 
 pub const NONE: i64 = i64::MIN;
 
@@ -201,37 +200,6 @@ pub unsafe extern "C" fn bale_core_frames_reset_trace(handle: *mut Mutex<FramePr
     unsafe { with(handle, (), FrameProcessor::reset_trace) }
 }
 
-// ---- Throughput meter ----
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_throughput_create() -> *mut Mutex<ThroughputMeter> {
-    create(ThroughputMeter::default())
-}
-
-/// # Safety
-/// A handle from `bale_core_throughput_create`, released once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_throughput_destroy(handle: *mut Mutex<ThroughputMeter>) {
-    // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
-    // destroy() ignores null.
-    unsafe { destroy(handle) }
-}
-
-/// Bits per second, or `NONE`.
-///
-/// # Safety
-/// A live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_throughput_sample(
-    handle: *mut Mutex<ThroughputMeter>,
-    bytes: i64,
-    ticks: i64,
-) -> i64 {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, NONE, |m| m.sample(bytes, ticks).unwrap_or(NONE)) }
-}
-
 // ---- Connection speed meter ----
 
 /// `target_kbps` is ignored unless `has_target`.
@@ -321,56 +289,4 @@ pub unsafe extern "C" fn bale_core_speed_window_kbps(
     // SAFETY: the caller guarantees `output` and `output_len` are writable when non-null (# Safety); give() checks both
     // for null.
     unsafe { give(text, output, output_len) }
-}
-
-// ---- Playback smoothness meter ----
-
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_core_smoothness_create() -> *mut Mutex<SmoothnessMeter> {
-    // Shared, because a film that closes may still count when the page has dropped its meter.
-    Arc::into_raw(Arc::new(Mutex::new(SmoothnessMeter::new()))).cast_mut()
-}
-
-/// The meter of a handle, for a film to count with.
-///
-/// # Safety
-/// `handle` is null or a live handle from `bale_core_smoothness_create`.
-pub unsafe fn smoothness_of(
-    handle: *const Mutex<SmoothnessMeter>,
-) -> Option<Arc<Mutex<SmoothnessMeter>>> {
-    if handle.is_null() {
-        return None;
-    }
-    // SAFETY: a live handle holds a reference of its own, and this takes one more.
-    unsafe {
-        Arc::increment_strong_count(handle);
-        Some(Arc::from_raw(handle))
-    }
-}
-
-/// # Safety
-/// A handle from `bale_core_smoothness_create`, released once.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_smoothness_destroy(handle: *mut Mutex<SmoothnessMeter>) {
-    if !handle.is_null() {
-        // SAFETY: the caller passes a handle from the matching create call and releases it exactly once.
-        drop(unsafe { Arc::from_raw(handle) });
-    }
-}
-
-/// # Safety
-/// A live handle; `out` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_smoothness_read(
-    handle: *mut Mutex<SmoothnessMeter>,
-    seconds: f64,
-    frames_per_second: f64,
-    has_fps: u8,
-    out: *mut NativeSmoothnessSnapshot,
-) -> u8 {
-    let fps = (has_fps != 0).then_some(frames_per_second);
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    let snapshot = unsafe { with(handle, None, |m| Some(m.read(seconds, fps))) };
-    write(out, snapshot)
 }

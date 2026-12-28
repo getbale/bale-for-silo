@@ -60,10 +60,10 @@ impl From<&RouteDecision> for EngineRoute {
 pub struct DecideArgs {
     pub plan: PlaybackPlan,
     pub route: EngineRoute,
-    /// bale_gpu's console stage writes P010 (`ConsoleToneMapRuntime.SupportsP010`); without it the
+    /// bale_gpu's console stage writes P010 (`tone_map::StageAbilities::p010`); without it the
     /// tone map and the downscale write NV12.
     pub stage_p010: bool,
-    /// bale_gpu dithers the stage's NV12 output (`ConsoleToneMapRuntime.SupportsDitheredNv12`,
+    /// bale_gpu dithers the stage's NV12 output (`tone_map::StageAbilities::dithered_nv12`,
     /// BALE_TONEMAP_OUTPUT_NV12_DITHERED); only then is 8-bit stage output requested.
     #[cfg_attr(test, serde(default))]
     pub stage_nv12_dithered: bool,

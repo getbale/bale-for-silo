@@ -50,7 +50,7 @@ function Package([hashtable]$Changes = @{}) {
         'AppxManifest.xml' = Manifest
         'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start')
         'bale_gpu.dll' = Binary -Utf8 @('bale_tonemap_create', 'bale_gpu_engine_session_open_target')
-        'bale_native.dll' = Binary -Utf8 @('bale_core_throughput_create')
+        'bale_native.dll' = Binary -Utf8 @('bale_core_speed_create')
         'rav1g.dll' = 'fixture dll'
     }
     foreach ($name in $Rav1gLicenseFiles) { $files["Licenses/rav1g/$name"] = "text of $name" }

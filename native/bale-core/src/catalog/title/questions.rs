@@ -5,11 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use super::Title;
 use crate::catalog::answer;
-use crate::film_opening::Question;
 use crate::formatting::options::{MenuChoice, SelectorKind, SelectorOption, track_options};
 use crate::formatting::{DisplayMatch, VersionChoice};
-use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
-use crate::playback_stats::plan_facts::plan_facts;
+use crate::models::{DeviceCapabilities, Marker};
 use crate::skip_markers::{MarkerRange, MarkerTimeline};
 use crate::title_choice::{Launch, Pick, TitleChoice, Viewer};
 use crate::tone_map;
@@ -20,13 +18,8 @@ impl Title {
     pub fn answer(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
         Some(match name {
             "detail" => answer(name, input, |(): ()| self),
-            "file" => answer(name, input, |id: Option<String>| {
-                self.version(id.as_deref()).map(PlayedFile::of)
-            }),
-            "tracks" => answer(name, input, |a: TracksArgs| {
-                let tracks = (a.audio, a.subtitle);
-                self.track_rows(a.kind, a.file.as_deref(), tracks, a.display_match.as_ref())
-            }),
+            // Whether it has this one.
+            "file" => answer(name, input, |id: String| self.version(Some(&id)).is_some()),
             "launch" => answer(name, input, |a: LaunchArgs| self.launch(a.viewer, a.file)),
             "start" => answer(name, input, |a: StartArgs| {
                 let picked = (a.file.as_deref(), a.edition.as_deref());
@@ -39,19 +32,6 @@ impl Title {
                 let file = self.version(a.file.as_deref());
                 file.is_some_and(|file| crate::formatting::decodes(file, &a.claims))
             }),
-            _ => return self.answer_with_plan(name, input),
-        })
-    }
-
-    /// The rules that take the plan that plays, by the names they have as plain calls.
-    fn answer_with_plan(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
-        let files = || self.versions();
-        Some(match name {
-            "film.opening" => answer(name, input, |a: Question| a.answer(files())),
-            "tone_map.requires_tone_map" => answer(name, input, |a: ToneMapArgs| {
-                tone_map::requires_tone_map(&a.plan, a.sdr_output, files(), a.hls_through_ffmpeg)
-            }),
-            "playback_stats.plan_facts" => answer(name, input, |a| plan_facts(&a, files())),
             _ => return None,
         })
     }
@@ -152,61 +132,6 @@ impl Title {
     }
 }
 
-/// What the running player reads of the file it plays.
-#[derive(Serialize)]
-struct PlayedFile<'a> {
-    chapters: Vec<PlayedChapter<'a>>,
-    audio_tracks: Vec<PlayedAudioTrack<'a>>,
-    video_track_count: usize,
-}
-
-#[derive(Serialize)]
-struct PlayedChapter<'a> {
-    start_seconds: Option<f64>,
-    title: Option<&'a str>,
-    thumbnail_url: Option<&'a str>,
-}
-
-#[derive(Serialize)]
-struct PlayedAudioTrack<'a> {
-    language: Option<&'a str>,
-    codec: Option<&'a str>,
-    channels: Option<i64>,
-}
-
-impl<'a> PlayedFile<'a> {
-    fn of(file: &'a FileVersion) -> Self {
-        let chapters = file.chapters.iter().flatten().map(|chapter| PlayedChapter {
-            start_seconds: chapter.start_seconds,
-            title: chapter.title.as_deref(),
-            thumbnail_url: chapter.thumbnail_url.as_deref(),
-        });
-        let audio_tracks = file.audio_tracks.iter().flatten();
-        let audio_tracks = audio_tracks.map(|track| PlayedAudioTrack {
-            language: track.language.as_deref(),
-            codec: track.codec.as_deref(),
-            channels: track.channels,
-        });
-        Self {
-            chapters: chapters.collect(),
-            audio_tracks: audio_tracks.collect(),
-            video_track_count: file.video_tracks.as_ref().map_or(0, Vec::len),
-        }
-    }
-}
-
-/// The running player's menus: the rows of the file it plays, with the tracks its plan selects.
-#[derive(Deserialize)]
-struct TracksArgs {
-    kind: SelectorKind,
-    file: Option<String>,
-    audio: Option<i32>,
-    subtitle: Option<i32>,
-    /// A file the title lacks shows the rows of the one Auto takes.
-    #[serde(rename = "match")]
-    display_match: Option<DisplayMatch>,
-}
-
 #[derive(Deserialize)]
 struct LaunchArgs {
     viewer: Viewer,
@@ -264,13 +189,6 @@ impl<'a> StartAnswer<'a> {
 struct DecodesArgs {
     file: Option<String>,
     claims: Vec<crate::models::DecodeClaim>,
-}
-
-#[derive(Deserialize)]
-struct ToneMapArgs {
-    plan: PlaybackPlan,
-    sdr_output: bool,
-    hls_through_ffmpeg: bool,
 }
 
 #[cfg(test)]

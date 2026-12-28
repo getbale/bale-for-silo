@@ -1,7 +1,5 @@
-//! Ported from `ConsoleToneMapPolicy`: the original-file executor's bounded HDR-to-SDR promise,
+//! The original-file executor's bounded HDR-to-SDR promise,
 //! never a sink-HDR claim.
-
-use serde::Serialize;
 
 use crate::dotnet::{eq_ignore_case, is_blank, trim_lower};
 use crate::formatting;
@@ -18,7 +16,7 @@ pub fn has_hdr_output(hdr: &HdrCapabilities) -> bool {
 }
 
 /// What bale_gpu.dll's tone-map stage can do.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StageAbilities {
     /// It is there, in the version whose functions the wrapper calls. Without it the others are false.
     pub is_available: bool,
