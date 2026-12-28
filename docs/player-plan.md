@@ -2765,7 +2765,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   are the release behaviour (rav1g, 2160); `av1-decoder dav1d` and `av1-claim 1080` keep dav1d's 1080p60 until restart,
   and `2160-dav1d` adds rav1g's entry with dav1d too (memory/stress tests). Neither can take rav1g without a usable
   library. No argument prints the switch, whether the package carries rav1g.dll, the library check's verdict and rav1g's
-  `loaded <version> (interface N)` line once an open tried the library. Decisions: `Rav1gPolicy` (Rust `av1_decoder.rs`).
+  `loaded <version> (interface N)` line once an open tried the library. Decisions: Rust `av1_decoder.rs`.
 - **Keys** (`film_opening/settings.rs`, software AV1 only): `bale_av1_decoder=1` and
   `bale_av1_fallback_max_height=1080` (bale.59). dav1d's D3D11 output and captured grain setting (mode 0
   by default, mode 3 when enabled) are configured for the fork's in-open fallback (missing library, interface mismatch, unsupported
@@ -2778,7 +2778,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 - **BufferTime, decode-ahead and the texture cap (owner, 2026-11-18):** 250 ms at every resolution, 8 decode-ahead
   frames, and `bale_gpu_output_textures` (fork bale.56) = frames in 250 ms at the source frame rate + 4 in flight + 2
   (12 at 24 fps, 14 at 30, 21 at 60; no cap when the rate is unknown, since a cap below the buffer makes frames wait
-  150 ms each) — `Rav1gPolicy.Route`, Rust `av1_decoder::output_textures`. `ffmpeg-tune buffer=`/`ahead=` and
+  150 ms each) — Rust `av1_decoder::output_textures`. `ffmpeg-tune buffer=`/`ahead=` and
   `rav1g-tune outtex=` override them. History: the first 200 ms / 5-frame cap starved the renderer (engine fps 21-38,
   bursts over 100); bale.46 decoupled the pools and bale.52/54 added the feeder (4 in flight), after which 4K AV1 on
   the console measured app memory 1225 MiB uncapped at 500 ms, 1179-1205 with cap 16 at 500 ms, and 1157-1182 with

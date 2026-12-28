@@ -47,37 +47,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /playtest-engine?url=...  muted IMFMediaEngine frame-server probe; seconds=3 (1–60), mode=cs|rust|rust-ffmpeg (Rust port in bale_gpu.dll; rust-ffmpeg = FFmpeg software source via engine extension),
 ///                                  target=bgra|fp16|rgb10 (mode=rust only, default bgra: engine output format and texture; fp16/rgb10 add the HDR readback and an hdr-range= verdict)
 ///   POST /ffmpeg?mode=...  next real-player attempt: policy (default)|direct (FFmpeg demux, system video, every direct mount)|off; memory only
-///   GET  /ffmpeg-tune     current memory-only FFmpeg overrides
-///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next player attempt (prefetch = Bale's older film reader); each key accepts default
-///                         optional buffer=0–5000, ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only)
-///                         threads=0..16|default (software video decoder threads; 0/default = logical CPU count)
-///                         switchinplace=on|off|default (release sets bale_audio_switch_in_place=1 on direct plays of the original and feeds same-format audio picks; off leaves it unset, no feed; on/default = release)
-///                         opus=on|off|default (wrapper bale.112 bale_opus_decoder=1: Opus decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         vorbis=on|off|default (wrapper bale.113 bale_vorbis_decoder=1: Vorbis decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         dvdsub=on|off|default (wrapper bale.118 bale_sub_dvd_decoder=1: DVD subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         startstack=0..64|default (wrapper bale.126 bale_debug_start_stack=N: caller stacks of the first N source Starts and stream switches; 0/default = unset)
-///                         demux=play|shadow|packets|off|default (play: wrapper bale.135 bale_demux=2, Matroska from the Rust demuxer; packets: bale.130 packet shadow, 2000 after open, 200 after each seek; shadow: wrapper bale.128 bale_demux=1, bale.129 bale_demux_formats=9 for Matroska + MPEG-TS: Rust demuxer shadow comparison with FFmpeg at open, logs "Bale demux:" lines; default = play in debug builds; off = release, unset)
-///                         dolbysys=on|off|auto|default (Windows, FFmpeg, Windows only for Atmos files, release endpoint policy)
-///                         dolbylevel=off|on|default (controls bale_dolby_level_match; default with FFmpeg or auto)
-///                         dolbyreopen=on|off|default (off: an unfed audio pick into Dolby on the system decoder runs the MF switch instead of the reopen; on/default = release)
-///                         codecpar=on|off|default (wrapper bale.125 bale_codecpar=1: video codec parameter shadow comparison; off/default = release, unset)
-///                         dvbsub=on|off|default (wrapper bale.124 bale_sub_dvb_decoder=1: DVB subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         alac=on|off|default (wrapper bale.117 bale_alac_decoder=1: ALAC decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         pcm=on|off|default (wrapper bale.122 bale_pcm_decoder=1: PCM, Blu-ray and DVD LPCM decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         mp2=on|off|default (wrapper bale.121 bale_mp2_decoder=1: MPEG audio Layer I/II decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         swr=on|off|default (wrapper bale.111 bale_swr=1: decoded audio converted by bale_gpu instead of swresample; off/default = release, unset)
-///                         flac=on|off|default (release sets wrapper bale.110 bale_flac_decoder=1: FLAC decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
-///                         truehd=on|off|default (release sets wrapper bale.108 bale_truehd_decoder=1: TrueHD decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
-///                         pcmtype=on|off|default (release sets wrapper bale.104 bale_pcm_uniform_type=1 on direct plays of the original: decoded audio as float 48 kHz 7.1; off leaves it unset; on/default = release)
-///                         dolbytype=1|2|3|off|default (wrapper bale.103 bale_dolby_uniform_type on direct plays of the original: 1 = AC-3 as E-AC-3, 2 = also at the largest Dolby channel count, 3 = as 2 but AC-3 without an E-AC-3 track; off leaves it unset; default = release, 3)
-///                         swfallback=on|off|default (H.264/HEVC/VP9 past the hardware decoder decode in FFmpeg software even outside
-///                         the release envelope, through the route's console stage; decoder=software implies it without the stage;
-///                         docs/software-decode.md)
-///                         colorinfo=on|off|default (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+; no decoder override required)
-///                         hdr=on|off|default (HdrSupport Enabled/Disabled/Automatic)
-///                         white=80..400|default (tone-map SDR white in nits for the stage and rav1g's display pass, wrapper 2.1.0-bale.77+;
-///                         wins over Settings › SDR Brightness; default returns to the setting)
-///                         grain=dav1d|d3d11|off|on|default (production default=GPU, on/dav1d=dav1d; off=export-only; wrapper 2.1.0-bale.10+)
 ///   GET  /layout          active and saved layout previews
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
@@ -92,28 +61,10 @@ namespace Bale.Xbox.Services;
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
-///   GET  /frame-log       memory-only per-sample frame log; default off
-///   POST /frame-log?mode=on  on|off; next playback attempt: frame:/frame-event: bale.log lines (QPC ms clock)
 ///   GET  /language-names  the languages, scripts and regions .NET names otherwise here than Bale's own table
 ///                         (native/bale-core/src/language_names_table.rs)
-///   GET  /engine-target  memory-only engine swap-chain format override; default auto (follow output-depth policy)
-///   POST /engine-target?mode=rgb10  auto|bgra|rgb10|fp16 (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT); next engine playback attempt
-///   GET  /output-depth   memory-only engine output-depth ceiling; default display (as in release builds)
-///   POST /output-depth?mode=source  display|source (P010 always rgb10); next engine mount; engine-target wins
 ///   GET  /gpu-timing      stage GPU timing switch (off by default)
 ///   POST /gpu-timing?mode=on  stage GPU time (event queries, total upper bound) for the next playback; on|off
-///   GET  /av1-decoder     memory-only software AV1 decoder; default rav1g, as in release; rav1g.dll packaged and usable?
-///   GET  /rav1g-tune      memory-only rav1g provider knobs (fork bale.52): inflight, perf, parse; rav1g route only
-///   POST /rav1g-tune?inflight=3&perf=on&parse=2&display=off  1-8 | on/frames/off | 1-2 | on/off, each also "default"; next rav1g playback attempt
-///   POST /av1-decoder?mode=rav1g  dav1d|rav1g (fork GpuDecoderSampleProvider, bale_av1_decoder=1, only with a usable
-///                                 rav1g.dll); next playback attempt; rav1g also starts bale_rav1g_prewarm (device +
-///                                 pipeline compiles) off the UI thread
-///   GET  /av1-claim       memory-only AV1 claim; default 2160 (the release claim: rav1g's 2160p60 40 Mbps entry with a usable rav1g.dll), dav1d capped at 1080p60
-///   POST /av1-claim?height=2160  1080|2160|2160-dav1d; next playback attempt; 2160 adds rav1g's 2160p60 entry only with rav1g, 2160-dav1d with dav1d too (memory tests); 1080 forces 1080p60
-///   GET  /display-match   memory-only content frame-rate matching; default off
-///   POST /display-match?mode=on  on|off; applies to the next playback attempt
-///   GET  /hdr             memory-only HDR comparison mode; default off
-///   POST /hdr?mode=...    pretend|off; pretend HDR10 and keep SDR output for console tone mapping
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
@@ -225,14 +176,6 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug FFmpeg mode: {ffmpegMode}; applies to the next playback attempt");
                 return ("200 OK", $"FFmpeg mode: {ffmpegMode}; applies to the next playback attempt\n");
 
-            case ("GET", "/ffmpeg-tune"):
-                return ("200 OK", $"FFmpeg tuning: {DebugFfmpegInputTuning.Current.Description}; applies to the next FFmpeg player attempt\n");
-
-            case ("POST", "/ffmpeg-tune"):
-                if (!DebugFfmpegInputTuning.TrySet(query, out var tuning, out var tuningError))
-                    return ("400 Bad Request", tuningError + "\n");
-                return ("200 OK", $"FFmpeg tuning: {tuning.Description}; applies to the next FFmpeg player attempt\n");
-
             case ("GET", "/rust"):
                 return ("200 OK", await Task.Run(DebugRustProbe.Run));
 
@@ -301,100 +244,9 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", GcUsage);
                 return GcStatus(query["latency"]);
 
-            case ("GET", "/frame-log"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /frame-log or POST /frame-log?mode={on|off}\n");
-                return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
-
-            case ("POST", "/frame-log"):
-                // DebugFrameLog: one bale.log line per sample record and engine event, t on the QPC millisecond clock.
-                if (query.Count != 1 || !DebugFrameLogSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be on or off\n");
-                Log.Info($"Debug frame log: {DebugFrameLogSwitch.Mode}; applies to the next playback attempt");
-                return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
-
             case ("GET", "/language-names"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugLanguageNames.Usage);
                 return ("200 OK", await Task.Run(Bale.Core.Native.DebugLanguageNames.Differences));
-
-            case ("GET", "/engine-target"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /engine-target or POST /engine-target?mode={auto|bgra|rgb10|fp16}\n");
-                return ("200 OK", $"engine-target={DebugEngineTargetSwitch.Mode}\n");
-
-            case ("POST", "/engine-target"):
-                if (query.Count != 1 || !DebugEngineTargetSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be bgra, rgb10 or fp16\n");
-                Log.Info($"Debug engine target: {DebugEngineTargetSwitch.Mode}; applies to the next engine playback attempt");
-                return ("200 OK", $"engine-target={DebugEngineTargetSwitch.Mode}\n");
-
-            case ("GET", "/output-depth"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /output-depth or POST /output-depth?mode={display|source}\n");
-                return ("200 OK", $"output-depth={DebugOutputDepthSwitch.Mode}\n");
-
-            case ("POST", "/output-depth"):
-                if (query.Count != 1 || !DebugOutputDepthSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be display or source\n");
-                Log.Info($"Debug output depth: {DebugOutputDepthSwitch.Mode}; applies to the next engine mount");
-                return ("200 OK", $"output-depth={DebugOutputDepthSwitch.Mode}\n");
-
-            case ("GET", "/av1-decoder"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /av1-decoder or POST /av1-decoder?mode={dav1d|rav1g}\n");
-                return ("200 OK", Av1DecoderStatus());
-
-            case ("POST", "/av1-decoder"):
-                if (query.Count != 1 || !DebugAv1DecoderSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be dav1d or rav1g\n");
-                Log.Info($"Debug AV1 decoder: {DebugAv1DecoderSwitch.Mode}; applies to the next playback attempt");
-                // rav1g's device and pipeline compiles start now, on the thread pool, not in the first open.
-                if (DebugAv1DecoderSwitch.Mode == "rav1g") _ = ConsoleFacts.Read("warm_rav1g", ConsoleAnswer.Text);
-                return ("200 OK", Av1DecoderStatus());
-
-            case ("GET", "/rav1g-tune"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /rav1g-tune or POST /rav1g-tune?inflight={1-8|default}&perf={on|off|default}&parse={1|2|default}&outtex={0-64|default}&images={0-16|default}&display={on|off|default}&flush={on|off|default}\n");
-                return ("200 OK", DebugRav1gTuning.Describe() + "\n");
-
-            case ("POST", "/rav1g-tune"):
-                if (query.Count == 0 || query.Keys.Any(key => key is not ("inflight" or "perf" or "parse" or "outtex" or "images" or "display" or "flush")))
-                    return ("400 Bad Request", "keys: inflight=1-8, perf=on|frames|off, parse=1|2, outtex=0-64, images=0-16, display=on|off, flush=on|off (each also default)\n");
-                foreach (var (key, value) in query)
-                    if (!DebugRav1gTuning.TrySet(key, value))
-                        return ("400 Bad Request", $"bad value for {key}; inflight=1-8, perf=on|frames|off, parse=1|2, outtex=0-64, images=0-16, display=on|off, flush=on|off (each also default)\n");
-                Log.Info($"Debug {DebugRav1gTuning.Describe()}; applies to the next rav1g playback attempt");
-                return ("200 OK", DebugRav1gTuning.Describe() + "\n");
-
-            case ("GET", "/av1-claim"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /av1-claim or POST /av1-claim?height={1080|2160|2160-dav1d}\n");
-                return ("200 OK", $"av1-claim={DebugAv1ClaimSwitch.Status}\n");
-
-            case ("POST", "/av1-claim"):
-                if (query.Count != 1 || !DebugAv1ClaimSwitch.TrySet(query.GetValueOrDefault("height")))
-                    return ("400 Bad Request", "height must be 1080, 2160 or 2160-dav1d\n");
-                Log.Info($"Debug AV1 claim: {DebugAv1ClaimSwitch.Status}; applies to the next playback attempt");
-                return ("200 OK", $"av1-claim={DebugAv1ClaimSwitch.Status}\n");
-
-            case ("GET", "/display-match"):
-                return ("200 OK", $"Display match: {DebugDisplayMatch.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/display-match"):
-                if (query.Count != 1 || !DebugDisplayMatch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be on or off\n");
-                Log.Info($"Debug display match: {DebugDisplayMatch.Mode}; applies to the next playback attempt");
-                return ("200 OK", $"Display match: {DebugDisplayMatch.Mode}; applies to the next playback attempt\n");
-
-            case ("GET", "/hdr"):
-                return ("200 OK", $"HDR mode: {DebugHdrPlayback.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/hdr"):
-                var hdrMode = query.GetValueOrDefault("mode");
-                if (!DebugHdrPlayback.TrySet(hdrMode))
-                    return ("400 Bad Request", "mode must be pretend or off\n");
-                Log.Info($"Debug HDR mode: {hdrMode}; applies to the next playback attempt");
-                return ("200 OK", $"HDR mode: {hdrMode}; applies to the next playback attempt\n");
 
             case ("GET", "/webview-test"):
                 if (query.Count != 0)
@@ -496,19 +348,6 @@ internal sealed partial class DebugServer
                 // Rust says which commands there are (native/bale-app/src/debug_server/routes.rs).
                 return ("404 Not Found", string.Empty);
         }
-    }
-
-    /// <summary>
-    /// The switch, Bale's check of rav1g.dll (Rav1gLibrary: without a usable library AV1 stays on dav1d at 1080p60, as in
-    /// release), and the library's load line once a rav1g open tried it.
-    /// </summary>
-    private static string Av1DecoderStatus()
-    {
-        var loaded = DebugRav1gLog.Snapshot().Loaded;
-        return $"av1-decoder={DebugAv1DecoderSwitch.Mode}\n"
-            + $"rav1g.dll={(Rav1gLibrary.Present ? "packaged" : "missing (no release pinned in scripts/rav1g.json)")}\n"
-            + $"rav1g check={Rav1gLibrary.Detail}{(Rav1gLibrary.Usable ? "" : ": AV1 stays on dav1d at 1080p60")}\n"
-            + $"rav1g={loaded ?? "not loaded yet"}\n";
     }
 
     private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";

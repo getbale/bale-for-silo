@@ -1,5 +1,5 @@
-//! What the debug server has set for the player. An attempt reads it all once, as it begins: C# still keeps some of the switches,
-//! and the rest is `debug_server::player_switches`'s.
+//! What the debug server has set for the player (`debug_server::film_switches`, `player_switches` and `network_limits`). An
+//! attempt reads it all once, as it begins. Two of the switches are still the host's ([`HostSettings`]).
 
 use bale_core::evidence::debug::ClaimSwitches;
 use bale_core::film_opening::Overrides;
@@ -9,32 +9,44 @@ use serde::{Deserialize, Serialize};
 use crate::player_flow::debug::Switches;
 use crate::player_stats::debug_rows::DebugRow;
 
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default)]
 pub struct Settings {
-    #[serde(skip)]
     pub start_budget_ms: Option<i64>,
-    #[serde(skip)]
     pub seek_watchdog_ms: Option<i64>,
     /// `display-match`
     pub matches_frame_rate: bool,
     /// `ffmpeg direct`: FFmpeg reads every film.
     pub forces_ffmpeg: bool,
     /// `delivery`
-    #[serde(skip)]
     pub delivery: DeliveryChoice,
     pub claims: ClaimSwitches,
     /// `ffmpeg-tune` and what holds for the next film.
     pub overrides: Overrides,
     pub tuning: Tuning,
     /// `network-limits off`
-    #[serde(skip)]
     pub ignores_limits: bool,
     /// `packet-source on`
-    #[serde(skip)]
     pub packets: Option<Packets>,
-    /// What rav1g said of the last film that it couldn't decode, from the library's own log.
-    pub rav1g_trouble: Option<String>,
+}
+
+/// The host's own switches.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct HostSettings {
+    /// `ffmpeg direct`
+    pub forces_ffmpeg: bool,
+    /// `ffmpeg off`
+    pub is_ffmpeg_off: bool,
+    /// `tonemap-size`
+    pub stage_output: (u32, u32),
+}
+
+impl HostSettings {
+    pub fn put_into(self, settings: &mut Settings) {
+        settings.forces_ffmpeg = self.forces_ffmpeg;
+        settings.claims.is_ffmpeg_off = self.is_ffmpeg_off;
+        settings.overrides.stage_output = self.stage_output;
+    }
 }
 
 /// The library that can read a playlist in Bale's place.
@@ -47,8 +59,7 @@ pub struct Packets {
 }
 
 /// What a film is told beside the [`Overrides`] that went into its opening.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tuning {
     pub keeps_dolby_open: bool,
     pub frame_log: bool,
@@ -102,23 +113,4 @@ pub struct Figures<'a> {
     pub has_started: bool,
     /// Its streams are known.
     pub has_source: bool,
-    pub frame_rate: Option<f64>,
-    pub av1: Av1<'a>,
-}
-
-/// How the film's AV1 is decoded, if it is AV1.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
-pub struct Av1<'a> {
-    /// The decoder that the debug server's switch names.
-    pub switch: &'a str,
-    /// The processor or rav1g decodes the film, and it is AV1.
-    pub is_software: bool,
-    pub is_rav1g: bool,
-    /// Why there is no rav1g here.
-    pub library: Option<&'a str>,
-    /// None: nobody knows yet whether the graphics processor decodes it.
-    pub gpu_engine: Option<bool>,
-    pub verdict: Option<&'a str>,
-    /// A film before this one had to go on without rav1g.
-    pub was_withdrawn: bool,
 }

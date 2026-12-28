@@ -318,6 +318,10 @@ impl Around for Fake {
         panic!("going somewhere sets nothing")
     }
 
+    fn media(&self) -> &dyn debug_server::media::Media {
+        panic!("going somewhere uses no tool")
+    }
+
     fn packet_library(&self) -> String {
         String::new()
     }

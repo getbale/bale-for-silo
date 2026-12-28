@@ -6,7 +6,7 @@
 
 #[cfg(any(test, feature = "debug-probes"))]
 mod debug_route;
-mod overrides;
+pub mod overrides;
 mod picture;
 mod settings;
 mod sound;

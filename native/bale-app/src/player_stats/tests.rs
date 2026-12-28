@@ -3,9 +3,10 @@ use bale_core::range_stream::RangeStats;
 use serde_json::json;
 
 use super::debug_rows::{
-    DebugReadings, DebugRow, EngineFrames, debug_rows, hdr_output, reads_line,
+    Av1, DebugReadings, DebugRow, EngineFrames, debug_rows, hdr_output, reads_line,
 };
 use super::*;
+use crate::debug_server::decoder_log::{DecoderLog, Rav1gSaid};
 
 fn plan(delivery: &str, range: &str) -> PlaybackPlan {
     serde_json::from_value(json!({
@@ -279,6 +280,8 @@ fn value<'a>(rows: &'a [DebugRow], label: &str) -> Option<&'a str> {
 #[test]
 fn a_debug_build_adds_its_rows_in_their_order() {
     let film = film();
+    let decoder = DecoderLog::new();
+    decoder.hears("Bale decode-ahead timing: starved=6");
     let readings = DebugReadings {
         frames: Some(EngineFrames {
             rendered: 240,
@@ -295,6 +298,8 @@ fn a_debug_build_adds_its_rows_in_their_order() {
         overrides: ["default", "off", "default"].map(str::to_owned),
         hdr_output: "HDR10 HDMI".to_owned(),
         display_mode: "1080p".to_owned(),
+        decoder: decoder.counts(),
+        av1: Av1::default(),
     };
     let rows = debug_rows(&StatsArgs::default(), Some(&film), readings);
     let labels: Vec<&str> = rows.iter().map(|row| row.0).collect();
@@ -349,7 +354,10 @@ fn a_debug_build_adds_its_rows_in_their_order() {
     );
     says("Stream reads", "unavailable");
     says("FFmpeg tone map override", "off");
-    assert_eq!(value(&rows, "Decode rate"), None);
+    says("Decode rate", "unavailable / ? fps");
+    says("Decoder discarded", "unavailable (on decoder close)");
+    says("Starved", "6");
+    says("AV1 decoder", "not software AV1 · switch dav1d");
     assert_eq!(value(&rows, "CPU"), None);
 }
 
@@ -358,6 +366,8 @@ fn without_a_film_the_debug_rows_know_nothing() {
     let rows = debug_rows(&StatsArgs::default(), None, DebugReadings::default());
     assert_eq!(rows.last().unwrap().0, "Delivered ahead");
     for label in [
+        "AV1 decoder",
+        "Starved",
         "Player",
         "Engine frames",
         "Stalls",
@@ -367,6 +377,49 @@ fn without_a_film_the_debug_rows_know_nothing() {
     ] {
         assert_eq!(value(&rows, label), Some("unavailable"), "{label}");
     }
+}
+
+#[test]
+fn which_decoder_has_av1_is_said_with_what_rav1g_said() {
+    let film = film();
+    let row = |film: Option<&MountedFilm>, av1: Av1| {
+        let readings = DebugReadings {
+            av1,
+            ..DebugReadings::default()
+        };
+        let rows = debug_rows(&StatsArgs::default(), film, readings);
+        value(&rows, "AV1 decoder").unwrap().to_owned()
+    };
+    let playing = Av1 {
+        wants_rav1g: true,
+        is_software: true,
+        is_rav1g: true,
+        said: Rav1gSaid {
+            fallback: Some("fallback to dav1d (device)".to_owned()),
+            ..Rav1gSaid::default()
+        },
+        ..Av1::default()
+    };
+    let fell_back = "dav1d (rav1g fallback to dav1d (device))";
+    assert_eq!(row(Some(&film), playing.clone()), fell_back);
+    // What rav1g said is of a film that it was to have.
+    let other = Av1 {
+        is_rav1g: false,
+        ..playing.clone()
+    };
+    assert_eq!(
+        row(Some(&film), other),
+        "dav1d (not a software AV1 route) · switch rav1g"
+    );
+    let of_hardware = Av1 {
+        is_software: false,
+        ..playing.clone()
+    };
+    assert_eq!(
+        row(Some(&film), of_hardware),
+        "not software AV1 · switch rav1g"
+    );
+    assert_eq!(row(None, playing), "unavailable");
 }
 
 #[test]

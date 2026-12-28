@@ -83,8 +83,10 @@ public sealed partial class StorePackageCheckTests
             {
                 // A text of the debug server's, which only the feature debug-probes compiles (native/bale-app/src/lib.rs).
                 Assert.Equal("utf-8", encoding);
+                // A command stands in a list of theirs, which keeps its text whole in the library.
+                var literal = text.StartsWith('/') ? $"    \"{text}\",\n" : $"\"{text}\\n\"";
                 Assert.Contains(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "debug-server-src"), "*.rs"),
-                    source => File.ReadAllText(source).Contains($"\"{text}\\n\"", StringComparison.Ordinal));
+                    source => File.ReadAllText(source).ReplaceLineEndings("\n").Contains(literal, StringComparison.Ordinal));
             }
             else if (text.StartsWith("bale_", StringComparison.Ordinal))
             {

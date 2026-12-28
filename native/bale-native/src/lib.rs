@@ -180,6 +180,9 @@
 //! host's sample of Home, and `bale_player_debug_read` only has the subtitles left: `bale_player_debug_read_subtitles`.
 //! ABI 124: the host has no session any more, not even for the debug server: `bale_core_app_client`, the window's `session`, the
 //! console's `identity` and the calls `app.known` and `look.known` are gone.
+//! ABI 125: the debug server has the switches of a film's decoders and picture, and reads FFmpeg's log: `bale_player_debug_settings`
+//! only has the host's three left, the console has no call for the AV1 decoder (`HostCalls`) and no questions about rav1g.dll, and the
+//! page isn't told of rav1g or of a film's smoothness.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

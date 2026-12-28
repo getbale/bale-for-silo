@@ -19,7 +19,6 @@ internal static unsafe class ConsoleFacts
     [StructLayout(LayoutKind.Sequential)]
     private struct HostCalls
     {
-        public delegate* unmanaged<int> Av1;
         public delegate* unmanaged<byte*, nuint, void> DisplayMatch;
     }
 
@@ -34,9 +33,6 @@ internal static unsafe class ConsoleFacts
             // An older DLL is told of by the window, which can't draw with it either.
             if (bale_ui_abi_version() != RustUi.ExpectedAbi) return;
             var calls = new HostCalls { DisplayMatch = &OnDisplayMatch };
-#if DEBUG_SERVER
-            calls.Av1 = &OnAv1;
-#endif
             var wrapper = Encoding.UTF8.GetBytes(FfmpegWrapperVersion.Value);
             fixed (byte* version = wrapper)
                 Marshal.ThrowExceptionForHR(bale_console_begin(&calls, version, (nuint)wrapper.Length));
@@ -89,11 +85,6 @@ internal static unsafe class ConsoleFacts
             Log.Error("version match", ex);
         }
     }
-
-#if DEBUG_SERVER
-    [UnmanagedCallersOnly]
-    private static int OnAv1() => (DebugAv1DecoderSwitch.Mode == "rav1g" ? 1 : 0) | (DebugAv1ClaimSwitch.MaxHeight == 2160 ? 2 : 0);
-#endif
 
     [DllImport(Library, ExactSpelling = true)] private static extern uint bale_ui_abi_version();
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);

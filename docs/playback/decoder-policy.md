@@ -71,7 +71,7 @@
 - **AV1 chain (owner, 2026-11-26: rav1g is the default AV1 decoder in release builds too, since the commit that
   wrote this; debug default since da3e045):** rav1g (D3D12 compute, the fork's GPU provider, `bale_av1_decoder=1`) →
   the fork's in-open dav1d fallback (at most 1080 lines) → one same-plan dav1d remount after a rav1g failure at a known
-  source height of at most 1080 (`Rav1gPolicy.RemountOnDav1d`) → the ordinary replan or server transcode. rav1g takes a
+  source height of at most 1080 (`av1_decoder.rs`) → the ordinary replan or server transcode. rav1g takes a
   software AV1 mount only where Bale's once-per-process check finds rav1g.dll usable (`native/bale-native/src/console/rav1g.rs`,
   `av1_decoder::library_status`: packaged, loads, has the 14 exports the fork resolves and interface 4, as the fork's
   loader judges it); otherwise AV1 stays on dav1d at 1080p60 exactly as before. **Claim:** with a usable library every
@@ -106,7 +106,7 @@
   `av1-decoder dav1d|rav1g` (rav1g also prewarms at once) and `av1-claim 1080|2160|2160-dav1d` (defaults rav1g and
   2160, the release behaviour; 1080 forces 1080p60), `rav1g-tune` and the rav1g perf logs. See docs/player-plan.md, "rav1g".
 - All builds tune dav1d's software AV1 with `bale_decode_ahead_frames=16` and a 1000 ms
-  MSS BufferTime (the rav1g route sets its own 8 frames and 250 ms, `Rav1gPolicy.Route`). Above 1080p
+  MSS BufferTime (the rav1g route sets its own 8 frames and 250 ms, `av1_decoder.rs`). Above 1080p
   `SoftwareDecodeTuning` trims decode-ahead to 8 and BufferTime to 500 ms
   (~460 MiB less at 4K, console-measured) and sets `bale_dav1d_max_frame_delay=6` (width > 1920 or
   height > 1080), using route dimensions from the source for original delivery or the effective

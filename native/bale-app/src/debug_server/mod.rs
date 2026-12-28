@@ -4,20 +4,26 @@
 
 pub mod answer;
 pub mod artwork_loads;
+pub mod av1;
 pub mod badges;
 mod connection;
+pub mod decoder_log;
 pub mod drawn;
 mod faults;
+mod ffmpeg_tune;
+pub mod film_switches;
 pub mod going;
 pub mod history;
 pub mod ids;
 pub mod keys;
 mod look;
+pub mod media;
 pub mod network_limits;
 pub mod notes;
 pub mod player_switches;
 pub mod playing;
 mod press;
+mod rav1g_tune;
 mod readings;
 pub mod request;
 mod routes;
@@ -34,6 +40,7 @@ use self::going::Window;
 use self::history::History;
 use self::ids::identity;
 use self::keys::Input;
+use self::media::Media;
 use self::network_limits::NetworkLimits;
 use self::player_switches::PlayerSwitches;
 use self::playing::Playing;
@@ -59,6 +66,8 @@ pub trait Around: Window + Playing + Staged {
     fn artwork_loads(&self, clears: bool) -> Result<String, Answer>;
     fn network_limits(&self) -> &NetworkLimits;
     fn switches(&self) -> &PlayerSwitches;
+    /// For the tools that are about films, sound and memory.
+    fn media(&self) -> &dyn Media;
     /// The library that `packet-source` has the player use: its file, and whether it can be. It is loaded for that.
     fn packet_library(&self) -> String;
     /// What is known of the connection to the server, line by line.
@@ -127,6 +136,15 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET" | "POST", "/packet-source") => player_switches::packet_source(request, around),
         ("GET" | "POST", "/start-budget") => player_switches::start_budget(request, around),
         ("GET" | "POST", "/seek-watchdog") => player_switches::seek_watchdog(request, around),
+        ("GET" | "POST", "/ffmpeg-tune") => ffmpeg_tune::answer(request, around),
+        ("GET" | "POST", "/rav1g-tune") => rav1g_tune::answer(request, around),
+        ("GET" | "POST", "/av1-decoder") => av1::decoder(request, around),
+        ("GET" | "POST", "/av1-claim") => av1::claim(request, around),
+        ("GET" | "POST", "/display-match") => film_switches::display_match(request, around),
+        ("GET" | "POST", "/hdr") => film_switches::hdr(request, around),
+        ("GET" | "POST", "/frame-log") => film_switches::frame_log(request, around),
+        ("GET" | "POST", "/engine-target") => film_switches::engine_target(request, around),
+        ("GET" | "POST", "/output-depth") => film_switches::output_depth(request, around),
         ("POST", "/seek") => playing::seek(&request.query, around),
         ("POST", "/playback") => playing::playback(&request.query, around),
         ("GET" | "POST", "/captions") => playing::captions(request, around),

@@ -38,18 +38,14 @@ use super::{
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct HostCalls {
-    /// The debug server's switches: bit 0 when rav1g is the AV1 decoder, bit 1 when the claims have its entry. From any thread;
-    /// null in a build without the server, where both are on.
-    pub av1: Option<extern "C" fn() -> i32>,
     /// What Auto goes by now (`DisplayVersionMatch` as JSON), or null. On the UI thread.
     pub display_match: Option<extern "C" fn(*const u8, usize)>,
 }
 
-const _: () = assert!(size_of::<HostCalls>() == 16);
+const _: () = assert!(size_of::<HostCalls>() == 8);
 
 pub struct Windows {
     ui: UiThread,
-    av1: Option<extern "C" fn() -> i32>,
     /// None: nobody but Rust wants to know it.
     display_match: Option<extern "C" fn(*const u8, usize)>,
     region: WindowsRegion,
@@ -59,17 +55,15 @@ impl Windows {
     /// For the app in C#. None: a function is missing.
     pub fn new(ui: UiThread, calls: HostCalls) -> Option<Self> {
         Some(Self {
-            av1: calls.av1,
             display_match: Some(calls.display_match?),
             ..Self::of_program(ui)
         })
     }
 
-    /// For the program in Rust, which has none of the debug server's switches.
+    /// For the program in Rust.
     pub fn of_program(ui: UiThread) -> Self {
         Self {
             ui,
-            av1: None,
             display_match: None,
             region: WindowsRegion::default(),
         }
@@ -99,10 +93,12 @@ impl System for Windows {
     }
 
     fn av1(&self) -> Av1Switches {
-        let bits = self.av1.map_or(3, |switches| switches());
+        #[cfg(feature = "debug-probes")]
+        return crate::abi::debug_server::media::av1_switches();
+        #[cfg(not(feature = "debug-probes"))]
         Av1Switches {
-            uses_rav1g: bits & 1 != 0,
-            claims_rav1g: bits & 2 != 0,
+            uses_rav1g: true,
+            claims_rav1g: true,
         }
     }
 

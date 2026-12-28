@@ -1,6 +1,6 @@
 //! The debug server's way into the player that is open. Only in test builds (`debug-probes`).
 
-use bale_app::player_host::debug::Settings;
+use bale_app::player_host::debug::HostSettings;
 use bale_app::player_host::debug_file::FileFacts;
 use serde::de::DeserializeOwned;
 
@@ -100,7 +100,7 @@ pub unsafe extern "C" fn bale_player_debug_rows(
     with(player, |visit| visit.statistics.take_rows(rows)).map_or(E_HANDLE, |()| OK)
 }
 
-/// The debug server's switches ([`Settings`]), from inside `Ask::DebugSettings`.
+/// The host's own switches ([`HostSettings`]), from inside `Ask::DebugSettings`.
 ///
 /// # Safety
 /// `json` points to `length` bytes.
@@ -111,7 +111,7 @@ pub unsafe extern "C" fn bale_player_debug_settings(
     length: usize,
 ) -> i32 {
     // SAFETY: the caller's promise.
-    let Some(settings) = (unsafe { parsed::<Settings>(json, length) }) else {
+    let Some(settings) = (unsafe { parsed::<HostSettings>(json, length) }) else {
         return E_INVALIDARG;
     };
     with(player, |visit| visit.attempts.hear_settings(settings)).map_or(E_HANDLE, |()| OK)

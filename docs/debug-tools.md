@@ -96,3 +96,19 @@ Card badges have no layout previews: they follow the server's card-overlays sett
 `server-default` or `built-in` Classic), whether badges are enabled, the preset, the document itself, the computed
 badge sizes for a poster and a wide card (scale, font, padding, border, gap, inset, radius in epx). The Rust pages draw
 the badges with these sizes.
+
+## What the next film does differently
+
+These hold in memory only, until the app ends. An attempt reads them once, as it begins; without a value each says what holds
+now. They live in `native/bale-app/src/debug_server/`, so the C# app and the Rust program answer alike.
+
+- `ffmpeg-tune`: how FFmpeg and its wrapper open a film. `default` takes a word back; a wrong word changes nothing.
+  `ffmpeg_tune_usage.txt` there explains every word, and the server says it to a wrong one.
+- `rav1g-tune`: the same for rav1g, on films it decodes. `av1-decoder dav1d|rav1g` picks the AV1 decoder (release: rav1g).
+- `av1-claim`: the AV1 height the server is told. 2160 (release) needs a usable rav1g; `2160-dav1d` claims it for dav1d too, for
+  memory tests; 1080 forces 1080p60.
+- `frame-log on`: `frame:` and `frame-event:` lines for each picture, times in ms of the system's fine clock.
+- `output-depth display|source`: whether the engine's pictures go by the display (release) or the film; P010 is always `rgb10`.
+  `engine-target auto|bgra|rgb10|fp16` wins over it.
+- `display-match on`: HDMI follows the film's rate.
+- `hdr pretend`: an HDR10 display is claimed and still gets an SDR picture, to compare the console's tone map.

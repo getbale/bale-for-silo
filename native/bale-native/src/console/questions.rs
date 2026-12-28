@@ -13,22 +13,12 @@ impl Console {
     pub fn answer(&'static self, question: &Value) -> Result<Value, i32> {
         Ok(match question["ask"].as_str().ok_or(E_INVALIDARG)? {
             "software_video" => json!(self.software_video()),
-            "rav1g" => json!({
-                "is_present": self.has_rav1g(),
-                "is_usable": self.is_rav1g_usable(),
-                "detail": self.rav1g_detail(),
-            }),
             "display_hdr" => json!(self.display_hdr()),
             "display_mode_text" => json!(self.display_mode_text()),
             #[cfg(feature = "debug-probes")]
             "decoders_text" => json!(self.decoders_text()),
             #[cfg(any(test, feature = "debug-probes"))]
             "is_rav1g_warm" => json!(self.is_rav1g_warm()),
-            #[cfg(any(test, feature = "debug-probes"))]
-            "warm_rav1g" => {
-                self.warm_rav1g_now();
-                Value::Null
-            }
             _ => return Err(E_INVALIDARG),
         })
     }

@@ -54,8 +54,6 @@ public sealed partial class App : Application
 #if DEBUG_SERVER
         if (_debugServer is null)
         {
-            // Capture FFmpeg's fixed lines from launch, so a Detail-page rav1g prewarm logs before any player opens.
-            FfmpegLogging.Configure();
             _debugServer = new DebugServer();
             try { _debugServer.Start(); }
             catch (Exception ex) { Log.Error("Debug server start", ex); }

@@ -9,8 +9,6 @@ internal static class DebugFfmpegSource
 {
     internal static MediaSourceConfig Configuration(string mode, DebugFfmpegTuning tuning)
     {
-        // Share the strict Bale-prefix filter; never attach the native default logger.
-        FfmpegLogging.Configure();
         var config = new MediaSourceConfig();
         config.Video.VideoDecoderMode = mode switch
         {

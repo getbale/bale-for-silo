@@ -1,5 +1,7 @@
 //! What one attempt at the film keeps to from its beginning, whatever the viewer or the debug server sets meanwhile.
 
+#[cfg(feature = "debug-probes")]
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
@@ -7,7 +9,7 @@ use bale_app::in_session::kept::Keeper;
 #[cfg(feature = "debug-probes")]
 use bale_app::player_host::Ask;
 #[cfg(feature = "debug-probes")]
-use bale_app::player_host::debug::Settings;
+use bale_app::player_host::debug::{HostSettings, Settings};
 use bale_core::app_storage::{self, device};
 use bale_core::buffering::Mode;
 use bale_core::models::DecodeClaim;
@@ -111,9 +113,9 @@ impl Attempt {
 #[derive(Default)]
 pub struct Attempts {
     now: RefCell<Option<Attempt>>,
-    /// What the debug server's switches say, as the page told it last.
+    /// The host's own switches, as the page told them last.
     #[cfg(feature = "debug-probes")]
-    settings: RefCell<Settings>,
+    host: Cell<HostSettings>,
 }
 
 impl Attempts {
@@ -123,8 +125,8 @@ impl Attempts {
     }
 
     #[cfg(feature = "debug-probes")]
-    pub fn hear_settings(&self, settings: Settings) {
-        *self.settings.borrow_mut() = settings;
+    pub fn hear_settings(&self, settings: HostSettings) {
+        self.host.set(settings);
     }
 
     /// Nothing of the server's word about the connection holds this attempt back.
@@ -148,8 +150,8 @@ impl Visit {
     pub fn debug_settings(&self) -> Settings {
         // The page answers from inside the call (`bale_player_debug_settings`).
         self.host.ask(&Ask::DebugSettings);
-        let mut settings = self.attempts.settings.borrow().clone();
-        debug_server::complete(&mut settings);
+        let mut settings = debug_server::settings();
+        self.attempts.host.get().put_into(&mut settings);
         settings
     }
 

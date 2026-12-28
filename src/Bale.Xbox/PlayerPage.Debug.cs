@@ -23,11 +23,9 @@ public sealed partial class PlayerPage
             case "probe_file": _ = ProbeFileAsync(number, Film(ask)); break;
             case "debug_settings": _player!.DebugSet(DebugPlayerSettings.Read()); break;
             case "film_comes": _figures.FilmComes(); break;
-            case "rav1g_comes": DebugRav1gLog.Reset(); break;
             case "picture_there": if (_picture?.Film == Film(ask)) _picture.DebugCount(ask.GetProperty("format").GetUInt32()); break;
             case "observe_frames": _figures.Observe(Film(ask), (nint)ask.GetProperty("observer").GetUInt64()); break;
             case "note_seek": _figures.NoteSeek(Film(ask), Is(ask, "runs")); break;
-            case "smoothness": DebugPlayerFigures.LogSmoothness(ask); break;
             case "figures":
                 var hasChanged = _figures.Take(ask);
                 if (_player?.DebugCompleteRows(_figures.Rows) is < 0 and var hr) Log.Info($"player: the figures' rows were refused hr=0x{hr:X8}");
@@ -119,7 +117,6 @@ public sealed partial class PlayerPage
     {
         try
         {
-            FfmpegLogging.Configure(); // Native libavformat logging must go through the same redacting filter.
             var probe = await Task.Run(() =>
             {
                 using var bytes = DebugFilm.OpenFile(film);

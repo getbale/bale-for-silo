@@ -38,7 +38,7 @@ public class DebugGcTests
         Assert.Contains("\"400 Bad Request\", GcUsage", get);
         Assert.Contains("return GcStatus()", get);
         var post = routes[routes.IndexOf("case (\"POST\", \"/gc\")", StringComparison.Ordinal)
-            ..routes.IndexOf("case (\"GET\", \"/frame-log\")", StringComparison.Ordinal)];
+            ..routes.IndexOf("case (\"GET\", \"/language-names\")", StringComparison.Ordinal)];
         Assert.Contains("query.Count != 1 || !query.ContainsKey(\"latency\")", post);
         Assert.Contains("\"400 Bad Request\", GcUsage", post);
         Assert.Contains("return GcStatus(query[\"latency\"])", post);

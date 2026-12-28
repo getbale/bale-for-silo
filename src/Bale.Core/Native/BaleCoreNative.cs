@@ -105,13 +105,11 @@ public sealed class BaleCoreException(string message) : Exception(message);
 #if DEBUG_SERVER
 [JsonSerializable(typeof(FilmFigures))]
 #endif
-[JsonSerializable(typeof(Playback.Rav1gLogEvent))]
 [JsonSerializable(typeof(Playback.HardwareDecodeLimits))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(Playback.VideoDecodeCapability[]))]
 [JsonSerializable(typeof(HardwareClaims))]
 [JsonSerializable(typeof(DisplayHdr))]
-[JsonSerializable(typeof(ConsoleRav1g))]
 [JsonSerializable(typeof(Connection.ClientIdentity))]
 [JsonSerializable(typeof(SavedAccountDto[]))]
 [JsonSerializable(typeof(KnownListDto))]

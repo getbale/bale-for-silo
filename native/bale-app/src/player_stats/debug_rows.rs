@@ -1,6 +1,7 @@
 //! The debug server's statistics: the rows of the Options shelf's figures, then what Bale's developers want to know. Some are
 //! the host's own, which it fills in.
 
+use bale_core::av1_decoder::{DescribeArgs, describe};
 use bale_core::display::requires_hdr10;
 use bale_core::dotnet::format_fixed;
 use bale_core::playback_stats::rows::{StatsArgs, hud_rows};
@@ -8,7 +9,28 @@ use bale_core::range_stream::RangeStats;
 use bale_core::smoothness::NativeSmoothnessSnapshot;
 use serde::Serialize;
 
+use crate::debug_server::decoder_log::{DecoderCounts, Rav1gSaid};
+
 use super::{MountedFilm, PLAYER, Sources, with_base_layer};
+
+/// How the film's AV1 is decoded, if it is AV1.
+#[derive(Clone, Debug, Default)]
+pub struct Av1 {
+    /// The debug server has rav1g decode.
+    pub wants_rav1g: bool,
+    /// The processor or rav1g decodes the film, and it is AV1.
+    pub is_software: bool,
+    pub is_rav1g: bool,
+    /// Why there is no rav1g here.
+    pub library: Option<String>,
+    /// None: nobody knows yet whether the graphics processor decodes it.
+    pub gpu_engine: Option<bool>,
+    pub verdict: Option<String>,
+    /// A film before this one had to go on without rav1g.
+    pub was_withdrawn: bool,
+    /// What rav1g said of the last film that it was to decode.
+    pub said: Rav1gSaid,
+}
 
 const UNAVAILABLE: &str = "unavailable";
 
@@ -41,6 +63,8 @@ pub struct DebugReadings {
     pub overrides: [String; 3],
     pub hdr_output: String,
     pub display_mode: String,
+    pub decoder: DecoderCounts,
+    pub av1: Av1,
 }
 
 /// `debug hdr` says how the picture would leave the console. `is_pretended`: the display's HDR10 is only made up.
@@ -80,6 +104,13 @@ pub fn debug_rows(
     let is_set = has_source && readings.read_ahead.is_some();
     let set = |word: String| said(is_set.then_some(word));
     let of_source = |word: Option<String>| said(word.filter(|_| has_source));
+    // Without a source nothing decodes, whatever the last film's decoder said.
+    let counts = readings.decoder;
+    let counts = if has_source {
+        counts
+    } else {
+        DecoderCounts::default()
+    };
 
     let mut rows: Vec<DebugRow> = hud_rows(stats)
         .into_iter()
@@ -90,11 +121,11 @@ pub fn debug_rows(
         DebugRow("Engine frames", said(frames)),
         DebugRow("Stalls", said(smooth.map(stalls_text))),
         DebugRow("Dropped (engine)", said(dropped)),
-        DebugRow("Decode rate", None),
+        DebugRow("Decode rate", Some(counts.rate_text(stats.frame_rate))),
         DebugRow("Stage GPU", None),
         DebugRow("Tone-map peak", None),
-        DebugRow("Decoder discarded", None),
-        DebugRow("Starved", None),
+        DebugRow("Decoder discarded", Some(counts.discarded_text())),
+        DebugRow("Starved", Some(counts.starved_text())),
         DebugRow("Playback time", said(smooth.map(super::playback_time_text))),
         DebugRow("HDR output", Some(readings.hdr_output)),
         DebugRow("Display mode", Some(readings.display_mode)),
@@ -113,7 +144,10 @@ pub fn debug_rows(
         DebugRow("FFmpeg decoder override", set(decoder)),
         DebugRow("FFmpeg tone map override", set(tone_map)),
         DebugRow("FFmpeg colour info override", set(color_info)),
-        DebugRow("AV1 decoder", None),
+        DebugRow(
+            "AV1 decoder",
+            said(has_source.then(|| av1_decoder(readings.av1))),
+        ),
         DebugRow("Video media type (track)", None),
         DebugRow("Video media type (mss)", None),
         DebugRow("Xbox memory", None),
@@ -127,6 +161,27 @@ pub fn debug_rows(
 
 fn said(value: Option<String>) -> Option<String> {
     Some(value.unwrap_or_else(|| UNAVAILABLE.to_owned()))
+}
+
+/// Which decoder has the film, from what is known of the output, and from what rav1g said of it.
+fn av1_decoder(av1: Av1) -> String {
+    let selected = if av1.wants_rav1g { "rav1g" } else { "dav1d" };
+    if !av1.is_software {
+        return format!("not software AV1 · switch {selected}");
+    }
+    let said = av1.said;
+    let of_rav1g = |word: Option<String>| word.filter(|_| av1.is_rav1g);
+    describe(&DescribeArgs {
+        selected: selected.to_owned(),
+        rav1g_route: av1.is_rav1g,
+        library: av1.library,
+        gpu_engine: av1.gpu_engine,
+        verdict: av1.verdict,
+        fallback: of_rav1g(said.fallback),
+        failed: of_rav1g(said.failed),
+        output: of_rav1g(said.output),
+        remounted: av1.was_withdrawn,
+    })
 }
 
 fn engine_frames(frames: EngineFrames) -> String {

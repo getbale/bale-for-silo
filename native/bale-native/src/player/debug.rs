@@ -211,6 +211,7 @@ impl Visit {
     // ---- What the flows ask in a test build
 
     pub(super) fn film_comes(&self) {
+        debug_server::media::decoder_log().film_comes();
         self.host.ask(&Ask::FilmComes);
     }
 
@@ -245,7 +246,7 @@ impl Visit {
         if asks != Some(true) || !self.plays_av1() {
             return None;
         }
-        let trouble = self.debug_settings().rav1g_trouble?;
+        let trouble = debug_server::media::decoder_log().rav1g().trouble()?;
         Some(format!("; rav1g={trouble}"))
     }
 

@@ -2,8 +2,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Bale.Core.Native;
-using Bale.Core.Playback;
 
 namespace Bale.Xbox.Services;
 
@@ -32,7 +30,6 @@ internal sealed class DebugPlayerFigures
     /// <summary>Another film is about to open.</summary>
     internal void FilmComes()
     {
-        DebugDecoderLog.Reset();
         _stageGpu = DebugStageGpuTiming.Capture();
         _toneMapPeak = DebugToneMapPeak.Capture();
         _mediaType = null;
@@ -93,14 +90,9 @@ internal sealed class DebugPlayerFigures
     {
         var film = read.GetProperty("film").GetUInt64();
         var hasSource = read.GetProperty("has_source").GetBoolean();
-        var decoder = hasSource ? DebugDecoderLog.Snapshot() : default;
         var frames = film == 0 ? null : _frames?.Read();
         var values = new Dictionary<string, string>
         {
-            ["Decode rate"] = decoder.DecodeRateText(Number(read, "frame_rate")),
-            ["Decoder discarded"] = decoder.DiscardedText,
-            ["Starved"] = decoder.StarvedText,
-            ["AV1 decoder"] = Av1Decoder(read.GetProperty("av1"), hasSource),
             ["Xbox memory"] = DebugXboxMemory.Describe(),
             ["Late frames"] = frames is null ? Unavailable : string.Create(CultureInfo.InvariantCulture,
                 $"{frames.LateFrames} · {frames.RecentLateFrames}/10s ({frames.RecentLateFramesPerSecond:0.0}/s)"),
@@ -138,25 +130,6 @@ internal sealed class DebugPlayerFigures
         if (hasSource && figures is not null) _mediaType?.Refresh(figures, read.GetProperty("has_started").GetBoolean());
     }
 
-    /// <summary>
-    /// The AV1 decoder (and the debug switch): which decoder this film's open actually used, from the engine FFmpegInteropX
-    /// reports (rav1g's provider reports D3D11), the output check's mark verdict, the fork's "Bale rav1g:" lines and, when rav1g.dll
-    /// is not usable, why.
-    /// </summary>
-    private static string Av1Decoder(JsonElement av1, bool hasSource)
-    {
-        if (!hasSource) return Unavailable;
-        var chosen = av1.GetProperty("switch").GetString()!;
-        if (!Is("is_software")) return $"not software AV1 · switch {chosen}";
-        var isRav1g = Is("is_rav1g");
-        var (_, _, fallback, failed, output) = isRav1g ? DebugRav1gLog.Snapshot() : default;
-        bool? gpuEngine = av1.GetProperty("gpu_engine").ValueKind == JsonValueKind.Null ? null : Is("gpu_engine");
-        return Rav1gPolicy.Describe(chosen, isRav1g, av1.GetProperty("library").GetString(), gpuEngine, av1.GetProperty("verdict").GetString(),
-            fallback, failed, output, Is("was_withdrawn"));
-
-        bool Is(string name) => av1.GetProperty(name).GetBoolean();
-    }
-
     private string ProcessCpu()
     {
         var now = Stopwatch.GetTimestamp();
@@ -168,19 +141,5 @@ internal sealed class DebugPlayerFigures
         (_cpuTime, _cpuAt) = (value, now);
         return failure is null ? usage : string.Create(CultureInfo.InvariantCulture, $"{failure} · {Environment.ProcessorCount} CPUs");
     }
-
-    // ---- The film's end
-
-    /// <summary>One line about how smoothly it played.</summary>
-    /// <param name="ask">player_host.rs's <c>Smoothness</c>.</param>
-    internal static void LogSmoothness(JsonElement ask)
-    {
-        var decoder = DebugDecoderLog.Snapshot();
-        Log.Info($"{ask.GetProperty("begins").GetString()}; Decode rate: {decoder.DecodeRateText(Number(ask, "frame_rate"))}; "
-            + $"Decoder discarded: {decoder.DiscardedText}; Starved: {decoder.StarvedText}; {ask.GetProperty("ends").GetString()}");
-    }
-
-    private static double? Number(JsonElement json, string name) =>
-        json.GetProperty(name) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble() : null;
 }
 #endif

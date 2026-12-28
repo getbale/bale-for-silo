@@ -241,12 +241,13 @@ fn streams(figures: &Figures) -> Streams {
 #[cfg(feature = "debug-probes")]
 mod debug {
     use bale_app::player_host::Ask;
-    use bale_app::player_host::debug::{Av1, Figures as DebugFigures};
+    use bale_app::player_host::debug::Figures as DebugFigures;
     use bale_app::player_stats::debug_rows::{
-        self, DebugReadings, DebugRow, EngineFrames, debug_rows, reads_line,
+        self, Av1, DebugReadings, DebugRow, EngineFrames, debug_rows, reads_line,
     };
 
     use super::*;
+    use crate::abi::debug_server::media::decoder_log;
 
     impl Visit {
         /// As the figures have it, without another look at the network.
@@ -326,16 +327,6 @@ mod debug {
             self.statistics.take_rows(rows.iter().map(known).collect());
             let film = read.film.as_ref();
             let has_source = film.is_some_and(|film| film.streams.is_known());
-            let unusable = console::here().filter(|console| !console.is_rav1g_usable());
-            let decided = &read.decided;
-            let is_active = || read.number.map(|film| films::now(film).is_rav1g);
-            let gpu_engine = read.figures.as_ref().and_then(|figures| figures.gpu_engine);
-            let is_av1 = decided.route.video_codec.as_deref() == Some("av1");
-            let switch = self
-                .attempts
-                .with(|attempt| attempt.settings.claims.asks_rav1g());
-            // Not within the question: the host calls `take_rows` before it returns.
-            let was_withdrawn = self.statistics.0.borrow().was_rav1g_withdrawn;
             self.host.ask(&Ask::Figures(DebugFigures {
                 rows,
                 film: read.number.unwrap_or(0),
@@ -347,21 +338,30 @@ mod debug {
                 has_opened: read.number.is_some_and(|film| self.films.has_opened(film)),
                 has_started: self.controls.has_started(),
                 has_source,
-                frame_rate: read.stats.frame_rate,
-                av1: Av1 {
-                    switch: if switch.unwrap_or(true) {
-                        "rav1g"
-                    } else {
-                        "dav1d"
-                    },
-                    is_software: decided.is_software && is_av1,
-                    is_rav1g: decided.is_rav1g,
-                    library: unusable.map(console::Console::rav1g_detail),
-                    gpu_engine: gpu_engine.or_else(|| is_active().filter(|_| decided.is_rav1g)),
-                    verdict: read.figures.as_ref().and_then(|figures| figures.verdict),
-                    was_withdrawn,
-                },
             }));
+        }
+
+        fn av1(&self, read: &Read) -> Av1 {
+            let unusable = console::here().filter(|console| !console.is_rav1g_usable());
+            let decided = &read.decided;
+            let is_active = || read.number.map(|film| films::now(film).is_rav1g);
+            let figures = read.figures.as_ref();
+            let gpu_engine = figures.and_then(|figures| figures.gpu_engine);
+            let is_av1 = decided.route.video_codec.as_deref() == Some("av1");
+            let wants_rav1g = self
+                .attempts
+                .with(|attempt| attempt.settings.claims.asks_rav1g());
+            let verdict = figures.and_then(|figures| figures.verdict);
+            Av1 {
+                wants_rav1g: wants_rav1g.unwrap_or(true),
+                is_software: decided.is_software && is_av1,
+                is_rav1g: decided.is_rav1g,
+                library: unusable.map(|console| console.rav1g_detail().to_owned()),
+                gpu_engine: gpu_engine.or_else(|| is_active().filter(|_| decided.is_rav1g)),
+                verdict: verdict.map(str::to_owned),
+                was_withdrawn: self.statistics.0.borrow().was_rav1g_withdrawn,
+                said: decoder_log().rav1g(),
+            }
         }
 
         fn debug_readings(&self, read: &Read) -> DebugReadings {
@@ -408,6 +408,8 @@ mod debug {
                 overrides: [tuning.decoder, tuning.tone_map, tuning.color_info],
                 hdr_output: self.debug_hdr_output(&sources, &read.decided),
                 display_mode: mode.unwrap_or_default(),
+                decoder: decoder_log().counts(),
+                av1: self.av1(read),
             }
         }
 

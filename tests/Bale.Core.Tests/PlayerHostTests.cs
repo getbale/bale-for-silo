@@ -89,47 +89,27 @@ public sealed class PlayerHostTests
     [Fact]
     public void TheDebugServersSwitchesAreReadWhole()
     {
-        var sample = Samples["debug_settings"]!.AsObject();
+        var sizes = (DebugToneMapSwitches.OutputWidth, DebugToneMapSwitches.OutputHeight);
         try
         {
-            DebugDisplayMatch.TrySet("on");
             DebugFfmpegPlayback.TrySet("direct");
-            DebugAv1ClaimSwitch.TrySet("1080");
-            DebugAv1DecoderSwitch.TrySet("dav1d");
-            DebugRav1gTuning.TrySet("perf", "on");
-            DebugHdrPlayback.TrySet("pretend");
-            DebugFrameLogSwitch.TrySet("on");
-            DebugOutputDepthSwitch.TrySet("source");
-            var said = JsonNode.Parse(DebugPlayerSettings.Write(new(Prefetch: 4, OpenAt: DebugOpenAt.Exact), "the device was lost"))!.AsObject();
-            // Rust leaves "ffmpeg off" and "direct" as two switches, where C# has one word.
-            Assert.False(said["claims"]!["is_ffmpeg_off"]!.GetValue<bool>());
+            (DebugToneMapSwitches.OutputWidth, DebugToneMapSwitches.OutputHeight) = (1280, 720);
+            var said = Said();
+            Assert.False(said["is_ffmpeg_off"]!.GetValue<bool>());
             DebugFfmpegPlayback.TrySet("off");
-            var off = JsonNode.Parse(DebugPlayerSettings.Write(new(), null))!.AsObject();
-            Assert.True(off["claims"]!["is_ffmpeg_off"]!.GetValue<bool>());
+            var off = Said();
             Assert.False(off["forces_ffmpeg"]!.GetValue<bool>());
-            Assert.False(off.ContainsKey("rav1g_trouble"));
-            said["claims"]!["is_ffmpeg_off"] = true;
-
-            Assert.Equal(sample.Select(member => member.Key).Order(), said.Select(member => member.Key).Order());
-            foreach (var (name, value) in sample)
-            {
-                // The overrides that the sample leaves out are DebugFfmpegInputTuningTests'.
-                if (name != "overrides") Assert.True(JsonNode.DeepEquals(value, said[name]), $"{name}: {said[name]!.ToJsonString()}");
-                else foreach (var (member, set) in value!.AsObject())
-                    Assert.True(JsonNode.DeepEquals(set, said[name]![member]), $"{member}: {said[name]![member]?.ToJsonString()}");
-            }
+            // Rust has "ffmpeg off" and "direct" as two switches, where C# has one word.
+            off["forces_ffmpeg"] = true;
+            Assert.True(JsonNode.DeepEquals(Samples["debug_settings"], off), off.ToJsonString());
         }
         finally
         {
-            DebugDisplayMatch.TrySet("off");
             DebugFfmpegPlayback.TrySet("policy");
-            DebugAv1ClaimSwitch.TrySet("2160");
-            DebugAv1DecoderSwitch.TrySet("rav1g");
-            DebugRav1gTuning.TrySet("perf", "default");
-            DebugHdrPlayback.TrySet("off");
-            DebugFrameLogSwitch.TrySet("off");
-            DebugOutputDepthSwitch.TrySet("display");
+            (DebugToneMapSwitches.OutputWidth, DebugToneMapSwitches.OutputHeight) = sizes;
         }
+
+        static JsonObject Said() => JsonNode.Parse(DebugPlayerSettings.Read())!.AsObject();
     }
 
     // ---- The elements

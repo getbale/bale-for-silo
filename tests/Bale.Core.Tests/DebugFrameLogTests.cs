@@ -7,33 +7,6 @@ namespace Bale.Core.Tests;
 public sealed class DebugFrameLogTests
 {
     [Fact]
-    public void SwitchDefaultsToOffAndAcceptsOnlyOnOrOffInMemory()
-    {
-        var previous = DebugFrameLogSwitch.Mode;
-        try
-        {
-            Assert.Equal("off", previous);
-            Assert.False(DebugFrameLogSwitch.Enabled);
-            Assert.True(DebugFrameLogSwitch.TrySet("on"));
-            Assert.True(DebugFrameLogSwitch.Enabled);
-            Assert.Equal("on", DebugFrameLogSwitch.Mode);
-            foreach (var invalid in new string?[] { null, "", "ON", "On", "true", "1", " on", "off ", "native", "on&extra=1" })
-            {
-                Assert.False(DebugFrameLogSwitch.TrySet(invalid));
-                Assert.Equal("on", DebugFrameLogSwitch.Mode);
-            }
-            Assert.True(DebugFrameLogSwitch.TrySet("off"));
-            Assert.False(DebugFrameLogSwitch.Enabled);
-        }
-        finally { DebugFrameLogSwitch.TrySet(previous); }
-        var source = Read("DebugFrameLogSwitch.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER", source);
-        Assert.Contains("private static string _mode = \"off\";", source);
-        Assert.DoesNotContain("Settings", source);
-        Assert.DoesNotContain("Storage", source);
-    }
-
-    [Fact]
     public void SampleLinesCarryQpcMillisecondsTicksAndLeadInMilliseconds()
     {
         // A 59.94 fps sample delivered one frame ahead of the player clock.
@@ -134,30 +107,6 @@ public sealed class DebugFrameLogTests
         var script = Read("xbox-logs.sh");
         Assert.Contains("[[ \"$FILE\" == bale.log || \"$FILE\" == bale.1.log ]]", script);
         Assert.Contains("--data-urlencode \"filename=$FILE\"", script);
-    }
-
-    [Fact]
-    public void RoutesAndScriptExposeTheSwitch()
-    {
-        var routes = Read("DebugServer.cs.txt");
-        Assert.Contains("/frame-log", DebugRoutes.KeysOnce);
-        var get = Slice(routes, "case (\"GET\", \"/frame-log\")", "case (\"POST\", \"/frame-log\")");
-        Assert.Contains("if (query.Count != 0)", get);
-        Assert.Contains("frame-log={DebugFrameLogSwitch.Mode}\\n", get);
-        Assert.DoesNotContain("TrySet", get);
-        var post = Slice(routes, "case (\"POST\", \"/frame-log\")", "case (\"GET\", \"/language-names\")");
-        Assert.Contains("query.Count != 1 || !DebugFrameLogSwitch.TrySet(query.GetValueOrDefault(\"mode\"))", post);
-        Assert.Contains("\"400 Bad Request\"", post);
-        Assert.Contains("applies to the next playback attempt", post);
-        Assert.Contains("///   GET  /frame-log", routes);
-        Assert.Contains("///   POST /frame-log?mode=on", routes);
-        Assert.Contains("GET /frame-log, POST /frame-log?mode={on|off}", DebugRoutes.All);
-        var script = Read("bale-debug.sh");
-        Assert.Contains("#   scripts/bale-debug.sh frame-log [on|off]", script);
-        var handler = Slice(script, "  frame-log)\n", "  start-budget)\n");
-        Assert.Contains("! \"$2\" =~ ^(on|off)$", handler);
-        Assert.Contains("curl --fail-with-body -sS --max-time 5 \"$BASE/frame-log\"", handler);
-        Assert.Contains("-X POST -G \"$BASE/frame-log\" --data-urlencode \"mode=$2\"", handler);
     }
 
     private static int Count(string text, string value)

@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use bale_core::player_session::delivery_choice::DeliveryChoice;
 
-use super::debug::{Av1, Figures, Settings};
+use super::debug::{Figures, HostSettings, Settings};
 use super::*;
 use crate::player_stats::debug_rows::DebugRow;
 
@@ -49,7 +49,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
         Ask::FinishSuspend,
         Ask::Over,
         Ask::FilmComes,
-        Ask::Rav1gComes,
         Ask::PictureThere {
             film: 7,
             format: 24,
@@ -62,11 +61,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
             film: 7,
             runs: true,
         },
-        Ask::Smoothness {
-            begins: "player: smoothness summary",
-            ends: "Playback time: 1.0 s for 1.0 s of media",
-            frame_rate: Some(24.0),
-        },
         Ask::Figures(Figures {
             rows: &[
                 DebugRow("Player", Some("IMFMediaEngine".to_owned())),
@@ -77,16 +71,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
             has_opened: true,
             has_started: false,
             has_source: true,
-            frame_rate: Some(24.0),
-            av1: Av1 {
-                switch: "rav1g",
-                is_software: true,
-                is_rav1g: true,
-                library: None,
-                gpu_engine: Some(true),
-                verdict: Some("ok"),
-                was_withdrawn: false,
-            },
         }),
     ];
     assert_eq!(json!(asks.to_vec()), samples()["asks"]);
@@ -135,33 +119,30 @@ fn a_display_goes_by_what_the_server_makes_of_the_film() {
 
 #[test]
 fn without_a_word_of_the_debug_servers_the_player_is_a_viewers() {
-    let settings: Settings = serde_json::from_value(json!({})).unwrap();
+    let settings = Settings::default();
     assert_eq!(settings.switches(), Default::default());
     assert!(settings.is_ffmpeg_on() && settings.claims.asks_rav1g());
     assert!(settings.delivery == DeliveryChoice::Auto && !settings.ignores_limits);
 }
 
+/// The .NET tests hold the page's side of it to the same sample.
 #[test]
-fn the_debug_servers_switches_reach_the_flows() {
-    let settings: Settings = serde_json::from_value(samples()["debug_settings"].clone()).unwrap();
-    let switches = settings.switches();
-    assert_eq!(switches.opens_near, Some(false));
-    assert_eq!(switches.av1_claim, 1080);
-    assert!(switches.pretends_hdr && switches.matches_frame_rate);
-    assert!(!settings.is_ffmpeg_on() && settings.forces_ffmpeg);
-    assert_eq!(settings.tuning.older_reader, Some(4));
-    assert_eq!(
-        settings.rav1g_trouble.as_deref(),
-        Some("the device was lost")
-    );
+fn the_hosts_own_switches_join_the_others() {
+    let host: HostSettings = serde_json::from_value(samples()["debug_settings"].clone()).unwrap();
+    let mut settings = Settings::default();
+    host.put_into(&mut settings);
+    assert!(settings.forces_ffmpeg && !settings.is_ffmpeg_on());
+    assert_eq!(settings.overrides.stage_output, (1280, 720));
 }
 
 #[test]
 fn some_switches_hold_for_the_next_film() {
-    let mut settings: Settings =
-        serde_json::from_value(samples()["debug_settings"].clone()).unwrap();
-    let now = json!({ "overrides": { "stage_output": [1280, 720], "fast_seek": true } });
-    settings.take_for_next_film(&serde_json::from_value(now).unwrap());
+    let mut settings = Settings::default();
+    settings.overrides.rav1g = vec![("bale_rav1g_perf".to_owned(), "1".to_owned())];
+    let mut now = Settings::default();
+    now.overrides.stage_output = (1280, 720);
+    now.overrides.fast_seek = Some(true);
+    settings.take_for_next_film(&now);
     assert_eq!(settings.overrides.stage_output, (1280, 720));
     assert!(settings.overrides.rav1g.is_empty());
     // The attempt's own tuning stays.

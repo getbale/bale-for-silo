@@ -262,7 +262,8 @@ pub fn prewarm_prepare_supported(version: &str) -> bool {
     wrapper_revision(version).is_some_and(|revision| revision >= PREWARM_PREPARE_WRAPPER_REVISION)
 }
 
-fn wrapper_revision(version: &str) -> Option<i32> {
+/// The number behind `2.1.0-bale.`, by which the wrapper is told apart. None: it is another kind of version.
+pub fn wrapper_revision(version: &str) -> Option<i32> {
     let revision = version.strip_prefix("2.1.0-bale.")?;
     if revision.is_empty() || !revision.bytes().all(|b| b.is_ascii_digit()) {
         return None;

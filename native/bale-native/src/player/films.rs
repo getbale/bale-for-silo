@@ -22,6 +22,8 @@ use windows::UI::Composition::ContainerVisual;
 
 use super::visit::{Happened, Visit};
 use super::{happen, with};
+#[cfg(feature = "debug-probes")]
+use crate::abi::debug_server::media::decoder_log;
 use crate::app_log;
 use crate::film::notice::{self, News, Picked};
 use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Pointer, Screen};
@@ -296,8 +298,9 @@ impl Visit {
         self.films.shown.set(Some(number));
         #[cfg(feature = "debug-probes")]
         if self.films.decided(number).is_some_and(|film| film.is_rav1g) {
-            self.host.ask(&Ask::Rav1gComes);
+            decoder_log().rav1g_comes();
         }
+        film::ffmpeg_log::begin();
         self.host.ask(&Ask::ShowPicture { film: number });
         let is_left = self
             .films
@@ -615,11 +618,9 @@ mod debug {
         pub(super) fn log_end(&self, end: &End, held_device: bool) {
             if let Some(smooth) = &end.smooth {
                 let (begins, ends) = smoothness_summary(smooth);
-                self.host.ask(&Ask::Smoothness {
-                    begins: &begins,
-                    ends: &ends,
-                    frame_rate: end.frame_rate,
-                });
+                let counts = decoder_log().counts();
+                let line = counts.smoothness_line(&begins, &ends, end.frame_rate);
+                self.host.write(&line);
             }
             let device = if held_device {
                 "released"

@@ -5,6 +5,7 @@ mod going;
 pub mod host;
 mod injector;
 mod listener;
+pub mod media;
 pub mod notes;
 mod packet_library;
 mod playing;
@@ -20,6 +21,7 @@ use bale_app::debug_server::Around;
 use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::history::{History, player_step};
 use bale_app::debug_server::keys::Input;
+use bale_app::debug_server::media::Media;
 use bale_app::debug_server::network_limits::NetworkLimits;
 use bale_app::debug_server::player_switches::PlayerSwitches;
 use bale_app::debug_server::request::Request;
@@ -32,6 +34,7 @@ use self::host::Host;
 use crate::abi::app_abi::calls::fault;
 use crate::abi::app_abi::window::connection;
 use crate::app_log;
+use crate::film::ffmpeg_log;
 
 /// What `navlog` tells.
 static HISTORY: History = History::new();
@@ -43,10 +46,15 @@ pub fn note(kind: &str, detail: &str) {
     HISTORY.add(app_log::utc_now(), kind, detail);
 }
 
-/// What is set here for an attempt that begins, beside what the page has said of the host's switches.
-pub fn complete(settings: &mut Settings) {
-    settings.ignores_limits = NETWORK_LIMITS.are_ignored();
-    SWITCHES.put_into(settings, || packet_library::packets().clone());
+/// What is set here for an attempt that begins.
+pub fn settings() -> Settings {
+    let mut settings = Settings {
+        ignores_limits: NETWORK_LIMITS.are_ignored(),
+        ..Settings::default()
+    };
+    SWITCHES.put_into(&mut settings, || packet_library::packets().clone());
+    media::put_into(&mut settings);
+    settings
 }
 
 /// How the next film hangs, once.
@@ -76,6 +84,8 @@ struct Server {
 /// The host answers what isn't Rust's yet; a program without one has none of that. On the window's thread.
 pub fn start(host: Option<Host>) -> windows_core::Result<()> {
     let ui = UiThread::current()?;
+    // From here on, so that rav1g's lines are there even when it is made ready before any film.
+    ffmpeg_log::begin();
     ui.post(injector::set_up);
     listener::start(Arc::new(Server { host, ui }));
     Ok(())
@@ -117,6 +127,10 @@ impl Around for Server {
 
     fn switches(&self) -> &PlayerSwitches {
         &SWITCHES
+    }
+
+    fn media(&self) -> &dyn Media {
+        self
     }
 
     fn packet_library(&self) -> String {

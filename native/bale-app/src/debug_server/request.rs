@@ -98,6 +98,12 @@ impl Query {
         }
     }
 
+    /// In the order they came.
+    pub fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        let pairs = self.values.iter();
+        pairs.map(|(key, value)| (key.as_str(), value.as_str()))
+    }
+
     pub fn get(&self, key: &str) -> Option<&str> {
         let found = self.values.iter().find(|(known, _)| known == key);
         found.map(|(_, value)| value.as_str())

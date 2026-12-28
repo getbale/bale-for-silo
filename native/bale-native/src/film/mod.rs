@@ -14,6 +14,10 @@ mod device;
 #[cfg(windows)]
 mod engine;
 #[cfg(windows)]
+pub mod ffmpeg_log;
+#[cfg(test)]
+mod ffmpeg_log_tests;
+#[cfg(windows)]
 mod figures;
 #[cfg(windows)]
 mod helper;

@@ -156,12 +156,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "dotnet.parse_float" => with_json(name, input, |v: String| {
             crate::dotnet::parse_float(&v).map(f64::to_bits)
         }),
-        "av1_decoder.parse_log" => with_json(name, input, |line: String| {
-            crate::av1_decoder::parse_log(&line)
-        }),
-        "av1_decoder.describe" => with_json(name, input, |a: crate::av1_decoder::DescribeArgs| {
-            crate::av1_decoder::describe(&a)
-        }),
         // Test hook: the HLS reader's child-URI rule against PlaybackMediaUrl.IsAllowedChild.
         "hls.resolve_child" => with_json(name, input, |c: Child| {
             crate::hls::resolve_child(&c.base, &c.reference, &c.server)
