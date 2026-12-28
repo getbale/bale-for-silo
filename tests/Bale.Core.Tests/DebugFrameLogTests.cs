@@ -145,7 +145,7 @@ public sealed class DebugFrameLogTests
         Assert.Contains("if (query.Count != 0)", get);
         Assert.Contains("frame-log={DebugFrameLogSwitch.Mode}\\n", get);
         Assert.DoesNotContain("TrySet", get);
-        var post = Slice(routes, "case (\"POST\", \"/frame-log\")", "case (\"GET\", \"/start-budget\")");
+        var post = Slice(routes, "case (\"POST\", \"/frame-log\")", "case (\"GET\", \"/media-fault\")");
         Assert.Contains("query.Count != 1 || !DebugFrameLogSwitch.TrySet(query.GetValueOrDefault(\"mode\"))", post);
         Assert.Contains("\"400 Bad Request\"", post);
         Assert.Contains("applies to the next playback attempt", post);

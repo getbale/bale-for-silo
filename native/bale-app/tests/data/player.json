@@ -12,8 +12,6 @@
     { "ask": "open_error" },
     { "ask": "close_error" },
     { "ask": "debug_settings" },
-    { "ask": "take_hang" },
-    { "ask": "take_seek_hang" },
     { "ask": "show_host", "is_shown": true },
     { "ask": "let_host_focus", "takes_focus": true },
     { "ask": "focus_host" },
@@ -29,7 +27,6 @@
     { "ask": "release_idle_memory" },
     { "ask": "finish_suspend" },
     { "ask": "over" },
-    { "ask": "reply", "number": 3, "status": "200 OK", "body": "done\n" },
     { "ask": "film_comes" },
     { "ask": "rav1g_comes" },
     { "ask": "picture_there", "film": 7, "format": 24 },
@@ -41,15 +38,11 @@
   "answers": ["done", { "is": true }, { "is": false }, { "failed": -2147467259 }],
   "opening": { "clock": { "pattern": "HH:mm", "separator": ":", "am": "AM", "pm": "PM" } },
   "debug_settings": {
-    "start_budget_ms": 5000,
-    "seek_watchdog_ms": 15000,
     "matches_frame_rate": true,
     "forces_ffmpeg": true,
-    "delivery": "hls",
     "claims": { "av1_max_height": 1080, "claims_4k_with_dav1d": false, "av1_decoder": "dav1d", "has_display_output": true, "pretends_hdr": true, "is_ffmpeg_off": true },
     "overrides": { "open_at": "exact", "rav1g": [["bale_rav1g_perf", "1"]], "stage_output": [0, 0], "output_depth": "source" },
     "tuning": { "keeps_dolby_open": false, "frame_log": true, "decoder": "default", "tone_map": "default", "color_info": "default", "older_reader": 4 },
-    "packets": { "functions": 4096, "detail": "version 1 ready" },
     "rav1g_trouble": "the device was lost"
   },
   "file_facts": {

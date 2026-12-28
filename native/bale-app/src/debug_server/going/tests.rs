@@ -5,6 +5,8 @@ use crate::debug_server::answer::{BAD_REQUEST, CONFLICT, NOT_FOUND, OK};
 use crate::debug_server::history::History;
 use crate::debug_server::keys::Input;
 use crate::debug_server::network_limits::NetworkLimits;
+use crate::debug_server::player_switches::PlayerSwitches;
+use crate::debug_server::playing::{Playing, Reads, Said};
 use crate::debug_server::screen::{self, Focus, Open, Place};
 
 const FILM: &str = "movie-1";
@@ -261,7 +263,19 @@ impl Window for Fake {
     }
 }
 
+impl Playing for Fake {
+    fn read_player(&self, _: Reads) -> Result<Said, Answer> {
+        panic!("going somewhere reads the scene")
+    }
+
+    fn order_player(&self, _: Command) -> Result<Option<Answer>, Answer> {
+        panic!("going somewhere knows which player it is")
+    }
+}
+
 impl Around for Fake {
+    fn log(&self, _: &str) {}
+
     fn log_since(&self, _: i64) -> (Vec<String>, i64) {
         (Vec::new(), 0)
     }
@@ -287,6 +301,14 @@ impl Around for Fake {
 
     fn network_limits(&self) -> &NetworkLimits {
         &self.limits
+    }
+
+    fn switches(&self) -> &PlayerSwitches {
+        panic!("going somewhere sets nothing")
+    }
+
+    fn packet_library(&self) -> String {
+        String::new()
     }
 
     fn now_ms(&self) -> u64 {
@@ -616,7 +638,8 @@ fn only_the_episode_that_plays_is_read_again() {
 fn a_page_that_changed_while_the_server_was_asked_keeps_what_it_has() {
     let changed = "Detail target, playback choices or profile changed during file refresh\n";
     let elsewhere = "navigation or profile changed during file selection\n";
-    let changes: [(fn(&mut Stage), &str); 5] = [
+    type Change = fn(&mut Stage);
+    let changes: [(Change, &str); 5] = [
         (|stage| stage.title = Some(8), elsewhere),
         (|stage| stage.viewer = Some(viewer("other")), elsewhere),
         (|stage| stage.play = "other", changed),

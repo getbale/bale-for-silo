@@ -20,8 +20,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /stats           all active player stat rows, with [hidden] on overlay-hidden rows
 ///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
-///   GET  /buffering       buffering-quality controller state (mode, plan, stalls, throughput, pill)
-///   POST /buffering?action=stall&ms=8000  inject a network stall into the controller (detection bypassed)
 ///   GET  /stats-rows      current row labels with on/off overlay state
 ///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
 ///   GET  /caps            installed decoders, GPU decode profiles, HDMI/advanced color, platform, default audio mix and baseline
@@ -53,8 +51,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /playtest-engine?url=...  muted IMFMediaEngine frame-server probe; seconds=3 (1–60), mode=cs|rust|rust-ffmpeg (Rust port in bale_gpu.dll; rust-ffmpeg = FFmpeg software source via engine extension),
 ///                                  target=bgra|fp16|rgb10 (mode=rust only, default bgra: engine output format and texture; fp16/rgb10 add the HDR readback and an hdr-range= verdict)
 ///   POST /ffmpeg?mode=...  next real-player attempt: policy (default)|direct (FFmpeg demux, system video, every direct mount)|off; memory only
-///   GET  /delivery        current memory-only delivery override; default auto
-///   POST /delivery?mode=hls  hls|progressive|auto; next attempts keep only that delivery class; restart resets
 ///   GET  /ffmpeg-tune     current memory-only FFmpeg overrides
 ///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next player attempt (prefetch = Bale's older film reader); each key accepts default
 ///                         optional buffer=0–5000, ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only)
@@ -128,12 +124,6 @@ namespace Bale.Xbox.Services;
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
 ///   GET  /frame-log       memory-only per-sample frame log; default off
 ///   POST /frame-log?mode=on  on|off; next playback attempt: frame:/frame-event: bale.log lines (QPC ms clock)
-///   GET  /start-budget    memory-only start-budget switches, and the current mount's budget
-///   POST /start-budget?seconds=10&hang=open  seconds=1..120|default (new mounts); hang=none|open|ready (next mount only:
-///                         open never finishes opening, ready never reports MediaOpened)
-///   GET  /seek-watchdog   memory-only seek-watchdog switches, and the watched seek's budget
-///   POST /seek-watchdog?seconds=5&hang=once  seconds=1..120|default (new seeks); hang=none|once (the next local seek
-///                         is watched but never reaches the source)
 ///   GET  /media-fault     memory-only media faults and the Rust streams' recovery counters (native/bale-core/src/media_fault.rs)
 ///   POST /media-fault?outage=40  outage=0..600: every Rust media request and open body read fails as a network error for
 ///                         that many seconds (0 ends it), as a server that went away; hang=0..600: they get no
@@ -163,14 +153,6 @@ namespace Bale.Xbox.Services;
 ///   POST /hdr?mode=...    pretend|off; pretend HDR10 and keep SDR output for console tone mapping
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
-///   POST /seek?seconds=...&pause=true  absolute source seconds on the active player; optional pause
-///   POST /playback?state=play|pause|toggle  control the active native/FFmpeg/HLS player
-///   GET  /captions        in-band closed captions of the active player: the where line's Captions: (DebugServer.Captions.cs)
-///   POST /captions?action=cc|cc1|cc2|cc3|cc4|off  the subtitle menu's CC row of that channel (cc = CC1) or its Off row,
-///                         through the menu's own path
-///   GET  /audio-track     the playing file's audio tracks: <ordinal> <language> <codec> <channels> [current]
-///   GET  /audio-track?ordinal=<n>  the Audio menu's pick of that track through its own path (DebugServer.AudioTrack.cs);
-///                         answers the track and local|feed|reopened|replanned|unchanged|refused; 409 without a player, 400 out of range
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
 ///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
 ///   POST /fault/profiles  fail the next picker profile-list load once (Retry then uses the server)
@@ -181,7 +163,6 @@ namespace Bale.Xbox.Services;
 ///   POST /fault/requests  fail the next Requests hub load once (Retry then uses the server)
 ///   POST /fault/requests-empty  return no rows on the next Requests hub load once
 ///   POST /fault/request-detail  fail the next request-detail load once (Retry then uses the server)
-///   POST /fault/playback  inject a decoder failure into the current player (one replan, then error)
 ///   POST /show/login      preview Login with disposable fixtures, without any network or saved-state writes
 ///   POST /show/login/password  preview password sign-in (submissions are local simulated failures)
 ///   POST /show/servers    preview Settings › Accounts (sign out / remove) on an in-memory registry
@@ -288,18 +269,6 @@ internal sealed partial class DebugServer
                 // The raw query: font= may repeat, which the dictionary above cannot hold.
                 return await SubtitleOverlayAsync(raw);
 
-            case ("GET", "/captions"):
-                if (query.Count != 0) return ("400 Bad Request", CaptionsUsage);
-                return await CaptionsAsync(null);
-
-            case ("POST", "/captions"):
-                if (query.Count != 1 || query.GetValueOrDefault("action") is not ("cc" or "cc1" or "cc2" or "cc3" or "cc4" or "off"))
-                    return ("400 Bad Request", CaptionsUsage);
-                return await CaptionsAsync(query["action"]);
-
-            case ("GET", "/audio-track"):
-                return await AudioTrackAsync(query);
-
             case ("GET", "/engine-events"):
                 if (query.Count > 1 || query.Count == 1 && query.GetValueOrDefault("on") is not ("1" or "0"))
                     return ("400 Bad Request", "usage: GET /engine-events[?on=1|0]\n");
@@ -317,29 +286,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", "mode must be policy, direct or off\n");
                 Log.Info($"Debug FFmpeg mode: {ffmpegMode}; applies to the next playback attempt");
                 return ("200 OK", $"FFmpeg mode: {ffmpegMode}; applies to the next playback attempt\n");
-
-            case ("GET", "/delivery"):
-                if (query.Count != 0) return ("400 Bad Request", "delivery status takes no query keys\n");
-                return ("200 OK", $"Delivery mode: {DebugPlaybackDelivery.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/delivery"):
-                var deliveryMode = query.GetValueOrDefault("mode");
-                if (query.Count != 1 || !DebugPlaybackDelivery.TrySet(deliveryMode))
-                    return ("400 Bad Request", "mode must be hls, hls-h264, progressive or auto\n");
-                Log.Info($"Debug delivery mode: {deliveryMode}; applies to the next playback attempt");
-                return ("200 OK", $"Delivery mode: {deliveryMode}; applies to the next playback attempt\n");
-
-            case ("GET", "/packet-source"):
-                if (query.Count != 0) return ("400 Bad Request", "packet-source status takes no query keys\n");
-                return ("200 OK", $"packet-source={(DebugPacketSourceSwitch.Enabled ? "on" : "off")}; "
-                    + $"{PacketSourceLibrary.FileName} {await Task.Run(() => PacketSourceLibrary.Detail)}\n");
-
-            case ("POST", "/packet-source"):
-                var packetSource = query.GetValueOrDefault("mode");
-                if (query.Count != 1 || !DebugPacketSourceSwitch.TrySet(packetSource))
-                    return ("400 Bad Request", "mode must be on or off\n");
-                Log.Info($"Debug packet-source: {packetSource}; applies to the next playback attempt");
-                return ("200 OK", $"packet-source={packetSource}; applies to the next playback attempt\n");
 
             case ("GET", "/ffmpeg-tune"):
                 return ("200 OK", $"FFmpeg tuning: {DebugFfmpegInputTuning.Current.Description}; applies to the next FFmpeg player attempt\n");
@@ -549,42 +495,6 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug frame log: {DebugFrameLogSwitch.Mode}; applies to the next playback attempt");
                 return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
 
-            case ("GET", "/start-budget"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /start-budget or POST /start-budget?seconds={1..120|default}&hang={none|open|ready}\n");
-                return ("200 OK", DebugStartBudget.Describe()
-                    + await OnUiAsync(() => PagesWindow.Player is { } budgetPlayer ? budgetPlayer.DebugStartBudgetState : "mount: none\n"));
-
-            case ("POST", "/start-budget"):
-                // A shorter budget and a one-shot hang, to watch a mount that never starts reach
-                // the single failure replan (noPlayableTrackWithinBudget).
-                // Validate both before changing either.
-                if (query.Count == 0 || query.Keys.Any(key => key is not ("seconds" or "hang"))
-                    || query.TryGetValue("hang", out var budgetHang) && budgetHang is not ("none" or "open" or "ready")
-                    || query.TryGetValue("seconds", out var budgetSeconds) && !DebugStartBudget.TrySetBudget(budgetSeconds)
-                    || budgetHang is not null && !DebugStartBudget.TrySetHang(budgetHang))
-                    return ("400 Bad Request", "usage: POST /start-budget?seconds={1..120|default}&hang={none|open|ready}\n");
-                Log.Info("Debug start budget: " + DebugStartBudget.Describe().TrimEnd());
-                return ("200 OK", DebugStartBudget.Describe());
-
-            case ("GET", "/seek-watchdog"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /seek-watchdog or POST /seek-watchdog?seconds={1..120|default}&hang={none|once}\n");
-                return ("200 OK", DebugSeekWatchdog.Describe()
-                    + await OnUiAsync(() => PagesWindow.Player is { } watchdogPlayer ? watchdogPlayer.DebugSeekWatchdogState : "seek: none\n"));
-
-            case ("POST", "/seek-watchdog"):
-                // Another budget and a one-shot stuck seek, to watch the same-plan remount at
-                // the target and, armed again after it, the single failure replan (softwarePipelineFailed / nativeItemFailed).
-                // Validate both before changing either.
-                if (query.Count == 0 || query.Keys.Any(key => key is not ("seconds" or "hang"))
-                    || query.TryGetValue("hang", out var watchdogHang) && watchdogHang is not ("none" or "once")
-                    || query.TryGetValue("seconds", out var watchdogSeconds) && !DebugSeekWatchdog.TrySetBudget(watchdogSeconds)
-                    || watchdogHang is not null && !DebugSeekWatchdog.TrySetHang(watchdogHang))
-                    return ("400 Bad Request", "usage: POST /seek-watchdog?seconds={1..120|default}&hang={none|once}\n");
-                Log.Info("Debug seek watchdog: " + DebugSeekWatchdog.Describe().TrimEnd());
-                return ("200 OK", DebugSeekWatchdog.Describe());
-
             case ("GET", "/media-fault"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugMediaFault.Usage);
                 return ("200 OK", Bale.Core.Native.DebugMediaFault.Apply(null));
@@ -696,12 +606,6 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug webview test: {webViewAction}");
                 return ("200 OK", await OnUiTaskAsync(() => RunWebViewTestAsync(webViewAction!)));
 
-            case ("POST", "/seek"):
-                return await SeekPlaybackAsync(query.GetValueOrDefault("seconds"), query.GetValueOrDefault("pause"));
-
-            case ("POST", "/playback"):
-                return await ControlPlaybackAsync(query.GetValueOrDefault("state"));
-
             case ("POST", "/fault/profiles"):
                 RustUi.FailNextAppCall("profiles");
                 return ("200 OK", "next picker profile-list load will fail once; Retry will load normally\n");
@@ -738,25 +642,6 @@ internal sealed partial class DebugServer
             case ("POST", "/fault/request-detail"):
                 RustUi.FailNextAppCall("a requested title");
                 return ("200 OK", "next request-detail load will fail once; Retry will read normally\n");
-
-            case ("GET", "/buffering"):
-                var bufferingFound = false;
-                var bufferingState = await OnUiAsync(() =>
-                {
-                    bufferingFound = PagesWindow.Player is not null;
-                    return PagesWindow.Player is { } player ? player.DebugBuffering : "no active player\n";
-                });
-                return (bufferingFound ? "200 OK" : "409 Conflict", bufferingState);
-
-            case ("POST", "/buffering"):
-                // Buffering quality: inject a network stall into the controller.
-                if (query.GetValueOrDefault("action") != "stall"
-                    || !long.TryParse(query.GetValueOrDefault("ms") ?? "8000", System.Globalization.NumberStyles.None,
-                        System.Globalization.CultureInfo.InvariantCulture, out var stallMs) || stallMs is < 1 or > 120_000)
-                    return ("400 Bad Request", "usage: POST /buffering?action=stall&ms=1..120000 (default 8000)\n");
-                return await await OnFfmpegUiAsync(() => PagesWindow.Player is { } stalling
-                    ? stalling.DebugBufferingStallAsync(stallMs)
-                    : Task.FromResult((Status: "409 Conflict", Body: "no active player\n")));
 
             case ("GET", "/gpu-timing"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /gpu-timing\n");
@@ -848,13 +733,6 @@ internal sealed partial class DebugServer
                     if (!PagesWindow.DebugFailAccountChange()) return "open Change account first\n";
                     return "account error triggered\n";
                 }));
-            case ("POST", "/fault/playback"):
-                var injected = await await OnFfmpegUiAsync(() => PagesWindow.Player is { } failing
-                    ? failing.DebugFailPlaybackAsync()
-                    : Task.FromResult((Status: "409 Conflict", Body: "no active player pipeline\n")));
-                return injected.Status != "200 OK" ? injected
-                    : (injected.Status, "injected playback decoding failure; one replan, then error\n");
-
             case ("POST", "/show/login"):
             case ("POST", "/show/login/expired"):
             case ("POST", "/show/login/password"):

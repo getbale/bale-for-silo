@@ -41,7 +41,7 @@ use ui::log;
 
 use super::app_abi::window::coming_back;
 #[cfg(feature = "debug-probes")]
-pub use debug::{coming, is_there, shown};
+pub use debug::{coming, is_there, says, shown};
 use visit::Visit;
 
 #[derive(Default)]

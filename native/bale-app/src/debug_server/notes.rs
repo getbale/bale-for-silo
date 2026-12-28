@@ -167,10 +167,10 @@ fn title(description: &str) -> String {
 
 /// One of the values in what a title's page says of itself. None: it doesn't know it.
 pub fn known<'a>(description: &'a str, name: &str) -> Option<&'a str> {
-    let values = description
+    let mut values = description
         .split(' ')
         .filter_map(|part| part.split_once('='));
-    let value = values.filter(|(known, _)| *known == name).last()?.1;
+    let (_, value) = values.rfind(|(known, _)| *known == name)?;
     Some(value).filter(|value| !matches!(*value, "none" | "auto"))
 }
 

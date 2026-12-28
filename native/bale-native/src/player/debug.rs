@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use bale_app::debug_server::going::Player;
+use bale_app::debug_server::playing::{Reads, Said};
 use bale_app::debug_server::screen;
 use bale_app::player_face::PlayerFace;
 use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
@@ -19,6 +20,7 @@ use bale_core::player_subtitles::Moment;
 use super::controls::FaceWork;
 use super::visit::Visit;
 use super::{on_screen, visit};
+use crate::abi::debug_server;
 
 /// `ERROR_INVALID_STATE`: no film plays that a subtitle could be drawn over.
 const NO_FILM: i32 = 0x8007_139F_u32.cast_signed();
@@ -88,6 +90,22 @@ pub fn shown(with_rows: bool) -> Option<screen::Player> {
     visit
         .at_once(|visit| visit.describe(with_rows))
         .or_else(|| Some(screen::Player::default()))
+}
+
+/// What the player on screen says of this.
+pub fn says(what: Reads) -> Said {
+    let Some(visit) = on_screen().and_then(visit) else {
+        return Said::NoPlayer;
+    };
+    let text = match what {
+        Reads::Captions => Text::Captions,
+        Reads::AudioTracks => Text::AudioTracks,
+        Reads::StartBudget => Text::StartBudget,
+        Reads::SeekWatchdog => Text::SeekWatchdog,
+        Reads::Buffering => Text::Buffering,
+    };
+    let read = visit.at_once(|visit| visit.read_text(text)).flatten();
+    read.map_or(Said::Nothing, Said::This)
 }
 
 /// The player on screen, for a command that goes somewhere.
@@ -228,15 +246,11 @@ impl Visit {
     }
 
     pub(super) fn take_hang(&self) -> Option<Hang> {
-        match self.host.ask(&Ask::TakeHang) {
-            1 => Some(Hang::Open),
-            2 => Some(Hang::Ready),
-            _ => None,
-        }
+        debug_server::take_hang()
     }
 
     pub(super) fn take_seek_hang(&self) -> bool {
-        self.host.ask(&Ask::TakeSeekHang) == 1
+        debug_server::take_seek_hang()
     }
 
     /// The file of a debug play was read: this is its title.

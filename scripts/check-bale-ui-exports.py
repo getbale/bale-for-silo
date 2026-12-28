@@ -75,7 +75,6 @@ DEBUG_ONLY = frozenset("""
     bale_film_figures
     bale_film_file_length
     bale_film_read_bytes
-    bale_player_debug_command
     bale_player_debug_do
     bale_player_debug_pane
     bale_player_debug_probed

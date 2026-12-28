@@ -217,9 +217,6 @@ public sealed unsafe partial class PlayerHost
     {
         Hosts.TryRemove(_number, out _);
         Id = 0;
-#if DEBUG_SERVER
-        DebugOver();
-#endif
     }
 
     [UnmanagedCallersOnly]

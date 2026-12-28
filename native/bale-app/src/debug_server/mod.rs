@@ -11,6 +11,8 @@ pub mod keys;
 mod look;
 pub mod network_limits;
 pub mod notes;
+pub mod player_switches;
+pub mod playing;
 mod press;
 mod readings;
 pub mod request;
@@ -27,11 +29,15 @@ use self::history::History;
 use self::ids::identity;
 use self::keys::Input;
 use self::network_limits::NetworkLimits;
+use self::player_switches::PlayerSwitches;
+use self::playing::Playing;
 use self::request::Request;
 use self::screen::Screen;
 
 /// What the server has around it.
-pub trait Around: Window {
+pub trait Around: Window + Playing {
+    /// A line for the app's log.
+    fn log(&self, line: &str);
     /// The log's lines after number `since`, and the number to ask from next.
     fn log_since(&self, since: i64) -> (Vec<String>, i64);
     fn history(&self) -> &History;
@@ -45,6 +51,9 @@ pub trait Around: Window {
     /// What the pictures of the last pages took, and with `clears` an end to it and to the pictures on this Xbox.
     fn artwork_loads(&self, clears: bool) -> Result<String, Answer>;
     fn network_limits(&self) -> &NetworkLimits;
+    fn switches(&self) -> &PlayerSwitches;
+    /// The library that `packet-source` has the player use: its file, and whether it can be. It is loaded for that.
+    fn packet_library(&self) -> String;
     /// A clock that only goes forward.
     fn now_ms(&self) -> u64;
     fn sleep(&self, ms: u64);
@@ -95,6 +104,16 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("POST", "/open" | "/play") => going::title(request, around),
         ("POST", "/play-url") => going::file(&request.query, around),
         (_, "/network-limits") => network_limits::answer(request, around),
+        ("GET" | "POST", "/delivery") => player_switches::delivery(request, around),
+        ("GET" | "POST", "/packet-source") => player_switches::packet_source(request, around),
+        ("GET" | "POST", "/start-budget") => player_switches::start_budget(request, around),
+        ("GET" | "POST", "/seek-watchdog") => player_switches::seek_watchdog(request, around),
+        ("POST", "/seek") => playing::seek(&request.query, around),
+        ("POST", "/playback") => playing::playback(&request.query, around),
+        ("GET" | "POST", "/captions") => playing::captions(request, around),
+        ("GET", "/audio-track") => playing::audio_track(&request.query, around),
+        ("GET" | "POST", "/buffering") => playing::buffering(request, around),
+        ("POST", "/fault/playback") => playing::fault(around),
         ("GET", "/tree") => look::is_gone("tree"),
         ("POST", "/goto") => look::is_gone("goto"),
         ("POST", "/type") => press::text(request.query.get("text").unwrap_or_default(), around),

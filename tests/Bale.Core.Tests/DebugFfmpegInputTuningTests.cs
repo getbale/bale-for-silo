@@ -326,7 +326,7 @@ public sealed partial class DebugFfmpegInputTuningTests : IDisposable
         Assert.DoesNotContain("Settings", tuning);
         Assert.DoesNotContain("Storage", tuning);
         // An attempt goes by the one of its beginning (native/bale-app/src/player_host/debug.rs).
-        Assert.Contains("return Write(DebugFfmpegInputTuning.Current, packets,", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "DebugPlayerSettings.cs")));
+        Assert.Contains("return Write(DebugFfmpegInputTuning.Current, failed", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "DebugPlayerSettings.cs")));
     }
 
     [Fact]

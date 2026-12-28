@@ -171,6 +171,9 @@
 //! it out. The host only says what a file is that plays without a server (`bale_player_debug_probed` takes its facts);
 //! `bale_player_debug_prepare` and `bale_ui_detail_focus_action` are gone.
 //! `bale_core_pictures_stats` and `_clear` are gone.
+//! ABI 122: the debug server has the player do things itself, and has the switches `delivery`, `packet-source`, `start-budget` and
+//! `seek-watchdog`: `bale_player_debug_settings` leaves them out, `bale_player_debug_command` is gone, and the page isn't asked for a
+//! hang any more nor told what a command came to.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

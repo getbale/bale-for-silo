@@ -7,9 +7,12 @@ use bale_core::catalog::title::Title;
 use super::answer::{BAD_REQUEST, FAILED, OK, TIMEOUT};
 use super::going::{Act, NoTitle, Scene};
 use super::keys::{Button, Key};
+use super::playing::{Reads, Said};
 use super::screen::{Focus, Place};
 use super::*;
 use crate::player_flow::debug::Command;
+
+mod player;
 
 const NOW: Moment = Moment {
     ticks: 0,
@@ -32,6 +35,30 @@ struct Fake {
     clock: Cell<u64>,
     /// How often the player's rows were read.
     rows_read: Cell<u32>,
+    log: RefCell<Vec<String>>,
+    switches: PlayerSwitches,
+    /// What the player on screen says of itself. None: there is no player.
+    player: Option<Said>,
+    /// What it answers to a command.
+    obeys: Option<Answer>,
+    ordered: RefCell<Vec<Command>>,
+}
+
+impl Playing for Fake {
+    fn read_player(&self, _: Reads) -> Result<Said, Answer> {
+        if self.is_busy {
+            return Err(Answer::text(UNAVAILABLE, "busy\n"));
+        }
+        Ok(self.player.clone().unwrap_or(Said::NoPlayer))
+    }
+
+    fn order_player(&self, command: Command) -> Result<Option<Answer>, Answer> {
+        if self.is_busy {
+            return Err(Answer::text(UNAVAILABLE, "busy\n"));
+        }
+        self.ordered.borrow_mut().push(command);
+        Ok(self.obeys.clone())
+    }
 }
 
 /// Going somewhere has tests of its own (going/tests.rs).
@@ -58,6 +85,10 @@ impl Window for Fake {
 }
 
 impl Around for Fake {
+    fn log(&self, line: &str) {
+        self.log.borrow_mut().push(line.to_owned());
+    }
+
     fn log_since(&self, since: i64) -> (Vec<String>, i64) {
         let lines = (since + 1..=3).map(|n| format!("line {n}")).collect();
         (lines, 3)
@@ -96,6 +127,14 @@ impl Around for Fake {
 
     fn network_limits(&self) -> &NetworkLimits {
         &self.limits
+    }
+
+    fn switches(&self) -> &PlayerSwitches {
+        &self.switches
+    }
+
+    fn packet_library(&self) -> String {
+        "library.dll not packaged".to_owned()
     }
 
     fn now_ms(&self) -> u64 {

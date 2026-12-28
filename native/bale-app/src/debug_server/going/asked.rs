@@ -3,13 +3,11 @@
 use bale_core::server_address::{Scheme, candidates};
 
 use crate::debug_server::ids::is_id;
-use crate::debug_server::request::Query;
+use crate::debug_server::request::{Query, time, whole};
 
 pub const TITLE_USAGE: &str = "open/play requires id=<content-id>, optional file=<file-id>; only play accepts start=<finite non-negative seconds>\n";
 pub const FILE_USAGE: &str = "play-url requires url=<absolute http(s) file URL without user info or fragment>, optional start=<finite non-negative seconds>, optional sub=<FFmpeg stream index 0..65535 of an embedded image subtitle>\n";
 
-/// The most that a time in .NET holds, which the player's page once had: scripts are told of a slip as before.
-const LONGEST_SECONDS: f64 = 922_337_203_685.477_5;
 const LONGEST_ADDRESS: usize = 8192;
 
 /// A title of the server's.
@@ -84,14 +82,11 @@ fn seconds(query: &Query) -> Option<Option<f64>> {
     let Some(start) = query.get("start") else {
         return Some(None);
     };
-    let is_plain = start.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    let seconds: f64 = start.parse().ok().filter(|_| is_plain)?;
-    (seconds <= LONGEST_SECONDS).then_some(Some(seconds))
+    time(start).map(Some)
 }
 
 fn stream(number: &str) -> Option<i32> {
-    let is_plain = (1..=5).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit());
-    let number: u16 = number.parse().ok().filter(|_| is_plain)?;
+    let number: u16 = whole(number).filter(|_| number.len() <= 5)?;
     Some(number.into())
 }
 

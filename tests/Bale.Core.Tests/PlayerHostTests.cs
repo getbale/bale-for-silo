@@ -13,7 +13,7 @@ namespace Bale.Core.Tests;
 /// The player's page and the player in Rust, held to the same samples (native/bale-app/tests/data/player.json, whose Rust side is
 /// src/player_host/tests.rs), and what the page does with its elements.
 /// </summary>
-[Collection(nameof(DebugStartBudget))]
+[Collection(nameof(DebugPlayerSettings))]
 public sealed class PlayerHostTests
 {
     private static readonly JsonObject Samples =
@@ -92,25 +92,22 @@ public sealed class PlayerHostTests
         var sample = Samples["debug_settings"]!.AsObject();
         try
         {
-            DebugStartBudget.TrySetBudget("5");
             DebugDisplayMatch.TrySet("on");
             DebugFfmpegPlayback.TrySet("direct");
-            DebugPlaybackDelivery.TrySet("hls");
             DebugAv1ClaimSwitch.TrySet("1080");
             DebugAv1DecoderSwitch.TrySet("dav1d");
             DebugRav1gTuning.TrySet("perf", "on");
             DebugHdrPlayback.TrySet("pretend");
             DebugFrameLogSwitch.TrySet("on");
             DebugOutputDepthSwitch.TrySet("source");
-            var said = JsonNode.Parse(DebugPlayerSettings.Write(new(Prefetch: 4, OpenAt: DebugOpenAt.Exact), (4096, "version 1 ready"),
-                "the device was lost"))!.AsObject();
+            var said = JsonNode.Parse(DebugPlayerSettings.Write(new(Prefetch: 4, OpenAt: DebugOpenAt.Exact), "the device was lost"))!.AsObject();
             // Rust leaves "ffmpeg off" and "direct" as two switches, where C# has one word.
             Assert.False(said["claims"]!["is_ffmpeg_off"]!.GetValue<bool>());
             DebugFfmpegPlayback.TrySet("off");
-            var off = JsonNode.Parse(DebugPlayerSettings.Write(new(), null, null))!.AsObject();
+            var off = JsonNode.Parse(DebugPlayerSettings.Write(new(), null))!.AsObject();
             Assert.True(off["claims"]!["is_ffmpeg_off"]!.GetValue<bool>());
             Assert.False(off["forces_ffmpeg"]!.GetValue<bool>());
-            Assert.False(off.ContainsKey("packets") || off.ContainsKey("rav1g_trouble"));
+            Assert.False(off.ContainsKey("rav1g_trouble"));
             said["claims"]!["is_ffmpeg_off"] = true;
 
             Assert.Equal(sample.Select(member => member.Key).Order(), said.Select(member => member.Key).Order());
@@ -124,10 +121,8 @@ public sealed class PlayerHostTests
         }
         finally
         {
-            DebugStartBudget.TrySetBudget("default");
             DebugDisplayMatch.TrySet("off");
             DebugFfmpegPlayback.TrySet("policy");
-            DebugPlaybackDelivery.TrySet("auto");
             DebugAv1ClaimSwitch.TrySet("2160");
             DebugAv1DecoderSwitch.TrySet("rav1g");
             DebugRav1gTuning.TrySet("perf", "default");
@@ -204,3 +199,6 @@ public sealed class PlayerHostTests
         Assert.Contains("Log.Info($\"player: {operation} type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}\");", page);
     }
 }
+
+[CollectionDefinition(nameof(DebugPlayerSettings), DisableParallelization = true)]
+public sealed class DebugPlayerSettingsCollection;

@@ -53,11 +53,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlaytest.cs" Link="DebugPlaytest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegPlaytest.cs" Link="DebugFfmpegPlaytest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegPlayback.cs" Link="DebugFfmpegPlayback.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugPlaybackDelivery.cs" Link="DebugPlaybackDelivery.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugPlaybackDelivery.cs" Link="DebugPlaybackDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugPacketSourceSwitch.cs" Link="DebugPacketSourceSwitch.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugPacketSourceSwitch.cs" Link="DebugPacketSourceSwitch.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/PacketSourceLibrary.cs" Link="PacketSourceLibrary.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegColorInfo.cs" Link="DebugFfmpegColorInfo.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugFfmpegColorInfo.cs" Link="DebugFfmpegColorInfo.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegToneMap.cs" Link="DebugFfmpegToneMap.cs" />
@@ -80,10 +75,7 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugMediaAttributes.cs" Link="DebugMediaAttributes.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugFfmpegInputTuning.cs" Link="DebugFfmpegInputTuning.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugHdrPlayback.cs" Link="DebugHdrPlayback.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugPlaybackSeek.cs" Link="DebugPlaybackSeek.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugPlaybackControl.cs" Link="DebugPlaybackControl.cs" />
     <None Include="../../src/Bale.Xbox/Services/DebugHdrPlayback.cs" Link="DebugHdrPlayback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.Playback.cs" Link="DebugServer.Playback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Debug.cs" Link="PlayerPage.Debug.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.xaml" Link="PlayerPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/App.xaml.cs" Link="App.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -161,8 +153,6 @@
     <!-- CI's Store checks (StorePackageCheckTests): the production package check and the WACK runner. -->
     <None Include="../../scripts/check-production-package.ps1" Link="check-production-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/run-wack.ps1" Link="run-wack.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugStartBudget.cs" Link="DebugStartBudget.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugSeekWatchdog.cs" Link="DebugSeekWatchdog.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlayerSettings.cs" Link="DebugPlayerSettings.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugEngineTargetSwitch.cs" Link="DebugEngineTargetSwitch.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFilmOverrides.cs" Link="DebugFilmOverrides.cs" />

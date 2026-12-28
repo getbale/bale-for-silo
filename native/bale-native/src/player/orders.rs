@@ -131,14 +131,7 @@ impl Visit {
     }
 
     fn reply(&self, number: u64, status: &str, body: &str) {
-        if super::debug_commands::replied(number, status, body) {
-            return;
-        }
-        self.host.ask(&Ask::Reply {
-            number,
-            status,
-            body,
-        });
+        super::debug_commands::replied(number, status, body);
     }
 }
 

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Bale.Core.Api.Models;
 using Bale.Core.Playback;
-using Bale.Xbox.Services;
 using static Bale.Core.Tests.PlaybackMediaTestSupport;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
@@ -123,15 +122,6 @@ public class PlaybackProgressiveTests
     [Fact]
     public void DebugProgressiveModeKeepsOnlyTheProgressiveDelivery()
     {
-        var previous = DebugPlaybackDelivery.Mode;
-        try
-        {
-            Assert.True(DebugPlaybackDelivery.TrySet("progressive"));
-            Assert.Equal("progressive", DebugPlaybackDelivery.Mode);
-            Assert.False(DebugPlaybackDelivery.TrySet("Progressive"));
-            Assert.Equal("progressive", DebugPlaybackDelivery.Mode);
-        }
-        finally { DebugPlaybackDelivery.TrySet(previous); }
         var start = Start(new(AudioIndex: 1), 0);
         var forced = PlaybackStartBuilder.Forced("progressive", start);
         foreach (var pair in start.ClientPlaybackContext.Deliveries)

@@ -6,25 +6,6 @@ using System.Text.Json;
 
 namespace Bale.Core.Native;
 
-/// <summary>What the debug server has the player do; it answers with <c>reply</c> (player/debug_abi.rs's <c>command</c>).</summary>
-public enum PlayerDebugCommand : uint
-{
-    Play = 0,
-    Pause = 1,
-    /// <summary>To a second of the title; the flag: it pauses there.</summary>
-    Seek = 2,
-    /// <summary>The audio track with this place in the catalog.</summary>
-    PickAudio = 3,
-    /// <summary>The channel of closed captions; without the flag: off.</summary>
-    PickCaptions = 4,
-    Fail = 5,
-    /// <summary>The buffering's controller hears a wait of so many milliseconds.</summary>
-    Stall = 6,
-    /// <summary>As with Back, but the page stays.</summary>
-    Stop = 7,
-    Toggle = 8,
-}
-
 /// <summary>What the debug server reads of the player (player/debug.rs's <c>Text</c>).</summary>
 public enum PlayerDebugText : uint
 {
@@ -68,36 +49,6 @@ public sealed unsafe partial class PlayerHost
         public nuint NameLength;
         public byte* Data;
         public nuint DataLength;
-    }
-
-    private static ulong s_commands;
-    private readonly Dictionary<ulong, TaskCompletionSource<(string Status, string Body)?>> _commands = [];
-
-    /// <summary>Its answer comes when it is done. Null: the visit is over.</summary>
-    public Task<(string Status, string Body)?> DebugCommandAsync(PlayerDebugCommand command, double value = 0, bool flag = false)
-    {
-        var number = ++s_commands;
-        var answer = new TaskCompletionSource<(string Status, string Body)?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _commands[number] = answer;
-        if (bale_player_debug_command(Id, number, (uint)command, value, flag ? 1 : 0) < 0)
-        {
-            _commands.Remove(number);
-            answer.SetResult(null);
-        }
-        return answer.Task;
-    }
-
-    /// <summary>The page passes on what the player answered.</summary>
-    public void DebugReplied(ulong number, string status, string body)
-    {
-        if (_commands.Remove(number, out var command)) command.TrySetResult((status, body));
-    }
-
-    /// <summary>There is nobody left to answer.</summary>
-    private void DebugOver()
-    {
-        foreach (var command in _commands.Values) command.TrySetResult(("409 Conflict", "no active player pipeline\n"));
-        _commands.Clear();
     }
 
     /// <returns>Null: there is none now.</returns>
@@ -198,7 +149,6 @@ public sealed unsafe partial class PlayerHost
     /// <summary>Takes all subtitles away.</summary>
     public int DebugClearSubtitles() => bale_player_debug_subtitles(Id, 0, null, 0, null, 0);
 
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_command(ulong player, ulong number, uint kind, double value, int flag);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_read(ulong player, uint what, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_do(ulong player, uint action, double value);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_pane(ulong player, byte* json, nuint length);

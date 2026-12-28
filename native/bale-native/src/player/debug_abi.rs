@@ -1,9 +1,6 @@
 //! The debug server's way into the player that is open. Only in test builds (`debug-probes`).
 
 use bale_app::player_face::PlayerFace;
-use bale_app::player_flow::debug::Command;
-use bale_app::player_flow::order::Event;
-use bale_app::player_flow::playback_control::Control;
 use bale_app::player_host::debug::Settings;
 use bale_app::player_host::debug_file::FileFacts;
 use serde::de::DeserializeOwned;
@@ -12,46 +9,7 @@ use super::super::app_abi::give;
 use super::super::{E_HANDLE, E_INVALIDARG, E_POINTER, OK, S_FALSE, text};
 use super::controls::FaceWork;
 use super::debug::Text;
-use super::{happen, visit, with};
-
-/// What `bale_player_debug_command` can say, with C#'s numbers (`PlayerDebugCommand`).
-fn command(kind: u32, value: f64, flag: bool) -> Option<Command> {
-    Some(match kind {
-        0 => Command::Control(Control::Play),
-        1 => Command::Control(Control::Pause),
-        2 => Command::Seek {
-            seconds: value,
-            pauses: flag,
-        },
-        3 => Command::PickAudio(value as i32),
-        4 => Command::PickCaptions(flag.then_some(value as u32)),
-        5 => Command::Fail,
-        6 => Command::Stall(value as i64),
-        7 => Command::Stop,
-        8 => Command::Control(Control::Toggle),
-        _ => return None,
-    })
-}
-
-/// A command, whose answer comes as `Ask::Reply` with this `number`. `flag`: a seek pauses, or closed captions are picked
-/// rather than switched off.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_debug_command(
-    player: u64,
-    number: u64,
-    kind: u32,
-    value: f64,
-    flag: i32,
-) -> i32 {
-    let Some(command) = command(kind, value, flag != 0) else {
-        return E_INVALIDARG;
-    };
-    if visit(player).is_none() {
-        return E_HANDLE;
-    }
-    happen(player, Event::Debug(number, command));
-    OK
-}
+use super::with;
 
 /// A [`Text`], for `bale_ui_free`. S_FALSE: there is none, or the player is at work.
 ///

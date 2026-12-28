@@ -6,6 +6,8 @@ pub mod host;
 mod injector;
 mod listener;
 pub mod notes;
+mod packet_library;
+mod playing;
 pub mod screen;
 mod ui_thread;
 
@@ -18,8 +20,11 @@ use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::history::{History, player_step};
 use bale_app::debug_server::keys::Input;
 use bale_app::debug_server::network_limits::NetworkLimits;
+use bale_app::debug_server::player_switches::PlayerSwitches;
 use bale_app::debug_server::request::Request;
 use bale_app::debug_server::screen::Screen;
+use bale_app::player_flow::debug::Hang;
+use bale_app::player_host::debug::Settings;
 use ui::win::{UiThread, ms_since_process_start};
 
 use self::host::Host;
@@ -28,15 +33,27 @@ use crate::app_log;
 /// What `navlog` tells.
 static HISTORY: History = History::new();
 static NETWORK_LIMITS: NetworkLimits = NetworkLimits::new();
+static SWITCHES: PlayerSwitches = PlayerSwitches::new();
 
 /// An entry for `navlog`: ids and names only. From any thread.
 pub fn note(kind: &str, detail: &str) {
     HISTORY.add(app_log::utc_now(), kind, detail);
 }
 
-/// `network-limits`, which every attempt goes by.
-pub fn network_limits() -> &'static NetworkLimits {
-    &NETWORK_LIMITS
+/// What is set here for an attempt that begins, beside what the page has said of the host's switches.
+pub fn complete(settings: &mut Settings) {
+    settings.ignores_limits = NETWORK_LIMITS.are_ignored();
+    SWITCHES.put_into(settings, || packet_library::packets().clone());
+}
+
+/// How the next film hangs, once.
+pub fn take_hang() -> Option<Hang> {
+    SWITCHES.take_hang()
+}
+
+/// Whether the next seek never lands, once.
+pub fn take_seek_hang() -> bool {
+    SWITCHES.take_seek_hang()
 }
 
 /// What the log is told of the player belongs in the history too.
@@ -62,6 +79,10 @@ pub fn start(host: Option<Host>) -> windows_core::Result<()> {
 }
 
 impl Around for Server {
+    fn log(&self, line: &str) {
+        app_log::info(line);
+    }
+
     fn log_since(&self, since: i64) -> (Vec<String>, i64) {
         app_log::log().since(since)
     }
@@ -89,6 +110,15 @@ impl Around for Server {
 
     fn network_limits(&self) -> &NetworkLimits {
         &NETWORK_LIMITS
+    }
+
+    fn switches(&self) -> &PlayerSwitches {
+        &SWITCHES
+    }
+
+    fn packet_library(&self) -> String {
+        let library = packet_library::packets();
+        format!("{} {}", packet_library::FILE, library.detail)
     }
 
     fn now_ms(&self) -> u64 {

@@ -1,12 +1,15 @@
 //! What the debug server is asked: a method, a path and the values behind it, from the first line of an HTTP request.
 
 use std::io::{ErrorKind, Read};
+use std::str::FromStr;
 
 use serde_json::{Map, Value, json};
 
 /// A longer request is taken for what has come of it.
 pub const LONGEST: usize = 16 * 1024;
 const END: &[u8] = b"\r\n\r\n";
+/// The most that a time in .NET holds, which the player's page once had: scripts are told of a slip as before.
+const LONGEST_SECONDS: f64 = 922_337_203_685.477_5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -132,6 +135,19 @@ impl Query {
     }
 }
 
+/// A number of digits alone.
+pub fn whole<T: FromStr>(text: &str) -> Option<T> {
+    let is_plain = text.bytes().all(|b| b.is_ascii_digit());
+    text.parse().ok().filter(|_| is_plain)
+}
+
+/// Seconds, with nothing but digits and a point.
+pub fn time(text: &str) -> Option<f64> {
+    let is_plain = text.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let seconds: f64 = text.parse().ok().filter(|_| is_plain)?;
+    (seconds <= LONGEST_SECONDS).then_some(seconds)
+}
+
 /// `%XX` as the UTF-8 it stands for. What isn't one stays as it is.
 fn unescaped(text: &str) -> String {
     let mut bytes = Vec::with_capacity(text.len());
@@ -238,5 +254,25 @@ mod tests {
             first_line(std::io::repeat(b'x')).unwrap(),
             "x".repeat(LONGEST)
         );
+    }
+
+    #[test]
+    fn a_number_is_digits_alone() {
+        assert_eq!(whole::<u32>("007"), Some(7));
+        for odd in ["", "-1", "+1", " 1", "1 ", "1.5", "4s", "99999999999"] {
+            assert_eq!(whole::<u32>(odd), None, "{odd}");
+        }
+    }
+
+    #[test]
+    fn a_time_is_plain_seconds() {
+        assert_eq!(
+            ["0", "12.5", ".5", "123"].map(time),
+            [0.0, 12.5, 0.5, 123.0].map(Some)
+        );
+        let long = "9999999999999999999999999999";
+        for odd in ["", ".", "-1", "NaN", "Infinity", "1e9", " 12", "12,5", long] {
+            assert_eq!(time(odd), None, "{odd}");
+        }
     }
 }

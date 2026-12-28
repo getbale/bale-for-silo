@@ -84,14 +84,7 @@ impl Attempt {
     }
 
     pub fn delivery(&self) -> DeliveryChoice {
-        let choice = self
-            .settings
-            .delivery
-            .clone()
-            .map(serde_json::Value::String);
-        choice
-            .and_then(|choice| serde_json::from_value(choice).ok())
-            .unwrap_or_default()
+        self.settings.delivery
     }
 
     pub fn ignores_limits(&self) -> bool {
@@ -156,7 +149,7 @@ impl Visit {
         // The page answers from inside the call (`bale_player_debug_settings`).
         self.host.ask(&Ask::DebugSettings);
         let mut settings = self.attempts.settings.borrow().clone();
-        settings.ignores_limits = debug_server::network_limits().are_ignored();
+        debug_server::complete(&mut settings);
         settings
     }
 

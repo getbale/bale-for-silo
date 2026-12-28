@@ -22,9 +22,6 @@ public sealed partial class PlayerPage
         {
             case "probe_file": _ = ProbeFileAsync(number, Film(ask)); break;
             case "debug_settings": _player!.DebugSet(DebugPlayerSettings.Read()); break;
-            case "take_hang": return DebugStartBudget.TakeHang() switch { "open" => 1, "ready" => 2, _ => 0 };
-            case "take_seek_hang": return DebugSeekWatchdog.TakeHang() ? 1 : 0;
-            case "reply": _player!.DebugReplied(ask.GetProperty("number").GetUInt64(), Text(ask, "status"), Text(ask, "body")); break;
             case "film_comes": _figures.FilmComes(); break;
             case "rav1g_comes": DebugRav1gLog.Reset(); break;
             case "picture_there": if (_picture?.Film == Film(ask)) _picture.DebugCount(ask.GetProperty("format").GetUInt32()); break;
@@ -95,7 +92,7 @@ public sealed partial class PlayerPage
 
     // ---- What the debug server reads
 
-    private string DebugRead(PlayerDebugText what, string without = "") => _player?.DebugRead(what) ?? without;
+    private string DebugRead(PlayerDebugText what) => _player?.DebugRead(what) ?? string.Empty;
 
     /// <summary>"true" or "false" for whether it is drawn, and then the text.</summary>
     private (bool IsDrawn, string Text) DebugDrawn(PlayerDebugText what)
@@ -110,47 +107,9 @@ public sealed partial class PlayerPage
     internal string DebugRustError => DebugDrawn(PlayerDebugText.Error) is var error
         ? DebugServer.DrawnLine("error", error.IsDrawn, error.Text) : string.Empty;
 
-
-    internal string DebugCaptions => DebugRead(PlayerDebugText.Captions);
-    internal string? DebugAudioTracks => _player?.DebugRead(PlayerDebugText.AudioTracks);
-    internal string DebugStartBudgetState => DebugRead(PlayerDebugText.StartBudget, "mount: none\n");
-    internal string DebugSeekWatchdogState => DebugRead(PlayerDebugText.SeekWatchdog, "seek: none\n");
-    internal string DebugBuffering => DebugRead(PlayerDebugText.Buffering);
     internal string DebugSubtitleStats => DebugRead(PlayerDebugText.Subtitles);
 
     // ---- What it has the player do
-
-    private async Task<(string Status, string Body)> DebugCommandAsync(PlayerDebugCommand command, double value = 0, bool flag = false,
-        string without = NoPipeline)
-    {
-        if (_player is null) return ("409 Conflict", without);
-        return await _player.DebugCommandAsync(command, value, flag) ?? ("409 Conflict", without);
-    }
-
-    internal Task<(string Status, string Body)> DebugSetPlaybackAsync(DebugPlaybackControl request) => DebugCommandAsync(request switch
-    {
-        DebugPlaybackControl.Play => PlayerDebugCommand.Play,
-        DebugPlaybackControl.Pause => PlayerDebugCommand.Pause,
-        _ => PlayerDebugCommand.Toggle,
-    });
-
-    internal Task<(string Status, string Body)> DebugSeekAsync(DebugPlaybackSeek request) =>
-        DebugCommandAsync(PlayerDebugCommand.Seek, request.Seconds, request.Pause);
-
-    internal Task<(string Status, string Body)> DebugPickAudioAsync(int ordinal) =>
-        DebugCommandAsync(PlayerDebugCommand.PickAudio, ordinal, without: "no active playback\n");
-
-    /// <param name="action">cc and cc1 are CC1, cc2 to cc4 the others; anything else is off.</param>
-    internal Task<(string Status, string Body)> DebugPickCaptionsAsync(string action)
-    {
-        var channel = action switch { "cc" or "cc1" => 1, "cc2" => 2, "cc3" => 3, "cc4" => 4, _ => 0 };
-        return DebugCommandAsync(PlayerDebugCommand.PickCaptions, channel, channel != 0);
-    }
-
-    internal Task<(string Status, string Body)> DebugFailPlaybackAsync() => DebugCommandAsync(PlayerDebugCommand.Fail);
-
-    internal Task<(string Status, string Body)> DebugBufferingStallAsync(double milliseconds) =>
-        DebugCommandAsync(PlayerDebugCommand.Stall, milliseconds);
 
     internal void DebugShowVersionNotice() => _player?.DebugDo(PlayerDebugAction.VersionNotice);
 

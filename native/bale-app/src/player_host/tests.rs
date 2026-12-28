@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+use bale_core::player_session::delivery_choice::DeliveryChoice;
+
 use super::debug::{Av1, Figures, Settings};
 use super::*;
 use crate::player_stats::debug_rows::DebugRow;
@@ -29,8 +31,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
         Ask::OpenError,
         Ask::CloseError,
         Ask::DebugSettings,
-        Ask::TakeHang,
-        Ask::TakeSeekHang,
         Ask::ShowHost { is_shown: true },
         Ask::LetHostFocus { takes_focus: true },
         Ask::FocusHost,
@@ -48,11 +48,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
         Ask::ReleaseIdleMemory,
         Ask::FinishSuspend,
         Ask::Over,
-        Ask::Reply {
-            number: 3,
-            status: "200 OK",
-            body: "done\n",
-        },
         Ask::FilmComes,
         Ask::Rav1gComes,
         Ask::PictureThere {
@@ -143,21 +138,17 @@ fn without_a_word_of_the_debug_servers_the_player_is_a_viewers() {
     let settings: Settings = serde_json::from_value(json!({})).unwrap();
     assert_eq!(settings.switches(), Default::default());
     assert!(settings.is_ffmpeg_on() && settings.claims.asks_rav1g());
-    assert!(settings.delivery.is_none() && !settings.ignores_limits);
+    assert!(settings.delivery == DeliveryChoice::Auto && !settings.ignores_limits);
 }
 
 #[test]
 fn the_debug_servers_switches_reach_the_flows() {
     let settings: Settings = serde_json::from_value(samples()["debug_settings"].clone()).unwrap();
     let switches = settings.switches();
-    assert_eq!(switches.start_budget_ms, 5000);
-    assert_eq!(switches.seek_watchdog_ms, 15_000);
     assert_eq!(switches.opens_near, Some(false));
     assert_eq!(switches.av1_claim, 1080);
     assert!(switches.pretends_hdr && switches.matches_frame_rate);
     assert!(!settings.is_ffmpeg_on() && settings.forces_ffmpeg);
-    assert_eq!(settings.packets.unwrap().functions, 4096);
-    assert_eq!(settings.delivery.as_deref(), Some("hls"));
     assert_eq!(settings.tuning.older_reader, Some(4));
     assert_eq!(
         settings.rav1g_trouble.as_deref(),

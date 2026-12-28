@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+#[cfg(feature = "debug-probes")]
+use bale_app::debug_server::player_switches::delivery_word;
 use bale_app::player_flow::debug::DEBUG_FILE;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number, StartQuestion, Started};
@@ -11,6 +13,8 @@ use bale_core::connection_speed;
 use bale_core::evidence::{Asked as AskedOfConsole, ClaimsOfConsole};
 use bale_core::home_layout::new_id;
 use bale_core::player_session::attempt::Asked;
+#[cfg(feature = "debug-probes")]
+use bale_core::player_session::delivery_choice::DeliveryChoice;
 use bale_core::player_session::error::SessionError;
 use bale_core::player_session::keeper::{HeadStart, Prepared};
 use bale_core::player_session::plays::{StartQuestion as PlayQuestion, Starting};
@@ -174,17 +178,14 @@ impl Visit {
 
     #[cfg(feature = "debug-probes")]
     fn log_debug_start(&self) {
-        let forced = self.attempts.with(|attempt| {
-            let delivery = attempt.settings.delivery.clone();
-            (
-                delivery.filter(|delivery| delivery != "auto"),
-                attempt.ignores_limits(),
-            )
-        });
+        let forced = self
+            .attempts
+            .with(|attempt| (attempt.delivery(), attempt.ignores_limits()));
         let Some((delivery, ignores_limits)) = forced else {
             return;
         };
-        if let Some(delivery) = delivery {
+        if delivery != DeliveryChoice::Auto {
+            let delivery = delivery_word(delivery);
             self.host
                 .write(&format!("player: delivery forced={delivery}"));
         }
