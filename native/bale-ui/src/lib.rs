@@ -67,3 +67,12 @@ pub mod toast;
 pub mod trueline;
 #[cfg(windows)]
 pub mod win;
+
+#[cfg(test)]
+mod drawn_tests;
+#[cfg(test)]
+mod font_tests;
+#[cfg(test)]
+mod source_constant_tests;
+#[cfg(test)]
+mod test_spec;
