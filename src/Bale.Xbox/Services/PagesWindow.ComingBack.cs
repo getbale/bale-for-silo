@@ -11,9 +11,9 @@ namespace Bale.Xbox.Services;
 /// Leaving Bale and coming back. What is due, and in which order, is Rust's (native/bale-app/src/coming_back.rs): this tells it what
 /// the system says and does what only the host can. UI thread, but for <see cref="OnResuming"/> and <see cref="IsAway"/>.
 /// </summary>
-internal static unsafe partial class PagesWindow
+internal static partial class PagesWindow
 {
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_system(byte* json, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_app_window_system(byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_is_away();
 
     /// <summary>What tells the system that it needn't wait any longer, for each time that it does.</summary>
@@ -49,7 +49,7 @@ internal static unsafe partial class PagesWindow
     }
 
     /// <summary>False: there is no window, and nothing comes of it.</summary>
-    private static bool TellSystem(byte[] said)
+    private static unsafe bool TellSystem(byte[] said)
     {
         try
         {

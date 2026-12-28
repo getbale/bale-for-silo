@@ -9,7 +9,7 @@ namespace Bale.Xbox.Services;
 /// What Windows says of the network, and when a film is there. When the connection to the server is read and tested is Rust's
 /// (native/bale-core/src/connection_speed.rs); the player's starts go by what it knows. Any thread.
 /// </summary>
-internal static unsafe partial class ConnectionSpeedService
+internal static partial class ConnectionSpeedService
 {
     private const string Library = "bale_native.dll";
     [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_window_network_changed();
