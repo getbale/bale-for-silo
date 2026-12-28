@@ -119,7 +119,7 @@ public sealed class PlayerFaceWiringTests
             "return PlayerLayer.Failed;", "ElementCompositionPreview.SetElementChildVisual(host, _faceContainer);", "return PlayerLayer.Open;");
         foreach (var action in new[] { "Pause(", "QueueSeekTo(", "StopAttemptAsync(", "RunPlaybackControlAsync(" })
             Assert.DoesNotContain(action, open);
-        Assert.Contains("new RustSurface(SubtitleLayer, playerError: message)", Read("PlayerPage.xaml.cs"));
+        Assert.Contains("new RustSurface(SubtitleLayer, message)", Read("PlayerPage.xaml.cs"));
     }
 
     /// <summary>The page has nothing but the film and the subtitles; the face's element comes over both.</summary>

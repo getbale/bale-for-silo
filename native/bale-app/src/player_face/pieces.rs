@@ -100,7 +100,6 @@ impl<'a> Label<'a> {
             lines: self.lines,
             centered: self.side == Side::Centre,
             right: self.side == Side::Right,
-            system_font: None,
             spacing: self.spacing as f32,
         }
     }

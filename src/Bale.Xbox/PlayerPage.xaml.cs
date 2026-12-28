@@ -745,7 +745,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         }
         if (!_active || _leaving || _suspended) return;
         // The independent Rust error surface remains available when player controls cannot open.
-        _rustError = new RustSurface(SubtitleLayer, playerError: message);
+        _rustError = new RustSurface(SubtitleLayer, message);
         _rustError.Show();
         Windows.UI.Xaml.Automation.AutomationProperties.SetName(this, message + " Retry");
         Focus(FocusState.Programmatic);
