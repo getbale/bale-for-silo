@@ -425,8 +425,8 @@ pub struct DeviceLists {
 pub struct FilteredDevice {
     pub video_codecs: Vec<String>,
     pub video_decode: Vec<usize>,
-    audio_decode_codecs: Vec<String>,
-    containers: Vec<String>,
+    pub audio_decode_codecs: Vec<String>,
+    pub containers: Vec<String>,
     drop_ffmpeg_executors: bool,
 }
 

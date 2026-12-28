@@ -4,6 +4,8 @@
 //! What only the mount itself knows is added while it opens ([`MediaOptions::draw_subtitles`],
 //! [`MediaOptions::hand_captions`], [`MediaOptions::read_packets`]).
 
+#[cfg(any(test, feature = "debug-probes"))]
+mod debug_route;
 mod overrides;
 mod picture;
 mod settings;
@@ -12,6 +14,8 @@ mod start;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(test, feature = "debug-probes"))]
+pub use debug_route::DebugFileRoute;
 pub use overrides::Overrides;
 pub use picture::{EngineTarget, Guard, StageGuard};
 pub use settings::{DecoderMode, MediaOptions, ReadAhead, Settings};

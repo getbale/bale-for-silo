@@ -10,6 +10,8 @@ use crate::software_decode::{
 };
 
 mod console;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod debug;
 pub use console::{
     Asked, ClaimsOfConsole, Decoders, Stage, VersionMatch, claims_of, version_match,
 };
@@ -57,7 +59,7 @@ pub struct Subtitles {
 /// JSON to null rather than to its C# initializer.
 #[derive(Serialize)]
 pub struct DeviceClaims {
-    containers: &'static [&'static str],
+    containers: Vec<&'static str>,
     video_codecs: Vec<&'static str>,
     audio_decode_codecs: Vec<&'static str>,
     audio_passthrough_codecs: [&'static str; 0],
@@ -94,7 +96,7 @@ const CONTAINERS: &[&str] = &[
 pub fn baseline() -> DeviceClaims {
     DeviceClaims {
         // AVI needs FFmpeg; see docs/player-plan.md.
-        containers: CONTAINERS,
+        containers: CONTAINERS.to_vec(),
         // VP9 joins only when the console's decoder probe reports it (for_hardware). A .webm file
         // needs no container claim: silo-server's detectContainer (internal/scanner/probe.go)
         // names Matroska and WebM both "mkv".
