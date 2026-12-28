@@ -1,4 +1,5 @@
-//! The UI Automation provider: how Narrator reads the page.
+//! The UI Automation provider: how Narrator reads what is drawn. Whoever draws it publishes a [`Tree`], and says what can be done
+//! with the things in it ([`Drawer`]).
 //!
 //! A provider holds an id and looks it up in the newest [`Tree`] for every answer, on whichever thread UI Automation
 //! asks; nothing here waits for the UI thread. A provider whose card is gone finds no node, and says so.
@@ -12,6 +13,7 @@
 
 use std::cell::OnceCell;
 use std::ffi::c_void;
+use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::UI::Core::CoreWindow;
@@ -21,22 +23,26 @@ use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
 use windows::Win32::System::Ole::{SafeArrayCreateVector, SafeArrayDestroy, SafeArrayPutElement};
-use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_BSTR, VT_I4};
+use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Accessibility::{
-    IInvokeProvider, IInvokeProvider_Impl, IRawElementProviderFragment,
+    Assertive, IInvokeProvider, IInvokeProvider_Impl, IRawElementProviderFragment,
     IRawElementProviderFragment_Impl, IRawElementProviderFragmentRoot,
     IRawElementProviderFragmentRoot_Impl, IRawElementProviderSimple,
-    IRawElementProviderSimple_Impl, IValueProvider, IValueProvider_Impl, NavigateDirection,
-    NavigateDirection_FirstChild, NavigateDirection_LastChild, NavigateDirection_NextSibling,
-    NavigateDirection_Parent, NavigateDirection_PreviousSibling, ProviderOptions,
+    IRawElementProviderSimple_Impl, ISelectionItemProvider, ISelectionItemProvider_Impl,
+    IValueProvider, IValueProvider_Impl, NavigateDirection, NavigateDirection_FirstChild,
+    NavigateDirection_LastChild, NavigateDirection_NextSibling, NavigateDirection_Parent,
+    NavigateDirection_PreviousSibling, Off, Polite, ProviderOptions,
     ProviderOptions_ServerSideProvider, UIA_AutomationFocusChangedEventId,
-    UIA_AutomationIdPropertyId, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
-    UIA_ControlTypePropertyId, UIA_E_ELEMENTNOTAVAILABLE, UIA_EVENT_ID, UIA_EditControlTypeId,
-    UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId, UIA_IsContentElementPropertyId,
-    UIA_IsControlElementPropertyId, UIA_IsEnabledPropertyId, UIA_IsKeyboardFocusablePropertyId,
-    UIA_IsPasswordPropertyId, UIA_ListControlTypeId, UIA_ListItemControlTypeId,
+    UIA_AutomationIdPropertyId, UIA_AutomationPropertyChangedEventId, UIA_ButtonControlTypeId,
+    UIA_CONTROLTYPE_ID, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId,
+    UIA_E_ELEMENTNOTAVAILABLE, UIA_E_ELEMENTNOTENABLED, UIA_EVENT_ID, UIA_EditControlTypeId,
+    UIA_GroupControlTypeId, UIA_HasKeyboardFocusPropertyId, UIA_InvokePatternId,
+    UIA_IsContentElementPropertyId, UIA_IsControlElementPropertyId, UIA_IsEnabledPropertyId,
+    UIA_IsKeyboardFocusablePropertyId, UIA_IsPasswordPropertyId, UIA_ListControlTypeId,
+    UIA_ListItemControlTypeId, UIA_LiveRegionChangedEventId, UIA_LiveSettingPropertyId,
     UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_PATTERN_ID, UIA_PROPERTY_ID,
-    UIA_PaneControlTypeId, UIA_TabItemControlTypeId, UIA_ToolBarControlTypeId, UIA_ValuePatternId,
+    UIA_PaneControlTypeId, UIA_SelectionItemPatternId, UIA_TabItemControlTypeId,
+    UIA_TextControlTypeId, UIA_ToolBarControlTypeId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
     UiaAppendRuntimeId, UiaRect,
 };
 use windows_core::{
@@ -44,13 +50,33 @@ use windows_core::{
     implement, s, w,
 };
 
-use super::home::{self, HomeView};
+#[cfg(feature = "debug-probes")]
+mod dump;
+#[cfg(feature = "debug-probes")]
+pub use dump::{Seen, dump};
+
 use super::system::UiThread;
-use crate::access::{Place, ROOT, Role, Step, Tree};
+use crate::access::{ROOT, Role, Step, Tree};
 use crate::log;
+
+/// Whoever draws what is read. Nothing of it is asked before something reads.
+#[derive(Clone, Copy)]
+pub struct Drawer {
+    /// Publishes the tree as it is now, and each one from now on. UI thread, as everything but the two questions.
+    pub publish: fn(),
+    /// Whether the focus can go to the thing with this id.
+    pub can_focus: fn(u32) -> bool,
+    /// Whether it can be pressed.
+    pub can_press: fn(u32) -> bool,
+    /// Moves the focus to it, and then presses it if asked to.
+    pub go_to: fn(u32, bool),
+    /// Replaces the text of a field.
+    pub set_text: fn(u32, &str),
+}
 
 /// What UI Automation's threads share with the UI thread.
 struct Shared {
+    drawer: Drawer,
     tree: Mutex<Tree>,
     ui: UiThread,
     root: OnceLock<Agile<IRawElementProviderFragmentRoot>>,
@@ -81,12 +107,12 @@ pub fn wanted() -> bool {
 }
 
 /// The page's provider, for the window's `AutomationProviderRequested`.
-pub fn provider(window: &CoreWindow, ui: &UiThread) -> Result<IInspectable> {
-    let shared = start(window, ui)?;
+pub fn provider(window: &CoreWindow, ui: &UiThread, drawer: Drawer) -> Result<IInspectable> {
+    let shared = start(window, ui, drawer)?;
     shared.root()?.cast()
 }
 
-fn start(window: &CoreWindow, ui: &UiThread) -> Result<Arc<Shared>> {
+fn start(window: &CoreWindow, ui: &UiThread, drawer: Drawer) -> Result<Arc<Shared>> {
     if let Some(shared) = shared() {
         return Ok(shared);
     }
@@ -98,6 +124,7 @@ fn start(window: &CoreWindow, ui: &UiThread) -> Result<Arc<Shared>> {
         log::write(&format!("no host provider: {error}"));
     }
     let shared = Arc::new(Shared {
+        drawer,
         tree: Mutex::default(),
         ui: ui.clone(),
         root: OnceLock::new(),
@@ -113,51 +140,76 @@ fn start(window: &CoreWindow, ui: &UiThread) -> Result<Arc<Shared>> {
     });
     // Ask for the functions now, so the log says early if one is missing.
     api();
-    home::with("narrator", |view| {
-        view.publish();
-        Ok(())
-    });
+    (drawer.publish)();
     Ok(shared)
+}
+
+/// What a screen reader hears of a change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The focus is on the thing with this id.
+    Focus(u32),
+    /// The text of a field is another one.
+    Text {
+        id: u32,
+        before: String,
+        after: String,
+    },
+    /// What says something by itself ([`Node::live`](crate::access::Node::live)) says this now.
+    Live(u32),
 }
 
 /// Replaces the tree, and tells UI Automation when focus is elsewhere.
 pub fn publish(tree: Tree) {
-    let Some(shared) = shared() else {
-        return;
-    };
     let focus = tree.focus;
-    let before = std::mem::replace(&mut *shared.tree(), tree);
-    if focus == before.focus {
-        return;
-    }
-    let Some(api) = api() else {
+    let Some(before) = replace(tree) else {
         return;
     };
-    // SAFETY: the functions are UI Automation's own, with its signatures; the provider lives through the call. The
-    // tree is not locked, so a provider asked from inside the call can answer.
-    let raised = unsafe {
-        if !(api.listening)().as_bool() {
-            return;
-        }
-        shared
-            .fragment(focus)
-            .and_then(|fragment| fragment.cast::<IRawElementProviderSimple>())
-            .and_then(|simple| (api.raise)(simple.as_raw(), UIA_AutomationFocusChangedEventId).ok())
-    };
-    if let Err(error) = raised {
-        log::write(&format!("focus event failed: {error}"));
+    if focus != before.focus {
+        tell(&[Event::Focus(focus)]);
     }
 }
 
+/// The tree from now on. Gives the one before; None: nobody reads.
+pub fn replace(tree: Tree) -> Option<Tree> {
+    Some(std::mem::replace(&mut *shared()?.tree(), tree))
+}
+
+/// Tells UI Automation what happened, in the tree as it is now.
+pub fn tell(events: &[Event]) {
+    let (Some(shared), Some(api)) = (shared(), api()) else {
+        return;
+    };
+    // SAFETY: UI Automation's own function, with its signature.
+    if events.is_empty() || !unsafe { (api.listening)() }.as_bool() {
+        return;
+    }
+    for event in events {
+        if let Err(error) = shared.raise(api, event) {
+            log::write(&format!("a Narrator event failed: {error}"));
+        }
+    }
+}
+
+type Raise = unsafe extern "system" fn(*mut c_void, UIA_EVENT_ID) -> HRESULT;
+/// The caller keeps both values, which go by reference on x64.
+type RaiseChanged = unsafe extern "system" fn(
+    *mut c_void,
+    UIA_PROPERTY_ID,
+    ManuallyDrop<VARIANT>,
+    ManuallyDrop<VARIANT>,
+) -> HRESULT;
+
 struct Api {
-    raise: unsafe extern "system" fn(*mut c_void, UIA_EVENT_ID) -> HRESULT,
+    raise: Raise,
+    raise_changed: Option<RaiseChanged>,
     listening: unsafe extern "system" fn() -> BOOL,
 }
 
 fn api() -> Option<&'static Api> {
     static API: OnceLock<Option<Api>> = OnceLock::new();
     API.get_or_init(|| {
-        // SAFETY: the library stays loaded, and the two names have these documented signatures.
+        // SAFETY: the library stays loaded, and the names have these documented signatures.
         unsafe {
             let library = LoadLibraryExW(
                 w!("uiautomationcore.dll"),
@@ -172,11 +224,13 @@ fn api() -> Option<&'static Api> {
                 log::write("UI Automation lacks a function: no focus events");
                 return None;
             };
+            let raise_changed =
+                GetProcAddress(library, s!("UiaRaiseAutomationPropertyChangedEvent"));
             Some(Api {
-                raise: std::mem::transmute::<
-                    unsafe extern "system" fn() -> isize,
-                    unsafe extern "system" fn(*mut c_void, UIA_EVENT_ID) -> HRESULT,
-                >(raise),
+                raise: std::mem::transmute::<unsafe extern "system" fn() -> isize, Raise>(raise),
+                raise_changed: raise_changed.map(|raise| {
+                    std::mem::transmute::<unsafe extern "system" fn() -> isize, RaiseChanged>(raise)
+                }),
                 listening: std::mem::transmute::<
                     unsafe extern "system" fn() -> isize,
                     unsafe extern "system" fn() -> BOOL,
@@ -192,12 +246,44 @@ fn gone() -> windows_core::Error {
     windows_core::Error::from_hresult(HRESULT(UIA_E_ELEMENTNOTAVAILABLE as i32))
 }
 
+/// A field that takes no text now.
+const UIA_E_ELEMENTNOTENABLED_ERROR: HRESULT = HRESULT(UIA_E_ELEMENTNOTENABLED as i32);
+
 /// No error, and nothing: a null pointer to the caller.
 fn nothing() -> windows_core::Error {
     windows_core::Error::empty()
 }
 
 impl Shared {
+    /// The tree is not locked, so a provider asked from inside the call can answer.
+    fn raise(self: &Arc<Self>, api: &Api, event: &Event) -> Result<()> {
+        let (id, kind) = match event {
+            Event::Focus(id) => (*id, UIA_AutomationFocusChangedEventId),
+            Event::Live(id) => (*id, UIA_LiveRegionChangedEventId),
+            Event::Text { id, .. } => (*id, UIA_AutomationPropertyChangedEventId),
+        };
+        let provider: IRawElementProviderSimple = self.fragment(id)?.cast()?;
+        if let Event::Text { before, after, .. } = event {
+            let Some(raise) = api.raise_changed else {
+                return Ok(());
+            };
+            let [before, after] = [before, after].map(|text| VARIANT::from(text.as_str()));
+            // SAFETY: UI Automation's own function, with its signature. The provider and both values live through the call: the
+            // copies are never dropped, and it keeps none of them.
+            return unsafe {
+                raise(
+                    provider.as_raw(),
+                    UIA_ValueValuePropertyId,
+                    ManuallyDrop::new(std::ptr::read(&raw const before)),
+                    ManuallyDrop::new(std::ptr::read(&raw const after)),
+                )
+            }
+            .ok();
+        }
+        // SAFETY: as above.
+        unsafe { (api.raise)(provider.as_raw(), kind) }.ok()
+    }
+
     fn tree(&self) -> MutexGuard<'_, Tree> {
         self.tree.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -234,7 +320,13 @@ impl Shared {
             UIA_IsEnabledPropertyId
             | UIA_IsControlElementPropertyId
             | UIA_IsContentElementPropertyId => VARIANT::from(true),
-            UIA_IsKeyboardFocusablePropertyId => VARIANT::from(Place::of(id).is_some()),
+            UIA_IsKeyboardFocusablePropertyId => VARIANT::from((self.drawer.can_focus)(id)),
+            UIA_ClassNamePropertyId if !node.class.is_empty() => VARIANT::from(node.class),
+            UIA_LiveSettingPropertyId => VARIANT::from(match node.live {
+                None => Off.0,
+                Some(false) => Polite.0,
+                Some(true) => Assertive.0,
+            }),
             UIA_HasKeyboardFocusPropertyId => VARIANT::from(tree.focus == id),
             UIA_IsPasswordPropertyId => VARIANT::from(node.password),
             _ => VARIANT::default(),
@@ -270,13 +362,13 @@ impl Shared {
         })
     }
 
-    /// Moves focus to a thing on the UI thread, and then presses it if asked to.
     fn go_to(&self, id: u32, press: bool) -> Result<()> {
         self.exists(id)?;
-        let place = Place::of(id).ok_or_else(nothing)?;
-        self.ui.post(move || {
-            home::with("narrator", |view| view.go_to(place, press));
-        });
+        if !(self.drawer.can_focus)(id) {
+            return Err(nothing());
+        }
+        let go_to = self.drawer.go_to;
+        self.ui.post(move || go_to(id, press));
         Ok(())
     }
 }
@@ -285,6 +377,8 @@ fn control_type(role: Role) -> UIA_CONTROLTYPE_ID {
     match role {
         Role::Page => UIA_PaneControlTypeId,
         Role::Bar => UIA_ToolBarControlTypeId,
+        Role::Group => UIA_GroupControlTypeId,
+        Role::Text => UIA_TextControlTypeId,
         Role::Button => UIA_ButtonControlTypeId,
         Role::List => UIA_ListControlTypeId,
         Role::Item => UIA_ListItemControlTypeId,
@@ -366,6 +460,7 @@ impl IRawElementProviderFragmentRoot_Impl for Root_Impl {
     IRawElementProviderSimple,
     IRawElementProviderFragment,
     IInvokeProvider,
+    ISelectionItemProvider,
     IValueProvider
 )]
 struct Element {
@@ -385,9 +480,12 @@ impl IRawElementProviderSimple_Impl for Element_Impl {
             .node(self.id)
             .map(|node| node.role)
             .ok_or_else(gone)?;
-        let pressable = Place::of(self.id).is_some() && role != Role::Edit;
+        let pressable = role != Role::Edit && (self.shared.drawer.can_press)(self.id);
         match pattern {
             UIA_InvokePatternId if pressable => Ok(self.to_interface::<IInvokeProvider>().into()),
+            UIA_SelectionItemPatternId if role == Role::Tab => {
+                Ok(self.to_interface::<ISelectionItemProvider>().into())
+            }
             UIA_ValuePatternId if role == Role::Edit => {
                 Ok(self.to_interface::<IValueProvider>().into())
             }
@@ -452,21 +550,46 @@ impl IInvokeProvider_Impl for Element_Impl {
     }
 }
 
+/// It says which tab is the current one. Another is picked with the keys.
+impl ISelectionItemProvider_Impl for Element_Impl {
+    fn Select(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn AddToSelection(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn RemoveFromSelection(&self) -> Result<()> {
+        Ok(())
+    }
+
+    fn IsSelected(&self) -> Result<BOOL> {
+        let tree = self.shared.tree();
+        let node = tree.node(self.id).ok_or_else(gone)?;
+        Ok(node.selected.into())
+    }
+
+    fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
+        let parent = self.shared.tree().step(self.id, Step::Parent);
+        self.shared.fragment(parent.ok_or_else(gone)?)?.cast()
+    }
+}
+
 impl IValueProvider_Impl for Element_Impl {
     fn SetValue(&self, value: &PCWSTR) -> Result<()> {
         self.shared.exists(self.id)?;
-        let Some(Place::Field(field)) = Place::of(self.id) else {
-            return Err(gone());
-        };
+        if self.IsReadOnly()?.as_bool() {
+            return Err(UIA_E_ELEMENTNOTENABLED_ERROR.into());
+        }
         let text = if value.is_null() {
             String::new()
         } else {
             // SAFETY: UI Automation passes a string that ends in a zero.
             unsafe { value.to_string() }.map_err(|_| nothing())?
         };
-        self.shared.ui.post(move || {
-            home::with("narrator", |view| view.set_field(field, &text));
-        });
+        let (set_text, id) = (self.shared.drawer.set_text, self.id);
+        self.shared.ui.post(move || set_text(id, &text));
         Ok(())
     }
 
@@ -480,99 +603,8 @@ impl IValueProvider_Impl for Element_Impl {
     }
 
     fn IsReadOnly(&self) -> Result<BOOL> {
-        self.shared.exists(self.id).map(|()| false.into())
-    }
-}
-
-/// What the provider says about one thing.
-#[derive(Clone, Debug)]
-pub struct Seen {
-    pub depth: usize,
-    pub control_type: i32,
-    pub name: String,
-    pub focused: bool,
-    pub focusable: bool,
-    pub password: bool,
-    /// The Value pattern's answer, if there is the pattern.
-    pub value: Option<std::result::Result<String, String>>,
-    pub invokable: bool,
-    pub frame: [f64; 4],
-}
-
-/// The tree as the provider's own interfaces tell it, and what a provider for nothing answers.
-pub fn dump(ui: &UiThread) -> Result<(Vec<Seen>, i32)> {
-    let shared = start(&CoreWindow::GetForCurrentThread()?, ui)?;
-    home::with("narrator", |view: &mut HomeView| {
-        view.publish();
-        Ok(())
-    });
-    let root = shared.root()?;
-    let mut seen = Vec::new();
-    let mut waiting = vec![(0, root.cast::<IRawElementProviderFragment>()?)];
-    while let Some((depth, fragment)) = waiting.pop() {
-        seen.push(look(depth, &fragment)?);
-        // SAFETY: calls on this module's own live providers.
-        unsafe {
-            // Siblings go under the children on the stack, so the list comes out in reading order.
-            if depth > 0
-                && let Ok(next) = fragment.Navigate(NavigateDirection_NextSibling)
-            {
-                waiting.push((depth, next));
-            }
-            if let Ok(child) = fragment.Navigate(NavigateDirection_FirstChild) {
-                waiting.push((depth + 1, child));
-            }
-        }
-    }
-    let none = shared.fragment(u32::MAX)?;
-    // SAFETY: as above.
-    let answer = unsafe { none.BoundingRectangle() };
-    Ok((seen, answer.err().map_or(0, |error| error.code().0)))
-}
-
-fn look(depth: usize, fragment: &IRawElementProviderFragment) -> Result<Seen> {
-    let simple: IRawElementProviderSimple = fragment.cast()?;
-    // SAFETY: calls on this module's own live providers; each variant is read as the type it says it holds.
-    unsafe {
-        let get = |property| simple.GetPropertyValue(property);
-        let flag = |property| -> Result<bool> {
-            let variant = get(property)?;
-            let inner = &variant.Anonymous.Anonymous;
-            Ok(inner.vt == VT_BOOL && inner.Anonymous.boolVal.as_bool())
-        };
-        let name = get(UIA_NamePropertyId)?;
-        let inner = &name.Anonymous.Anonymous;
-        let name = if inner.vt == VT_BSTR {
-            inner.Anonymous.bstrVal.to_string()
-        } else {
-            String::new()
-        };
-        let kind = get(UIA_ControlTypePropertyId)?;
-        let inner = &kind.Anonymous.Anonymous;
-        let control_type = if inner.vt == VT_I4 {
-            inner.Anonymous.lVal
-        } else {
-            0
-        };
-        let value = simple
-            .GetPatternProvider(UIA_ValuePatternId)
-            .and_then(|pattern| pattern.cast::<IValueProvider>())
-            .ok()
-            .map(|pattern| match pattern.Value() {
-                Ok(value) => Ok(value.to_string()),
-                Err(error) => Err(error.to_string()),
-            });
-        let frame = fragment.BoundingRectangle()?;
-        Ok(Seen {
-            depth,
-            control_type,
-            name,
-            focused: flag(UIA_HasKeyboardFocusPropertyId)?,
-            focusable: flag(UIA_IsKeyboardFocusablePropertyId)?,
-            password: flag(UIA_IsPasswordPropertyId)?,
-            value,
-            invokable: simple.GetPatternProvider(UIA_InvokePatternId).is_ok(),
-            frame: [frame.left, frame.top, frame.width, frame.height],
-        })
+        let tree = self.shared.tree();
+        let node = tree.node(self.id).ok_or_else(gone)?;
+        Ok(node.read_only.into())
     }
 }

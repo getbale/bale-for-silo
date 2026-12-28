@@ -54,6 +54,10 @@ pub fn result_id(index: usize) -> u32 {
 pub enum Role {
     Page,
     Bar,
+    /// Things that belong together, without a role of their own.
+    Group,
+    /// Only to be read.
+    Text,
     Button,
     List,
     Item,
@@ -93,6 +97,12 @@ pub struct Node {
     pub password: bool,
     /// The tab whose page is on screen.
     pub selected: bool,
+    /// An edit field that takes no text now.
+    pub read_only: bool,
+    /// What it says changes by itself: read at once (true), or when there is nothing else to say.
+    pub live: Option<bool>,
+    /// What it is called among those who made the screen reader; empty when nobody asks.
+    pub class: &'static str,
 }
 
 impl Node {
@@ -107,6 +117,9 @@ impl Node {
             value: String::new(),
             password: false,
             selected: false,
+            read_only: false,
+            live: None,
+            class: "",
         }
     }
 }

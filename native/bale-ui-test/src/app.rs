@@ -160,7 +160,11 @@ impl IFrameworkView_Impl for View_Impl {
         window.AutomationProviderRequested(&TypedEventHandler::new(
             move |window: Ref<CoreWindow>, args: Ref<AutomationProviderRequestedEventArgs>| {
                 let args = args.ok()?;
-                args.SetAutomationProvider(&narrator::provider(window.ok()?, &ui)?)?;
+                args.SetAutomationProvider(&narrator::provider(
+                    window.ok()?,
+                    &ui,
+                    home::NARRATOR,
+                )?)?;
                 args.SetHandled(true)
             },
         ))?;
