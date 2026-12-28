@@ -65,6 +65,21 @@ public sealed unsafe class PlaybackFrameRecordProcessor
     public void ResetLateFrameTrace() => BaleCoreMeters.bale_core_frames_reset_trace(_handle);
 }
 
+/// <summary>
+/// Decoded video sample delivery, not rendering. A late frame has a presentation timestamp behind the player clock when
+/// delivered. Display cadence and actual renderer drops are not measured.
+/// </summary>
+/// <param name="DeliveredAheadSeconds">Last delivered sample end minus the clock, not a renderer queue depth.</param>
+/// <param name="TotalFramesDelivered">Observed video samples, including preroll/non-playing delivery, excluding seeks.</param>
+/// <param name="MinDeliveredAheadSeconds">Optional minimum horizon at delivery, with the same exclusions as late frames.</param>
+/// <param name="MedianDeliveredAheadSeconds">Optional median horizon at delivery, not a renderer queue depth.</param>
+public sealed record PlaybackFrameDeliverySnapshot(long LateFrames, int RecentLateFrames, double? DeliveredAheadSeconds,
+    long TotalFramesDelivered = 0, double? MinDeliveredAheadSeconds = null, double? MedianDeliveredAheadSeconds = null)
+{
+    private const double RecentWindowSeconds = 10;
+    public double RecentLateFramesPerSecond => RecentLateFrames / RecentWindowSeconds;
+}
+
 /// <param name="Kind">1 = video sample, 2 = Starting, 3 = seeking on, 4 = seeking off.</param>
 /// <param name="Flags">Bit 0 = playing, bit 1 = discontinuous, bit 2 = no player clock (an engine observer before
 /// its clock was attached: Position 0, never playing).</param>

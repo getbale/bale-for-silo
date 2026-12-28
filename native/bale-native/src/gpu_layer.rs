@@ -2,7 +2,7 @@
 //! functions come in tables, so that a console without them only plays without subtitles, and the tests can bring their own.
 //! A failure is logged with fixed words and a number, never with a text, a font's name or an address.
 
-use std::ffi::{CStr, c_void};
+use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -32,22 +32,24 @@ macro_rules! functions {
         impl $name {
             /// Every function with what it takes and answers, for the comparison with bale_gpu.dll's own.
             #[cfg(test)]
-            const SIGNATURES: &[(&str, &[&str], &str)] =
+            pub(crate) const SIGNATURES: &[(&str, &[&str], &str)] =
                 &[$((stringify!($function), &[$(stringify!($argument)),*], stringify!($($answer)?)),)*];
 
             /// None when `export` doesn't know one of them.
             ///
             /// # Safety
             /// What `export` gives for a name is bale_gpu.dll's function of that name.
-            pub unsafe fn find(export: impl Fn(&CStr) -> Option<Export>) -> Option<Self> {
+            pub unsafe fn find(
+                export: impl Fn(&std::ffi::CStr) -> Option<$crate::gpu_layer::Export>,
+            ) -> Option<Self> {
                 Some(Self {
                     $($function: {
                         let name = concat!(stringify!($function), "\0");
-                        let found = export(CStr::from_bytes_with_nul(name.as_bytes()).ok()?)?;
+                        let found = export(std::ffi::CStr::from_bytes_with_nul(name.as_bytes()).ok()?)?;
                         // SAFETY: the caller's promise; the signatures are those of native/bale-gpu/src/lib.rs, which a
                         // test compares.
                         unsafe {
-                            std::mem::transmute::<Export, unsafe extern "C" fn($($argument),*) $(-> $answer)?>(found)
+                            std::mem::transmute::<$crate::gpu_layer::Export, unsafe extern "C" fn($($argument),*) $(-> $answer)?>(found)
                         }
                     },)*
                 })
@@ -55,6 +57,7 @@ macro_rules! functions {
         }
     };
 }
+pub(crate) use functions;
 
 /// A function of a library before it is known what it takes.
 pub type Export = unsafe extern "system" fn() -> isize;

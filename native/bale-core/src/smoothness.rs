@@ -1,53 +1,33 @@
 //! Playback smoothness meter (owner, 2026-11-22): renderer drops plus frames lost while the clock
 //! waits for data.
 //!
-//! Ported from `src/Bale.Core/Playback/PlaybackSmoothnessMeter.cs` (docs/rust-port.md, slice 15).
+//! The film feeds it and the player's page in C# reads it (`abi_meters.rs`; docs/rust-port.md, slice 15).
 
 use std::collections::VecDeque;
 
 use crate::dotnet::{dotnet_max, dotnet_min};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
 pub enum SmoothnessEvent {
-    Play = 0,
-    Playing = 1,
-    Waiting = 2,
-    BufferingStarted = 3,
-    BufferingEnded = 4,
-    Pause = 5,
-    Seeking = 6,
-    Seeked = 7,
-    Ended = 8,
+    Play,
+    Playing,
+    Waiting,
+    BufferingStarted,
+    BufferingEnded,
+    Pause,
+    Seeking,
+    Seeked,
+    Ended,
 }
 
-impl SmoothnessEvent {
-    pub fn from_i32(value: i32) -> Option<Self> {
-        match value {
-            0 => Some(Self::Play),
-            1 => Some(Self::Playing),
-            2 => Some(Self::Waiting),
-            3 => Some(Self::BufferingStarted),
-            4 => Some(Self::BufferingEnded),
-            5 => Some(Self::Pause),
-            6 => Some(Self::Seeking),
-            7 => Some(Self::Seeked),
-            8 => Some(Self::Ended),
-            _ => None,
-        }
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct NativePlaybackStall {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlaybackStall {
     pub start_seconds: f64,
     pub end_seconds: f64,
-    pub network: u8,
-    pub _pad: [u8; 7],
+    pub network: bool,
 }
 
-impl NativePlaybackStall {
+impl PlaybackStall {
     fn duration_seconds(self) -> f64 {
         self.end_seconds - self.start_seconds
     }
@@ -76,7 +56,7 @@ pub struct NativeSmoothnessSnapshot {
 
 #[derive(Debug, Default)]
 pub struct SmoothnessMeter {
-    recent: VecDeque<NativePlaybackStall>,
+    recent: VecDeque<PlaybackStall>,
     started: bool,
     paused: bool,
     seeking: bool,
@@ -104,7 +84,7 @@ impl SmoothnessMeter {
         Self::default()
     }
 
-    pub fn begin_mount(&mut self, seconds: f64) -> Option<NativePlaybackStall> {
+    pub fn begin_mount(&mut self, seconds: f64) -> Option<PlaybackStall> {
         self.advance(seconds);
         let closed = self.close_stall();
         self.started = false;
@@ -122,7 +102,7 @@ impl SmoothnessMeter {
         kind: SmoothnessEvent,
         seconds: f64,
         network: bool,
-    ) -> Option<NativePlaybackStall> {
+    ) -> Option<PlaybackStall> {
         if self.ended {
             return None;
         }
@@ -317,15 +297,14 @@ impl SmoothnessMeter {
         self.prune(now);
     }
 
-    fn close_stall(&mut self) -> Option<NativePlaybackStall> {
+    fn close_stall(&mut self) -> Option<PlaybackStall> {
         if !self.waiting {
             return None;
         }
-        let stall = NativePlaybackStall {
+        let stall = PlaybackStall {
             start_seconds: self.stall_start,
             end_seconds: self.time,
-            network: u8::from(self.network),
-            _pad: [0; 7],
+            network: self.network,
         };
         self.waiting = false;
         let duration = stall.duration_seconds();
@@ -355,7 +334,6 @@ mod tests {
 
     #[test]
     fn struct_sizes_match_layout() {
-        assert_eq!(std::mem::size_of::<NativePlaybackStall>(), 24);
         assert_eq!(std::mem::size_of::<NativeSmoothnessSnapshot>(), 112);
     }
 
@@ -372,7 +350,7 @@ mod tests {
         let closed = meter.observe(SmoothnessEvent::Playing, 1.5, false).unwrap();
         assert_eq!(closed.start_seconds, 1.0);
         assert_eq!(closed.end_seconds, 1.5);
-        assert_eq!(closed.network, 1);
+        assert!(closed.network);
 
         meter.observe_dropped(4);
         let snap = meter.read(2.0, Some(60.0));

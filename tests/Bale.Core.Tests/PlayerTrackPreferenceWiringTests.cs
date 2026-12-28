@@ -87,8 +87,7 @@ public class PlayerTrackPreferenceWiringTests
     [Fact]
     public void APlanThatOpensSavesThePicksItPlaysAndANewAttemptForgetsThem()
     {
-        var media = Read("PlayerPage.Media.cs.txt");
-        var opened = Section(media, "private void OnMediaOpened(", "// Also the in-player audio picker's local switch");
+        var opened = Section(Read("xbox-src/PlayerPage.FilmNews.cs"), "private void FilmOpened(", "private void FilmBroke(");
         // A mount whose embedded subtitle cannot be drawn replans first; it never counts as playing the pick.
         InOrder(opened, "if (_subtitles.Opened(media.Number, attempt.Replanned))", "AskForAnotherSubtitle(attempt, media);", "return;",
             "media.Opened = true;\n            Log.Info(\"player: opened\");", "SaveTrackPicks(attempt);", "media.Opening.TrySetResult(true);");

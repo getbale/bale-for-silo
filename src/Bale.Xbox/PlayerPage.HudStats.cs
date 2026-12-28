@@ -1,4 +1,4 @@
-using System.Globalization;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
@@ -18,13 +18,12 @@ public sealed partial class PlayerPage
         // The title's files name a version swap in the Diagnostics rows.
         var stats = attempt is { Plan: { } plan } ? PlaybackStats.FromPlan(plan, isHls, attempt.Request.Detail.Files) : new PlaybackStats();
         // Name the backend once the mount has its route (Bale's engine for the FFmpeg route, from the start, not after the
-        // first refresh). Before that nothing is decided: guessing Windows MediaPlayer, or the plan's Native Direct/HLS,
+        // first refresh). Before that nothing is decided: guessing Windows' reader, or the plan's Native Direct/HLS,
         // showed the wrong engine for a moment as every video started.
         if (attempt?.Media?.Route is not { } route) return stats with { BackendDisplayName = null, BackendRoute = null };
-        // Bale's engine names its own route (ReadFfmpegStats) once its source exists; the plan's guess is MediaPlayer's.
-        return route.UseFfmpeg
-            ? stats with { BackendDisplayName = "Bale Engine", BackendRoute = null }
-            : stats with { BackendDisplayName = "Windows MediaPlayer" };
+        // Bale's engine plays every film. With Bale's own reader the route is named once the source exists (ReadFilmStats);
+        // the plan's is the one through Windows' reader.
+        return stats with { BackendDisplayName = "Bale Engine", BackendRoute = route.UseFfmpeg ? null : stats.BackendRoute };
     }
 
     /// <summary>
@@ -37,21 +36,15 @@ public sealed partial class PlayerPage
         var bandwidth = sampleBandwidth ? null : _hudStats.EstimatedBandwidthBps;
         if (attempt.Media is { } media)
         {
-            if (media.FfmpegSource is not null)
-                stats = ReadFfmpegStats(stats, media);
-            else if (media is { Opened: true, Item: { } item })
-            {
-                stats = ReadVideoStats(stats, item, attempt.Plan, media.Transport.IsHls);
-                stats = ReadAudioStats(stats, item);
-            }
+            media.Figures = media.Film.Figures();
+            if (media.HasSource) stats = ReadFilmStats(stats, media, media.Figures!);
             if (sampleBandwidth)
             {
                 try
                 {
-                    if (media.Stream is { } stream)
-                        bandwidth = media.Throughput.Sample(stream.DownloadedBytes, stream.DownloadTime);
-                    else if (media.Progressive is { } progressive)
-                        bandwidth = media.Throughput.Sample(progressive.DownloadedBytes, progressive.DownloadTime);
+                    var (file, forward) = media.Film.Reads();
+                    if (file is not null) bandwidth = media.Throughput.Sample(file.DownloadedBytes, file.DownloadTime);
+                    else if (forward is not null) bandwidth = media.Throughput.Sample(forward.DownloadedBytes, forward.DownloadTime);
                 }
                 catch (Exception ex) { LogFailure("stats bandwidth", ex); }
             }
@@ -64,8 +57,8 @@ public sealed partial class PlayerPage
             if (media.Player is { } player)
             {
                 var smoothness = player.ReadSmoothness(stats.FrameRate);
-                // The engine's own drop count. MediaPlayer does not measure drops (docs/playback/diagnostics.md).
-                stats = stats with { Smoothness = smoothness, DroppedFrames = player is EngineBackend ? (long)smoothness.DroppedFrames : null };
+                // The engine's own drop count.
+                stats = stats with { Smoothness = smoothness, DroppedFrames = (long)smoothness.DroppedFrames };
             }
         }
         // Smoothness keeps renderer drops and waiting-time equivalents separate; audio underruns stay unknown.
@@ -87,80 +80,34 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// The FFmpeg rows come from the mount's stream snapshot, never the wrapper: CurrentVideoStream/CurrentAudioStream
-    /// take its source lock, which the sample thread may hold while it waits on a decoder (rav1g froze the UI thread
-    /// there, 2026-11-18). Each refresh asks for a fresh read on the thread pool and shows the last completed one.
+    /// The FFmpeg rows, as the film's own thread read them last (native/bale-native/src/film/figures.rs): the wrapper's streams
+    /// take its source lock, which its sample thread may hold while it waits on a decoder.
     /// </summary>
-    private static PlaybackStats ReadFfmpegStats(PlaybackStats stats, Mount media)
+    private static PlaybackStats ReadFilmStats(PlaybackStats stats, Mount media, FilmFigures figures)
     {
         stats = stats with
         {
             BackendDisplayName = "Bale Engine",
-            BackendRoute = media.Progressive is null ? "Bale Direct" : media.Transport.IsHls ? "Bale HLS" : "Bale Progressive",
+            BackendRoute = !media.IsForwardOnly ? "Bale Direct" : media.Transport.IsHls ? "Bale HLS" : "Bale Progressive",
         };
-        // Only a debug switch opens one (PlayerPage.PacketSource.cs).
-        if (media.Progressive is PacketSourceStream packets) stats = stats with { BackendRoute = $"Bale HLS packets ({packets.State})" };
-        if (media.FfmpegStreams is not { } streams) return stats;
-        if (media.Opened) streams.RequestRefresh();
-        if (streams.Value?.Video is { } video)
+        // Only a debug switch has a library hand over the packets (PlayerPage.PacketSource.cs).
+        if (figures.Packets is { } packets) stats = stats with { BackendRoute = $"Bale HLS packets ({packets})" };
+        if (figures.Video is { } video)
             stats = stats with
             {
-                VideoCodec = PlaybackStats.CompactValue(video.CodecName, 80),
-                VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute),
-                Resolution = video.PixelWidth > 0 && video.PixelHeight > 0
-                    ? PlaybackStats.Dimensions(video.PixelWidth, video.PixelHeight) : null,
+                VideoCodec = PlaybackStats.CompactValue(video.Codec, 80),
+                VideoDecoderName = video.Decoder,
+                Resolution = video.Width > 0 && video.Height > 0 ? PlaybackStats.Dimensions(video.Width, video.Height) : null,
                 FrameRate = video.FramesPerSecond > 0 && double.IsFinite(video.FramesPerSecond)
                     ? video.FramesPerSecond : stats.FrameRate,
             };
-        if (streams.Value?.Audio is { } audio)
+        if (figures.Audio is { } audio)
             stats = stats with
             {
-                AudioCodec = PlaybackStats.CompactValue(audio.CodecName, 80),
-                AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder, media.VorbisDecoder, media.AlacDecoder, media.Mp2Decoder, media.PcmDecoder),
+                AudioCodec = PlaybackStats.CompactValue(audio.Codec, 80),
+                AudioDecoderName = audio.Decoder,
                 AudioChannelCount = audio.Channels,
             };
-        return stats;
-    }
-
-    private static PlaybackStats ReadVideoStats(PlaybackStats stats, MediaPlaybackItem item, PlaybackPlan? plan, bool isHls)
-    {
-        try
-        {
-            var index = item.VideoTracks.SelectedIndex;
-            if (index < 0 || index >= item.VideoTracks.Count) return stats;
-            var track = item.VideoTracks[index];
-            var format = track.GetEncodingProperties();
-            stats = stats with
-            {
-                VideoCodec = format.Subtype,
-                Resolution = format.Width > 0 && format.Height > 0
-                    ? PlaybackStats.Dimensions((int)format.Width, (int)format.Height) : null,
-                FrameRate = PlaybackStats.ResolveFrameRate(plan, isHls,
-                    format.FrameRate.Numerator > 0 && format.FrameRate.Denominator > 0
-                        ? (double)format.FrameRate.Numerator / format.FrameRate.Denominator : null),
-            };
-            stats = stats with { VideoDecoderName = $"Media Foundation ({track.SupportInfo.DecoderStatus})" };
-        }
-        catch (Exception ex) { LogFailure("stats video", ex); }
-        return stats;
-    }
-
-    private static PlaybackStats ReadAudioStats(PlaybackStats stats, MediaPlaybackItem item)
-    {
-        try
-        {
-            var index = item.AudioTracks.SelectedIndex;
-            if (index < 0 || index >= item.AudioTracks.Count) return stats;
-            var track = item.AudioTracks[index];
-            var format = track.GetEncodingProperties();
-            stats = stats with
-            {
-                AudioCodec = format.Subtype,
-                AudioChannelCount = format.ChannelCount,
-            };
-            stats = stats with { AudioDecoderName = $"Media Foundation ({track.SupportInfo.DecoderStatus})" };
-        }
-        catch (Exception ex) { LogFailure("stats audio", ex); }
         return stats;
     }
 }

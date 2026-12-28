@@ -4,21 +4,6 @@ using Bale.Core.Native;
 
 namespace Bale.Core.Playback;
 
-/// <summary>
-/// The delivered file's facts for the rav1g switch: depth from the plan, colour (Media Foundation's
-/// values for the container's description) and frame rate from its catalog track; null where unknown.
-/// </summary>
-public sealed record Av1SourceFacts(long? BitDepth, uint? Primaries, uint? Transfer, uint? Matrix, double? FrameRate);
-
-/// <summary>
-/// What a mount sets for rav1g; <see cref="Rav1g"/> false is the dav1d D3D11 CPU route.
-/// <see cref="DecodeAheadFrames"/> is <c>bale_decode_ahead_frames</c> on the rav1g route (null: the software default).
-/// <see cref="DownscaleStage"/>: rav1g's display pass (or the fork's stage) scales this SDR source down to the display, a
-/// stage for EngineOutputPolicy's depth like the console downscale (route.rs keeps AV1 off that one).
-/// </summary>
-public sealed record Rav1gRouteDecision(bool Rav1g, int? BufferMs, int? OutputWidth, int? OutputHeight, bool ToneMap,
-    Av1SourceFacts Source, int? DecodeAheadFrames = null, int? OutputTextures = null, bool DownscaleStage = false);
-
 /// <summary>One of the fork's fixed "Bale rav1g:" log lines: loaded, active, fallback, failed, output, destroyed or other.</summary>
 public sealed record Rav1gLogEvent(string Kind, string Detail);
 
@@ -58,31 +43,6 @@ public static class Rav1gPolicy
 
     /// <summary>The fork's log prefix for rav1g lines.</summary>
     public const string LogPrefix = "Bale rav1g: ";
-
-    /// <summary>
-    /// Whether this mount takes rav1g (the attempt's decoder, a usable rav1g.dll, a software AV1 route, not withdrawn by
-    /// an earlier failure) and what it sets: BufferTime (250 ms at every resolution), 8 decode-ahead frames, the
-    /// player-side texture cap (frames in 250 ms + 4 in flight + 2, by frame rate; none when unknown), the display size
-    /// for SDR larger than the display, and the tone map on a known SDR display.
-    /// </summary>
-    /// <param name="selected">The attempt's AV1 decoder: rav1g in release builds, the captured debug switch otherwise.</param>
-    /// <param name="libraryUsable">rav1g.dll is usable (<see cref="Library"/>); false keeps dav1d.</param>
-    public static Rav1gRouteDecision Route(string selected, PlaybackRouteDecision route, PlaybackPlan plan,
-        TitleFiles? files, (int Width, int Height)? display, bool sdrDisplay, bool withdrawn, bool libraryUsable) =>
-        (files ?? TitleFiles.None).Ask("av1_decoder.route", writer =>
-        {
-            writer.WriteString("selected", selected);
-            writer.WriteBoolean("library_usable", libraryUsable);
-            writer.WriteBoolean("software_video", route.SoftwareVideo);
-            writer.Text("video_codec", route.VideoCodec);
-            writer.Number("video_width", route.VideoWidth);
-            writer.Number("video_height", route.VideoHeight);
-            writer.WriteNumber("display_width", display?.Width ?? 0);
-            writer.WriteNumber("display_height", display?.Height ?? 0);
-            writer.WriteBoolean("sdr_display", sdrDisplay);
-            writer.WriteBoolean("withdrawn", withdrawn);
-            writer.Server("plan", plan);
-        }, BaleCoreJson.Default.Rav1gRouteDecision);
 
     /// <summary>
     /// A failed rav1g mount at a known height of at most 1080 remounts once on dav1d (no server replan), like the

@@ -8,6 +8,8 @@ historical; use them only for intent.
 
 ## Engine
 
+History: the renderer is `IMFMediaEngine` alone now ("Engine player becomes the main path"); this is how it began.
+
 The renderer is Windows' `MediaPlayer` + `MediaPlayerElement`. Ordinary direct playback uses
 `MediaSource.CreateFromStream` and registered system decoders. Production FFmpegInteropX is the
 fallback for allowlisted AV1 video or selected audio that needs bundled decoding; HLS always uses
@@ -110,7 +112,7 @@ Current production capability claims (`ConsoleEvidence.ForHardware` over the dec
 | Progressive remux | `mp4` only; the original's video codecs (since 2026-11-16: also VP9, VC-1, MPEG-2, MPEG-4 Part 2, each console-verified on 0.1.554); AAC, AC-3, E-AC-3, MP3, FLAC, Opus, ALAC; `progressive_range_refusal_v1` | Forward-only fMP4 through FFmpeg's non-seekable input; every seek reanchors. TrueHD/DTS/PCM are converted to AAC by the server. Verified on the console (0.1.518), subtitles included |
 | Subtitles | Own overlay: text sidecars (ASS/SSA, SubRip, WebVTT); PGS/DVD/DVB images from direct MKV; lossless PGS `.sup` windows on HLS/progressive | Original keeps `native_embedded` (`embedded_subtitles_v1`). Packaged deliveries claim `embedded_bitmap` for server-extracted PGS; DVD/DVB still require burn-in there. Since 9d58e0f (0.1.555) direct MKV PGS also draws from the track's `.sup` windows, not the demuxer: after a seek the demuxer starts at a video keyframe and missed a cue that began earlier (blank up to ~4 s, reproduced and fixed on the console). DVD/DVB stay on the demuxer |
 
-`PlaybackRoutePolicy.Decide` selects the pipeline separately for every mount. `original_http`
+`route::decide` (bale-core `route.rs`, asked by `film_opening`) selects the pipeline separately for every mount. `original_http`
 uses FFmpeg for Matroska/AVI, AV1, MPEG-4 Part 2, VP9/VC-1/MPEG-2, or the **selected** fallback audio codec;
 `server_remux_progressive` always uses FFmpeg's non-seekable input (see "Progressive remux"). AV1 and MPEG-4 set
 `Video.VideoDecoderMode = ForceFFmpegSoftwareDecoder`; the other FFmpeg routes set
@@ -196,7 +198,7 @@ rav1g's 2160p60 at 40 Mbps where rav1g.dll is usable (see "rav1g"); debug `av1-d
 1080p60 and log why once per attempt.
 
 **GPU film grain: owner decision, 2026-11-27 (GPU grain only).** The dav1d path always applies AV1 film grain on the GPU.
-`FfmpegSource.ApplySoftwareVideo` requests `bale_film_grain_mode=3` from wrapper `2.1.0-bale.60`: dav1d CPU output passes
+A software AV1 film (`film_opening/settings.rs`) requests `bale_film_grain_mode=3` from wrapper `2.1.0-bale.60`: dav1d CPU output passes
 through a private D3D11 staged upload and bale_gpu's D3D11 grain pass, without `bale_zero_copy`, `bale_d3d11_upload` or
 D3D12. The EXPERIMENTAL row (*GPU film grain (AV1 fallback)*, device-wide, off by default, 2026-11-19) is removed: no
 setting, no per-attempt capture, and the stored LocalSettings value is never read. This may help slower older consoles.
@@ -210,7 +212,7 @@ once per AV1 open, after debug overrides; that request does not establish which 
 Debug `grain=dav1d` still forces CPU grain and `grain=off` still exports only. The standalone probe's
 software default is the same GPU grain.
 
-`FfmpegSource.ApplySoftwareVideo` sends `bale_film_grain_mode=3` (`SoftwareDecodeTuning.FilmGrainMode`, owner
+A software AV1 film sends `bale_film_grain_mode=3` (`film_opening/settings.rs`, owner
 2026-11-27). The fork's mode 0 (dav1d CPU grain) is a debug override only (`grain=dav1d`). Bale no longer sends mode 2 or
 `bale_d3d11_upload`: the debug `dav1d-path zerocopy` switch, `ZeroCopyRuntime` and `grain=gpu` were removed on
 2026-11-27 (owner: no dav1d zero-copy route). bale_gpu's `bale_zc_*` exports and the D3D12 repack behind them were
@@ -250,8 +252,8 @@ FFmpeg 5 waits / 1.15 s / 110 MB, and visibly smoother on the console. The likel
 SRT subtitle tracks. MP4 (faststart, no subtitles) measured the same on both routes (10 vs 6
 startup-only waits, 80 vs 76 MB in 60 s), so MP4 first stayed on Windows' source.
 
-**Every original reads through FFmpeg since 2026-11-16 (owner), MP4 included**, when FfmpegSource
-can decode its video (system codecs, the software allowlist, or no video); anything else stays with
+**Every original reads through FFmpeg since 2026-11-16 (owner), MP4 included**, when FFmpeg
+may decode its video (system codecs, the software allowlist, or no video); anything else stays with
 Windows' source, and debug `ffmpeg off` brings Windows' sources back. The same day **fast seek
 went off** (`General.FastSeek = false`): upstream's fast seek jumps to the nearest keyframe, which
 landed 4.5–10 s off and often late (resume at 900 started at 904.5 on the MP4 and 910.1 on an HEVC
@@ -342,12 +344,8 @@ remains independent.
 - Software AV1 defaults to D3D11 CPU output without upload/zero-copy keys. The debug `dav1d-path zerocopy` switch
   (`bale_d3d11_upload=6`, `bale_zero_copy=1`, D3D12 registration) was removed on 2026-11-27. The former `ffmpeg-tune
   upload=`, `uploadfault=`, `repack=` and `zerocopy=` knobs and upload variants 1–5 remain removed.
-  To verify delivery, select `scripts/bale-debug.sh frame-delivery managed` before opening the player,
-  then read **Sample memory** in the stats overlay, `where` or `scripts/bale-debug.sh stats`. It reports
-  `GPU texture (42/42 checked)`, `CPU buffer (42/42 checked)` or `mixed: texture 10 · buffer 32` from
-  the first video sample and every 24th sample, resetting on each MSS Starting event (including seeks).
-  Native/off observers and no successful checks show `unavailable (use frame-delivery managed)`; these
-  are checked samples, not all delivered frames or proof of hardware decoding.
+  The **Sample memory** row, which said whether delivered samples were GPU textures or CPU buffers, went on
+  2026-12-27 with the managed sample observer (`frame-delivery managed`) that filled it.
 - `readahead=on` enables FFmpegInteropX's native demux/packet read-ahead queue with **64 MiB /
   30 s** caps, rather than its larger 100 MB / 60 s defaults, to bound the extra Xbox memory use.
   These are the wrapper's queue thresholds, not a total-process memory ceiling. `off` explicitly
@@ -421,18 +419,13 @@ delivery; neither counter is evidence of renderer drops or decoder CPU saturatio
   plus process-lifetime managed allocations (`allocated=... MiB`, approximate; compare deltas over equal intervals).
   `gc latency batch|interactive|sustained|default` changes the app-wide mode immediately, in memory only;
   `default` restores the helper's saved pre-playback mode even if the first `/gc` request is during playback.
-- Debug-only `bale-debug.sh frame-delivery [native|managed|off]` (`GET /frame-delivery`,
-  `POST /frame-delivery?mode=native|managed|off`) selects the regular player's software-video observer for
-  the next playback attempt (native on both backends since 2026-11-23, managed on MediaPlayer only; see "Frame log"); no argument prints `frame-delivery=native|managed|off`. Native is the restart
-  default (`on` is an alias): Rust observes/releases samples without managed wrappers or forced GC;
-  a background C# thread samples GC/stream counters every 25 ms and drains ordered records every 250 ms
-  into the existing delivery meter/trace. Counter lookup allows a 50 ms post-delivery sampling race;
-  classifications remain concurrent evidence, not proven causes. The bounded native ring drops oldest
-  on overflow; diagnostics then fail closed rather than silently lose seek markers or samples.
-  Managed retains the old per-sample WinRT observer and forced gen-0 collections for A/B comparison.
-  Off leaves late-frame, delivered-ahead and frame-trace diagnostics unavailable. The attempt logs
-  `player: frame delivery observer=native|managed|off`; reopen the same title to change backends.
-  The standalone FFmpeg probe remains managed. Console performance remains to be verified.
+- Late frames, delivered ahead and `frame-trace` come from one observer (`NativeFrameDelivery`): Rust observes and
+  releases samples without managed wrappers or forced GC; a background C# thread samples GC/stream counters every
+  25 ms and drains ordered records every 250 ms into the delivery meter/trace. Counter lookup allows a 50 ms
+  post-delivery sampling race; classifications remain concurrent evidence, not proven causes. The bounded native ring
+  drops oldest on overflow; diagnostics then fail closed rather than silently lose seek markers or samples. The player
+  has it only with `frame-log on` (see "Frame log"), the standalone FFmpeg probe always. The `frame-delivery` switch and
+  the managed observer, which forced gen-0 collections, went on 2026-12-27.
 - Every route reads media through the Rust streams' own WinRT objects (`winrt_stream.rs`, slice 7 of
   docs/rust-port.md), which copy into the reader's native `IBuffer` without managed code. The C#
   streams, their adapters and the `stream-adapter` debug switch that selected them were removed
@@ -520,7 +513,7 @@ Variant **1** is now RT|SRV, ready for patch 0009's opt-in GPU grain rendering i
 The first-three diagnostics below remain. Additionally, once the uploader has issued **240 texture
 samples** (including decoded lookahead, not just actual MSS handoffs), it logs one snapshot:
 `Bale D3D11 upload steady: issued=N processed=M pooled=P`. N/M are uploader-lifetime totals, retained
-across Flush; P is the current free pool size. Use that together with **Sample memory** to check sustained
+across Flush; P is the current free pool size. Use that to check sustained
 texture delivery/recycling and bounded in-flight textures. Seek/size changes still need the owner's
 console verification; no console or server was accessed for this default change.
 
@@ -909,7 +902,7 @@ The memory type is not the problem; the console's state while the player is open
   | no input, prefetch 8 (2 runs) | +15, +17 | 4.6–6.0 cores | 0 |
   | no input, frame delay default (2 runs) | +59, +69 | 4.0–4.6 cores | 0 |
   | Shift every 5 s | +0 | 1.2–1.7 cores | 0 |
-- Open: whether an app-level API holds the fast state. Ruled out with `bale-debug.sh idle-test` (0.1.368):
+- Open: whether an app-level API holds the fast state. Ruled out with `bale-debug.sh idle-test` (0.1.368; the tool went on 2026-12-27):
   - The player's held `DisplayRequest` does not.
   - A Kodi-style `DisplayRequest` `RequestActive` + `RequestRelease` pulse does not wake the console or reset the timer.
   - Media session (SMTC) `PlaybackStatus = Playing` does not, on the view or on the player. The player's `MediaPlayer` already reports Playing during playback, and the console still slows after ~15 s with no input.
@@ -1634,14 +1627,14 @@ codec and decoder. Windows on Xbox has no HDR→SDR tone mapper to fall back on.
   either dimension, Bale passes `bale_tonemap_output_width/height` = the display size; the fork fits
   the picture (aspect kept) and bale_gpu tone-maps and area-downscales in linear light to P010
   (`player: tone map output fits WxH`, fork `Bale tonemap downscale 3840x2160 -> 1920x1080`).
-- *Plain SDR larger than the display* (`console_downscale` route in bale-core `route.decide`):
+- *Plain SDR larger than the display* (`console_downscale` route in bale-core `route.rs`):
   hardware HEVC/VP9 SDR originals with no HDR, DV or HDR10+ go through d3d11va and the same stage's
   BT.709 scale-only pass (stats: `ffmpeg d3d11va + console downscale`). The fork treats unspecified
   colour tags as BT.709 for video ≥1280x720 (owner-approved); other explicit tags are declined. If the
   stage declines a file, the guard rejects the unmarked output and the same plan remounts **once** on
   the system decoder without a server replan (`player: console downscale declined`).
 - The fork marks the stage's media type with `{b41e6a52-3c9d-4f0b-8e7a-5d2c1f9a0b37}` = 1;
-  `FfmpegVideoOutputGuard` accepts P010 SDR only with that mark (a declined stage can pass P010
+  the output guard (bale-core `video_output_guard.rs`) accepts P010 SDR only with that mark (a declined stage can pass P010
   through with BT.709 container tags).
 - Gates: wrapper ≥ bale.38 (tone-map sizing) / bale.39 (SDR route), and bale_gpu's
   `bale_tonemap_output_formats` bits (DOWNSCALE; plus INPUT_NV12 and SDR709 for the SDR route).
@@ -2267,7 +2260,7 @@ first pictures.
 
 The media engine opens every source at its beginning, decodes a picture there and takes a jump only then. A source of ours can
 start elsewhere: with `bale_start_ms` (wrapper bale.146) it seeks in the file on the engine's first `Starting`, before it gives a
-sample, and names the place with `SetActualStartPosition`. `FfmpegSource.ApplyStart` sets it on every seekable direct mount that
+sample, and names the place with `SetActualStartPosition`. `film_opening/start.rs` sets it on every seekable direct mount that
 doesn't begin at 0; the engine then opens at 0 and nobody seeks (`Mount.OpensAtStart`). The player's clock stands at 0 until the
 first picture, so until then the planned start is the position. A mount that is to stay paused (a change of quality during a
 pause) seeks as before: its position is read from the clock at once.
@@ -2324,7 +2317,7 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
 
 - **Decision** (`PlaybackStartBudget`, Rust `start_budget.rs`, handle ABI `bale_core_start_budget_*`): one 45 s budget
   per mount, the first plan's and every replacement's (failure replan, quality change, track change, seek reanchor, HLS
-  seek remount, progressive reconnect, the engine→MediaPlayer fallback and the SDR-downscale remount each get their own,
+  seek remount, progressive reconnect and the SDR-downscale remount each get their own,
   as Apple's saved-address retry does), from the mount's creation to its first frame (`Mount.Started`: the clock moved
   while playing, or a paused remount opened). A Bale mount opens and starts in one step, so one budget covers Apple's
   two. Held while the device has no network connection (any connection profile with local access or better counts, so
@@ -2344,8 +2337,8 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
   withdrawn.
 - **Stopping an open in progress:** a mount still inside `MountPlanAsync` holds the lifecycle, so the budget cancels the
   mount token and closes its transports: stream opens are abandoned (`OpenStepAsync`, a late stream is closed),
-  FFmpeg's create and the engine's open see the end of data, and an engine that could not open does not fall back to
-  MediaPlayer. Whoever was opening (start, recovery, quality change, seek, track change) fails, and exactly one recovery
+  FFmpeg's create sees the end of data, and the engine's open ends with the token (since 2026-12-27, bale_gpu's
+  `engine_open.rs`). Whoever was opening (start, recovery, quality change, seek, track change) fails, and exactly one recovery
   runs: the caller's own, or the queued failure when the caller swallows it.
 - **Exercise it:** `bale-debug.sh start-budget seconds=10 hang=open` (the next mount's open never returns: the lifecycle
   path) or `hang=ready` (the backend opens but MediaOpened is ignored: the out-of-lifecycle path), then `play <id>`.
@@ -2353,8 +2346,8 @@ until the session expired. silo-apple bounds the engine's load with the 45 s Aet
   (the hang is one-shot). `start-budget` alone prints the switches and the current mount's remaining budget;
   `seconds=default` restores 45 s.
 - **Not covered:** a server-reachability hold (Apple also holds while its server is unreachable; Bale has no server
-  monitor, and a replan that cannot reach the server shows the error screen as before), and the engine's own 20 s open
-  timeout still moves a slow source to MediaPlayer before the budget runs out.
+  monitor, and a replan that cannot reach the server shows the error screen as before). The engine's own 20 s open
+  timeout, which moved a slow source to MediaPlayer before the budget ran out, went on 2026-12-27.
 
 ## Seek watchdog (AetherEngine seek budgets), 2026-11-18
 
@@ -2604,7 +2597,7 @@ network read-ahead, rav1g 250 ms buffer/texture cap and software tuning are unch
 3328 MiB shared pool, 2857 MiB GPU budget and four shared cores (the practical app ceiling remains
 about 1.2 GB). The normal mount start budget bounds probing too.
 
-The existing route policy, `FfmpegSource.Configuration`/`ApplyRav1g`, d3d11va, tone-map/downscale stage,
+The film's usual opening (`film_opening`), d3d11va, tone-map/downscale stage,
 display matching, output depth, backend and debug switches apply. `av1-decoder`, `av1-claim`,
 `ffmpeg-tune` and `rav1g-tune` are captured as for Silo playback. **There is no server planner**, so
 `av1-claim` changes the captured capabilities but cannot impose a server size/fps/bitrate gate: a 4K AV1
@@ -2619,7 +2612,7 @@ URLs and credentials are redacted from Bale logs, command logs and `play-url` ou
 This session has no Silo headers, bearer/profile refresh, progress/scrobble/stop/journal reporting,
 plan-summary reporting, quality/lower-version/server recovery, server track replan, sidecars or Up Next.
 Nor has it an audio catalog: the synthetic detail lists no audio tracks and the plan names none, so the original's
-catalog-to-mounted audio mapping (`PlaybackOriginalAudioSelection`, `audio_selection.rs`), which refuses a mounted audio
+catalog-to-mounted audio mapping (`audio_selection.rs`), which refuses a mounted audio
 track it cannot map, would fail every file with audio (`player: opened type=PlaybackAudioSelectionException`, then
 `Debug file: player pipeline failed`, 0.1.790). A debug-file attempt keeps the wrapper's default audio stream instead
 (`player: debug file keeps the default audio stream`); the rule is unchanged for every real Silo play, and the bypass
@@ -2655,8 +2648,8 @@ pauses its playback clock. No frame arrives late, so a visibly stuttering decode
 show a healthy playing-only fps, and take much longer than the media's duration.
 
 Neither the engine's state nor its events show every wait: through an outage it reports Playing, with no waiting event,
-while its clock stands still (measured 2026-12-10). The backend therefore treats a clock that has not moved for 1 s while
-it should play as waiting (`FrozenClock`): the spinner shows and the wait counts as a stall.
+while its clock stands still (measured 2026-12-10). The film therefore treats a clock that has not moved for 1 s while
+it should play as waiting (`film_order/watch.rs`): the spinner shows and the wait counts as a stall.
 
 Every build's Stats tab adds one row, **Missed frames: N (x%)**:
 
@@ -2702,8 +2695,7 @@ polls still counts at its event times. Only playback transitions enter a fixed 2
 ~8 KiB per engine); timeupdate/progress do not enter it. Overflow logs a lost-event count (results then incomplete).
 The Core meter keeps only counters/timestamps and the last 10 s of stall intervals. This adds no per-frame
 work, frame histories or pixel copies, fitting the console's four shared cores and throttled idle RAM.
-MediaPlayer fallback lacks renderer-drop statistics: its missed-frame total and dropped row are unavailable;
-its buffering events still feed the stall meter. Late delivery and delivered-ahead remain separate sample
+Late delivery and delivered-ahead remain separate sample
 observer diagnostics and are not substituted for renderer drops.
 
 ### Frame log (debug), 2026-11-23
@@ -2716,8 +2708,8 @@ records, of Stopwatch and of the fork's line, so the two logs also join on time.
 Timestamp in integer 100 ns ticks**, exactly the value the fork handed MF: join on pts.
 
 - `bale-debug.sh frame-log [on|off]` (`GET /frame-log`, `POST /frame-log?mode=on|off`): default off, memory only,
-  captured per playback attempt like `frame-delivery`; every mount logs `player: frame log on backend=...` saying which
-  lines follow. Sample lines need the native observer (`frame-delivery native`, the default) on FFmpeg software video.
+  captured per playback attempt; every mount logs `player: frame log on backend=...` saying which
+  lines follow. Sample lines need FFmpeg software video, which the native observer watches.
 - `frame: t=<ms> pts=<ticks> dur=<ticks> pos=<ticks> lead=<ms> kind=<n> flags=<n>`, one per observer record, written
   by the observer's drain thread every 250 ms in one batch (`Log.Lines`), never on the sample thread. Kind 1 is a video
   sample at delivery (after FFmpeg's sample handler filled it) with the player position read then; `lead` = pts − pos in
@@ -2732,8 +2724,8 @@ Timestamp in integer 100 ns ticks**, exactly the value the fork handed MF: join 
   the engine opens (its preroll records carry flag bit 2) and takes the engine's clock once the session is open
   (`bale_frame_observer_attach_engine`): IMFMediaEngine's current time, paused/seeking/ended and ready state, read on the
   sample thread without the session lock. Close empties that clock before Shutdown, so no reader is inside the engine
-  then. Late frames, Delivered ahead and `frame-trace` therefore work on the engine too. `frame-delivery managed`
-  stays MediaPlayer-only (it needs MediaPlaybackSession).
+  then. Late frames, Delivered ahead and `frame-trace` therefore work with `frame-log on`.
+  The `frame-delivery` switch and its managed observer went on 2026-12-27.
 - Volume and limits: 60 fps × 45 s ≈ 2700 lines (~350 KB). bale.log is capped at 1 MiB: debug builds now move it to
   bale.1.log (replacing the one before) and start the new file with `log: bale.log passed 1024 KiB; earlier lines are in
   bale.1.log` (release builds still start it again); `scripts/xbox-logs.sh 100000 bale.1.log` reads the older part.
@@ -2776,7 +2768,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   and `2160-dav1d` adds rav1g's entry with dav1d too (memory/stress tests). Neither can take rav1g without a usable
   library. No argument prints the switch, whether the package carries rav1g.dll, the library check's verdict and rav1g's
   `loaded <version> (interface N)` line once an open tried the library. Decisions: `Rav1gPolicy` (Rust `av1_decoder.rs`).
-- **Keys** (`FfmpegSource.ApplyRav1g`, software AV1 only): `bale_av1_decoder=1` and
+- **Keys** (`film_opening/settings.rs`, software AV1 only): `bale_av1_decoder=1` and
   `bale_av1_fallback_max_height=1080` (bale.59). dav1d's D3D11 output and captured grain setting (mode 0
   by default, mode 3 when enabled) are configured for the fork's in-open fallback (missing library, interface mismatch, unsupported
   stream). No zero-copy registration or upload keys (the debug `dav1d-path zerocopy` switch was removed on 2026-11-27).
@@ -2865,20 +2857,20 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 
   | Call | Where | Thread / when |
   |---|---|---|
-  | `CurrentVideoStream`, `CurrentAudioStream` (HUD Stats tab, debug stats, `where`/`stats`, `DebugVideoMediaType.Refresh`) | `PlayerPage.HudStats.cs`, `PlayerPage.Stats.cs`, `DebugVideoMediaType.cs` | Was the UI tick during playback; now the mount's `FfmpegStreams` snapshot (`FfmpegStreamSnapshot` over Core `BackgroundSnapshot`): read once at open, refreshed on the thread pool (one read in flight, requests meanwhile coalesce into one more) on MediaOpened, an audio switch and each HUD/stats refresh; the UI shows the last completed read and never waits |
-  | `CurrentVideoStream` for `Rav1gActive` | `PlayerPage.Media.cs` mount | Open time (after creation, before `CreateMediaPlaybackItem`): now the snapshot's open read |
-  | `CurrentVideoStream` in `ValidateVideoDecoders` (DV7) | `FfmpegSource.cs` | Open time, before the item exists |
-  | `CurrentVideoStream` | `FfmpegVideoOutputGuard.OnSampleRequested` | Sample thread (MSS `SampleRequested`, after the wrapper's own handler returned): fine |
-  | `PlaybackSession =` | `PlayerPage.Media.cs` | Was MediaOpened on the UI thread (the MSS already started); now set before `player.Source`, when no sample thread exists. Engine mounts never had a session |
-  | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (BufferTime, guard, `MediaDevice`, frame delivery, media type, engine and present-engine sources) | `PlayerPage.Media.cs`, `PlayerPage.Present.cs`, services' constructors | Open time, before `player.Source` or the engine open |
-  | `Close` via `FfmpegSource.Dispose` and via the item `MediaSource.Dispose` (MSS Closed → `Close(true)`) | `DisposeMount` | Was the UI thread at stop/seek/replan, while a sample request may wait; now a thread-pool continuation in the old order (item source, source, FFmpeg, streams, renderer device, cancellation), serialized across mounts; `MountPlanAsync` and the page's shutdown (before the idle trim) await it for up to 5 s without blocking, then log and continue |
+  | `CurrentVideoStream`, `CurrentAudioStream` (HUD Stats tab, debug stats, `where`/`stats`, `DebugVideoMediaType.Refresh`) | `PlayerPage.HudStats.cs`, `PlayerPage.Stats.cs`, `DebugVideoMediaType.cs` | Was the UI tick during playback; now read on the film's own helper thread (`film/helper.rs`, `film/figures.rs`): once at open, then on opening, an audio switch and each HUD/stats refresh, one read at a time; the UI shows the last completed read and never waits |
+  | `CurrentVideoStream` for whether rav1g runs | `film/source.rs` | Open time, after creation and before `CreateMediaPlaybackItem` |
+  | `CurrentVideoStream` in the check of the decoders (DV7; `film_streams/decoders.rs`) | `film/source.rs` | Open time, before the item exists |
+  | `CurrentVideoStream` | the output guard (`winrt_video_output_guard.rs`) | Sample thread (MSS `SampleRequested`, after the wrapper's own handler returned): fine |
+  | `PlaybackSession =` | none | The engine has no session |
+  | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (buffer time, guard, device, frame delivery, media type, engine source) | `film/source.rs`, `film/playing.rs` | On the film's worker, before the engine opens |
+  | `Close` of the source and of the item's `MediaSource` (MSS Closed → `Close(true)`) | `film/worker.rs`, in `film_order`'s order | Was the UI thread at stop/seek/replan, while a sample request may wait; now the film's worker, one film after another (`film_order/turns.rs`); the next mount and the page's shutdown (before the idle trim) await it for up to 5 s without blocking, then log and continue |
   | `CurrentVideoStream`, `CurrentAudioStream`, `CreateMediaPlaybackItem`, `PlaybackSession =`, `AddExternalSubtitleAsync`, `Dispose` in the `playtest-ffmpeg`, subtitle and engine probes | `DebugServer.Ffmpeg.cs`, `DebugServer.Subtitles.cs`, `DebugServer.Engine.cs` | Debug-server request threads (UI work hops through `OnFfmpegUiAsync`): they can delay that probe's reply, never the UI |
   | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `Rav1gPrewarm` (a resting Home, the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
   | `MetadataTags`, `PlaybackItem`, `StartBuffering`, `ExtractThumbnail`, filter setters | none | Not called |
 
   Not on the lock: `VideoStreams`, `AudioStreams`, `SubtitleStreams` (read in MediaOpened) return the open-time lists.
-  `FfmpegUiThreadTests` pins the UI-thread files, the open-time read, the session order and the pool close.
-- **Guard** (`FfmpegVideoOutputGuard` + `Rav1gOutputCheck`, attached on every rav1g mount in every build): direct output must carry
+  `FfmpegUiThreadTests` pins that the pages call none of them.
+- **Guard** (`video_output_guard.rs` with `av1_decoder::output_verdict`, attached on every rav1g mount in every build): direct output must carry
   the rav1g mark (media-type attribute `{6d553633-9287-4856-bc9f-0c23af00e184}` = UINT32 1, set by
   `BaleRav1gDecoder::DescribeOutput` on the stream descriptor), the source's depth (8-bit NV12, more P010; never NV12
   for 10-bit) and the container's colour as the catalog reports it (primaries, transfer, matrix; the HDR policy may
@@ -2975,6 +2967,9 @@ DV Profile 5 fails the same way through MediaPlayer (`playtest`), so it is the c
 display, not rendering mode. The swap chain handle arrives about 100–130 ms after canplay. The HDR10
 run's ratio of 0.85 is 2.3 s of network buffering at start. Untested: an HDR10/DV display (the
 `hdr=on` switch, real passthrough), 4K, audio, seeking.
+
+The `present-engine` tool that the next paragraphs measure with (its `frames` and `player` modes too) went on 2026-12-27:
+the engine is the player. `playtest-present` stays.
 
 **Library playback (0.1.587, 2026-11-17, same SDR display).** Library media needs Bale's auth headers,
 so `scripts/bale-debug.sh present-engine <seconds>` makes the real player hand its authenticated Rust
@@ -3083,7 +3078,7 @@ display work on the engine path waits for a capable display.
    (play/pause, opened/ended/failed, a session with position, state, can-seek, rate, video size, seekable
    ranges and their events, plus audio/video track listing and selection). `MediaPlayerBackend` wraps
    MediaPlayer and keeps it reachable for the element, command manager, FastSeek session and debug observers.
-3. **`EngineBackend`** (`Services/EngineBackend.cs`, bale_gpu ABI 16): the Rust session on a raw-pixel
+3. **`EngineBackend`** (then `Services/EngineBackend.cs`, bale_gpu ABI 16): the Rust session on a raw-pixel
    SwapChainPanel in the player's video host; a 100 ms state poll raises the events; tracks come from the
    engine's stream list (new `stream_count/stream_info/select_stream`). Debug switch
    `player-backend engine` (memory only).
@@ -3098,6 +3093,12 @@ scan smooth.
 Remaining before the engine is the default: media remote / Guide controls (MediaPlayer's command manager
 is gone on the engine), engine rows in the stats pane, display mode switching on the engine path (on hold).
 
+**Since 2026-12-27 the engine is the only player** (owner): `MediaPlayerBackend`, `Attempt.EngineRefused` and the
+`player-backend` switch that the next paragraph names are gone. A source the engine refuses is a failed mount like any
+other (docs/playback/decoder-policy.md, "Player"), and its open waits for a slow source until the start budget ends it.
+
+The same day all of it moved to Rust, and the `SwapChainPanel` became a composition surface: docs/rust-port.md, "The film itself".
+
 **Phase 5 (2026-11-17): the engine is the default player.** Release and debug builds play through
 `EngineBackend`; the media remote and Guide tile go through `EngineSystemControls` (SystemMediaTransportControls).
 If the engine cannot open an attempt's stream, that attempt remounts on Windows MediaPlayer
@@ -3106,8 +3107,8 @@ If the engine cannot open an attempt's stream, that attempt remounts on Windows 
 engine, and a production build (CI builds the debug package only).
 
 **Engine output depth (2026-11-18, owner's revised bit-depth rule).** Work at source depth, deliver at
-display depth: each mount's swap-chain format is capped at the current HDMI mode (`EngineOutputPolicy` →
-`engine_output.rs`, passed per open through `bale_gpu_engine_session_open_target`, bale_gpu ABI 14). P010
+display depth: each mount's swap-chain format is capped at the current HDMI mode (`engine_output.rs`,
+passed per open through `bale_gpu_engine_session_open_target`, bale_gpu ABI 14). P010
 frames get R10G10B10A2 for HDR/HLG passthrough (not console tone-mapped). For SDR output, including console
 tone-mapped HDR, P010 gets R10G10B10A2 only at 30 bpp or more; below that or with unknown display depth it
 gets B8G8R8A8. AV1 follows the same rule: its temporary exception (P010 → R10G10B10A2 on every display, so
@@ -3115,7 +3116,7 @@ decoder development kept realistic 10-bit resource use) ended on 2026-11-26 with
 decoder (owner). NV12 and unknown frames always keep B8G8R8A8. Decoders, tone map,
 scaling and the reported `frames` stay at their existing depth (source, else catalog bit depth/pixel format,
 else HDR/DV implies 10-bit; the SDR area downscale still writes P010 for 8-bit sources too). HDMI bpp is read
-on the UI thread at engine open and logged (`player: engine output=... frames=... display=24bpp reason=...`).
+on the UI thread before the film opens and logged (`player: engine output=... frames=... display=24bpp reason=...`).
 Debug `output-depth display|source` selects this ceiling (default `display`, as in release) or the old P010 →
 R10G10B10A2 behaviour for all displays. Debug `engine-target` (`auto` default, or force `bgra`/`rgb10`/`fp16`)
 still wins over everything. Both switches are memory only and apply on the next engine open.
@@ -3126,20 +3127,20 @@ console stage itself delivers 8 bits: when the route uses the stage (tone map or
 mode is below 30 bpp (or unknown) and not HDR passthrough, the debug `output-depth` is `display`, and bale_gpu
 reports `BALE_TONEMAP_OUTPUT_NV12_DITHERED`, `engine_output.rs` returns `stage_output_depth` 8. AV1 is no longer
 excepted (owner, 2026-11-26): on the rav1g route the tone map is the route's own `ConsoleToneMap` and the SDR
-downscale rav1g's display pass (`Rav1gRouteDecision.DownscaleStage`, `rav1g_downscale`, since route.rs keeps AV1
+downscale rav1g's display pass (`av1_decoder::RouteDecision::downscale_stage`, `rav1g_downscale`, since route.rs keeps AV1
 off the console downscale), and with depth 8 rav1g's display pass writes ordered-dithered NV12 itself, after grain
 and tone map (rav1g 0.7.0-alpha.1+, pinned 0.9.0-alpha.10; the fork's BaleRav1g.h maps the key into the pass's depth).
 Its threshold is R2 quasirandom, and since 2026-11-26 bale_gpu's stage dithers with the same R2 threshold by default
 (owner), so both routes write the same 8-bit codes for the same value. A rav1g mount without a stage (the source
 fits the display, no tone map) keeps its direct output at the source depth, and the engine's B8G8R8A8/R10G10B10A2
 target follows the display as for any codec.
-`FfmpegSource.ApplyStageOutputDepth` then sets the fork key `bale_tonemap_output_depth=8` (beside
+The film's settings then get the fork key `bale_tonemap_output_depth=8` (beside
 `bale_tonemap_output_width/height`; unset keeps P010), the stage writes ordered-dithered NV12 in the same pass
 (half the stage's output frame memory, one rounding at full precision; rav1g's R2 threshold since 2026-11-26, after a
 console bench found it no slower than the static 8x8 Bayer it replaced, which debug `tonemap-debug bayerdither` still
 selects; docs/gpu-tone-map.md), and the engine
 decision reads `frames=nv12 target=bgra reason=console stage writes dithered NV12 (SDR 8-bit display)`.
-`FfmpegVideoOutputGuard` (and on the rav1g route `Rav1gOutputCheck`, Rust `output_verdict`'s `nv12_requested`)
+The output guard (on the rav1g route `output_verdict`'s `nv12_requested`)
 accepts that NV12 only with the tone-map mark, and still accepts marked P010.
 Each FFmpeg open logs `player: stage 8-bit output requested|not requested (<reason>)`. This needs a fork
 wrapper that reads `bale_tonemap_output_depth` (it applies the key on every stage route, D3D11 and rav1g);

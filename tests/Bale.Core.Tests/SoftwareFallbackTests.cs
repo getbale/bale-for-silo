@@ -3,15 +3,13 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.TitleTestSupport;
 
 namespace Bale.Core.Tests;
 
 // Phase A of docs/software-decode.md (owner, 2026-11-24): H.264/HEVC/VP9 the console's hardware decoder can't take decode
 // in FFmpeg software inside the console-measured envelopes; everything else is refused and the replan withdraws the
-// codec. FfmpegSource logs through the shared stand-in, so this stays in the collection of the other log users.
-[Collection("Player seek")]
+// codec.
 public sealed class SoftwareFallbackTests
 {
     // What a Series console's decoder probe reports (HardwareDecodeClaimsTests): H.264 stops at 1080p.
@@ -51,7 +49,7 @@ public sealed class SoftwareFallbackTests
         bool sdrDownscale = true, bool softwareStage = true)
     {
         claims ??= Device.VideoDecode;
-        return PlaybackRoutePolicy.Decide(file.Plan, false, sdrOutput: sdrOutput, files: Files(file.Versions),
+        return FilmRoutes.Decide(file.Plan, false, sdrOutput: sdrOutput, files: Files(file.Versions),
             hardwareDecode: Device.VideoDecode.Where(decode => decode.Hardware).ToArray(), display: display,
             sdrDownscale: sdrDownscale, softwareDecode: claims, softwareStage: softwareStage);
     }
@@ -130,30 +128,9 @@ public sealed class SoftwareFallbackTests
         Assert.Equal(softwareRoute, route.SoftwareVideo);
         Assert.Equal(fallback, route.SoftwareFallback);
         Assert.False(route.ConsoleStage);
-        if (!softwareRoute)
-        {
-            Assert.NotEqual(VideoDecoderMode.ForceFFmpegSoftwareDecoder, FfmpegSource.Configuration(route).Video.VideoDecoderMode);
-            return;
-        }
-        if (fallback)
-        {
-            // The production gate: FFmpeg software, the ordinary software defaults, no stage and no AV1-only option.
-            var config = FfmpegSource.Configuration(route);
-            Assert.Equal(VideoDecoderMode.ForceFFmpegSoftwareDecoder, config.Video.VideoDecoderMode);
-            Assert.Equal("16", config.FFmpegOptions["bale_decode_ahead_frames"]);
-            Assert.Equal(1000, SoftwareDecodeTuning.BufferTimeMs(route.SoftwareVideo, width: route.VideoWidth, height: route.VideoHeight));
-            Assert.True(config.General.FastSeek);
-            foreach (var key in new[] { "bale_tonemap", "bale_film_grain_mode", "bale_av1_decoder", "bale_dav1d_export_film_grain" })
-                Assert.DoesNotContain(key, config.FFmpegOptions.Keys);
-            // Release asks for no d3d11va pool on a software route (only debug ffmpeg-tune pool= ever sends the key there).
-            Assert.Contains("if (!route.SoftwareVideo && route.VideoCodec is \"hevc\" or \"h264\" or \"vp9\")",
-                DebugFfmpegDecoderTests.ProductionSource());
-            // The opened stream must be FFmpeg's software decoder for this codec, as for software AV1.
-            FfmpegSource.ValidateVideoDecoders(Stream(codec, DecoderEngine.FFmpegSoftwareDecoder), route);
-            Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(Stream(codec, DecoderEngine.SystemDecoder), route));
-            return;
-        }
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route));
+        if (!softwareRoute) return;
+        // What the film is opened with then: native/bale-core/tests/fixtures/film-settings.json.
+        if (fallback) return;
         // The refused open's replan withdraws the codec, so the server can't plan a copy of the stream again.
         var start = PlaybackStartBuilder.Build("file", "profile", "attempt", null, PlaybackSelection.Auto, Device, PlaybackTestSupport.Identity);
         var replan = PlaybackReplan.ForFailure(start, file.Plan, "attempt", [], 1, 0,
@@ -194,7 +171,6 @@ public sealed class SoftwareFallbackTests
         var route = Decide(file, device.VideoDecode);
         Assert.True(route.SoftwareVideo);
         Assert.False(route.SoftwareFallback);
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route));
         // Debug "ffmpeg off" (WithoutFallbacks) drops them too.
         Assert.DoesNotContain(SoftwareDecodePolicy.WithoutFallbacks(Device).VideoDecode, decode => !decode.Hardware);
     }
@@ -205,7 +181,7 @@ public sealed class SoftwareFallbackTests
         // Without the delivered file's catalog version (pixel format, rate), or with another file's, the route stays refused.
         var file = File("h264", "high 10", 10, 1920, 1080, 23.976, "yuv420p10le");
         var hardware = Device.VideoDecode.Where(decode => decode.Hardware).ToArray();
-        Assert.False(PlaybackRoutePolicy.Decide(file.Plan, false, hardwareDecode: hardware, softwareDecode: Device.VideoDecode).SoftwareFallback);
+        Assert.False(FilmRoutes.Decide(file.Plan, false, hardwareDecode: hardware, softwareDecode: Device.VideoDecode).SoftwareFallback);
         file.Versions[0].FileId = "another";
         Assert.False(Decide(file).SoftwareFallback);
     }
@@ -255,11 +231,4 @@ public sealed class SoftwareFallbackTests
 
     private static string Shape(VideoDecodeCapability decode) => string.Create(CultureInfo.InvariantCulture,
         $"{decode.Codec}|{string.Join(",", decode.Profiles)}|{string.Join(",", decode.BitDepths)}|{decode.MaxWidth}x{decode.MaxHeight}@{decode.MaxFrameRate}");
-
-    private static FFmpegMediaSource Stream(string codec, DecoderEngine engine)
-    {
-        var source = new FFmpegMediaSource();
-        source.VideoStreams.Add(new() { CodecName = codec, DecoderEngine = engine });
-        return source;
-    }
 }

@@ -64,8 +64,6 @@ public class RustPortDifferentialTests
                 ConsoleToneMapPolicy.RequiresToneMap(plan, sdr, versions is null ? null : Files(versions), hlsFfmpeg));
             Assert.Equal(Reference.DisplayHdrPolicy.RequiresHdr10(plan), DisplayHdrPolicy.RequiresHdr10(plan));
             Assert.Equal(Reference.DolbyVision7Policy.RequiresBaseLayer(plan), DolbyVision7Policy.RequiresBaseLayer(plan));
-            Assert.Equal(Outcome(() => Reference.DolbyVision7Policy.ValidatePlan(plan)),
-                Outcome(() => DolbyVision7Policy.ValidatePlan(plan)));
         }
     }
 
@@ -84,22 +82,6 @@ public class RustPortDifferentialTests
                      "2.1.0-bale. 30", "2.1.0-bale.99999999999", "2.1.0-bale.٣٠", "2.1.0-BALE.30", "" })
         {
             Assert.Equal(Reference.ConsoleToneMapPolicy.WrapperSupported(wrapper), ConsoleToneMapPolicy.WrapperSupported(wrapper));
-        }
-    }
-
-    [Fact]
-    public void TrackIndicesMatch()
-    {
-        var random = new Random(3);
-        for (var run = 0; run < Runs; run++)
-        {
-            var indices = Enumerable.Range(0, random.Next(5)).Select(_ => random.Next(-1, 6)).ToArray();
-            long? ordinal = random.Next(5) == 0 ? null : random.Next(-1, 6);
-            int? expected = random.Next(3) == 0 ? null : random.Next(0, 6);
-            Assert.Equal(Outcome(() => Reference.PlaybackRoutePolicy.AudioTrackIndex(ordinal, indices, expected)),
-                Outcome(() => PlaybackRoutePolicy.AudioTrackIndex(ordinal, indices, expected)));
-            Assert.Equal(Outcome(() => Reference.DolbyVision7Policy.BaseLayerTrackIndex(indices, expected)),
-                Outcome(() => DolbyVision7Policy.BaseLayerTrackIndex(indices, expected)));
         }
     }
 
@@ -193,49 +175,6 @@ public class RustPortDifferentialTests
         string.Join(",", device.Subtitles.NativeEmbedded.Select(native =>
             $"{native.Container}:{string.Join("+", native.Codecs)}:{native.TrackIdentity}:{native.AssStyling}:{native.FontAttachments}")));
 
-    private static readonly string?[] Languages =
-        [null, "", " ", "en", "ENG", "eng-US", "en_GB", "fre", "fr", "und", "English", "Español", "pt-BR", "zh-Hant", "x", "abcd", "ger"];
-    private static readonly string?[] AudioNames =
-        [null, "", "unknown", "aac", "MP4A", "he-aac", "ac3", "AC-3", "eac3", "dd+", "dts", "DTS-HD", "dts_hd_ma", "truehd", "float", "pcm_s24le", "flac"];
-    private static readonly string?[] Titles = [null, "", " ", "Commentary", "commentary ", "Main", "Director's"];
-
-    [Fact]
-    public void AudioTrackMatchingMatches()
-    {
-        var random = new Random(8);
-        for (var run = 0; run < Runs; run++)
-        {
-            var catalog = random.Next(8) == 0 ? null : Enumerable.Range(0, random.Next(4)).Select(_ => new AudioTrack
-            {
-                Language = Pick(random, Languages), Codec = Pick(random, AudioNames),
-                Channels = Pick(random, new long?[] { null, 0, 2, 6, 8 }), EmbeddedTitle = Pick(random, Titles),
-            }).ToList();
-            // Mounted tracks often mirror the catalog, as on a real console, with some noise.
-            var mounted = Enumerable.Range(0, random.Next(5)).Select(i => catalog is { Count: > 0 } && random.Next(3) != 0
-                ? new MountedPlaybackAudioTrack(Pick(random, new int?[] { null, 0, 1, 2, 3, 5 }), catalog[i % catalog.Count].Language,
-                    catalog[i % catalog.Count].Codec, catalog[i % catalog.Count].Channels, catalog[i % catalog.Count].EmbeddedTitle, random.Next(5) != 0)
-                : new MountedPlaybackAudioTrack(Pick(random, new int?[] { null, 0, 1, 2, 3, 5 }), Pick(random, Languages), Pick(random, AudioNames),
-                    Pick(random, new long?[] { null, 2, 6 }), Pick(random, Titles), random.Next(5) != 0)).ToArray();
-            long? planIndex = random.Next(6) == 0 ? null : random.Next(-1, 4);
-            var ffmpeg = random.Next(2) == 0;
-            var files = Files(new FileVersion { FileId = "file", AudioTracks = catalog });
-            Assert.Equal(Selection(() => Reference.PlaybackOriginalAudioSelection.ResolveIndex(planIndex, catalog, mounted, ffmpeg)),
-                Selection(() => PlaybackOriginalAudioSelection.ResolveIndex(planIndex, files, "file", mounted, ffmpeg)));
-        }
-    }
-
-    private static string Selection(Func<int> resolve)
-    {
-        try
-        {
-            return resolve().ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-        catch (PlaybackAudioSelectionException error)
-        {
-            return "failed:" + error.DecoderUnsupported;
-        }
-    }
-
     private static readonly string?[] ResolutionLabels =
     [
         null, "", " ", "1080p", "1080P", "720", "720i", "4K", "4k uhd", "UHD", "2160p", "8K", "4320", "1440p", "QHD", "FHD", "HD", "SD", "576i",
@@ -311,31 +250,6 @@ public class RustPortDifferentialTests
         }
     }
 
-    private static string Outcome(Action action)
-    {
-        try
-        {
-            action();
-            return "ok";
-        }
-        catch (InvalidDataException error)
-        {
-            return error.Message;
-        }
-    }
-
-    private static string Outcome(Func<int> function)
-    {
-        try
-        {
-            return function().ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-        catch (InvalidDataException error)
-        {
-            return error.Message;
-        }
-    }
-
     private static string Project(DeviceCapabilities device) => string.Join(" | ",
         string.Join(",", device.VideoCodecs), string.Join(",", device.VideoDecode.Select(d => $"{d.Codec}:{d.Hardware}:{d.MaxWidth}")),
         string.Join(",", device.AudioDecodeCodecs), string.Join(",", device.Containers),
@@ -356,7 +270,7 @@ public class RustPortDifferentialTests
 
     private static T Pick<T>(Random random, IReadOnlyList<T> values) => values[random.Next(values.Count)];
 
-    private static PlaybackPlan Plan(Random random)
+    internal static PlaybackPlan Plan(Random random)
     {
         var plan = new PlaybackPlan
         {
@@ -414,7 +328,7 @@ public class RustPortDifferentialTests
         return plan;
     }
 
-    private static FileVersion Version(Random random) => new()
+    internal static FileVersion Version(Random random) => new()
     {
         FileId = Pick(random, FileIds),
         CodecVideo = Pick(random, VideoCodecs),

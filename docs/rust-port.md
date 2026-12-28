@@ -62,13 +62,14 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    and tests on Linux; Windows build with static-CRT and export checks), packaging, C# loader, ABI
    version check, `SoftwareDecodePolicy.NormalizeCodec` end to end. The C# test
    `LowerCasesLikeToLowerInvariant` caught a casing difference (.NET leaves U+0130 unchanged), so
-   each ported string helper gets a test against the .NET original.
+   each ported string helper gets a test against the .NET original. (That C# property went on 2026-12-27; the cases are
+   `dotnet.rs`'s own.)
 2. **Decoder and route policy** (done, 8c9c4e2, verified on the console in 0.1.525): `SoftwareDecodePolicy`,
    `HardwareDecodeLimits`, `PlaybackRoutePolicy`, `ConsoleToneMapPolicy`, `DolbyVision7Policy`,
    `DisplayHdrPolicy`, `DisplayMatchPolicy`. `PlaybackFormatting.Decodes`/`IsDolbyVision` stayed
    C# until slice 6; `CanManage` passed their answers in. The FFmpeg output guard runs in bale-core
    (`video_output_guard.rs`, `winrt_video_output_guard.rs`). It releases each request before returning.
-   C# owns the subscription handle, receives the first failure and reads rav1g stats on demand.
+   Since 2026-12-27 the film in Rust holds it, and the route is decided inside `film_opening`: C# has no access to either.
 3. **Capability claims** (done, d3050cb; routes verified on the console in 0.1.526, same six titles
    as slice 2). Open: the first launch after installing 0.1.526
    died silently (no log line, no dump) during the first debug `play`, after the debug server had
@@ -84,7 +85,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    UI thread, logging) around these calls.
 4. **Plan handling, pure parts** (done, ab3d951; verified on the console in 0.1.529: six titles,
    embedded PGS and an SRT sidecar; owner's scope 2026-11-15):
-   `PlaybackOriginalAudioSelection.ResolveIndex`, `PlaybackVersionNotice.Describe` (now asked by the player's controls in Rust only),
+   the choice of the audio track (`audio_selection.rs`, asked by the film in Rust only), `PlaybackVersionNotice.Describe` (now asked by the player's controls in Rust only),
    the subtitle formats and embedded tracks (now `subtitles.rs` and `player_subtitles/drawn.rs`), and `PlaybackFormatting.SubtitleLanguageKey`
    with its alias table. `ResolutionRank` and `Decodes` stayed C# (passed in) until slice 6.
    Kept in C#: `PlaybackMediaUrl` for the film (a security check that must use the same `Uri` parser as the code
@@ -95,7 +96,8 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    `PlaybackLateFrameTrace`, `PlaybackFrameRecordProcessor`, `PlaybackThroughputMeter`,
    `ConnectionSpeedMeter` and `PlaybackSeekReanchor`. The per-frame and per-read meters use a second
    ABI (`abi_meters.rs`): Rust owns each meter behind a handle (a `SafeHandle` in C#, freed by the
-   GC), calls take `#[repr(C)]` structs and numbers, no JSON. ABI version 2.
+   GC), calls take `#[repr(C)]` structs and numbers, no JSON. ABI version 2. Since
+   2026-12-27 the delivery meter and the trace are only reached through the frame record processor.
 
 6. **Detail helpers** (done, 355a0e1; verified on the console in 0.1.531: six titles' Auto versions
    and routes, last-played precedence over display matching; owner 2026-11-15):
@@ -770,7 +772,7 @@ slice follows the usual pattern: the C# wrapper keeps its API and the existing C
 | 1 | Intro/recap/credits skip (done) | ~570 | Playback/IntroSkipPrompt.cs, PlaybackSkipMarkers.cs, PlaybackMarkers.cs | Ported to `skip_markers.rs` / `abi_skip_markers.rs` (`SafeHandle`, explicit clock, fixed-layout tick results); `IntroSkipPromptTests`, `PlaybackSkipMarkersTests`, `MarkerTimelineTests` pass unchanged, plus `RustPortSkipMarkersDifferentialTests`. Since 2026-12-27 only the player's controls in Rust use them ("The player's controls" below): no C# access any more |
 | 2 | Focus decisions (done) | ~410 | Browse/FocusRouter.cs, FocusMap.cs | Ported to `focus_router.rs` / `abi_focus_router.rs` (immutable `SafeHandle` cached per `FocusMap`, fixed-layout per-move args/results with no per-move string allocations); `FocusRouterTests`, `GridFocusRouterTests`, `CalendarFocusMapTests`, `SearchFocusMapTests` pass unchanged, plus `RustPortFocusRouterDifferentialTests`. Removed 2026-12-26: every page in Rust moves its own focus, and the Calendar was the last to use it |
 | 3 | Track preference matching (done) | ~455 | Playback/PlayerTrackPreferences.cs, Detail/PlaybackTrackChoices*.cs | Ported to `track_preferences.rs` over `bale_core_call` (JSON); one module serves both Detail and the player while keeping each path's current owner-key, bounds and subtitle-identity rules; `PlayerTrackPreferencesTests`, `SeriesAudioChoiceTests`, `PlaybackSelectorTests` pass unchanged, plus `RustPortTrackPreferencesDifferentialTests`. Since 2026-12-27 the picks made in the player belong to the play itself (`player_session/track_picks.rs`), and `PlayerTrackPreferences.cs` is gone |
-| 4 | Remote/hold-key input state (done) | ~310 | Playback/PlaybackControls.cs, PlaybackRemoteKeys.cs | Ported to `playback_input.rs` / `abi_playback_input.rs` (`#[repr(C)]` state structs owned by C# wrappers, no heap handles or per-call allocations; `PlaybackControlsText` stays in C#); `PlaybackControlsTests`, `PlaybackRemoteKeysTests`, `DebugPlaybackControlTests`, `TrailerLaunchTests` pass unchanged, plus `RustPortPlaybackInputDifferentialTests`. Since 2026-12-27 the controls' state, the scrubber and the filter for double presses have no C# access any more ("The player's controls" below) |
+| 4 | Remote/hold-key input state (done) | ~310 | Playback/PlaybackControls.cs, PlaybackRemoteKeys.cs | Ported to `playback_input.rs` / `abi_playback_input.rs` (`#[repr(C)]` state structs owned by C# wrappers, no heap handles or per-call allocations; `PlaybackControlsText` stays in C#); `PlaybackControlsTests`, `PlaybackRemoteKeysTests`, `DebugPlaybackControlTests`, `TrailerLaunchTests` pass unchanged, plus `RustPortPlaybackInputDifferentialTests`. Since 2026-12-27 nothing of it has C# access any more ("The player's controls" below); its cases are replayed in `recorded_scripts.rs` |
 | 5 | Seek maths and decisions (done) | ~120 | Playback/PlaybackTimeline.cs, PlaybackSeek.cs, PlaybackReplanSeek.cs, PlaybackStartPosition.cs, branches of Xbox PlayerPage.Seek.cs | Ported to `playback_seek.rs` / `abi_playback_seek.rs` (fixed-layout scalars and nullable seconds, no per-call allocations); `PlaybackTimelineTests`, `PlaybackSeekTests`, `PlaybackReplanSeekTests`, `PlaybackStartPositionTests` plus `RustPortSeekDifferentialTests` |
 | 6 | Production D3D11 decoder probe | ~200 | Xbox Services/HardwareDecodeProbe.cs | Done (`native/bale-gpu/src/decode_probe.rs`): typed `windows-rs` D3D11 video-device walk, versioned report struct + `bale_gpu_decode_probe_release`, thin C# wrapper |
 | 7 | Progress/stop reports and the journal (done) | ~120, then ~400 | Playback/PlaybackProgressReporter.cs, PlaybackJournal.cs, FilePlaybackJournal.cs | First the pure rules (`playback_progress.rs`: position validation, the 10 s content-movement threshold, the 10 s heartbeat, sequence numbers, receipt validation, stop planning and 250/500 ms retries, journal key replacement and 8-tombstone pruning). Since the player session moved, also the rest, in `player_session/`: the journal file (`journal.rs`, the same `playback.v1.json`), the reporter (`reporter.rs`) and its one queue per viewer (`reporter_queue.rs`), behind `abi_player.rs`. C# keeps `PlaybackProgressReporter` as the way to ask. `PlaybackJournalFileTests` proves that each language reads the other's file, and `RustPortProgressDifferentialTests` compares the reporter with the C# one it was |
@@ -805,7 +807,7 @@ files and can run in parallel. Parity tests listed exist today.
 |---|---|---|---|---|---|
 | 13 | Saved server and account registry (done) | ~690 | Connection/SavedServerRegistry.cs, ServerAddress.cs, Settings/ConnectionSettings.cs | Ported URL/host normalization (`TryParse`, `ToBaseUrl`, `IdFor`, `DisplayName`, `HostLabel`), registry validation, V1/legacy migration, sorting/grouping, server/account mutations, sign-in adoption, launch routing, HTTP approval checks, and `ConnectionSettings` / `ConnectionSpeedNotice` formatting to `saved_servers.rs` and `connection_settings.rs` over `bale_core_call` (JSON). Since 2026-12-27 the list itself is Rust too (`app_session/saved_list.rs`: file, first read, every change), with whoever is signed in, what ends when somebody leaves, the server's reachability and the counts of profiles (`app_session.rs`); what the C# list did on 220 recorded changes is `tests/fixtures/saved-server-changes.json` of bale-core. In C# `SavedServerRegistry` only shows the list and passes changes on, `AppSession` asks for the rest, and `TimeZoneInfo.ConvertTime` makes the local day. Settings and secrets of this device, with their names in one table, are `app_storage.rs`. Since 2026-12-27 Settings is Rust (`settings_page.rs` in `native/bale-app`): the lines that `ConnectionSettings` showed are a fixture of the Rust tests. When the connection is read and tested is `connection_speed.rs`; C# only says what Windows knows of the network. The rules for an address that somebody types (what is tried, in which order, and what consent to plain HTTP covers) are `server_address.rs`, for the sign-in page of `native/bale-app` | JSON over `bale_core_call` |
 | 14 | Card overlay preferences and metrics (done) | ~385 | Browse/CardOverlayPreferences.cs, CardOverlayMetrics.cs, CardOverlayValues.cs | Ported preference parsing (`FromResponses`), badge resolution (`Resolve`), and catalog overlay value extraction (`ValuesFromCatalog`) to `card_overlay.rs` over `bale_core_call` (JSON), and `CardOverlayMetrics.Measure` plus `CardOverlayColor` (`Parse`, `Tint`, `Contrast`, `ReadableText`) to `card_overlay.rs` / `abi_card_overlay.rs` (allocation-free `#[repr(C)]` FFI). Stays in C#: public records/enums, `CardOverlayMetrics` derived properties/font constants, `CardOverlayValues` Kiota model extraction + `BrowseFeed.PrettyResolution`/`Runtime` + `CultureInfo.GetCultureInfo().DisplayName`. `CardOverlayTests` passes unchanged, plus `RustPortCardOverlayDifferentialTests`. Left C# on 2026-12-24 with the last C# cards: `Resolve`, `ValuesFromCatalog` and the three colour functions, which only the tests still call from outside (`CardOverlayCalls`) | JSON; `#[repr(C)]` metrics |
-| 15 | Playback smoothness meter (done) | ~205 | Playback/PlaybackSmoothnessMeter.cs | Ported state machine, stall accounting, rolling 10 s window, dropped-frame delta tracking, media-time accumulation, and snapshot computation to `smoothness.rs` behind the handle ABI in `abi_meters.rs` (`SafeHandle` + `#[repr(C)]` `NativePlaybackStall` and `NativeSmoothnessSnapshot`, zero per-tick allocations). Stays in C#: public `PlaybackSmoothnessEvent`/`PlaybackStall`/`PlaybackSmoothnessSnapshot` types, `StallCompleted` event dispatch, and `MissedText`/`StallsText`/`PlaybackTimeText` invariant formatting. `PlaybackSmoothnessMeterTests` passes unchanged, plus `RustPortSmoothnessMeterDifferentialTests` | `SafeHandle` + `#[repr(C)]` structs, no per-tick allocations |
+| 15 | Playback smoothness meter (done) | ~205 | Playback/PlaybackSmoothnessMeter.cs | Ported state machine, stall accounting, rolling 10 s window, dropped-frame delta tracking, media-time accumulation, and snapshot computation to `smoothness.rs` behind the handle ABI in `abi_meters.rs` (`SafeHandle` + `#[repr(C)]` `NativeSmoothnessSnapshot`, zero per-tick allocations). Stays in C#: `PlaybackSmoothnessSnapshot` with its `MissedText`/`StallsText`/`PlaybackTimeText` invariant formatting. Since 2026-12-27 the film feeds it (`film_order/watch.rs`): C# only makes one and reads it, and its cases are replayed in `recorded_scripts.rs` | `SafeHandle` + `#[repr(C)]` structs, no per-tick allocations |
 | 16 | Up Next state and successor (done) | ~240 | Playback/PlaybackUpNext.cs | Ported `NextInSeason`, `First`, `NextSeason`, `NextUpPrompt` (`Clamp`, `CrossesPromptPoint`), and `PlaybackUpNextState` to `playback_up_next.rs` / `abi_playback_up_next.rs` (`#[repr(C)]` `UpNextState` owned by C#, allocation-free `stackalloc` for <=256 episodes/seasons). Stays in C#: `SeriesPlaybackReturn`. A series page's look-up of what follows a finished episode (`NextForReturnAsync`) was C# until step 4 of "Page data" (`title_page/returns.rs`). `PlaybackUpNextTests` passes unchanged, plus `RustPortUpNextDifferentialTests`. Since 2026-12-27 only the player's controls in Rust use it ("The player's controls" below): no C# access any more | `#[repr(C)]` state owned by C# |
 | 17 | Closed caption channel state (done) | ~190 | Playback/PlaybackClosedCaptions.cs | Ported `ClosedCaptionsState` (`Observe`, `Pick`, `PickTrack`, `PlanPlays`, `Listed`, `Offers`, `UsesShortTitle`) and static helpers (`IsChannel`, `TrackIndexOf`, `ChannelOf`, `Taps`) to `playback_closed_captions.rs` / `abi_playback_closed_captions.rs` (`#[repr(C)]` state owned by C#, allocation-free). Stays in C#: `ServerSubtitleShows` (Kiota `PlaybackPlan`), `Names` (log formatting), `TitleOf` string construction, and `WithEntries` (`PlaybackSelectorOption` list projection). `ClosedCaptionsTests`, `PlaybackClosedCaptionsTests` and `PlayerClosedCaptionsWiringTests` pass unchanged, plus `RustPortClosedCaptionsDifferentialTests`. Since 2026-12-27 the state is Rust's, and C# has a copy for the menus' rows ("The player's subtitles" below); that copy went the same day, and the rows are the player face's ("The player's controls" below) | `#[repr(C)]` state owned by C# |
 | 18 | Subtitle appearance schema (done) | ~185 | Settings/SubtitleAppearance.cs | Ported sparse decoding (`FromWire`, incl. .NET `bool.TryParse`/`long.TryParse` rules for string values), `Sanitized`, `Hex`, `ValidFamily` (UTF-16 length, .NET `$` before a final newline), `Rgb` and `SupportsTextOpacity` to `subtitle_appearance.rs` over `bale_core_call` (JSON; C# sends each property as a tagged node). Stays in C#: the record, its enums and wire-name maps, Kiota node typing (a decimal is reduced to its whole value in C#), and building the `ToWire` object. `SubtitleAppearanceTests`, `SubtitleSettingsFeedTests` and `SubtitleSettingsWiringTests` pass unchanged, plus `RustPortSubtitleAppearanceDifferentialTests`. Since 2026-12-27 the wire object and the Appearance rows are Rust altogether; C# keeps what the player draws with | JSON over `bale_core_call` |
@@ -939,6 +941,32 @@ user, and `PlayerPage.Face.cs` and `PlayerPage.FaceLayer.cs` connect it to the p
 call and not a message. A panic in the face puts it to sleep without a picture until the next key, and the film goes on.
 
 The tracks picked in the player belong to the play (`native/bale-core/src/player_session/track_picks.rs`).
+
+### The film itself (docs/rust-app-plan.md, part 7d)
+
+Since 2026-12-27 a film is opened, played and closed by Rust. C# asks two things of it: with what it opens, and to open it.
+
+- `native/bale-core/src/film_opening/` answers with what a film opens: the route, the engine's output, FFmpegInteropX's settings and
+  options, the guard on the decoded frames, the start, the refusals and the lines for the log. It is one function without side effects,
+  recorded against the C# it replaces for every kind of film (`tests/fixtures/film-openings.json`, `film-settings.json`).
+- `film_media/` has the film's bytes: the address, the login that is renewed while the film runs, and the reader.
+- `film_order/` has the order in which the parts open and close, what ends an opening (`cancel.rs`), and what the page hears of an
+  open film (`watch.rs`). Films close one after another (`turns.rs`), because a new film may only take memory once the last one's is
+  free. All three are tested on Linux with pretended parts.
+- `film_streams.rs` holds the decoders, the Dolby Vision base layer and the audio track against the plan.
+- `native/bale-native/src/film/` has the real parts: FFmpegInteropX's source, the device, the engine in bale_gpu.dll, the picture and
+  the system's media controls. Each film has a worker thread that does everything that takes time and looks at the engine ten times a
+  second, and a helper thread for calls that take FFmpegInteropX's source lock.
+
+The picture is a composition surface made from the engine's swap chain, in a visual under the subtitles and the controls. There is no
+`SwapChainPanel` any more.
+
+C# (`Film.cs`, and `FilmBackend` over it in `Services/PlaybackBackend.cs`) makes every call on the UI thread and never waits; what
+becomes of the film comes back as news on that thread, in order. The lock, the attempt, recovery, the start budget and the watchdogs
+stay in `PlayerPage` until part 7e. HDMI's HDR switch stays as well.
+
+`frame-log` still observes the samples from C# (`NativeFrameDelivery`), and the debug server's probes that build a player of their own
+(`playtest*`, the subtitle, DTS and audio-tap probes) still use the C# projection of FFmpegInteropX. That projection goes with them.
 
 ### Stays in C#
 

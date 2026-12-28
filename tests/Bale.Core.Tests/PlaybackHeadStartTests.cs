@@ -274,7 +274,7 @@ public sealed class PlaybackHeadStartTests
             "await PrepareStartAsync(client, headStart);",
             "await DetectClaimsAsync(attempt);", "await client.Playback.StartAsync(start, services.Installation, headStart, ct);",
             "PlaybackMessages.ValidatePlayable(decision)", "Log.Info($\"player: admitted | {started.Times}\");",
-            "await AttachSessionAsync(attempt);", "OpenStreamEarly(attempt, playerStart);", "await MountPlanAsync(attempt, playerStart,",
+            "await AttachSessionAsync(attempt);", "OpenFilmEarly(attempt, playerStart);", "await MountPlanAsync(attempt, playerStart,",
             "        finally\n        {\n            EndHeadStart();\n            _starting = false;");
         // Back, the next episode, another page and leaving the app all shut the player down, also before there is an attempt.
         InOrder(Section(page, "private Task ShutdownAsync()", "private async Task ShutdownCoreAsync()"),
@@ -311,13 +311,18 @@ public sealed class PlaybackHeadStartTests
             "PlaybackMemoryRelease.Shared.WaitAsync(");
         var media = Source("PlayerPage.Media.cs");
         InOrder(Section(media, "private async Task MountPlanAsync(", "private async Task OpenMountAsync("),
-            "await _room;", "await WaitForMountCloseAsync(\"mount\");", "_hdrOutput.", "EarlyStreamFor(attempt, playerStart);", "new Mount(");
+            "await _room;", "await WaitForMountCloseAsync(\"mount\");", "_hdrOutput.", "NewMount(attempt, playerStart, paused);", "media.Film.Ask(");
         InOrder(Section(page, "private async Task ShowErrorAsync(", "private void SetLoading("), "await _room.", "_state = \"error\";");
-        // The stream opened early is this mount's or nobody's.
-        InOrder(Section(media, "private async Task OpenMountAsync(", "Log.Info(\"player: FFmpeg before create stream\");"),
-            "else if (attempt.EarlyStream is { } early)", "attempt.EarlyStream = null;", "await OpenStepAsync(early.Opening, media.Token);");
+        // The film opened early is this mount's or nobody's.
+        InOrder(Section(media, "private Mount NewMount(", "private async Task OpenMountAsync("),
+            "var early = TakeEarlyFilm(attempt, playerStart);", "early?.Backend ?? NewFilm()", "IsReading = early is not null,");
+        InOrder(Section(media, "private static async Task OpenReaderAsync(", "private async Task OpenPictureAsync("),
+            "if (!media.IsReading)", "media.Film.Read(attempt.Play!, start);", "await media.Backend.ReaderOpened.WaitAsync(media.Token);");
+        InOrder(Section(Source("PlayerPage.EarlyFilm.cs"), "private static EarlyFilm? TakeEarlyFilm(", "private static void DropEarlyFilm("),
+            "if (!ReferenceEquals(early.Plan, attempt.Plan) || early.PlayerStart != playerStart)", "DropEarlyFilm(attempt);", "return null;",
+            "attempt.EarlyFilm = null;", "return early;");
         InOrder(Section(page, "private async Task StopAttemptAsync()", "public bool OnBack()"),
-            "attempt.Cancellation.Cancel();", "finally", "DropEarlyStream(attempt);", "attempt.Cancellation.Dispose();");
+            "attempt.Cancellation.Cancel();", "finally", "DropEarlyFilm(attempt);", "attempt.Cancellation.Dispose();");
     }
 
     /// <summary>A resumed film starts a little before the place where the viewer stopped. Only what they have seen may move that place.</summary>
@@ -331,7 +336,7 @@ public sealed class PlaybackHeadStartTests
             "Reporter.RecordPositionAsync(attempt.SessionId!, PlaceToReport(attempt, position)",
             "Reporter.StopAsync(attempt.SessionId!, PlaceToReport(attempt, position)");
         InOrder(Source("PlayerPage.Seek.cs"), "Reporter.ReportProgressAsync(attempt.SessionId!, PlaceToReport(attempt, source)");
-        InOrder(Source("PlayerPage.Media.cs"), "if (position > media.PlayingFrom.Value + 0.05) media.Started = true;",
+        InOrder(Source("PlayerPage.FilmNews.cs"), "if (position > media.PlayingFrom.Value + 0.05) media.Started = true;",
             "if (media.Started) attempt.HasPlayed = _hasPlayed = true;");
         // Whoever goes on from an earlier attempt starts exactly where the viewer was, and its place counts. A start that
         // showed nothing is made again as it was.

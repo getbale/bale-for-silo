@@ -49,48 +49,24 @@ public sealed class PlaybackPlanTests
     /// <summary>A film with these files: it answers the functions that need them itself.</summary>
     private static readonly TitleFiles Files = TitleTestSupport.Title(new() { ContentId = "c", Type = "movie", Versions = Versions }).Files;
 
-    private static readonly HashSet<string> OfATitle = ["tone_map.requires_tone_map", "route.decide", "engine_output.decide",
-        "av1_decoder.route"];
+    private static readonly HashSet<string> OfATitle = ["tone_map.requires_tone_map", "film.opening"];
 
     /// <summary>Each native function that takes a plan as "plan", with the rest of its arguments.</summary>
     private static readonly Dictionary<string, Action<Utf8JsonWriter>> Functions = new()
     {
         ["display.requires_hdr10"] = _ => { },
         ["dolby_vision7.requires_base_layer"] = _ => { },
-        ["dolby_vision7.validate_plan"] = _ => { },
         ["subtitles.in_brief"] = writer => writer.WriteString("server", "https://silo.example.com"),
         ["tone_map.requires_tone_map"] = writer =>
         {
             writer.WriteBoolean("sdr_output", true);
             writer.WriteBoolean("hls_through_ffmpeg", false);
         },
-        ["route.decide"] = writer =>
+        ["film.opening"] = writer =>
         {
-            foreach (var name in new[] { "ffmpeg_enabled", "sdr_output", "sdr_downscale", "software_stage" }) writer.WriteBoolean(name, true);
-            foreach (var name in new[] { "is_hls", "force_ffmpeg", "hls_through_ffmpeg", "hardware_only_above_1080p" }) writer.WriteBoolean(name, false);
-            var decode = ConsoleEvidence.Default.VideoDecode;
-            writer.Records("hardware_decode", decode.Where(entry => entry.Hardware).ToArray(), BaleCoreJson.Default.VideoDecodeCapability);
-            writer.Records("software_decode", decode.Where(entry => !entry.Hardware).ToArray(), BaleCoreJson.Default.VideoDecodeCapability);
-            writer.WriteNumber("display_width", 1920);
-            writer.WriteNumber("display_height", 1080);
-        },
-        ["engine_output.decide"] = writer =>
-        {
-            writer.Record("route", new(true, false, "hevc", "truehd", 0, 3840, 2160), BaleCoreJson.Default.PlaybackRouteDecision);
-            foreach (var name in new[] { "stage_p010", "stage_nv12_dithered", "rav1g_downscale" }) writer.WriteBoolean(name, false);
-            writer.WriteNumber("display_bits_per_pixel", 30);
-            writer.WriteString("ceiling", "display");
-        },
-        ["av1_decoder.route"] = writer =>
-        {
-            writer.WriteString("selected", "rav1g");
-            foreach (var name in new[] { "library_usable", "software_video", "sdr_display" }) writer.WriteBoolean(name, true);
-            writer.WriteString("video_codec", "av1");
-            writer.WriteNumber("video_width", 3840);
-            writer.WriteNumber("video_height", 2160);
-            writer.WriteNumber("display_width", 1920);
-            writer.WriteNumber("display_height", 1080);
-            writer.WriteBoolean("withdrawn", false);
+            var question = JsonDocument.Parse(Json(new FilmOpeningQuestion(new(), "a", false, false, 0, false, false,
+                FilmOpeningTestSupport.Usual, (1920, 1080), 30, FilmOpeningTestSupport.Package).Write)).RootElement;
+            foreach (var part in question.EnumerateObject().Where(part => part.Name != "plan")) part.WriteTo(writer);
         },
     };
 

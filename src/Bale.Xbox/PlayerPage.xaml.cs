@@ -54,8 +54,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public PlayerRequest Request { get; set; } = request;
         public SiloClient Client { get; } = client;
         public CancellationTokenSource Cancellation { get; } = new();
-        /// <summary>The plan's stream, opened before its mount (PlayerPage.EarlyStream.cs).</summary>
-        public EarlyStream? EarlyStream { get; set; }
+        /// <summary>The plan's film, whose reader opens before its mount (PlayerPage.EarlyFilm.cs).</summary>
+        public EarlyFilm? EarlyFilm { get; set; }
         public PlaybackSessionServices? Services { get; set; }
         /// <summary>The file that the start names, known before the server lets it play.</summary>
         public string? FileId { get; set; }
@@ -127,12 +127,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public bool FfmpegTuningLogged { get; set; }
         public bool PretendHdr { get; } = DebugHdrPlayback.Pretend;
         public bool MatchContentFrameRate { get; } = DebugDisplayMatch.Enabled;
-        public string FrameDeliveryMode { get; } = DebugFrameDeliverySwitch.Mode;
         /// <summary>bale-debug.sh frame-log, captured when the attempt starts: frame:/frame-event: lines in bale.log.</summary>
         public bool FrameLog { get; } = DebugFrameLogSwitch.Enabled;
-        /// <summary>mediaplayer or engine (<see cref="EngineBackend"/>), captured when the attempt starts.</summary>
-        public string PlayerBackend { get; } = DebugPlayerBackendSwitch.Mode;
-        public bool UseEngine => PlayerBackend == "engine" && !EngineRefused;
         /// <summary>`av1-claim 2160-dav1d`: rav1g's AV1 claim also applies with dav1d (memory/stress tests only).</summary>
         public bool Av1ClaimDav1d { get; } = DebugAv1ClaimSwitch.Dav1dToo;
         public int Av1ClaimMaxHeight { get; } = DebugAv1ClaimSwitch.MaxHeight;
@@ -141,8 +137,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         public bool FfmpegEnabled => FfmpegMode != "off";
         public bool ForceFfmpeg => FfmpegMode == "direct";
 #else
-        /// <summary>IMFMediaEngine is the player (owner, 2026-11-17), unless it could not open this attempt's stream.</summary>
-        public bool UseEngine => !EngineRefused;
         public bool FfmpegEnabled => true;
         public bool ForceFfmpeg => false;
         /// <summary>Software AV1 decodes on rav1g (owner, 2026-11-26) wherever rav1g.dll is usable (Rav1gLibrary), else dav1d.</summary>
@@ -153,8 +147,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         /// source was removed 2026-11-17, so a playlist the reader refuses fails to a replan.
         /// </summary>
         public bool HlsThroughFfmpeg => true;
-        /// <summary>The engine could not open a stream of this attempt: its mounts use Windows MediaPlayer.</summary>
-        public bool EngineRefused { get; set; }
         /// <summary>
         /// The mount whose start budget ran out while the buffering controller's lowering owns its recovery, until that
         /// lowering is adopted (silo-apple heldStartDeadlineFailure). A refused or failed lowering recovers it.
@@ -347,7 +339,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
                     var playerStart = PlaybackProgressive.MountPlayerStart(attempt.Play.Plan, timeline.PlayerStart(request.OverridePosition));
                     if (PlaybackStartPosition.Rewinds(request.OverridePosition, request.Detail.PlaybackPositionSeconds, startPosition))
                         attempt.ResumesAt = playerStart;
-                    OpenStreamEarly(attempt, playerStart);
+                    OpenFilmEarly(attempt, playerStart);
                     await MountPlanAsync(attempt, playerStart, paused: request.StartPaused);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -436,11 +428,10 @@ public sealed partial class PlayerPage : Page, IBackHandler
             if (!_active || _leaving || _suspended || now - _lastSample < 1000
                 || _attempt is not { Attached: true, Media: { Opened: true, FailureQueued: false } } attempt) return;
             _lastSample = now;
-            attempt.Media.VideoOutputGuard?.FlushLog();
 #if DEBUG_SERVER
             RefreshStats(attempt);
             // Range stats are a development diagnostic: counts only, never URLs.
-            if (attempt.Media.Stream is { } range && now - _lastRangeLog >= 5000)
+            if (now - _lastRangeLog >= 5000 && attempt.Media.Film.Reads().File is { } range)
             {
                 _lastRangeLog = now;
                 Log.Info($"player: range reads={range.Reads} fetches={range.BlockFetches} hits={range.CacheHits} prefetchhits={range.PrefetchHits} bytes={range.BytesRead} minread={range.SmallestRead} waits={range.DemandWaits} waitms={range.DemandWaitTime.TotalMilliseconds:0} maxwaitms={range.MaxDemandWaitTime.TotalMilliseconds:0} down={range.DownloadedBytes} ahead={range.BufferedBytes} h3={range.Http3Bytes} retries={range.Retries} reconnects={range.Reconnects}");
@@ -577,7 +568,8 @@ public sealed partial class PlayerPage : Page, IBackHandler
         if (attempt.DebugUrl is not null)
         {
             await DebugUrlFailedAsync(hdrOutputFailed ? "HDR display switch failed"
-                : attempt.Media?.StartBudgetRanOut == true ? "playback start budget expired" : "player pipeline failed; no server recovery", hresult);
+                : attempt.Media?.StartBudgetRanOut == true ? "playback start budget expired"
+                : attempt.Media?.EngineRefused == true ? "the media engine could not open the file" : "player pipeline failed; no server recovery", hresult);
             return;
         }
 #endif
@@ -823,7 +815,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
         {
             attempt.Client.Detail.NoteChange();
             attempt.Play?.Forget();
-            DropEarlyStream(attempt);
+            DropEarlyFilm(attempt);
             DisposeMount(attempt);
             StopWatchingSeek();
             Cleanup("dispose seek watchdog", () => attempt.SeekWatchdog?.Dispose());
@@ -838,13 +830,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
     /// <summary>What is open over the film closes first (player_face/back.rs), then the player.</summary>
     public bool OnBack()
     {
-#if DEBUG_SERVER
-        if (_enginePlayer is not null)
-        {
-            _ = CloseEnginePlayerAsync(leave: true);
-            return true;
-        }
-#endif
         // Once a page is leaving there is nothing left to close.
         if (_leaving || _face?.Back() == true) return true;
         _ = StopAndGoBackAsync();
@@ -901,8 +886,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
             SetDisplayActive(false);
             _gcLatencyLease?.Dispose();
             _gcLatencyLease = null;
-            Cleanup("release video presenter", ReleaseVideoPresenter);
-            // The idle trim follows the last mount's native close, which runs on the thread pool (DisposeMount).
+            // The idle trim follows the last mount's close, which runs on its film's thread (DisposeMount).
             await WaitForMountCloseAsync("shutdown");
             _resourceLease?.Dispose();
             _resourceLease = null;
@@ -966,7 +950,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
 
     private async Task DispatchAsync(Action action)
     {
-        // MediaPlayer raises callbacks off the XAML thread. Catch both the
+        // The player raises callbacks off the XAML thread. Catch both the
         // dispatch and the callback body: uncaught native-event exceptions can terminate UWP/AOT.
         try
         {
@@ -980,7 +964,7 @@ public sealed partial class PlayerPage : Page, IBackHandler
     }
 
     private static bool IsNetworkFailure(Exception ex) => ex is HttpRequestException or IOException
-        || ex is ApiException { ResponseStatusCode: 0 };
+        || ex is ApiException { ResponseStatusCode: 0 } || ex is FilmFailedException { IsNetwork: true };
 
     private static void LogFailure(string operation, Exception ex) =>
         Log.Info($"player: {operation} type={ex.GetType().Name} hr=0x{unchecked((uint)ex.HResult):X8}"
@@ -1000,8 +984,6 @@ public sealed partial class PlayerPage : Page, IBackHandler
         + $" spinner={(_face?.ShowsWait == true ? "visible" : "hidden")}");
 
     internal string DebugError => _errorText;
-
-    internal MediaPlayer? DebugMediaPlayer => _attempt?.Media?.NativePlayer;
 
     internal bool DebugFailPlayback()
     {

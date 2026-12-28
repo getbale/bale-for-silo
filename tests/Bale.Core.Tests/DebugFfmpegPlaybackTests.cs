@@ -1,6 +1,7 @@
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
+using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
@@ -90,81 +91,17 @@ public class DebugFfmpegPlaybackTests
     }
 
     [Fact]
-    public void RealPlaybackFeedsAuthenticatedBytesAndKeepsTheNativeSourceUntilStop()
+    public void TheMountAsksRustWhatToOpenAndLeavesTheOpeningToTheFilm()
     {
+        // The order of the opening and of the close: native/bale-core/src/film_order/tests. Which audio track plays:
+        // native/bale-core/src/film_streams/tests.rs.
         var source = Read("PlayerPage.Media.cs.txt");
-        Assert.Contains("using FFmpegInteropX;", source);
-        Assert.DoesNotContain("#if DEBUG_SERVER\nusing FFmpegInteropX", source);
-        Assert.Contains("media.Stream = await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, OlderReader(attempt), media.Start.To), media.Token);", source);
-        // Both readers take the Rust stream's own WinRT object; no managed stream adapter remains.
-        Assert.Contains("if (media.Stream is { } range) media.RandomStream = NativeRandomAccessStream(range);", source);
-        Assert.Contains("media.RandomStream = NativeRandomAccessStream(media.Stream!);", source);
-        Assert.Equal(2, source.Split("media.ForwardInput = NativeInputStream(media.Progressive);").Length - 1);
-        Assert.DoesNotContain("AsRandomAccessStream", source);
-        Assert.Contains("Route = PlaybackRoutePolicy.Decide(attempt.Plan!, transport.IsHls, attempt.FfmpegEnabled, attempt.ForceFfmpeg,", source);
-        Assert.Contains("if (media.Route.UseFfmpeg)", source);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", source);
-        Assert.Contains(": await FFmpegMediaSource.CreateFromStreamAsync(media.RandomStream!, config).AsTask()", source);
-        // A progressive remux reaches FFmpeg through its non-seekable input, still as authenticated bytes.
-        Assert.Contains("? await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()", source);
-        Assert.Contains("media.Progressive = await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token);", source);
-        Assert.Contains("FfmpegSource.ValidateVideoDecoders(media.FfmpegSource, media.Route, rav1gRoute)", source);
-        Assert.Contains("media.Item = media.FfmpegSource.CreateMediaPlaybackItem()", source);
-        Assert.Contains("media.Item ??= new MediaPlaybackItem(media.Source)", source);
-        Assert.Contains("player.Source = media.Item", source);
-        // The setter takes the wrapper's source lock: handed over before Source, not on the UI thread after open.
-        Assert.Contains("if (media.FfmpegSource is { } sessionSource) sessionSource.PlaybackSession = player.PlaybackSession;", source);
-        Assert.Contains("packaged.AudioStreams.Select(stream => stream.StreamIndex)", source);
-        Assert.Contains("PlaybackRoutePolicy.AudioTrackIndex(media.Route.AudioOrdinal, streams, expectedCount", source);
-        // Silo packages carry at most one audio stream on every packaged delivery, HLS included.
-        Assert.Contains("int? expectedCount = attempt.PlayingFile?.AudioTracks.Length > 0 ? 1 : null;", source);
-        Assert.DoesNotContain("Delivery == \"server_remux_progressive\") expectedCount", source);
-        Assert.Contains("if (index >= 0) sender.SelectAudio(index);", source);
-        Assert.True(source.IndexOf("sender.SelectAudio(index)", StringComparison.Ordinal) < source.IndexOf("sender.Play()", StringComparison.Ordinal));
-        Assert.True(source.IndexOf("SelectOriginalAudioTrack(attempt, media, attempt.Plan.SelectedTracks?.Audio?.Index)", StringComparison.Ordinal)
-            < source.IndexOf("sender.Play()", StringComparison.Ordinal));
-        Assert.Contains("PlaybackOriginalAudioSelection.Select(planIndex, attempt.Request.Detail.Files, attempt.PlayingFileId, mounted", source);
-        // The confirmation reads the player's selection unless the wrapper's feed switch (bale.100) plays another track.
-        Assert.Contains("() => media.FedAudioIndex ?? player.SelectedAudioIndex", source);
-        Assert.DoesNotContain("bale_audio_switch_next", source);
-        Assert.DoesNotContain("AnnounceAudioSwitch", source);
-        // MediaPlayerBackend reports FullySupported/Degraded tracks as decodable.
-        Assert.Contains("stream?.Name ?? track.Name, track.Decodable", source);
-        Assert.Contains("media.SelectedAudioTrack.OpenFailed += OnAudioTrackOpenFailed", source);
-        Assert.Contains("audio.OpenFailed -= OnAudioTrackOpenFailed", source);
-        Assert.DoesNotContain("CreateFromUriAsync", source);
-        Assert.DoesNotContain("ex.Message", source);
+        Assert.DoesNotContain("FFmpegInteropX", source);
         Assert.DoesNotContain("AdaptiveMediaSource", source);
-        var nativeDisposal = source.IndexOf("Cleanup(\"dispose FFmpeg source\"", StringComparison.Ordinal);
-        Assert.True(source.IndexOf("Cleanup(\"dispose player\"", StringComparison.Ordinal) < nativeDisposal);
-        Assert.True(nativeDisposal < source.IndexOf("Cleanup(\"dispose random stream\"", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void ProductionConfigurationLimitsAutomaticToD3D11RoutesAndUsesSupportedSystemAudioSwitches()
-    {
-        var source = Read("FfmpegSource.cs.txt");
-        // Production tunes software video only; input experiments stay in the debug-only overload.
-        var production = DebugFfmpegDecoderTests.ProductionSource();
-        // Production sets only exact seeks on General (2026-11-16); input experiments stay debug-only.
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(production, @"config\.General\.\w+ ="));
-        Assert.Contains("config.General.FastSeek = route.SoftwareVideo;", production);
-        Assert.Contains("ApplyDecodeTuning(config, SoftwareDecodeTuning.ForVideo(softwareVideo, route.VideoWidth, route.VideoHeight))", production);
-        Assert.Contains("FfmpegLogging.Configure()", production);
-        // Software routes stay forced to FFmpeg software, also with a stage (phase B): Automatic only for d3d11va stages.
-        Assert.Contains("config.Video.VideoDecoderMode = route.SoftwareVideo ? VideoDecoderMode.ForceFFmpegSoftwareDecoder", source);
-        Assert.Contains(": route.RequiresD3D11 ? VideoDecoderMode.Automatic : VideoDecoderMode.ForceSystemDecoder;", production);
-        Assert.Contains("config.Audio.SystemDecoderAAC = true", source);
-        Assert.Contains("config.Audio.SystemDecoderMP3 = true", source);
-        Assert.Contains("config.FFmpegOptions[FfmpegAudioSwitch.DolbySystemDecoderKey] = ((int)dolbyRoute)", production);
-        Assert.Contains("var dolbyLevelMatch = dolbyRoute != DolbyDecoderRoute.System;", production);
-        Assert.Contains("if (dolbyLevelMatch) config.FFmpegOptions[FfmpegAudioSwitch.DolbyLevelMatchKey] = \"1\"", production);
-        Assert.Contains("config.Subtitles.AutoSelectForcedSubtitles = false", source);
-        // Every video stream goes to the shared policy (SoftwareVideoSupportTests cover it).
-        Assert.Contains("var streams = source.VideoStreams.Select(video => ((string?)video.CodecName,", source);
-        Assert.Contains("video.DecoderEngine == DecoderEngine.FFmpegSoftwareDecoder, video.DecoderEngine == DecoderEngine.SystemDecoder", source);
-        Assert.Contains("if (!SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, streams, route.VideoCodec))", source);
         Assert.DoesNotContain("ex.Message", source);
+        Assert.Contains("media.Opens = media.Film.Ask(FilmQuestion(attempt, media.Transport, playerStart, paused), attempt.Request.Detail.Files);\n        media.Route = media.Opens.Route;", source);
+        Assert.Contains("media.Film.Read(attempt.Play!, start);", source);
+        Assert.Contains("media.Film.Open(request, place, size, attempt.Smoothness)", source);
     }
 
     [Fact]
@@ -176,12 +113,15 @@ public class DebugFfmpegPlaybackTests
         var player = Read("PlayerPage.Media.cs.txt");
         var cached = player.IndexOf("var dolbyOutput = DolbyOutputProbe.LastAnswer;", StringComparison.Ordinal);
         var refresh = player.IndexOf("DolbyOutputProbe.Refresh();", StringComparison.Ordinal);
-        var choose = player.IndexOf("dolbyRoute = PlaybackDolbyRoute.Choose(dolbyOutput);", StringComparison.Ordinal);
+        var choose = player.IndexOf("Rav1gLibrary.Usable, dolbyOutput);", StringComparison.Ordinal);
         Assert.True(cached >= 0 && refresh > cached && choose > refresh);
-        Assert.Contains("dolbyRoute = attempt.FfmpegTuning.DolbyRoute ?? dolbyRoute;", player);
-        Assert.Contains("attempt.SdrWhiteNits, dolbyRoute);", player);
-        Assert.Contains("FfmpegSource.Configuration(media.Route, dolbyRoute, media.Rav1g, attempt.SdrWhiteNits)", player);
-        Assert.Contains("PlaybackDolbyReopen.ShouldReopen(mounted[index].Codec, systemDecoder, fed: false)", player);
+        foreach (var (output, route) in new[] { (0, "0"), (1, "1"), (2, "2"), ((int?)null, "1") })
+        {
+            FilmOpeningQuestion Output(FilmOpeningQuestion film) => film with { Console = film.Console with { DolbyOutput = output } };
+            Assert.Equal(route, Option(Open(change: Output), "bale_system_decoder_dolby"));
+            Assert.Equal(route, Option(Open(new(), change: Output), "bale_system_decoder_dolby"));
+            Assert.Equal("2", Option(Open(new(DolbyRoute: DolbyDecoderRoute.SystemForAtmos), change: Output), "bale_system_decoder_dolby"));
+        }
 
         var probe = Read("DolbyOutputProbe.cs.txt");
         // One question at a time off the UI thread; a change meanwhile asks once more.
@@ -201,17 +141,17 @@ public class DebugFfmpegPlaybackTests
         Assert.DoesNotContain("#if", hud);
         string[] official =
         [
-            "if (media.FfmpegSource is not null)", "stats = ReadFfmpegStats(stats, media)",
-            "else if (media is { Opened: true, Item: { } item })", "BackendDisplayName = \"Bale Engine\"",
-            "BackendRoute = media.Progressive is null ? \"Bale Direct\" : media.Transport.IsHls ? \"Bale HLS\" : \"Bale Progressive\"", "CurrentVideoStream", "CurrentAudioStream",
-            "VideoDecoderName = FfmpegSource.DecoderName(video.DecoderEngine, media.Rav1gRoute)",
-            "AudioDecoderName = FfmpegSource.AudioDecoderName(audio.DecoderEngine, audio.CodecName, media.TrueHdDecoder, media.FlacDecoder, media.OpusDecoder, media.VorbisDecoder, media.AlacDecoder, media.Mp2Decoder, media.PcmDecoder)",
-            "bandwidth = media.Throughput.Sample(stream.DownloadedBytes, stream.DownloadTime)",
+            "if (media.HasSource) stats = ReadFilmStats(stats, media, media.Figures!)",
+            "BackendDisplayName = \"Bale Engine\"",
+            "BackendRoute = !media.IsForwardOnly ? \"Bale Direct\" : media.Transport.IsHls ? \"Bale HLS\" : \"Bale Progressive\"",
+            // Named in Rust (native/bale-core/src/film_streams/tests.rs).
+            "VideoDecoderName = video.Decoder", "AudioDecoderName = audio.Decoder",
+            "bandwidth = media.Throughput.Sample(file.DownloadedBytes, file.DownloadTime)",
         ];
         foreach (var text in official) Assert.Contains(text, hud);
-        // Nothing is named before the mount has its route: no Windows MediaPlayer or Native Direct guess as a video starts.
+        // Nothing is named before the mount has its route: no Native Direct guess as a video starts.
         Assert.Contains("if (attempt?.Media?.Route is not { } route) return stats with { BackendDisplayName = null, BackendRoute = null };", hud);
-        Assert.Contains("? stats with { BackendDisplayName = \"Bale Engine\", BackendRoute = null }", hud);
+        Assert.Contains("return stats with { BackendDisplayName = \"Bale Engine\", BackendRoute = route.UseFfmpeg ? null : stats.BackendRoute };", hud);
         Assert.DoesNotContain("ex.Message", hud);
         string[] required =
         [

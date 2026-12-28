@@ -214,8 +214,6 @@ public class DebugFfmpegPlaytestTests
         Assert.Contains("if (DebugFfmpegPlaytest.GrainOption(tuning.FilmGrain) is { } grain) config.FFmpegOptions[grain.Key] = grain.Value;", source);
         Assert.Contains("query.GetValueOrDefault(\"grain\")", Read("DebugServer.cs.txt"));
         // The real player sets it only from the debug ffmpeg-tune override (DebugFfmpegInputTuningTests).
-        var player = Read("FfmpegSource.cs.txt");
-        Assert.DoesNotContain("bale_dav1d_export_film_grain", player[..player.IndexOf("#if DEBUG_SERVER", StringComparison.Ordinal)]);
     }
 
     [Theory]
@@ -257,12 +255,13 @@ public class DebugFfmpegPlaytestTests
     {
         var source = Read("DebugFfmpegSource.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", source);
-        Assert.Contains("FfmpegSource.ApplyDecodeTuning(config, tuning.DecodeTuning(mode))", source);
+        Assert.Contains("var decoding = tuning.DecodeTuning(mode);", source);
+        Assert.Contains("if (decoding.DecodeAheadFrames is { } ahead) config.FFmpegOptions[\"bale_decode_ahead_frames\"] = ahead.ToString(CultureInfo.InvariantCulture)", source);
+        Assert.Contains("if (decoding.Dav1dMaxFrameDelay is { } delay) config.FFmpegOptions[\"bale_dav1d_max_frame_delay\"] = delay.ToString(CultureInfo.InvariantCulture)", source);
         // Software mode takes the D3D11 CPU settings; the probe sets no upload variant itself.
-        Assert.Contains("if (mode == \"software\") FfmpegSource.ApplySoftwareVideo(config);", source);
+        Assert.Contains("if (mode == \"software\")\n            config.FFmpegOptions[\"bale_film_grain_mode\"] = SoftwareDecodeTuning.FilmGrainMode", source);
         Assert.DoesNotContain("bale_d3d11_upload", source);
         Assert.DoesNotContain("bale_zero_copy", source);
-        Assert.DoesNotContain("SoftwareDecodeTuning.FilmGrainMode", source);
         Assert.DoesNotContain("DefaultFilmGrainMode", source);
         Assert.Null(DebugFfmpegPlaytest.GrainOption(new DebugFfmpegTuning().FilmGrain));
         Assert.Contains("if (tuning.DecodeThreadPriority is { } priority) config.FFmpegOptions[\"bale_decode_thread_priority\"] = priority.ToString(CultureInfo.InvariantCulture)", source);
@@ -516,7 +515,7 @@ public class DebugFfmpegPlaytestTests
             "TryParseTuning(threads, output10bit, rate", "config.Video.MaxDecoderThreads", "config.Video.VideoOutputAllow10bit",
             "player.PlaybackSession.PlaybackRate = tuning.Rate", "return player.PlaybackSession.PlaybackRate",
             "DebugFfmpegPlaytest.FrameDelivery(frames)", "Output pixel format:", "frameDelivery?.Read()",
-            "frameDelivery?.OutputPixelFormat", "frameDelivery?.Dispose()", "new DebugFrameDelivery(source,",
+            "frameDelivery?.OutputPixelFormat", "frameDelivery?.Dispose()", "new NativeFrameDelivery(source,",
             "source.CurrentVideoStream?.DecoderEngine == DecoderEngine.FFmpegSoftwareDecoder", "collectAheadStatistics: true",
             "if (tuning.Threads is { } threads) config.Video.MaxDecoderThreads = threads;",
             "if (tuning.Allow10bit is { } allow10bit) config.Video.VideoOutputAllow10bit = allow10bit;",
@@ -533,8 +532,8 @@ public class DebugFfmpegPlaytestTests
         Assert.True(source.IndexOf("renderTarget.Attach(player)", StringComparison.Ordinal)
             < source.IndexOf("player.Source = item", StringComparison.Ordinal));
         Assert.True(source.IndexOf("source.CreateMediaPlaybackItem()", StringComparison.Ordinal)
-            < source.IndexOf("new DebugFrameDelivery(source,", StringComparison.Ordinal));
-        Assert.True(source.IndexOf("new DebugFrameDelivery(source,", StringComparison.Ordinal)
+            < source.IndexOf("new NativeFrameDelivery(source,", StringComparison.Ordinal));
+        Assert.True(source.IndexOf("new NativeFrameDelivery(source,", StringComparison.Ordinal)
             < source.IndexOf("player.Source = item", StringComparison.Ordinal));
         Assert.True(source.IndexOf("frameDelivery?.Dispose()", StringComparison.Ordinal)
             < source.IndexOf("player.Source = null", StringComparison.Ordinal));

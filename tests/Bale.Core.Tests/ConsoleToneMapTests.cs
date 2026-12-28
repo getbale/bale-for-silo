@@ -3,7 +3,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 
 namespace Bale.Core.Tests;
 
@@ -344,17 +343,17 @@ public sealed class ConsoleToneMapTests
     public void HdrOriginalsOnSdrAlwaysUseTheToneMapRouteEvenWithoutTheDecisionReason(string range)
     {
         var plan = Plan(range);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.ConsoleToneMap);
         Assert.False(route.SoftwareVideo);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false).ConsoleToneMap);
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: false).UseFfmpeg); // Every original reads through FFmpeg.
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: false).ConsoleToneMap);
+        Assert.True(FilmRoutes.Decide(plan, false, sdrOutput: false).UseFfmpeg); // Every original reads through FFmpeg.
+        Assert.True(FilmRoutes.Decide(plan, false, ffmpegEnabled: false, sdrOutput: true).ConsoleToneMap);
         plan.Delivery = "server_transcode_hls";
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, true, sdrOutput: true).ConsoleToneMap);
         plan.Delivery = "progressive";
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
     }
 
     [Fact]
@@ -365,20 +364,19 @@ public sealed class ConsoleToneMapTests
         plan.Source!.DolbyVisionProfile = 8;
         plan.Source.DvBlCompatId = 2;
         plan.EffectiveRecipe = new() { DynamicRange = "sdr" };
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.DolbyVisionBaseLayer);
         Assert.False(route.ConsoleToneMap);
-        Assert.Equal(VideoDecoderMode.ForceSystemDecoder, FfmpegSource.Configuration(route).Video.VideoDecoderMode);
     }
 
     [Fact]
     public void DecisionReasonForcesTheRouteEvenIfRangeFactsAreAbsent()
     {
         var plan = Plan(null);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
+        Assert.False(FilmRoutes.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
         plan.DecisionReason = PlaybackProtocol.ClientManagedDynamicRangeReason;
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
+        Assert.True(FilmRoutes.Decide(plan, false, sdrOutput: true).ConsoleToneMap);
         Assert.Equal("SDR / console tone map", DebugHdrPlayback.Output(false, plan, consoleToneMap: true));
     }
 
@@ -391,7 +389,7 @@ public sealed class ConsoleToneMapTests
         var plan = Plan("hdr10");
         plan.Source!.VideoCodec = codec;
         plan.SelectedTracks = new() { Audio = new() { Id = "chosen-audio", Index = 1 } };
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: true);
         var request = PlaybackReplan.ForFailure(start, plan, "mount", ["prior"], 1, 125,
             PlaybackReplan.Classify(unchecked((int)0x80070057), true, false), route);
         Assert.DoesNotContain(PlaybackProtocol.ClientManagedDynamicRangeClaim,
@@ -417,55 +415,22 @@ public sealed class ConsoleToneMapTests
     }
 
     [Theory]
-    [InlineData(null, null, "Automatic", "1", true, true)]
-    [InlineData("Auto", null, "Automatic", "1", true, true)]
-    [InlineData("Auto", "Bt2390", "Automatic", "1", true, true)]
-    [InlineData("Auto", "Hable", "Automatic", "2", true, true)]
-    [InlineData("Auto", "Off", "Automatic", "0", false, false)]
-    [InlineData("System", null, "ForceSystemDecoder", null, false, false)]
-    [InlineData("Software", null, "ForceFFmpegSoftwareDecoder", null, false, false)]
-    public void ProductionConfigurationAndDebugOverridesAgreeWithClaimAndGuard(string? decoder, string? curve,
-        string mode, string? option, bool claim, bool guard)
+    [InlineData(null, null, true, true)]
+    [InlineData("Auto", null, true, true)]
+    [InlineData("Auto", "Bt2390", true, true)]
+    [InlineData("Auto", "Hable", true, true)]
+    [InlineData("Auto", "Off", false, false)]
+    [InlineData("System", null, false, false)]
+    [InlineData("Software", null, false, false)]
+    public void ProductionConfigurationAndDebugOverridesAgreeWithClaimAndGuard(string? decoder, string? curve, bool claim, bool guard)
     {
         var tuning = new DebugFfmpegInputTuning(Decoder: decoder is null ? null : Enum.Parse<DebugFfmpegDecoder>(decoder),
             ToneMap: curve is null ? null : Enum.Parse<DebugToneMap>(curve));
         Assert.Equal(claim, Claimed(Start(Version(), tuning.ToneMapCapabilities(Device))));
-        var route = PlaybackRoutePolicy.Decide(Plan("hdr10"), false, sdrOutput: true);
-        var config = FfmpegSource.Configuration(route, tuning);
-        Assert.Equal(mode, config.Video.VideoDecoderMode.ToString());
-        Assert.Equal(option, config.FFmpegOptions.GetValueOrDefault("bale_tonemap"));
+        var route = FilmRoutes.Decide(Plan("hdr10"), false, sdrOutput: true);
         Assert.Equal(guard, tuning.RequiresToneMapGuard(route));
-        Assert.DoesNotContain("bale_zero_copy", config.FFmpegOptions.Keys);
-        if (decoder is null)
-            Assert.Equal("1", FfmpegSource.Configuration(route).FFmpegOptions["bale_tonemap"]);
+        // The film's settings with it: native/bale-core/tests/fixtures/film-settings.json.
     }
-
-    [Fact]
-    public void ProductionRejectsSoftwareAndSystemDecoderFallbacksOnTheToneMapRoute()
-    {
-        var route = PlaybackRoutePolicy.Decide(Plan("hdr10"), false, sdrOutput: true);
-        foreach (var engine in Enum.GetValues<DecoderEngine>())
-        {
-            var source = new FFmpegMediaSource();
-            source.VideoStreams.Add(new() { CodecName = "hevc", DecoderEngine = engine });
-            var error = Record.Exception(() => FfmpegSource.ValidateVideoDecoders(source, route));
-            if (engine == DecoderEngine.FFmpegD3D11HardwareDecoder) Assert.Null(error);
-            else Assert.IsType<InvalidDataException>(error);
-        }
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.Configuration(route with { VideoCodec = "av1" }));
-    }
-
-    [Theory]
-    [InlineData(3840L, 2160L, 1920, 1080, true)]
-    [InlineData(3840L, 1600L, 1920, 1080, true)]
-    [InlineData(3840L, 2160L, 3840, 2160, false)]
-    [InlineData(1920L, 1080L, 1920, 1080, false)]
-    [InlineData(1280L, 720L, 1920, 1080, false)]
-    [InlineData(null, null, 1920, 1080, false)]
-    [InlineData(3840L, 2160L, null, null, false)]
-    public void ToneMapDownscalesOnlyWhenTheVideoIsLargerThanTheDisplay(long? width, long? height, int? displayWidth,
-        int? displayHeight, bool downscale) =>
-        Assert.Equal(downscale, ConsoleToneMapPolicy.DownscaleToDisplay(width, height, displayWidth, displayHeight));
 
     [Fact]
     public void TheSdrDownscaleRouteIsGuardedLikeTheToneMapInDebugBuilds()
@@ -473,136 +438,6 @@ public sealed class ConsoleToneMapTests
         var downscale = new PlaybackRouteDecision(true, false, "vp9", "aac", 0, 3840, 2160, ConsoleDownscale: true);
         Assert.True(new DebugFfmpegInputTuning().RequiresToneMapGuard(downscale));
         Assert.False(new DebugFfmpegInputTuning(Decoder: DebugFfmpegDecoder.System).RequiresToneMapGuard(downscale));
-        Assert.Equal("1", FfmpegSource.Configuration(downscale).FFmpegOptions["bale_tonemap"]);
-        Assert.Equal("Automatic", FfmpegSource.Configuration(downscale).Video.VideoDecoderMode.ToString());
-    }
-
-    [Fact]
-    public void ToneMapRouteGetsDisplaySizedOutputOnlyWhenTheVideoIsLarger()
-    {
-        var uhd = new PlaybackRouteDecision(true, false, "hevc", "eac3", 0, 3840, 2160, ConsoleToneMap: true);
-        var config = FfmpegSource.Configuration(uhd);
-        FfmpegSource.ApplyDisplaySize(config, uhd, (1920, 1080));
-        if (ConsoleToneMapPolicy.DownscaleWrapperSupported(FfmpegWrapperVersion.Value))
-        {
-            Assert.Equal("1920", config.FFmpegOptions["bale_tonemap_output_width"]);
-            Assert.Equal("1080", config.FFmpegOptions["bale_tonemap_output_height"]);
-        }
-        foreach (var (route, display) in new (PlaybackRouteDecision, (int, int)?)[]
-        {
-            (uhd, (3840, 2160)), // a 4K display: MF does not scale
-            (uhd, null), // display unknown
-            (uhd with { ConsoleToneMap = false }, (1920, 1080)), // no stage: nothing to size
-            (uhd with { VideoWidth = 1920, VideoHeight = 1080 }, (1920, 1080)),
-        })
-        {
-            var other = FfmpegSource.Configuration(route);
-            FfmpegSource.ApplyDisplaySize(other, route, display);
-            Assert.DoesNotContain("bale_tonemap_output_width", other.FFmpegOptions.Keys);
-        }
-    }
-
-    [Theory]
-    [InlineData("2.1.0-bale.37", false)]
-    [InlineData("2.1.0-bale.38", true)]
-    [InlineData("2.1.0-bale.39", true)]
-    [InlineData("2.1.0-bale.40", true)]
-    [InlineData("2.1.0-bale.41", true)]
-    [InlineData("2.1.0-bale.42", true)]
-    [InlineData("2.1.0-bale.43", true)]
-    [InlineData("2.1.0-bale.44", true)]
-    [InlineData("2.1.0-bale.45", true)]
-    [InlineData("2.1.0-bale.48", true)]
-    [InlineData("2.1.0-bale.49", true)]
-    [InlineData("2.1.0-bale.50", true)]
-    [InlineData("2.1.0-bale.52", true)]
-    [InlineData("2.1.0-bale.54", true)]
-    [InlineData("2.1.0-bale.55", true)]
-    [InlineData("2.1.0-bale.56", true)]
-    [InlineData("2.1.0-bale.57", true)]
-    [InlineData("2.1.0-bale.58", true)]
-    [InlineData("2.1.0-bale.59", true)]
-    [InlineData("2.1.0-bale.60", true)]
-    [InlineData("2.1.0-bale.61", true)]
-    [InlineData("2.1.0-bale.62", true)]
-    [InlineData("2.1.0-bale.63", true)]
-    [InlineData("2.1.0-bale.64", true)]
-    [InlineData("2.1.0-bale.65", true)]
-    [InlineData("2.1.0-bale.66", true)]
-    [InlineData("2.1.0-bale.67", true)]
-    [InlineData("2.1.0-bale.68", true)]
-    [InlineData("2.1.0-bale.69", true)]
-    [InlineData("2.1.0-bale.70", true)]
-    [InlineData("2.1.0-bale.71", true)]
-    [InlineData("2.1.0-bale.72", true)]
-    [InlineData("2.1.0-bale.73", true)]
-    [InlineData("2.1.0-bale.74", true)]
-    [InlineData("2.1.0-bale.75", true)]
-    [InlineData("2.1.0-bale.76", true)]
-    [InlineData("2.1.0-bale.77", true)]
-    [InlineData("2.1.0-bale.78", true)]
-    [InlineData("2.1.0-bale.79", true)]
-    [InlineData("2.1.0-bale.80", true)]
-    [InlineData("2.1.0-bale.81", true)]
-    [InlineData("2.1.0-bale.82", true)]
-    [InlineData("2.1.0-bale.83", true)]
-    [InlineData("2.1.0-bale.84", true)]
-    [InlineData("2.1.0-bale.85", true)]
-    [InlineData("2.1.0-bale.86", true)]
-    [InlineData("2.1.0-bale.87", true)]
-    public void DisplaySizedOutputNeedsWrapperBale38(string version, bool supported) =>
-        Assert.Equal(supported, ConsoleToneMapPolicy.DownscaleWrapperSupported(version));
-
-    [Fact]
-    public void StageOutputDepthKeyFollowsTheEngineOutputDecision()
-    {
-        var uhd = new PlaybackRouteDecision(true, false, "hevc", "eac3", 0, 3840, 2160, ConsoleToneMap: true);
-        var eight = new EngineOutputDecision("bgra", "nv12", "console stage writes dithered NV12 (SDR 8-bit display)", 8, "SDR 8-bit display");
-        var ten = new EngineOutputDecision("bgra", "p010", "SDR 8-bit display: 8-bit output", 10, "bale_gpu without dithered NV12");
-        var config = FfmpegSource.Configuration(uhd);
-        Assert.True(FfmpegSource.ApplyStageOutputDepth(config, uhd, eight));
-        Assert.Equal("8", config.FFmpegOptions["bale_tonemap_output_depth"]);
-        // Unset (not "10") keeps today's P010 for every other decision.
-        Assert.False(FfmpegSource.ApplyStageOutputDepth(config, uhd, ten));
-        Assert.DoesNotContain("bale_tonemap_output_depth", config.FFmpegOptions.Keys);
-        var downscale = new PlaybackRouteDecision(true, false, "vp9", "aac", 0, 3840, 2160, ConsoleDownscale: true);
-        var down = FfmpegSource.Configuration(downscale);
-        Assert.True(FfmpegSource.ApplyStageOutputDepth(down, downscale, eight));
-        Assert.Equal("8", down.FFmpegOptions["bale_tonemap_output_depth"]);
-        // No stage, or a stage a debug override removed: never requested.
-        var plain = uhd with { ConsoleToneMap = false };
-        var none = FfmpegSource.Configuration(plain);
-        Assert.False(FfmpegSource.ApplyStageOutputDepth(none, plain, eight));
-        Assert.DoesNotContain("bale_tonemap_output_depth", none.FFmpegOptions.Keys);
-        var removed = FfmpegSource.Configuration(uhd);
-        removed.FFmpegOptions.Remove("bale_tonemap");
-        Assert.False(FfmpegSource.ApplyStageOutputDepth(removed, uhd, eight));
-        Assert.DoesNotContain("bale_tonemap_output_depth", removed.FFmpegOptions.Keys);
-    }
-
-    [Fact]
-    public void TheRav1gDownscaleAsksRav1gsDisplayPassForTheSameDepth()
-    {
-        // 4K SDR AV1 on a 1080p display (owner, 2026-11-26: AV1 delivers at display depth): the fork hands
-        // bale_tonemap_output_depth=8 to rav1g's display pass, which dithers NV12 itself.
-        var route = new PlaybackRouteDecision(true, true, "av1", "opus", 0, 3840, 2160);
-        var rav1g = new Rav1gRouteDecision(true, 250, 1920, 1080, ToneMap: false, new Av1SourceFacts(8, 2, 5, 1, 24),
-            DownscaleStage: true);
-        var eight = new EngineOutputDecision("bgra", "nv12", "console stage writes dithered NV12 (SDR 8-bit display)", 8, "SDR 8-bit display");
-        var config = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g);
-        Assert.False(config.FFmpegOptions.ContainsKey("bale_tonemap"));
-        Assert.True(FfmpegSource.ApplyStageOutputDepth(config, route, eight, rav1gDownscale: true));
-        Assert.Equal("8", config.FFmpegOptions["bale_tonemap_output_depth"]);
-        // Without the downscale the rav1g mount has no stage: nothing requested.
-        var direct = FfmpegSource.Configuration(route, new DebugFfmpegInputTuning(), rav1g with { OutputWidth = null, OutputHeight = null,
-            DownscaleStage = false });
-        Assert.False(FfmpegSource.ApplyStageOutputDepth(direct, route, eight));
-        Assert.DoesNotContain("bale_tonemap_output_depth", direct.FFmpegOptions.Keys);
-        // HDR AV1 tone-mapped on an SDR display is the route's ConsoleToneMap stage, as for HEVC/VP9.
-        var toneMapRoute = route with { ConsoleToneMap = true };
-        var toneMap = FfmpegSource.Configuration(toneMapRoute, new DebugFfmpegInputTuning(), rav1g with { ToneMap = true, DownscaleStage = false });
-        Assert.True(FfmpegSource.ApplyStageOutputDepth(toneMap, toneMapRoute, eight));
-        Assert.Equal("8", toneMap.FFmpegOptions["bale_tonemap_output_depth"]);
     }
 
     private static PlaybackPlan Plan(string? range) => new()

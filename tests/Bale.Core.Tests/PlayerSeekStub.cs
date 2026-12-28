@@ -59,8 +59,8 @@ namespace Bale.Xbox
             public CancellationToken Token { get; }
             public TaskCompletionSource<bool> Opening { get; } = Ready();
             public SeekFrameDelivery? FrameDelivery => null;
-            public MediaProgressiveStream? Progressive => null;
-            public MediaRangeStream? Stream => null;
+            public bool IsForwardOnly => false;
+            public bool ReadFailed => false;
             private static TaskCompletionSource<bool> Ready()
             {
                 var ready = new TaskCompletionSource<bool>();
@@ -255,14 +255,14 @@ namespace Windows.System
 namespace Windows.Media.Playback
 {
     internal enum MediaPlaybackState { None, Opening, Buffering, Playing, Paused }
-    // The test player: a Bale.Xbox.Services.PlaybackBackend, as MediaPlayerBackend and the engine backend are.
+    // The test player: a Bale.Xbox.Services.PlaybackBackend, as the media engine is.
     internal sealed class MediaPlayer(MediaPlaybackSession session) : Bale.Xbox.Services.PlaybackBackend
     {
         public override MediaPlaybackSession PlaybackSession { get; } = session;
         public override string Name => "test";
         public override void Pause() => PlaybackSession.RequestState(MediaPlaybackState.Paused);
         public override void Play() => PlaybackSession.RequestState(MediaPlaybackState.Playing);
-        public override void Dispose() { }
+        public void Dispose() { }
     }
     // Lets the test session keep settable PlaybackState/CanSeek while the shared code reads the overrides.
     internal abstract class TestSessionBase : Bale.Xbox.Services.PlaybackBackendSession

@@ -47,9 +47,9 @@ public class DebugPacketSourceSwitchTests
         foreach (var (file, markers) in new (string, string[])[]
         {
             ("PlayerPage.cs.txt", ["public bool PacketSource { get; } = DebugPacketSourceSwitch.Enabled;"]),
-            ("PlayerPage.Media.cs.txt", ["await TryOpenPacketSourceAsync(attempt, media, transport, playerStart)",
-                "(media.Progressive as PacketSourceStream)?.Hold()", "catch (Exception ex) when (media.Progressive is PacketSourceStream",
-                "is PacketSourceStream { ContentFailed: true }"]),
+            ("PlayerPage.Media.cs.txt", ["start = await ThroughPacketSourceAsync(attempt, media, start);",
+                "case FilmFailure.PacketsRefused:"]),
+            ("xbox-src/PlayerPage.Mount.cs", ["attempt.PacketSourceRefused |= refusedPackets;"]),
         })
         {
             var source = Read(file);
@@ -63,7 +63,7 @@ public class DebugPacketSourceSwitchTests
         }
         var open = Read("PlayerPage.PacketSource.cs.txt");
         // Off, or refused once: nothing of the library is touched.
-        Assert.True(open.IndexOf("if (!attempt.PacketSource || attempt.PacketSourceRefused) return false;", StringComparison.Ordinal)
+        Assert.True(open.IndexOf("if (!media.Transport.IsHls || !attempt.PacketSource || attempt.PacketSourceRefused) return start;", StringComparison.Ordinal)
             < open.IndexOf("PacketSourceLibrary.Api", StringComparison.Ordinal));
     }
 

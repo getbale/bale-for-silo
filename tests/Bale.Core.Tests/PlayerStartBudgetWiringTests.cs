@@ -19,8 +19,8 @@ public class PlayerStartBudgetWiringTests
         var player = Read("PlayerPage.cs.txt");
         var budget = Read("PlayerPage.StartBudget.cs.txt");
         Assert.Contains("StartBudget = NewStartBudget(),", media);
-        Assert.Contains("try { await OpenMountAsync(attempt, media, transport, playerStart, paused, rangeRefused); }\n        finally { media.Mounting = false; }", media);
-        Assert.Contains("Cleanup(\"dispose start budget\", () => media.StartBudget?.Dispose());", media);
+        Assert.Contains("try { await OpenMountAsync(attempt, media, playerStart, paused, rangeRefused); }\n        finally { media.Mounting = false; }", media);
+        Assert.Contains("Cleanup(\"dispose start budget\", () => media.StartBudget?.Dispose());", Read("xbox-src/PlayerPage.Mount.cs"));
         Assert.Contains("UpdateBufferingQuality(isOutranked);\n        UpdateStartBudget();", player);
         // Ready, ended, offline and deferral facts; a mount's own open never defers it.
         Assert.Contains("Started = media.Started,", budget);
@@ -30,22 +30,44 @@ public class PlayerStartBudgetWiringTests
     }
 
     [Fact]
-    public void EveryTransportOpenCanBeAbandonedAndTheEngineNeverFallsBackAfterTheBudget()
+    public void EveryTransportOpenCanBeAbandonedAndTheEnginesWaitEndsWithTheMount()
+    {
+        // The film ends the reads that its open waits for, and closes what is open by then
+        // (native/bale-core/src/film_order/tests/cancelling.rs). No wait of the page outlives the mount's token.
+        var media = Read("PlayerPage.Media.cs.txt");
+        var interrupts = media.IndexOf("using var interrupts = media.Token.UnsafeRegister(static film => ((Film)film!).Interrupt(), media.Film);", StringComparison.Ordinal);
+        Assert.True(interrupts > 0 && interrupts < media.IndexOf("await OpenReaderAsync(attempt, media, playerStart);", StringComparison.Ordinal));
+        Assert.Contains("await media.Backend.ReaderOpened.WaitAsync(media.Token);", media);
+        Assert.Contains("await media.Backend.Opened.WaitAsync(media.Token);", media);
+        // A page that leaves while the film still opens ends the wait too.
+        var mount = Read("xbox-src/PlayerPage.Mount.cs");
+        var leaves = mount.IndexOf("Cleanup(\"cancel mount\", media.Cancellation.Cancel);", StringComparison.Ordinal);
+        Assert.True(leaves > 0 && leaves < mount.IndexOf("media.Film.Close();", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnOpenTheEngineRefusesIsAFailedMountButOneTheBudgetEndedIsTheBudgets()
     {
         var media = Read("PlayerPage.Media.cs.txt");
-        Assert.DoesNotContain("await transport.Open", media);
-        Assert.Contains("await OpenStepAsync(transport.OpenNativeStreamAsync(media.Token, OlderReader(attempt), media.Start.To), media.Token)", media);
-        Assert.Contains("await OpenStepAsync(transport.OpenNativeHlsAsync(playerStart, media.Token), media.Token)", media);
-        Assert.Contains("await OpenStepAsync(transport.OpenNativeProgressiveAsync(media.Token), media.Token)", media);
-        // FFmpeg's own open cannot be cancelled: the mount's token fails the reads it waits for, for its duration.
-        var stop = media.IndexOf("using var stopReading = media.Token.UnsafeRegister(", StringComparison.Ordinal);
-        Assert.True(stop >= 0 && stop < media.IndexOf("await FFmpegMediaSource.CreateFromInputStreamAsync(", StringComparison.Ordinal));
-        Assert.Contains("opening.Stream?.StopReading();", media);
-        Assert.Contains("opening.Progressive?.StopReading();", media);
-        var engine = media.IndexOf("if (await MountEngineAsync(attempt, media, transport.MimeType ?? \"video/mp4\")) return;", StringComparison.Ordinal);
-        var fallback = media.IndexOf("Log.Info(\"player: engine could not open this stream; remounting on MediaPlayer\");", StringComparison.Ordinal);
-        Assert.True(engine > 0 && fallback > engine);
-        Assert.Contains("media.Token.ThrowIfCancellationRequested();", media[engine..fallback]);
+        var mount = media[media.IndexOf("catch (FilmFailedException failure)", StringComparison.Ordinal)..];
+        var at = -1;
+        // The budget's cancel leaves as such, before anything counts as a refusal.
+        foreach (var step in new[] { "media.Token.ThrowIfCancellationRequested();", "if (!ReferenceEquals(attempt.Media, media)) return;",
+            "private void MountFailed(", "case FilmFailure.Engine:",
+            // Neither the decoder's nor the network's fault: the remounts and the one replan decide (RecoverCoreAsync logs hr).
+            "QueueFailure(attempt, media, failure.HResult, isDecoder: false, isNetwork: false);" })
+        {
+            var next = mount.IndexOf(step, at + 1, StringComparison.Ordinal);
+            Assert.True(next > at, step);
+            at = next;
+        }
+        var player = Read("PlayerPage.cs.txt");
+        Assert.Contains("Log.Info($\"player: failed hr=0x{unchecked((uint)hresult):X8}\");", player);
+        // No other player to fall back to.
+        foreach (var text in new[] { media, player }) Assert.DoesNotContain("new MediaPlayer", text);
+        // A debug file has no server to ask: its error screen says what refused it.
+        Assert.Contains("attempt.Media?.EngineRefused == true ? \"the media engine could not open the file\"", player);
+        Assert.True(mount.IndexOf("media.EngineRefused = true;", StringComparison.Ordinal) < at);
     }
 
     [Fact]
@@ -57,7 +79,7 @@ public class PlayerStartBudgetWiringTests
         var asked = ranOut.IndexOf("_bufferingController?.StartDeadlinePassed() == true", StringComparison.Ordinal);
         var queued = ranOut.IndexOf("QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false, PlaybackStartBudget.Failure);", StringComparison.Ordinal);
         Assert.True(held > 0 && asked > held && queued > asked, "held, then asked, then the failure");
-        Assert.Contains("if (media.Mounting) InterruptOpening(media);", ranOut);
+        Assert.Contains("if (media.Mounting) Cleanup(\"cancel opening\", media.Cancellation.Cancel);", ranOut);
 
         var player = Read("PlayerPage.cs.txt");
         Assert.Contains("if (attempt.Media is { StartBudgetRanOut: true } && failure is null && !hdrOutputFailed) failure = PlaybackStartBudget.Failure;", player);
@@ -123,7 +145,7 @@ public class PlayerStartBudgetWiringTests
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/start-budget\"):", server);
         Assert.Contains("case (\"POST\", \"/start-budget\"):", server);
-        Assert.Contains("\"/player-backend\" or \"/start-budget\" or", server);
+        Assert.Contains("\"/start-budget\" or", server);
         Assert.Contains("GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}", server);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("start-budget)", script);

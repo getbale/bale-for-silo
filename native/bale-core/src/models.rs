@@ -267,20 +267,3 @@ impl PartialEq for DisplayMode {
                 || self.refresh_rate.is_nan() && other.refresh_rate.is_nan())
     }
 }
-
-/// A result the C# wrapper turns into `InvalidDataException(message)`.
-#[derive(Debug, Serialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum Checked<T> {
-    Ok(T),
-    InvalidData(String),
-}
-
-impl<T> From<Result<T, &str>> for Checked<T> {
-    fn from(result: Result<T, &str>) -> Self {
-        match result {
-            Ok(value) => Checked::Ok(value),
-            Err(message) => Checked::InvalidData(message.to_owned()),
-        }
-    }
-}

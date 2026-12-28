@@ -37,14 +37,13 @@
   rav1g takes NV12 textures for 8-bit and P010 for 10-bit. The dav1d D3D12 zero-copy route is gone (owner,
   2026-11-27), with bale_gpu's `bale_zc_*` exports and D3D12 repack: nothing in Bale registers D3D12 or keeps a
   P010 pool with shifted 8-bit samples.
-  The engine's output is capped at the display's depth, per mount (`EngineOutputPolicy`, Rust
+  The engine's output is capped at the display's depth, per mount (Rust
   `engine_output.rs`, passed to `bale_gpu_engine_session_open_target` as `MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT`,
   logged once per open with current HDMI bpp): P010 → R10G10B10A2 for HDR passthrough (not console tone-mapped),
   or SDR output on a current HDMI mode of at least 30 bpp; otherwise B8G8R8A8. Unknown display depth treats SDR
   as 8-bit, AV1 included. NV12 (8-bit sources, 8-bit AV1 included, server transcodes, a stage on a bale_gpu without
   P010) and unknown frames always keep B8G8R8A8. Frame depth, decoders, tone map and scaling are unchanged.
-  See docs/player-plan.md, "First 10-bit video after a boot slows the console GPU". The MediaPlayer fallback
-  is unchanged. Debug `bale-debug.sh output-depth display|source` selects the display ceiling (default, as in
+  See docs/player-plan.md, "First 10-bit video after a boot slows the console GPU". Debug `bale-debug.sh output-depth display|source` selects the display ceiling (default, as in
   release) or the old P010 → R10G10B10A2 behaviour; `bale-debug.sh engine-target auto|bgra|rgb10|fp16` still
   overrides everything for the next engine open. Both are memory only; `auto` (alias `default`) follows the policy.
 - FFmpegInteropX packages, native activation and license texts ship in **all** builds. Keep the CI
@@ -140,14 +139,14 @@
   3840x2160, 30 fps and 50 000 kbps; ffprobe's lower-cased profile names). The server can't hold files to them where the
   profile-blind hardware entry admits the file anyway (8/10-bit HEVC RExt and VP9 profile 1/3 up to the probed size at
   60 fps, 8-bit H.264 4:2:2/4:4:4 up to 1080p60), nor see chroma (`rext` 12-bit is 4:2:0 and 4:2:2), so the route
-  decides each mount (`route.software_fallback` → `FfmpegSource`): one of the attempt's current software entries must
+  decides each mount (`route.software_fallback` → `film_opening`): one of the attempt's current software entries must
   admit the delivered file's catalog version (`software_decode::fallback_admits` over `formatting::decodes`), a file not
   known to be 4:2:0 stays at or under 30 fps, DV base layers require the explicit Hardware Decoding preference above,
   and a stage the route needs runs on software
   frames (phase B, wrapper bale.80+, `software_stage`: the tone map for HDR on an SDR display; the downscale for a
   larger frame, required above 1080p unless the display is known to fit it, since Media Foundation must never scale
   those down); everything else is refused ("The video codec cannot use the local fallback"). On a software route
-  FfmpegSource keeps FFmpeg software forced with the stage's keys. The decoder check and the native output guard
+  the film's settings keep FFmpeg software forced with the stage's keys. The decoder check and the native output guard
   expect the software decoder's stream. The 4K entry is claimed only where the stage takes software frames
   (`SoftwareDecodePolicy.ForSoftwareStage`), and display matching never counts it. HDR files inside a software envelope
   (10/12-bit, any chroma, PQ/HLG, never DV) are promised the console tone map
@@ -165,11 +164,12 @@
   with no VP9. Never run D3D12 video queries in production: they removed the device. Display fit
   belongs to Auto's version choice, never to a smaller claim. VP9/VC-1/MPEG-2 direct play always takes the
   FFmpeg demuxer with the system decoder and is never offered over HLS.
-- **Player:** IMFMediaEngine (`Services/EngineBackend.cs`) is the default player since 2026-11-17 (owner), behind
-  `PlaybackBackend`; Windows MediaPlayer (`MediaPlayerBackend`) remains only as the per-attempt fallback when the engine
-  cannot open a stream, and via the debug `player-backend mediaplayer` switch. New player features target the backend
-  interface, not MediaPlayer.
-- `PlaybackRoutePolicy` decides each mount. HLS always plays through the Rust HLS reader and FFmpeg; Windows'
+- **Player:** IMFMediaEngine (`native/bale-native/src/film/`, docs/rust-port.md, "The film itself") is the only player (default since 2026-11-17; Windows
+  MediaPlayer, the way out when the engine could not open a stream, went on 2026-12-27, owner). A source the engine
+  refuses is a failed mount like any other, neither the decoder's nor the network's fault, with its HRESULT in the log:
+  the same-plan remounts (dav1d for rav1g, without the console stage) and the one replan follow. An open that takes long
+  is not refused: it waits as long as the start budget lets it, and then fails as the budget's.
+- `route::decide` (bale-core `route.rs`) decides each mount. HLS always plays through the Rust HLS reader and FFmpeg; Windows'
   AdaptiveMediaSource was removed 2026-11-17 (owner: it cannot feed IMFMediaEngine). A mount whose segments to the
   playlist's end hold no media (Silo's answer past a transcode's real end, server `4bee8f8`) ends playback as `MediaEnded`
   does (`EndAtEmptyTail`), never a replan. Through a server outage FFmpeg plays the reader's queued buffer while the
@@ -241,18 +241,18 @@
   (setter), `GetMediaStreamSource`, `CreateMediaPlaybackItem`, `StartBuffering`, `ExtractThumbnail`, the
   filter setters and `Close`/`Dispose` (the fork's bale/README.md, "rav1g prewarm and threading notes"; with
   rav1g the UI thread froze in `CurrentVideoStream` and the start budget and debug server stopped with it).
-  Call them at open, before `player.Source` (no sample thread yet), on the sample thread (`SampleRequested`
-  observers), or on the thread pool. The HUD, stats, `where` and `DebugVideoMediaType` read the mount's
-  `FfmpegStreams` snapshot (`FfmpegStreamSnapshot`, Core `BackgroundSnapshot`: read at open, refreshed on the
-  pool, one read in flight, never awaited by the UI tick); `DisposeMount` closes the native sources on the pool
-  in the old order, and the next mount and the page's idle trim await that close (bounded, never blocking).
+  Call them at open, before the engine has the source (no sample thread yet), on the sample thread (`SampleRequested`
+  observers), or on the film's helper thread (`film/helper.rs`). The HUD, stats, `where` and `DebugVideoMediaType` read
+  the film's last figures (`film/figures.rs`: read at open, refreshed by the helper, one read at a time, never awaited
+  by the UI tick); the film's worker closes the native sources in `film_order`'s order, and the next mount and the
+  page's idle trim await that close (bounded, never blocking).
   `FfmpegUiThreadTests` pins this; docs/player-plan.md, "rav1g".
 - **Start budget (silo-apple `b9446d5d`, owner 2026-11-18):** every mount, first plan and each replacement, on every
-  route (engine and MediaPlayer, FFmpeg and Windows' reader, HLS through the Rust reader, progressive), shows its first
+  route (FFmpeg and Windows' reader, HLS through the Rust reader, progressive), shows its first
   frame within 45 s (`PlaybackStartBudget`, Rust `start_budget.rs`), held while the device is offline and deferred while
   a seek, track change or replan owns the mount. When it runs out, ask `BufferingQualityController.StartDeadlinePassed`
   first (its lowering owns the recovery; a refused or failed lowering hands the held failure back); otherwise stop the
-  open (cancel the mount, close its transports, no engine→MediaPlayer fallback) and send the single failure replan as
+  open (cancel the mount, close its transports, end the engine's wait) and send the single failure replan as
   `noPlayableTrackWithinBudget`, keeping every claim (only progressive is withdrawn). Never fire it twice, after a first
   frame, a queued failure, Back or suspension. Debug: `bale-debug.sh start-budget`. docs/player-plan.md, "Start budget".
 - DV7 originals declare only `client_dv7_to_hdr10` on `original_http`, with

@@ -1,4 +1,5 @@
 using Bale.Core.Detail;
+using Bale.Core.Native;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
 using Windows.Media.Playback;
@@ -163,13 +164,41 @@ public sealed partial class PlayerPage
         ShowTracks();
 #if DEBUG_SERVER
         RefreshStats(attempt);
-        _debugTrackOutcome = media.FedAudioIndex is not null ? "feed" : "local";
+        _debugTrackOutcome = result.IsFed ? "feed" : "local";
 #endif
         return true;
     }
 
+    private enum OriginalAudioSwitchKind { Dropped, Switched, Reopen }
+
+    /// <param name="From">On a reopen, the film's own number of the track that played before the pick.</param>
+    /// <param name="IsFed">The wrapper feeds the track into the stream that Media Foundation plays already.</param>
+    private readonly record struct OriginalAudioSwitch(OriginalAudioSwitchKind Kind, int? From = null, bool IsFed = false);
+
     /// <summary>
-    /// A pick into Dolby on the system Dolby decoder (PlaybackDolbyReopen): the MF switch would loop on pause and restart,
+    /// Has the film play the track with this place in the catalog: fed into the stream that plays where the wrapper can (bale.100),
+    /// else by Media Foundation's own switch (native/bale-native/src/film/sound.rs). Dropped when the attempt or mount changed
+    /// meanwhile. Reopen when the pick goes into Dolby on the system Dolby decoder (select_sound): nothing is switched,
+    /// the caller remounts the plan on the picked track. Throws PlaybackAudioSelectionException.
+    /// </summary>
+    private async Task<OriginalAudioSwitch> SwitchOriginalAudioAsync(Attempt attempt, Mount media, int planIndex)
+    {
+        FilmNews answer;
+        try { answer = await media.Backend.ChooseAudioAsync(planIndex, media.Token); }
+        // ChangeTracksAsync holds the lifecycle gate across this await, so no newer pick, replan or seek ran meanwhile; a
+        // changed attempt or mount (left, failed, remounted) drops the result.
+        catch (OperationCanceledException) { return new(OriginalAudioSwitchKind.Dropped); }
+        if (!IsCurrent(attempt, media) || media.FailureQueued) return new(OriginalAudioSwitchKind.Dropped);
+        return answer.Kind switch
+        {
+            FilmNewsKind.AudioPlays => new(OriginalAudioSwitchKind.Switched, IsFed: answer.IsFed),
+            FilmNewsKind.AudioReopens => new(OriginalAudioSwitchKind.Reopen, answer.PlayedBefore),
+            _ => throw new PlaybackAudioSelectionException(answer.Failure?.IsDecoder == true),
+        };
+    }
+
+    /// <summary>
+    /// A pick into Dolby on the system Dolby decoder (select_sound): the MF switch would loop on pause and restart,
     /// so the same plan is remounted locally (no server replan) at the current position, opening on the picked track, in
     /// the same paused or playing state. Keeps Dolby passthrough (Atmos). Called under the pick's lifecycle gate; the
     /// caller saves nothing more: the pick is saved here and reported to the server afterwards (ReportLocalAudioAsync).
@@ -183,7 +212,7 @@ public sealed partial class PlayerPage
         Pause(attempt);
         DisposeSubtitles();
         DisposeMount(attempt);
-        // The play now names the picked track, so the new mount opens on it (OnMediaOpened, SelectOriginalAudioTrack).
+        // The play now names the picked track, so the new mount opens on it (film/sound.rs).
         attempt.Play!.SwitchedAudio(audioIndex);
         TellPlan(attempt);
         SaveTrackPicks(attempt);

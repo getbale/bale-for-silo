@@ -47,16 +47,6 @@ internal sealed class FramesHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
     protected override bool ReleaseHandle() { BaleCoreMeters.bale_core_frames_destroy(handle); return true; }
 }
 
-internal sealed class DeliveryHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreMeters.bale_core_delivery_destroy(handle); return true; }
-}
-
-internal sealed class TraceHandle() : SafeHandleZeroOrMinusOneIsInvalid(true)
-{
-    protected override bool ReleaseHandle() { BaleCoreMeters.bale_core_trace_destroy(handle); return true; }
-}
-
 internal static unsafe partial class BaleCoreMeters
 {
     public static NativeEnvironment ToNative(in Playback.PlaybackFrameEnvironmentSnapshot snapshot) => new()
@@ -89,18 +79,5 @@ internal static unsafe partial class BaleCoreMeters
     [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_frames_read(FramesHandle handle, long position, long nowMs, NativeDeliverySnapshot* output);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_frames_describe(FramesHandle handle, byte** output, nuint* outputLength);
     [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_frames_reset_trace(FramesHandle handle);
-
-    [DllImport(Library, ExactSpelling = true)] public static extern DeliveryHandle bale_core_delivery_create(byte collectAhead);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_delivery_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_delivery_set_seeking(DeliveryHandle handle, byte seeking);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_delivery_invalidate(DeliveryHandle handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_delivery_observe(DeliveryHandle handle, long timestamp, long duration, long position, byte playing, byte discontinuous, long nowMs);
-    [DllImport(Library, ExactSpelling = true)] public static extern byte bale_core_delivery_read(DeliveryHandle handle, long position, long nowMs, NativeDeliverySnapshot* output);
-
-    [DllImport(Library, ExactSpelling = true)] public static extern TraceHandle bale_core_trace_create();
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_trace_destroy(nint handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_trace_sample(TraceHandle handle, double nowMs, long timestamp, long duration, long position, byte late, NativeEnvironment* environment);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_trace_reset(TraceHandle handle);
-    [DllImport(Library, ExactSpelling = true)] public static extern void bale_core_trace_describe(TraceHandle handle, byte** output, nuint* outputLength);
 }
 #endif

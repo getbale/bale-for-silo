@@ -29,7 +29,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | Hosting the drawn pages | the same system compositor, without a XAML element around it | yes, 2026-12-11 |
 | Text fields and the on-screen keyboard | `CoreTextEditContext` (native/bale-ui `entry.rs`) | yes for typing and the keyboard; input methods for Chinese, Japanese and Korean not yet |
 | Narrator | our own UI Automation provider (`narrator.rs`) | partly |
-| Showing the film (`SwapChainPanel`) | a composition surface made from the same swap chain | yes, 2026-12-26 |
+| Showing the film (`SwapChainPanel`) | a composition surface made from the same swap chain | yes, 2026-12-26; in Bale since part 7d |
 | HDR and refresh-rate switching | the same Windows calls from Rust | refresh rate yes, 2026-12-26; HDR not yet, our TV has none |
 | The system's media buttons | on the Xbox play/pause comes as an ordinary key, in Bale too; the media controls are registered as well | yes, 2026-12-26 |
 | Reading a film (`FFmpegInteropX`) | its generated Rust declarations | yes, 2026-12-26 |

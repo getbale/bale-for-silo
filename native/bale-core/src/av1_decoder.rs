@@ -63,7 +63,8 @@ const MF_RANGE_16_235: u32 = 2;
 /// The source facts the switch needs, from the plan and the delivered file's catalog track. The colour
 /// values are Media Foundation's for the container's description (what the fork puts on direct output);
 /// `None` where the catalog has no value or one this module does not map.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct SourceFacts {
     pub bit_depth: Option<i64>,
     pub primaries: Option<u32>,
@@ -152,7 +153,7 @@ pub fn library_status(args: &LibraryArgs) -> LibraryStatus {
     }
 }
 
-#[derive(Deserialize)]
+#[cfg_attr(test, derive(Deserialize))]
 pub struct RouteArgs {
     /// The attempt's AV1 decoder: "rav1g" in release builds, the captured debug switch ("dav1d" or
     /// "rav1g", default rav1g) in debug ones.
@@ -174,6 +175,7 @@ pub struct RouteArgs {
 
 /// What a mount sets for rav1g. `rav1g` false means dav1d CPU decode/grain on D3D11.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(Default, Deserialize), serde(default))]
 pub struct RouteDecision {
     pub rav1g: bool,
     /// MSS BufferTime for this mount, or `None` for the software-video default.
@@ -544,7 +546,7 @@ pub struct VerdictArgs {
     pub output: OutputFacts,
     /// The display is known SDR: direct PQ/HLG output there means the stage declined.
     pub sdr_display: bool,
-    /// bale_gpu cannot write P010, so the stage writes NV12 (as FfmpegVideoOutputGuard allows).
+    /// bale_gpu cannot write P010, so the stage writes NV12 (as video_output_guard.rs allows).
     pub allow_nv12_stage: bool,
     /// Bale asked this mount's stage or rav1g's display pass for dithered 8-bit output
     /// (`bale_tonemap_output_depth=8`, an 8-bit SDR display): marked NV12 is the request met.
@@ -592,7 +594,7 @@ pub fn output_verdict(args: &VerdictArgs) -> Verdict {
     match (output.rav1g_mark, output.tone_map_mark) {
         (true, true) => Verdict::reject("both marks"),
         (false, true) => {
-            // As FfmpegVideoOutputGuard.IsSdrOutput: the stage's output is limited-range BT.709, P010
+            // As video_output_guard.rs has it: the stage's output is limited-range BT.709, P010
             // unless bale_gpu cannot write it.
             let bt709 = output.primaries == Some(MF_PRIMARIES_BT709)
                 && output.transfer == Some(MF_TRANSFER_709)

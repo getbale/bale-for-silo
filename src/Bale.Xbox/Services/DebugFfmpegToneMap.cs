@@ -1,6 +1,5 @@
 #if DEBUG_SERVER
 using System.Globalization;
-using FFmpegInteropX;
 
 namespace Bale.Xbox.Services;
 
@@ -36,14 +35,6 @@ internal static class DebugFfmpegToneMap
         if (!Supported(version))
             return "tonemap requires FFmpegInteropX wrapper 2.1.0-bale.25 or later; this package rejects unknown bale_* keys. No tuning changed.";
         return null;
-    }
-
-    internal static void Apply(MediaSourceConfig config, DebugFfmpegInputTuning tuning, string version)
-    {
-        if (ValidationError(tuning, version) is { } error) throw new InvalidDataException(error);
-        if (tuning.ToneMap is { } toneMap)
-            config.FFmpegOptions["bale_tonemap"] = ((int)toneMap).ToString(CultureInfo.InvariantCulture);
-        // No override retains the production route's choice (or leaves the key absent).
     }
 }
 #endif

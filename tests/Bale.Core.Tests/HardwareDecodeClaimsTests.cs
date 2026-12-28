@@ -150,10 +150,10 @@ public class HardwareDecodeClaimsTests
             ConsoleEvidence.Default, PlaybackTestSupport.Identity);
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "pcm_s24le");
         var failure = new PlaybackFailureV3("decoder_failure", "open failed");
-        var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(plan, false));
-        Assert.DoesNotContain(replan.ClientCapabilities.CodecsAudio, codec => SoftwareDecodePolicy.NormalizeCodec(codec) == "pcm");
+        var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, FilmRoutes.Decide(plan, false));
+        Assert.DoesNotContain(replan.ClientCapabilities.CodecsAudio, codec => codec.StartsWith("pcm", StringComparison.OrdinalIgnoreCase));
         Assert.All(replan.ClientPlaybackContext.Deliveries.Values,
-            delivery => Assert.DoesNotContain(delivery.AudioDecodeCodecs, codec => SoftwareDecodePolicy.NormalizeCodec(codec) == "pcm"));
+            delivery => Assert.DoesNotContain(delivery.AudioDecodeCodecs, codec => codec.StartsWith("pcm", StringComparison.OrdinalIgnoreCase)));
         Assert.Contains("mp2", replan.ClientCapabilities.CodecsAudio);
     }
 
@@ -250,7 +250,7 @@ public class HardwareDecodeClaimsTests
 
         var plan = PlaybackRoutePolicyTests.Plan("original_http", codec, "aac");
         var failure = new PlaybackFailureV3("decoder_failure", "open failed");
-        var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(plan, false));
+        var replan = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0, failure, FilmRoutes.Decide(plan, false));
         Assert.DoesNotContain(codec, replan.ClientCapabilities.CodecsVideo);
         Assert.DoesNotContain(replan.ClientCapabilities.VideoDecode, entry => entry.Codec == codec);
         Assert.All(replan.ClientPlaybackContext.Deliveries.Values, delivery => Assert.DoesNotContain(codec, delivery.VideoCodecs));
@@ -311,17 +311,14 @@ public class HardwareDecodeClaimsTests
     {
         var plan = PlaybackRoutePolicyTests.Plan("original_http", codec, "aac");
         plan.Source!.Container = container;
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.False(route.SoftwareVideo);
         Assert.Equal(codec, route.VideoCodec);
         // These codecs must use the system decoder; software and FFmpeg D3D11 are refused.
-        Assert.True(SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, [(codec, false, true)]));
-        Assert.False(SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, [(codec, true, false)]));
-        Assert.False(SoftwareDecodePolicy.VideoDecodersAllowed(route.SoftwareVideo, [(codec, false, false)]));
         Assert.DoesNotContain(codec, SoftwareDecodePolicy.VideoCodecs);
         // With FFmpeg off the route is Windows' own source, which is why "off" withdraws the claim.
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
     }
 
     [Fact]
@@ -332,7 +329,7 @@ public class HardwareDecodeClaimsTests
         var failure = new PlaybackFailureV3("decoder_failure", "open failed");
 
         var vp9 = PlaybackRoutePolicyTests.Plan("original_http", "vp9", "opus");
-        var request = PlaybackReplan.ForFailure(start, vp9, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(vp9, false));
+        var request = PlaybackReplan.ForFailure(start, vp9, "attempt", [], 1, 0, failure, FilmRoutes.Decide(vp9, false));
         Assert.Equal(start.ClientCapabilities.CodecsVideo.Where(codec => codec != "vp9").Order(), request.ClientCapabilities.CodecsVideo.Order());
         Assert.DoesNotContain(request.ClientCapabilities.VideoDecode, decode => decode.Codec == "vp9");
         Assert.All(request.ClientPlaybackContext.Deliveries.Values, delivery => Assert.DoesNotContain("vp9", delivery.VideoCodecs));
@@ -341,7 +338,7 @@ public class HardwareDecodeClaimsTests
 
         // HEVC also plays through Windows' own sources, so an FFmpeg audio-fallback failure keeps it.
         var hevc = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "dts");
-        request = PlaybackReplan.ForFailure(start, hevc, "attempt", [], 1, 0, failure, PlaybackRoutePolicy.Decide(hevc, false));
+        request = PlaybackReplan.ForFailure(start, hevc, "attempt", [], 1, 0, failure, FilmRoutes.Decide(hevc, false));
         Assert.Equal(start.ClientCapabilities.CodecsVideo.Order(), request.ClientCapabilities.CodecsVideo.Order());
         Assert.DoesNotContain("dts", request.ClientCapabilities.CodecsAudio);
         // The admitted request stays as it was for Retry.
@@ -357,8 +354,6 @@ public class HardwareDecodeClaimsTests
         Assert.All(SoftwareDecodePolicy.SystemVideoCodecs, codec => Assert.Contains(codec, SoftwareDecodePolicy.FfmpegVideoCodecs));
         Assert.Equal(SoftwareDecodePolicy.FfmpegVideoCodecs.Except(SoftwareDecodePolicy.SystemVideoCodecs).Order(),
             SoftwareDecodePolicy.VideoCodecs.Order());
-        Assert.Equal("vp9", SoftwareDecodePolicy.NormalizeCodec("VP09"));
-        Assert.Equal("vp9", SoftwareDecodePolicy.NormalizeCodec(" vp9 "));
     }
 
     [Fact]
@@ -396,9 +391,8 @@ public class HardwareDecodeClaimsTests
         // The debug command prints the same walk instead of its own copy.
         Assert.Contains("var report = HardwareDecodeProbe.Enumerate(", Read("DebugServer.Capabilities.cs.txt"));
         // FFmpeg hands every system codec, VP9 included, to the system decoder.
-        var ffmpeg = Read("FfmpegSource.cs.txt");
-        Assert.Contains("!SoftwareDecodePolicy.SystemVideoCodecs.Contains(route.VideoCodec)", ffmpeg);
-        Assert.DoesNotContain("ConsoleEvidence.Default.VideoDecode", ffmpeg);
+        foreach (var film in new[] { "h264 1080p", "hevc 1080p", "vp9 4k" })
+            Assert.Equal("system", FilmOpeningTestSupport.Open(film: film, change: on => on with { Display = (3840, 2160) }).Source!.Settings.Decoder);
     }
 
     private static (string Codec, string Depths, int Width, int Height) Shape(VideoDecodeCapability decode) =>

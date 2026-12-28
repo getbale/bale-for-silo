@@ -97,7 +97,7 @@ public sealed partial class App : Application
 
     /// <summary>
     /// Bumpers, triggers and Page Up/Down never page a ScrollViewer away from focus. The player maps
-    /// its transport keys first (PlaybackRemoteKeys: play/pause, stop, skips).
+    /// its transport keys first (playback_input.rs: play/pause, stop, skips).
     /// Escape waits for OnBackKey on the bubbling pass so dialogs and text controls get first refusal.
     /// </summary>
     private static void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)

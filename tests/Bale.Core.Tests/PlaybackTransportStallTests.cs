@@ -56,10 +56,10 @@ public class PlaybackTransportStallTests
     [Fact]
     public void MediaEndedAfterAFailedRangeReadIsAStallNotTheEnd()
     {
-        var media = Read("PlayerPage.Media.cs.txt");
-        var ended = media[media.IndexOf("private void OnMediaEnded(", StringComparison.Ordinal)..];
-        ended = ended[..ended.IndexOf("private void EndAtEmptyTail(", StringComparison.Ordinal)];
-        var stalled = ended.IndexOf("else if (media.Stream is { LastReadFailed: true })", StringComparison.Ordinal);
+        var news = Read("xbox-src/PlayerPage.FilmNews.cs");
+        var ended = news[news.IndexOf("private void FilmEnded(", StringComparison.Ordinal)..];
+        ended = ended[..ended.IndexOf("private void UpdatePlaybackState(", StringComparison.Ordinal)];
+        var stalled = ended.IndexOf("else if (media.ReadFailed)", StringComparison.Ordinal);
         var queued = ended.IndexOf("QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: true, PlaybackTransportStall.Failure);", StringComparison.Ordinal);
         var finished = ended.IndexOf("EndFilm();", StringComparison.Ordinal);
         Assert.True(stalled > 0 && queued > stalled && finished > queued, "the stall check comes before the title's end");
@@ -82,9 +82,8 @@ public class PlaybackTransportStallTests
     {
         // Console 0.1.774: the engine's clock ran on to the title's end, so the remount and Retry started there and ended.
         var seek = Read("PlayerPage.Seek.cs.txt");
-        Assert.Contains("private static bool StreamGaveUp(Mount media) => media.Stream is { LastReadFailed: true };", seek);
+        Assert.Contains("private static bool StreamGaveUp(Mount media) => media.ReadFailed;", seek);
+        Assert.Contains("public bool ReadFailed => Film.Reads().File is { LastReadFailed: true };", Read("xbox-src/PlayerPage.Mount.cs"));
         Assert.Contains("if (attempt.Media is { Opened: true, Player: { } player } media && !StreamGaveUp(media)", seek);
-        var present = Read("PlayerPage.Present.cs.txt");
-        Assert.Contains("if (_attempt is { } current && !_engineReanchoring && !(current.Media is { } mounted && StreamGaveUp(mounted)))", present);
     }
 }

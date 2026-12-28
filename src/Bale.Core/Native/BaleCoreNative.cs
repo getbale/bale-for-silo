@@ -51,10 +51,6 @@ internal static unsafe class BaleCoreNative
     public static TResult Call<TResult>(string name, Action<Utf8JsonWriter> write, JsonTypeInfo<TResult> resultType) =>
         Call(name, BaleCoreArgs.Object(write), resultType);
 
-    /// <summary>A <c>Checked</c> result: the value, or the original's InvalidDataException.</summary>
-    public static T Checked<T>(BaleCoreChecked<T> result) =>
-        result.InvalidData is { } message ? throw new InvalidDataException(message) : result.Ok!;
-
     private static TResult Call<TResult>(string name, ReadOnlySpan<byte> input, JsonTypeInfo<TResult> resultType)
     {
         _ = AbiChecked.Value;
@@ -91,9 +87,6 @@ internal static unsafe class BaleCoreNative
 /// <summary>A Rust call failed (unknown function, mismatched JSON or a caught panic).</summary>
 public sealed class BaleCoreException(string message) : Exception(message);
 
-/// <summary>The Rust side's <c>Checked</c>: exactly one of the two is set.</summary>
-public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = null);
-
 // Snake case matches serde's field names. Unknown result keys and missing constructor values are
 // errors, so a name that differs between the two sides fails loudly instead of defaulting.
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
@@ -103,7 +96,6 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(int?))]
 [JsonSerializable(typeof(uint?))]
-[JsonSerializable(typeof(AudioSelectionOutcome))]
 [JsonSerializable(typeof(long[]))]
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(JsonElement[]))]
@@ -112,15 +104,13 @@ public sealed record BaleCoreChecked<T>(T? Ok = default, string? InvalidData = n
 [JsonSerializable(typeof(ulong?))]
 [JsonSerializable(typeof(Playback.VideoDecodeCapability))]
 [JsonSerializable(typeof(Detail.DisplayVersionMatch))]
-[JsonSerializable(typeof(BaleCoreChecked<int>))]
-[JsonSerializable(typeof(BaleCoreChecked<bool>))]
 [JsonSerializable(typeof(Playback.DeviceCapabilities))]
 [JsonSerializable(typeof(Playback.HdrCapabilities))]
 [JsonSerializable(typeof(Playback.DisplayModeFacts))]
 [JsonSerializable(typeof(Playback.PlaybackRouteDecision))]
-[JsonSerializable(typeof(Playback.EngineOutputDecision))]
-[JsonSerializable(typeof(Playback.Av1SourceFacts))]
-[JsonSerializable(typeof(Playback.Rav1gRouteDecision))]
+[JsonSerializable(typeof(Playback.FilmOpening))]
+[JsonSerializable(typeof(FilmRequest))]
+[JsonSerializable(typeof(FilmFigures))]
 [JsonSerializable(typeof(Playback.Rav1gLogEvent))]
 [JsonSerializable(typeof(Playback.Rav1gLibraryStatus))]
 [JsonSerializable(typeof(uint))]
@@ -174,10 +164,6 @@ internal sealed record FilteredDevice(string[] VideoCodecs, int[] VideoDecode, s
     string[] Containers, bool DropFfmpegExecutors);
 
 internal sealed record HardwareClaims(string[] VideoCodecs, Playback.VideoDecodeCapability[] VideoDecode);
-
-internal sealed record AudioSelectionFailed(bool DecoderUnsupported);
-
-internal sealed record AudioSelectionOutcome(int? Index = null, AudioSelectionFailed? Failed = null);
 
 internal sealed record FittedNameDto(int Index, int Start, int Length);
 

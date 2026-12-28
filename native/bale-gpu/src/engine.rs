@@ -60,12 +60,14 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::core::PCWSTR;
 use windows::core::{BOOL, BSTR, GUID, HRESULT, IUnknown, Interface, OutRef, Ref, implement};
 
+use crate::engine_open::{Answer, GiveUp, Outcome};
 use crate::engine_target::Target;
 #[cfg(feature = "debug-probes")]
 use crate::engine_target::{Sampler, centred_crop, format_name};
 
 pub(crate) const MF_VERSION: u32 = 0x0002_0070; // MF_SDK_VERSION 2 << 16 | MF_API_VERSION 0x70
-const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a caller that cannot end the open itself lets it wait.
+pub(crate) const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
 /// Gap between HDR readbacks: often enough to catch a highlight, rare enough not to disturb playback.
 #[cfg(feature = "debug-probes")]
 const READBACK_INTERVAL: Duration = Duration::from_secs(1);
@@ -165,8 +167,8 @@ impl EngineClock {
         None
     }
 
-    /// The engine's current time in seconds and whether it is playing, as EngineBackend maps the engine to
-    /// MediaPlaybackState.Playing: not paused, seeking, ended or waiting for data (ready state below
+    /// The engine's current time in seconds and whether it is playing, as film_order/watch.rs has it of
+    /// the player's film: not paused, seeking, ended or waiting for data (ready state below
     /// HAVE_FUTURE_DATA). None while empty or with a time that is not finite.
     pub(crate) fn read(&self) -> Option<(f64, bool)> {
         let slot = self.0.lock().ok()?;
@@ -665,16 +667,8 @@ pub struct Present {
 const HANDLE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Runs the probe and returns the plain-text report.
-/// `frame_rate` is the content's frame rate when the caller knows it (0 = unknown): the report then
-/// compares the frames counted with position advanced × frame rate.
 #[cfg(feature = "debug-probes")]
-pub fn run(
-    input: Input,
-    seconds: u32,
-    target: Target,
-    present: Option<&Present>,
-    frame_rate: f64,
-) -> String {
+pub fn run(input: Input, seconds: u32, target: Target, present: Option<&Present>) -> String {
     let mut report = String::from(match (&input, present.is_some()) {
         (_, true) => {
             "Media engine present probe (Rust bale_gpu.dll; rendering mode: windowless swap chain on a SwapChainPanel, muted)\n"
@@ -682,10 +676,7 @@ pub fn run(
         (Input::Url(_), false) => {
             "Media engine probe (Rust bale_gpu.dll; frame-server mode, muted, own D3D11 device)\n"
         }
-        (Input::Stream { .. }, false) => {
-            "Media engine probe (Rust bale_gpu.dll; caller byte stream; frame-server mode, muted)\n"
-        }
-        (Input::Source(_), false) => {
+        (_, false) => {
             "Media engine probe (Rust bale_gpu.dll; caller media source via engine extension; frame-server mode, muted)\n"
         }
     });
@@ -715,7 +706,6 @@ pub fn run(
             seconds,
             target,
             present,
-            frame_rate,
             &shared,
             &mut engine,
             &mut device_lifetime,
@@ -771,13 +761,15 @@ pub(crate) struct Opened {
 }
 
 /// Creates the engine on our own hardware D3D11 device for `input`, waits for canplay and reports
-/// each step. `None`: no canplay or no video (already reported). Shared by the probe and the session.
+/// each step. `None`: no canplay or no video (already reported). `give_up` ends the wait for canplay; a caller that gave up
+/// gets E_ABORT. Shared by the probe and the session.
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn open_engine(
     input: &Input,
     target: Target,
     windowless: bool,
     muted: bool,
+    give_up: GiveUp<'_>,
     shared: &Arc<Shared>,
     engine_slot: &mut Option<IMFMediaEngine>,
     device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
@@ -954,27 +946,28 @@ pub(crate) unsafe fn open_engine(
         }
 
         let open = Instant::now();
-        while !shared.can_play.load(Ordering::Acquire)
-            && !shared.error.load(Ordering::Acquire)
-            && open.elapsed() < OPEN_TIMEOUT
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let can_play = shared.can_play.load(Ordering::Acquire);
-        let state = if can_play {
-            "canplay"
-        } else if shared.error.load(Ordering::Acquire) {
-            "error"
-        } else {
-            "timeout"
+        let answer = || {
+            if shared.can_play.load(Ordering::Acquire) {
+                Some(Answer::CanPlay)
+            } else if shared.error.load(Ordering::Acquire) {
+                Some(Answer::Error)
+            } else {
+                None
+            }
         };
+        let outcome = crate::engine_open::wait(answer, give_up, std::thread::sleep);
         let _ = writeln!(
             report,
-            "Open: {state} after {} ms",
+            "Open: {} after {} ms",
+            outcome.name(),
             open.elapsed().as_millis()
         );
-        if !can_play {
-            return Ok(None);
+        match outcome {
+            Outcome::CanPlay => {}
+            Outcome::Cancelled => {
+                return Err(Step("open (cancelled)", HRESULT(0x8000_4004u32 as i32)));
+            }
+            Outcome::Error | Outcome::TimedOut => return Ok(None),
         }
 
         let (mut width, mut height) = (0u32, 0u32);
@@ -1010,7 +1003,6 @@ unsafe fn play(
     seconds: u32,
     target: Target,
     present: Option<&Present>,
-    frame_rate: f64,
     shared: &Arc<Shared>,
     engine_slot: &mut Option<IMFMediaEngine>,
     device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
@@ -1031,6 +1023,7 @@ unsafe fn play(
             target,
             present.is_some(),
             true,
+            GiveUp::After(OPEN_TIMEOUT),
             shared,
             engine_slot,
             device_lifetime,
@@ -1041,9 +1034,7 @@ unsafe fn play(
         };
         let format = DXGI_FORMAT(target.dxgi_format() as i32);
         if let Some(present) = present {
-            return present_loop(
-                &engine, &engine_ex, present, seconds, frame_rate, shared, report,
-            );
+            return present_loop(&engine, &engine_ex, present, seconds, shared, report);
         }
 
         let desc = D3D11_TEXTURE2D_DESC {
@@ -1213,13 +1204,7 @@ unsafe fn play(
             advanced / wall_seconds
         );
         // Each stream tick is a distinct decoded frame, whatever the display does with it.
-        append_expected(
-            report,
-            &format!("decoded frames (stream ticks)={ticks}"),
-            ticks,
-            advanced,
-            frame_rate,
-        );
+        append_counted(report, &format!("decoded frames (stream ticks)={ticks}"));
         if let (Some(before), Some(after)) = (cpu_before, cpu_after) {
             let _ = writeln!(
                 report,
@@ -1340,7 +1325,6 @@ unsafe fn present_loop(
     engine_ex: &IMFMediaEngineEx,
     present: &Present,
     seconds: u32,
-    frame_rate: f64,
     shared: &Arc<Shared>,
     report: &mut String,
 ) -> Result<(), Step> {
@@ -1444,13 +1428,7 @@ unsafe fn present_loop(
             advanced / wall_seconds
         );
         if let (Some(rendered), Some(dropped)) = (rendered, dropped) {
-            append_expected(
-                report,
-                &format!("rendered+dropped={}", rendered + dropped),
-                rendered + dropped,
-                advanced,
-                frame_rate,
-            );
+            append_counted(report, &format!("rendered+dropped={}", rendered + dropped));
         }
         if let (Some(before), Some(after)) = (cpu_before, cpu_after) {
             let _ = writeln!(
@@ -1508,24 +1486,12 @@ fn append_timeline(report: &mut String, timeline: &[(u64, u64, f64)], start: f64
     report.push('\n');
 }
 
-/// Frames counted against position advanced × content frame rate.
+/// Frames counted. A URL doesn't tell the content's frame rate to compare them with.
 #[cfg(feature = "debug-probes")]
-fn append_expected(report: &mut String, label: &str, counted: u64, advanced: f64, frame_rate: f64) {
-    if !(frame_rate.is_finite() && frame_rate > 0.0 && advanced > 0.0) {
-        let _ = writeln!(
-            report,
-            "Frame accounting: {label}; content frame rate unknown"
-        );
-        return;
-    }
-    let expected = advanced * frame_rate;
-    let gap = counted as f64 - expected;
+fn append_counted(report: &mut String, label: &str) {
     let _ = writeln!(
         report,
-        "Frame accounting: {label}, expected {expected:.0} ({} s x {} fps), gap {gap:+.0} ({:+.1}%)",
-        trim(advanced, 3),
-        trim(frame_rate, 3),
-        gap / expected * 100.0
+        "Frame accounting: {label}; content frame rate unknown"
     );
 }
 

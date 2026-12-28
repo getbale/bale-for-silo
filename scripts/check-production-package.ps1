@@ -29,11 +29,10 @@ $DebugMarkers = @(
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_debug_heap_bytes' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_frame_observer_create' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_engine_present' }
-    @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_engine_session_open' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_debug_heap_bytes' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_frames_create' }
-    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_delivery_create' }
-    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_trace_create' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_pictures_stats' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_pictures_clear' }
 )
 
 function Read-Entry([System.IO.Compression.ZipArchive]$Zip, [string]$Name) {
@@ -48,7 +47,7 @@ function Read-Entry([System.IO.Compression.ZipArchive]$Zip, [string]$Name) {
 $latin1 = [System.Text.Encoding]::Latin1
 function Test-Marker([string]$Text, [hashtable]$Marker) {
     $pattern = if ($Marker.Encoding -eq 'utf-16') { [System.Text.Encoding]::Unicode.GetBytes($Marker.Text) } else { [System.Text.Encoding]::UTF8.GetBytes($Marker.Text) }
-    # Export names end in NUL: session_open must never match the production session_open_target.
+    # Export names end in NUL: a debug name must never match a longer production one.
     if ($Marker.Text.StartsWith('bale_', [StringComparison]::Ordinal)) { $pattern = [byte[]]($pattern + @(0)) }
     return $Text.IndexOf($latin1.GetString($pattern), [StringComparison]::Ordinal) -ge 0
 }

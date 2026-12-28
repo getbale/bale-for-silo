@@ -90,7 +90,7 @@ public sealed class PlayerFaceWiringTests
     {
         InOrder(Method("PlayerPage.Face.cs", "private void EndFilm()"),
             "BufferingMediaEnded();", "if (_face?.Tell(PlayerNews.FilmEnds) != true && !_leaving) _ = StopAndGoBackAsync();");
-        Assert.Equal(2, Read("PlayerPage.Media.cs").Split("EndFilm();").Length - 1);
+        Assert.Equal(2, Read("PlayerPage.FilmNews.cs").Split("EndFilm();").Length - 1);
     }
 
     [Fact]

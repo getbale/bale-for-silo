@@ -1,6 +1,5 @@
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 
 namespace Bale.Xbox;
 
@@ -12,17 +11,18 @@ namespace Bale.Xbox;
 public sealed partial class PlayerPage
 {
     /// <summary>
-    /// As the mount's source is configured. <paramref name="config"/> is null for Windows' own source, which hands over no
-    /// packets: its plan still decides whether captions stay on.
+    /// Before the mount's source is made. Windows' own source hands over no packets: its plan still decides whether captions
+    /// stay on.
     /// </summary>
-    private void StartCaptions(Mount media, MediaSourceConfig? config)
+    /// <returns>Who takes the video's packets, for the film's source. 0: nobody.</returns>
+    private ulong StartCaptions(Mount media)
     {
-        try
+        try { return _subtitles.OpenCaptions(media.Number, media.Opens.Source is null ? null : media.Route.VideoCodec, SubtitleNow()); }
+        catch (Exception ex)
         {
-            var token = _subtitles.OpenCaptions(media.Number, config is null ? null : media.Route.VideoCodec, SubtitleNow());
-            if (config is not null) FfmpegSource.ApplyCaptionSink(config, token);
+            LogFailure("closed captions", ex);
+            return 0;
         }
-        catch (Exception ex) { LogFailure("closed captions", ex); }
     }
 
     /// <summary>A subtitle row of the control bar's menu or the Options panel: Off, one of the server's or closed captions.</summary>

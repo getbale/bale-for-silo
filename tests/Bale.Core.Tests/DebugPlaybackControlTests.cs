@@ -206,7 +206,7 @@ public class DebugPlaybackControlTests
         Assert.DoesNotContain("ex.Message", endpoint + page + playback);
         Assert.Contains("UpdatePlaybackState(attempt, media)", playback);
         Assert.Contains("PostPosition(attempt, source, paused)", playback);
-        var shared = Read("PlayerPage.Media.cs.txt");
+        var shared = Read("xbox-src/PlayerPage.FilmNews.cs");
         Assert.Contains("SetDisplayActive(_state != \"paused\")", shared);
         Assert.Contains("PushSubtitleClock()", shared);
     }

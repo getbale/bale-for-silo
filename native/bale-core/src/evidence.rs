@@ -257,7 +257,7 @@ pub fn video_decode(hardware: Option<&Limits>, rav1g: bool) -> Vec<VideoDecodeCl
     // one software entry per codec, capped at 60 fps (owner, 2026-11-24: the console's app-mode output
     // is at most 60 Hz, so faster files transcode). AV1 keeps its own entries above.
     // The hardware codecs (H.264, HEVC, VP9, VC-1, MPEG-2) get no such entry: outside the bounded
-    // fallback below the player refuses their software route (FfmpegSource; docs/software-decode.md),
+    // fallback below the player refuses their software route (film_streams/decoders.rs; docs/software-decode.md),
     // so the server transcodes what the hardware entries above don't admit instead of planning a direct
     // play that fails to open. silo-server compares software profiles literally to ffprobe's names even
     // under platform_attested evidence, so these name none.

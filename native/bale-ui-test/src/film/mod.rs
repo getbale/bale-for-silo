@@ -31,14 +31,14 @@ use stage::SubtitlePanel;
 type Failed = String;
 
 /// The interfaces this app was written against (native/bale-gpu/src/lib.rs and subs/mod.rs).
-const ENGINE_ABI: u32 = 16;
+const ENGINE_ABI: u32 = 18;
 const SUBTITLE_ABI: u32 = 5;
-/// As often as Bale's player looks (EngineBackend.cs).
+/// As often as Bale's player looks (native/bale-native/src/film/running.rs).
 const POLL: Duration = Duration::from_millis(100);
 /// A film that plays but stands still for longer has stopped where a viewer sees it.
 const STALL: Duration = Duration::from_millis(250);
 
-/// What to play, and how: Bale's settings for the film's kind (FfmpegSource.cs), given by name.
+/// What to play, and how: Bale's settings for the film's kind (native/bale-core/src/film_opening), given by name.
 pub struct Request {
     pub url: String,
     pub start: f64,
@@ -392,6 +392,7 @@ fn open_engine(
             0,
             0,
             target,
+            std::ptr::null(),
             &mut session,
             report.as_mut_ptr(),
             report.len() as u32,

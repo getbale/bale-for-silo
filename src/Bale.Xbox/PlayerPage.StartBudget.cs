@@ -5,8 +5,8 @@ namespace Bale.Xbox;
 
 /// <summary>
 /// The per-mount start budget (silo-apple <c>b9446d5d</c>: "fail a direct-play load that never opens so the server can
-/// replan"). Every mount, the first plan's and each replacement's, on every route (engine and MediaPlayer, FFmpeg and
-/// Windows' reader, HLS through the Rust reader, progressive remux), must show its first frame within
+/// replan"). Every mount, the first plan's and each replacement's, on every route (FFmpeg and Windows' reader,
+/// HLS through the Rust reader, progressive remux), must show its first frame within
 /// <see cref="PlaybackStartBudget.BudgetMs"/>. Apple exempts server HLS only because AetherEngine bounds it itself;
 /// Bale's HLS has no such deadline, so it takes the budget too, and Bale has no downloads. When the budget runs out
 /// the buffering-quality controller is asked first (<see cref="BufferingQualityController.StartDeadlinePassed"/>):
@@ -22,7 +22,7 @@ public sealed partial class PlayerPage
         {
             if (_attempt is not { Media: { StartBudget: { } budget } media } attempt || !IsCurrent(attempt, media)) return;
             // An opened mount whose HLS segments to the playlist's end held no media never starts (silo-server 4bee8f8).
-            if (!media.Started && !media.Mounting && !media.FailureQueued && media.Progressive is { EndedWithoutMedia: true })
+            if (!media.Started && !media.Mounting && !media.FailureQueued && media.Film.Reads().Forward is { EndedWithoutMedia: true })
             {
                 EndAtEmptyTail(attempt, media);
                 return;
@@ -55,11 +55,11 @@ public sealed partial class PlayerPage
     private void StartBudgetRanOut(Attempt attempt, Mount media)
     {
         media.StartBudgetRanOut = true;
-        Log.Info($"player: start budget ran out route={RouteText(media)} opened={media.Opened} mounting={media.Mounting}");
+        Log.Info($"player: start budget ran out route={media.Opens.RouteWords} opened={media.Opened} mounting={media.Mounting}");
         // An open still inside MountPlanAsync holds the lifecycle: stop it so whoever recovers can take over. Its
-        // await then fails (stream opens are abandoned, FFmpeg's reads end, the engine's open fails without falling
-        // back to MediaPlayer), and the caller's own failure path or the queued failure below recovers once.
-        if (media.Mounting) InterruptOpening(media);
+        // await then fails, the film ends the reads that its open waits for (OpenMountAsync), and the caller's own
+        // failure path or the queued failure below recovers once.
+        if (media.Mounting) Cleanup("cancel opening", media.Cancellation.Cancel);
         // Held before asking: the controller's lowering starts at once and may be refused right away.
         attempt.HeldStartDeadline = media;
         var lowering = false;
@@ -74,38 +74,6 @@ public sealed partial class PlayerPage
         if (ReferenceEquals(attempt.HeldStartDeadline, media)) attempt.HeldStartDeadline = null;
         QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false, PlaybackStartBudget.Failure);
     }
-
-    /// <summary>Ends the steps of an open still in progress: its awaits fail, and nothing it built survives the mount.</summary>
-    private static void InterruptOpening(Mount media)
-    {
-        Cleanup("cancel opening", media.Cancellation.Cancel);
-        // Closing the transports wakes FFmpeg's and Media Foundation's blocked reads with an end of data, so
-        // FFmpeg's create and the engine's open return instead of waiting out their own timeouts.
-        Cleanup("close opening stream", () => media.Stream?.Dispose());
-        Cleanup("close opening forward stream", () => media.Progressive?.Dispose());
-    }
-
-    /// <summary>
-    /// Awaits one transport open of a mount, abandoning it when the mount is cancelled (start budget, Back, suspension):
-    /// the blocking native open cannot be interrupted, so a stream it returns after that is closed, never leaked.
-    /// </summary>
-    private static async Task<T> OpenStepAsync<T>(Task<T> step, CancellationToken token) where T : class, IDisposable
-    {
-        try { return await step.WaitAsync(token); }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            Abandon(step);
-            throw;
-        }
-    }
-
-    /// <summary>Closes what an open that nobody waits for any more still returns.</summary>
-    private static void Abandon<T>(Task<T> step) where T : class, IDisposable =>
-        _ = step.ContinueWith(static late =>
-        {
-            if (late.IsCompletedSuccessfully) Cleanup("close abandoned stream", late.Result.Dispose);
-            else _ = late.Exception;
-        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     /// <summary>
     /// The held start-deadline failure after the controller's lowering was refused, failed or never adopted: the mount

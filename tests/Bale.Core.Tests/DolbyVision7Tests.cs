@@ -4,7 +4,6 @@ using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 using static Bale.Core.Tests.PlaybackTestSupport;
 using static Bale.Core.Tests.TitleTestSupport;
 
@@ -98,19 +97,14 @@ public sealed class DolbyVision7Tests
     {
         var plan = Plan(managed);
         plan.Source!.Container = container;
-        DolbyVision7Policy.ValidatePlan(plan);
-        var route = PlaybackRoutePolicy.Decide(plan, false, sdrOutput: sdr);
+        var route = FilmRoutes.Decide(plan, false, sdrOutput: sdr);
         Assert.True(route.UseFfmpeg);
         Assert.True(route.DolbyVision7BaseLayer);
         Assert.True(route.DolbyVisionBaseLayer);
-        Assert.True(route.RequiresD3D11);
+        Assert.True(route.ConsoleStage || route.DolbyVision7BaseLayer);
         Assert.False(route.SoftwareVideo);
         Assert.Equal(sdr, route.ConsoleToneMap);
-        var config = FfmpegSource.Configuration(route);
-        Assert.Equal(VideoDecoderMode.Automatic, config.Video.VideoDecoderMode);
-        Assert.Equal(sdr ? HdrSupport.Automatic : HdrSupport.Enabled, config.Video.HdrSupport);
-        Assert.Equal(sdr ? "1" : null, config.FFmpegOptions.GetValueOrDefault("bale_tonemap"));
-        var disabled = PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false, sdrOutput: sdr);
+        var disabled = FilmRoutes.Decide(plan, false, ffmpegEnabled: false, sdrOutput: sdr);
         Assert.False(disabled.UseFfmpeg);
         Assert.True(disabled.DolbyVision7BaseLayer); // The mount guard must reject the native route.
         if (!sdr) Assert.True(DisplayHdrPolicy.RequiresHdr10(plan));
@@ -121,13 +115,12 @@ public sealed class DolbyVision7Tests
     {
         var plan = Plan();
         plan.DecisionReason = null;
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false).DolbyVision7BaseLayer);
+        Assert.True(FilmRoutes.Decide(plan, false).DolbyVision7BaseLayer);
         plan.Source!.DolbyVisionProfile = null;
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false).DolbyVision7BaseLayer);
+        Assert.True(FilmRoutes.Decide(plan, false).DolbyVision7BaseLayer);
         plan.Transformations = [];
         plan.DecisionReason = PlaybackProtocol.ClientDolbyVision7ToHdr10;
-        Assert.True(PlaybackRoutePolicy.Decide(plan, false).UseFfmpeg);
-        Assert.Throws<InvalidDataException>(() => DolbyVision7Policy.ValidatePlan(plan));
+        Assert.True(FilmRoutes.Decide(plan, false).UseFfmpeg);
     }
 
     [Theory]
@@ -140,7 +133,7 @@ public sealed class DolbyVision7Tests
     {
         var plan = Plan();
         plan.Delivery = delivery;
-        var route = PlaybackRoutePolicy.Decide(plan, delivery.Contains("hls"), sdrOutput: true);
+        var route = FilmRoutes.Decide(plan, delivery.Contains("hls"), sdrOutput: true);
         Assert.False(route.DolbyVision7BaseLayer);
         // Only the forward-only remux copies the video, so only it keeps the console tone map.
         Assert.Equal(delivery == "server_remux_progressive", route.ConsoleToneMap);
@@ -164,37 +157,6 @@ public sealed class DolbyVision7Tests
         Assert.False(ManagesDynamicRange(version, device)); // DV7 BL must be PQ BT.2020.
     }
 
-    [Fact]
-    public void BaseLayerSelectionUsesDemuxOrderAndRejectsMissingOrAmbiguousInventory()
-    {
-        Assert.Equal(0, DolbyVision7Policy.BaseLayerTrackIndex([3], 1));
-        Assert.Equal(0, DolbyVision7Policy.BaseLayerTrackIndex([3, 8], 2));
-        Assert.Equal(1, DolbyVision7Policy.BaseLayerTrackIndex([8, 3], 2)); // FFmpeg preferred EL first.
-        foreach (var (streams, count) in new (int[], int?)[]
-        {
-            ([], 0), ([3], null), ([3], 2), ([3, 8], 1), ([3, 3], 2), ([-1, 3], 2),
-        }) Assert.Throws<InvalidDataException>(() => DolbyVision7Policy.BaseLayerTrackIndex(streams, count));
-    }
-
-    [Fact]
-    public void BaseLayerMustUseD3D11AndAnEnhancementStreamIsNeverAcceptedAsDefault()
-    {
-        var route = PlaybackRoutePolicy.Decide(Plan(), false);
-        foreach (var engine in Enum.GetValues<DecoderEngine>())
-        {
-            var source = new FFmpegMediaSource();
-            source.VideoStreams.Add(new() { StreamIndex = 0, CodecName = "hevc", DecoderEngine = engine });
-            source.VideoStreams.Add(new() { StreamIndex = 1, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegSoftwareDecoder });
-            if (engine == DecoderEngine.FFmpegD3D11HardwareDecoder) FfmpegSource.ValidateVideoDecoders(source, route);
-            else Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(source, route));
-        }
-        var elDefault = new FFmpegMediaSource();
-        elDefault.VideoStreams.Add(new() { StreamIndex = 1, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        elDefault.VideoStreams.Add(new() { StreamIndex = 0, CodecName = "hevc", DecoderEngine = DecoderEngine.FFmpegD3D11HardwareDecoder });
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(elDefault, route));
-        Assert.Throws<InvalidDataException>(() => FfmpegSource.ValidateVideoDecoders(new(), route));
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -203,7 +165,7 @@ public sealed class DolbyVision7Tests
         var start = SdrStart(true) with { Metered = true, BandwidthCapKbps = 12000 };
         var plan = Plan(managed);
         var request = PlaybackReplan.ForFailure(start, plan, "mount", ["prior"], 1, 125,
-            new("decoder_failure"), PlaybackRoutePolicy.Decide(plan, false, sdrOutput: managed));
+            new("decoder_failure"), FilmRoutes.Decide(plan, false, sdrOutput: managed));
         AssertWithdrawn(request);
         PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
         PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
@@ -232,7 +194,7 @@ public sealed class DolbyVision7Tests
     {
         var plan = Plan(true);
         var request = PlaybackReplan.ForFailure(SdrStart(), plan, "mount", [], 1, 25,
-            new PlaybackAudioSelectionException(decoderUnsupported: true).Failure, PlaybackRoutePolicy.Decide(plan, false, sdrOutput: true));
+            new PlaybackAudioSelectionException(decoderUnsupported: true).Failure, FilmRoutes.Decide(plan, false, sdrOutput: true));
         AssertWithdrawn(request);
         Assert.Contains("hevc", request.ClientCapabilities.CodecsVideo);
         Assert.DoesNotContain("eac3", request.ClientCapabilities.CodecsAudio);
@@ -249,20 +211,6 @@ public sealed class DolbyVision7Tests
             Assert.DoesNotContain(delivery.Value.GetProperty("validated_claims").EnumerateArray(),
                 claim => claim.GetString() == "client_managed_dynamic_range_v1");
         }
-    }
-
-    [Fact]
-    public void UnsupportedRecipesFailClosed()
-    {
-        var plan = Plan();
-        plan.Transformations![0].RecipeVersion = "2";
-        Assert.Throws<InvalidDataException>(() => DolbyVision7Policy.ValidatePlan(plan));
-        plan = Plan();
-        plan.Transformations![0].ValidatedClaims!.RemoveAt(0);
-        Assert.Throws<InvalidDataException>(() => DolbyVision7Policy.ValidatePlan(plan));
-        plan = Plan();
-        plan.Transformations = [];
-        Assert.Throws<InvalidDataException>(() => DolbyVision7Policy.ValidatePlan(plan));
     }
 
     [Fact]

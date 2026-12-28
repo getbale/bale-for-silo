@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Title;
 use crate::catalog::answer;
+use crate::film_opening::Question;
 use crate::formatting::options::{MenuChoice, SelectorKind, SelectorOption, track_options};
 use crate::formatting::{DisplayMatch, VersionChoice};
 use crate::models::{DeviceCapabilities, FileVersion, Marker, PlaybackPlan};
@@ -12,7 +13,7 @@ use crate::playback_stats::plan_facts::plan_facts;
 use crate::skip_markers::{MarkerRange, MarkerTimeline};
 use crate::title_choice::{Launch, Pick, TitleChoice, Viewer};
 use crate::track_preferences::{PlayedTitle, player_owner_id};
-use crate::{audio_selection, av1_decoder, engine_output, route, tone_map};
+use crate::{av1_decoder, tone_map};
 
 impl Title {
     /// Answers the question `name`; `None` for one that a title doesn't know.
@@ -43,12 +44,10 @@ impl Title {
     fn answer_with_plan(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
         let files = || self.versions();
         Some(match name {
-            "route.decide" => answer(name, input, |a| route::decide(a, files())),
+            "film.opening" => answer(name, input, |a: Question| a.answer(files())),
             "tone_map.requires_tone_map" => answer(name, input, |a: ToneMapArgs| {
                 tone_map::requires_tone_map(&a.plan, a.sdr_output, files(), a.hls_through_ffmpeg)
             }),
-            "engine_output.decide" => answer(name, input, |a| engine_output::decide(&a, files())),
-            "av1_decoder.route" => answer(name, input, |a| av1_decoder::route(&a, files())),
             "av1_decoder.prewarm_prepare" => {
                 answer(name, input, |a| av1_decoder::prewarm_prepare(&a, files()))
             }
@@ -56,9 +55,6 @@ impl Title {
                 answer(name, input, |a| av1_decoder::prewarm_candidate(&a, files()))
             }
             "playback_stats.plan_facts" => answer(name, input, |a| plan_facts(&a, files())),
-            "audio_selection.resolve_index" => {
-                answer(name, input, |a: MountedAudioArgs| self.mounted_audio(&a))
-            }
             _ => return None,
         })
     }
@@ -151,12 +147,6 @@ impl Title {
             manages_dynamic_range: tone_map::can_manage(file, &args.device),
             refused: None,
         }
-    }
-
-    fn mounted_audio(&self, args: &MountedAudioArgs) -> audio_selection::Outcome {
-        let file = self.version(args.file.as_deref());
-        let tracks = file.and_then(|file| file.audio_tracks.as_deref());
-        audio_selection::resolve_index(args.plan_index, tracks, &args.mounted, args.ffmpeg).into()
     }
 
     /// Whose choices of tracks its player remembers, and for which files.
@@ -267,14 +257,6 @@ struct ToneMapArgs {
     plan: PlaybackPlan,
     sdr_output: bool,
     hls_through_ffmpeg: bool,
-}
-
-#[derive(Deserialize)]
-struct MountedAudioArgs {
-    plan_index: Option<i64>,
-    file: Option<String>,
-    mounted: Vec<audio_selection::MountedTrack>,
-    ffmpeg: bool,
 }
 
 #[cfg(test)]

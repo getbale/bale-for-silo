@@ -14,6 +14,7 @@ mod debug;
     clippy::all,
     clippy::undocumented_unsafe_blocks
 )]
+#[path = "../../bale-core/src/ffmpeginteropx_bindings.rs"]
 mod ffmpeginteropx_bindings;
 #[cfg(all(windows, feature = "debug-server"))]
 mod film;

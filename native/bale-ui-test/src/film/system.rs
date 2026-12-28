@@ -99,7 +99,7 @@ pub fn switch_display(
     Ok(json!({ "asked": asked, "switched": switched, "now": ask(ui, display)?["now"] }))
 }
 
-/// Takes the media buttons for a film, as EngineSystemControls.cs does. UI thread.
+/// Takes the media buttons for a film, as native/bale-native/src/film/controls.rs does. UI thread.
 pub fn take_media_buttons(title: &str) -> Result<()> {
     release_media_buttons()?;
     let controls = SystemMediaTransportControls::GetForCurrentView()?;

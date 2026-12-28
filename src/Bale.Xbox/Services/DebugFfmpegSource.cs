@@ -1,5 +1,6 @@
 #if DEBUG_SERVER
 using System.Globalization;
+using Bale.Core.Playback;
 using FFmpegInteropX;
 
 namespace Bale.Xbox.Services;
@@ -19,14 +20,17 @@ internal static class DebugFfmpegSource
         };
         if (tuning.Threads is { } threads) config.Video.MaxDecoderThreads = threads;
         if (tuning.Allow10bit is { } allow10bit) config.Video.VideoOutputAllow10bit = allow10bit;
-        FfmpegSource.ApplyDecodeTuning(config, tuning.DecodeTuning(mode));
+        var decoding = tuning.DecodeTuning(mode);
+        if (decoding.DecodeAheadFrames is { } ahead) config.FFmpegOptions["bale_decode_ahead_frames"] = ahead.ToString(CultureInfo.InvariantCulture);
+        if (decoding.Dav1dMaxFrameDelay is { } delay) config.FFmpegOptions["bale_dav1d_max_frame_delay"] = delay.ToString(CultureInfo.InvariantCulture);
         if (tuning.DecodeThreadPriority is { } priority) config.FFmpegOptions["bale_decode_thread_priority"] = priority.ToString(CultureInfo.InvariantCulture);
         if (tuning.DecoderUseMaxResolution is { } maxres) config.FFmpegOptions["bale_decoder_use_max_resolution"] = maxres.ToString(CultureInfo.InvariantCulture);
         if (tuning.DecoderMaxDpbCount is { } dpb) config.FFmpegOptions["bale_decoder_max_dpb_count"] = dpb.ToString(CultureInfo.InvariantCulture);
         if (tuning.HdrSupport is { } hdr) config.Video.HdrSupport = hdr ? HdrSupport.Enabled : HdrSupport.Disabled;
         // Software mode probes D3D11 CPU output and GPU grain (mode 3) without D3D12.
         // A grain override is applied after it, as in the player.
-        if (mode == "software") FfmpegSource.ApplySoftwareVideo(config);
+        if (mode == "software")
+            config.FFmpegOptions["bale_film_grain_mode"] = SoftwareDecodeTuning.FilmGrainMode.ToString(CultureInfo.InvariantCulture);
         if (DebugFfmpegPlaytest.GrainOption(tuning.FilmGrain) is { } grain) config.FFmpegOptions[grain.Key] = grain.Value;
         config.FFmpegOptions["rw_timeout"] = "10000000";
         return config;

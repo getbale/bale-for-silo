@@ -26,7 +26,7 @@
   applied playback rate and decoded MSS output subtype when available. Ratio/verdict compare media
   advance with wall time × applied rate, not unadjusted wall time. These overrides affect only that
   probe, never the real player, and are absent with `BaleDebugServer=false`; release defaults remain.
-- Software-video probes reuse the player's AOT-safe `DebugFrameDelivery` observer. Late totals and
+- Software-video probes use the player's native sample observer (`NativeFrameDelivery`). Late totals and
   min/median sample-end-ahead (floored at zero, sampled **at delivery**) exclude preroll, paused or
   buffering delivery, seeks and discontinuities. Total delivered counts all observed video samples
   except seeks, including preroll/non-playing frames. Min/median collection is opt-in for the bounded
@@ -83,10 +83,10 @@
   same rows even when hidden. Process CPU is the kernel+user `GetProcessTimes` delta divided by
   wall time: **cores**, then cores / `Environment.ProcessorCount` as a percentage, and that logical
   CPU count. This is app-process load, not system-wide CPU or a single decoder thread's load.
-- **Late frames** is available only for FFmpeg software video. The pinned FFmpegInteropX
+- **Late frames** is available only for FFmpeg software video with `frame-log on`. The pinned FFmpegInteropX
   `Source/FFmpegMediaSource.cpp` `OnSampleRequested` assigns decoded video samples synchronously;
-  a later observer compares each sample's PTS with the player clock at delivery (`MediaPlaybackSession.Position`
-  on MediaPlayer, IMFMediaEngine's current time on the engine, attached once its session is open).
+  a later observer compares each sample's PTS with the player clock at delivery (IMFMediaEngine's
+  current time, attached once its session is open; `MediaPlaybackSession.Position` in the FFmpeg probe).
   The count is per mount, with a rolling last-10-wall-second count/rate. Preroll, paused/buffering
   delivery, discontinuities and seeks are excluded. **Delivered ahead** is the last decoded sample
   end minus the current player clock, floored at zero; it is not a renderer queue depth.
@@ -104,7 +104,7 @@
   Network evidence is an empty unfinished progressive/HLS reader or range demand waits/time growing between
   state samples; otherwise the tag is decoder. It is a heuristic, not proof of the bottleneck. Details:
   `docs/player-plan.md`, “Playback smoothness”. No frame textures, per-frame callbacks or frame histories.
-- UWP `MediaPlayer` / `MediaPlaybackSession` exposes no renderer-drop statistics or decoded queue. Its fallback
-  route shows Missed frames and Dropped (engine) as unavailable; stalls remain measurable. Do not infer renderer
+- UWP `MediaPlayer` / `MediaPlaybackSession`, which the debug probes play with, exposes no renderer-drop statistics or
+  decoded queue. Do not infer renderer
   drops from buffering, clock polling, expected fps or the 23.976-on-59.94 display cadence. Missed frames
   explicitly includes stall equivalents and is separate from the measured engine drops.

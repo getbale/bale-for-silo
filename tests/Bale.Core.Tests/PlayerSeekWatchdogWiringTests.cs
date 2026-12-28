@@ -37,9 +37,9 @@ public class PlayerSeekWatchdogWiringTests
         Assert.Contains("Offline = ConnectionSpeedService.DeviceOffline,", update);
         Assert.Contains("Deferred = _lifecycle.CurrentCount == 0,", update);
         Assert.Contains("clock = watched.Session.Position.TotalSeconds;", update);
-        // No FFmpeg source on this path at all, so no locking wrapper member can sneak in.
-        Assert.DoesNotContain("FfmpegSource", update);
-        Assert.DoesNotContain("FfmpegStreams", update);
+        // The film isn't asked on this path at all.
+        Assert.DoesNotContain(".Film", update);
+        Assert.DoesNotContain(".Figures", update);
         Assert.Contains("_ = RemountStuckSeekAsync(attempt, media, watched.SourceTarget,", update);
         var target = update.IndexOf("attempt.StuckSeekTarget = watched.SourceTarget;", StringComparison.Ordinal);
         var fail = update.IndexOf("QueueFailure(attempt, media, 0, isDecoder: false, isNetwork: false, PlaybackSeekWatchdog.Failure(media.Route.UseFfmpeg));", StringComparison.Ordinal);

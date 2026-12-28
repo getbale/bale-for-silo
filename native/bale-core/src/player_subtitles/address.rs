@@ -61,7 +61,7 @@ fn seconds(value: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-fn is_server(server: &str) -> bool {
+pub(crate) fn is_server(server: &str) -> bool {
     split_url(server).is_some_and(|(_, _, host, _, path)| {
         !host.is_empty() && !path.contains('?') && is_safe_path(path)
     })
@@ -119,7 +119,7 @@ fn decimal(value: &str) -> Option<f64> {
 }
 
 /// Writes `path` as a request needs it: what may not stand in an address is escaped, and what needn't be escaped isn't.
-fn push_escaped(address: &mut String, path: &str) {
+pub(crate) fn push_escaped(address: &mut String, path: &str) {
     let bytes = path.as_bytes();
     let mut at = 0;
     while at < bytes.len() {

@@ -10,7 +10,7 @@ publish = false
 # Debug-server builds only (ci.yml), and the Linux library the .NET tests load, since they run the debug server's
 # code: the media fault switch (bale-debug.sh media-fault, media_fault.rs: the outage hook and empty tail; the engine's own
 # outage switch looks after every connection 40 times a second, so measure processor time without it), frame
-# delivery/trace handle exports (abi_meters.rs, frames.rs), and the live Rust heap read-out (counting_allocator.rs;
+# delivery handle exports (abi_meters.rs, frames.rs), and the live Rust heap read-out (counting_allocator.rs;
 # allocations count in every build). Production bale_native.dll has none of these debug JSON calls or frame exports;
 # CI checks the packaged DLL.
 debug-probes = ["huitzil-transport-http/outage"]
@@ -58,7 +58,7 @@ windows-collections = "0.3.2"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62.2"
-features = ["Devices_Enumeration", "Foundation", "Foundation_Collections", "Media_Core", "Media_MediaProperties",
+features = ["Devices_Enumeration", "Foundation", "Foundation_Collections", "Media_Core", "Media_MediaProperties", "Media_Playback",
   "Networking_Connectivity", "Security_Credentials", "Storage",
   "Storage_Search", "Storage_Streams", "Win32_System_WinRT", "Win32_System_Com",
   "Win32_Foundation", "Win32_Globalization"]

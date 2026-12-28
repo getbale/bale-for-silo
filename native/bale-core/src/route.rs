@@ -1,6 +1,6 @@
-//! Ported from `PlaybackRoutePolicy`: pure per-mount policy. HLS never leaves AdaptiveMediaSource.
+//! Which way a mount plays its plan. HLS never leaves AdaptiveMediaSource.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::dolby_vision7;
 use crate::dotnet::{eq_ignore_case, lower, trim_lower};
@@ -15,46 +15,38 @@ use crate::tone_map::{self, DOLBY_VISION8_BASE_LAYER_REASON};
 /// `PlaybackProgressive.Delivery`.
 const PROGRESSIVE_DELIVERY: &str = "server_remux_progressive";
 
-#[derive(Deserialize)]
 pub struct DecideArgs {
-    plan: PlaybackPlan,
-    is_hls: bool,
-    ffmpeg_enabled: bool,
+    pub plan: PlaybackPlan,
+    pub is_hls: bool,
+    pub ffmpeg_enabled: bool,
     /// Debug A/B only: demux every direct mount with FFmpeg, keeping system video decode.
-    force_ffmpeg: bool,
-    sdr_output: bool,
+    pub force_ffmpeg: bool,
+    pub sdr_output: bool,
     /// HLS plays through the Rust reader and FFmpeg's forward-only input instead of Windows' source.
-    #[serde(default)]
-    hls_through_ffmpeg: bool,
+    pub hls_through_ffmpeg: bool,
     /// The console's hardware decode entries (the decoder probe). Empty: every hardware codec is
     /// taken as decodable in hardware, as before the software fallback existed.
-    #[serde(default)]
-    hardware_decode: Vec<crate::models::DecodeClaim>,
+    pub hardware_decode: Vec<crate::models::DecodeClaim>,
     /// The current display mode's raw size (0 = unknown), for the SDR downscale route.
-    #[serde(default)]
-    display_width: i64,
-    #[serde(default)]
-    display_height: i64,
+    pub display_width: i64,
+    pub display_height: i64,
     /// The wrapper and bale_gpu take the SDR scale-only stage, and this attempt has not declined it.
-    #[serde(default)]
-    sdr_downscale: bool,
+    pub sdr_downscale: bool,
     /// The software entries the attempt claims now (its start request, as any replan left them): a
     /// hardware codec's software route plays only when one admits the file (`fallback_admits`).
-    #[serde(default)]
-    software_decode: Vec<crate::models::DecodeClaim>,
+    pub software_decode: Vec<crate::models::DecodeClaim>,
     /// The wrapper (bale.80+) and bale_gpu run the stage on FFmpeg software frames too: a software
     /// route may take the tone map, and with `sdr_downscale` the downscale (phase B,
     /// docs/software-decode.md).
-    #[serde(default)]
-    software_stage: bool,
+    pub software_stage: bool,
     /// Device-local Hardware Decoding → Above 1080p (owner, 2026-11-30). A preference, never an
     /// override of software envelopes or stage availability; unknown/unsupported streams keep hardware.
-    #[serde(default)]
-    hardware_only_above_1080p: bool,
+    pub hardware_only_above_1080p: bool,
 }
 
-/// `PlaybackRouteDecision`.
+/// The way a mount plays, for the film and for the page (`PlaybackRouteDecision` in C#).
 #[derive(Serialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(Default, serde::Deserialize), serde(default))]
 pub struct RouteDecision {
     pub use_ffmpeg: bool,
     pub software_video: bool,
@@ -72,10 +64,17 @@ pub struct RouteDecision {
     /// A hardware codec (H.264/HEVC/VP9) the console's decoder can't take or the preference selects, inside a claimed software
     /// envelope: FFmpeg decodes it in software, through the console stage where one applies
     /// (docs/software-decode.md phases A and B). A software route of a hardware codec without it is
-    /// refused (FfmpegSource).
+    /// refused (film_streams/decoders.rs).
     pub software_fallback: bool,
     /// The bounded software route was selected by the device-local hardware-decoder preference.
     pub software_preferred: bool,
+}
+
+impl RouteDecision {
+    /// bale_gpu's stage runs: the HDR tone map, or the downscale of SDR.
+    pub fn console_stage(&self) -> bool {
+        self.console_tone_map || self.console_downscale
+    }
 }
 
 pub fn decide(args: DecideArgs, versions: &[FileVersion]) -> RouteDecision {
@@ -212,7 +211,7 @@ pub fn decide(args: DecideArgs, versions: &[FileVersion]) -> RouteDecision {
     let progressive = delivery == Some(PROGRESSIVE_DELIVERY);
     // Every original goes through FFmpeg (owner, 2026-11-16): MP4 too, so all direct play shares the
     // Rust transport, exact seeks and the console tone map. "ffmpeg off" keeps Windows' sources. A video
-    // codec FFmpeg cannot hand to a decoder Bale allows (FfmpegSource) stays with Windows' source.
+    // codec FFmpeg cannot hand to a decoder Bale allows stays with Windows' source.
     let original_ffmpeg =
         original && (video.is_none() || contains(SYSTEM_VIDEO_CODECS, video) || software_video);
     let ffmpeg = args.ffmpeg_enabled

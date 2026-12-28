@@ -10,6 +10,321 @@
 )]
 
 #[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AudioConfig(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    AudioConfig,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl AudioConfig {
+    pub fn SystemDecoderMP3(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SystemDecoderMP3)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSystemDecoderMP3(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSystemDecoderMP3)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SystemDecoderAAC(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SystemDecoderAAC)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSystemDecoderAAC(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSystemDecoderAAC)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn MaxDecoderThreads(&self) -> windows_core::Result<u32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).MaxDecoderThreads)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetMaxDecoderThreads(&self, value: u32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetMaxDecoderThreads)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn DefaultStreamName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DefaultStreamName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetDefaultStreamName(&self, value: &windows_core::HSTRING) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetDefaultStreamName)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+    pub fn FFmpegAudioFilters(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FFmpegAudioFilters)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetFFmpegAudioFilters(&self, value: &windows_core::HSTRING) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegAudioFilters)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+    pub fn DownmixAudioStreamsToStereo(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DownmixAudioStreamsToStereo)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetDownmixAudioStreamsToStereo(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetDownmixAudioStreamsToStereo)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+}
+impl windows_core::RuntimeType for AudioConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IAudioConfig>();
+}
+unsafe impl windows_core::Interface for AudioConfig {
+    type Vtable = <IAudioConfig as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IAudioConfig as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for AudioConfig {
+    const NAME: &'static str = "FFmpegInteropX.AudioConfig";
+}
+unsafe impl Send for AudioConfig {}
+unsafe impl Sync for AudioConfig {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AudioStreamInfo(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    AudioStreamInfo,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(AudioStreamInfo, IStreamInfo);
+impl AudioStreamInfo {
+    pub fn Channels(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Channels)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn ChannelLayout(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).ChannelLayout)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SampleRate(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SampleRate)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn BitsPerSample(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).BitsPerSample)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn DecoderEngine(&self) -> windows_core::Result<DecoderEngine> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DecoderEngine)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn IsActive(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).IsActive)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn Name(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Name)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn Language(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Language)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn CodecName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CodecName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn Bitrate(&self) -> windows_core::Result<i64> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Bitrate)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn IsDefault(&self) -> windows_core::Result<bool> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).IsDefault)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn StreamIndex(&self) -> windows_core::Result<i32> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).StreamIndex)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    fn IAudioStreamInfoFactory<
+        R,
+        F: FnOnce(&IAudioStreamInfoFactory) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<AudioStreamInfo, IAudioStreamInfoFactory> =
+            windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeType for AudioStreamInfo {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IAudioStreamInfo>();
+}
+unsafe impl windows_core::Interface for AudioStreamInfo {
+    type Vtable = <IAudioStreamInfo as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IAudioStreamInfo as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for AudioStreamInfo {
+    const NAME: &'static str = "FFmpegInteropX.AudioStreamInfo";
+}
+unsafe impl Send for AudioStreamInfo {}
+unsafe impl Sync for AudioStreamInfo {}
+#[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct DecoderEngine(pub i32);
 impl DecoderEngine {
@@ -23,6 +338,1091 @@ impl windows_core::TypeKind for DecoderEngine {
 impl windows_core::RuntimeType for DecoderEngine {
     const SIGNATURE: windows_core::imp::ConstBuffer =
         windows_core::imp::ConstBuffer::from_slice(b"enum(FFmpegInteropX.DecoderEngine;i4)");
+}
+pub struct FFmpegInteropLogging;
+impl FFmpegInteropLogging {
+    pub fn SetLogLevel(level: LogLevel) -> windows_core::Result<()> {
+        Self::IFFmpegInteropLoggingStatics(|this| unsafe {
+            (windows_core::Interface::vtable(this).SetLogLevel)(
+                windows_core::Interface::as_raw(this),
+                level,
+            )
+            .ok()
+        })
+    }
+    pub fn SetLogProvider<P0>(logprovider: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<ILogProvider>,
+    {
+        Self::IFFmpegInteropLoggingStatics(|this| unsafe {
+            (windows_core::Interface::vtable(this).SetLogProvider)(
+                windows_core::Interface::as_raw(this),
+                logprovider.param().abi(),
+            )
+            .ok()
+        })
+    }
+    pub fn SetDefaultLogProvider() -> windows_core::Result<()> {
+        Self::IFFmpegInteropLoggingStatics(|this| unsafe {
+            (windows_core::Interface::vtable(this).SetDefaultLogProvider)(
+                windows_core::Interface::as_raw(this),
+            )
+            .ok()
+        })
+    }
+    fn IFFmpegInteropLoggingStatics<
+        R,
+        F: FnOnce(&IFFmpegInteropLoggingStatics) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<
+            FFmpegInteropLogging,
+            IFFmpegInteropLoggingStatics,
+        > = windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeName for FFmpegInteropLogging {
+    const NAME: &'static str = "FFmpegInteropX.FFmpegInteropLogging";
+}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FFmpegMediaSource(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    FFmpegMediaSource,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(FFmpegMediaSource, windows::Foundation::IClosable);
+impl FFmpegMediaSource {
+    pub fn Close(&self) -> windows_core::Result<()> {
+        let this = &windows_core::Interface::cast::<windows::Foundation::IClosable>(self)?;
+        unsafe {
+            (windows_core::Interface::vtable(this).Close)(windows_core::Interface::as_raw(this))
+                .ok()
+        }
+    }
+    pub fn SetSubtitleDelay(
+        &self,
+        delay: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSubtitleDelay)(
+                windows_core::Interface::as_raw(this),
+                delay,
+            )
+            .ok()
+        }
+    }
+    pub fn SetFFmpegAudioFilters(
+        &self,
+        audiofilters: &windows_core::HSTRING,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegAudioFilters)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(audiofilters),
+            )
+            .ok()
+        }
+    }
+    pub fn SetFFmpegAudioFilters2<P1>(
+        &self,
+        audiofilters: &windows_core::HSTRING,
+        audiostream: P1,
+    ) -> windows_core::Result<()>
+    where
+        P1: windows_core::Param<AudioStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegAudioFilters2)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(audiofilters),
+                audiostream.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn SetFFmpegVideoFilters(
+        &self,
+        videofilters: &windows_core::HSTRING,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegVideoFilters)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(videofilters),
+            )
+            .ok()
+        }
+    }
+    pub fn SetFFmpegVideoFilters2<P1>(
+        &self,
+        videofilters: &windows_core::HSTRING,
+        videostream: P1,
+    ) -> windows_core::Result<()>
+    where
+        P1: windows_core::Param<VideoStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegVideoFilters2)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(videofilters),
+                videostream.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn ClearFFmpegAudioFilters(&self) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).ClearFFmpegAudioFilters)(
+                windows_core::Interface::as_raw(this),
+            )
+            .ok()
+        }
+    }
+    pub fn ClearFFmpegAudioFilters2<P0>(&self, audiostream: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<AudioStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).ClearFFmpegAudioFilters2)(
+                windows_core::Interface::as_raw(this),
+                audiostream.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn ClearFFmpegVideoFilters(&self) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).ClearFFmpegVideoFilters)(
+                windows_core::Interface::as_raw(this),
+            )
+            .ok()
+        }
+    }
+    pub fn ClearFFmpegVideoFilters2<P0>(&self, videostream: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<VideoStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).ClearFFmpegVideoFilters2)(
+                windows_core::Interface::as_raw(this),
+                videostream.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn GetFFmpegAudioFilters<P0>(
+        &self,
+        audiostream: P0,
+    ) -> windows_core::Result<windows_core::HSTRING>
+    where
+        P0: windows_core::Param<AudioStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).GetFFmpegAudioFilters)(
+                windows_core::Interface::as_raw(this),
+                audiostream.param().abi(),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn GetFFmpegVideoFilters<P0>(
+        &self,
+        videostream: P0,
+    ) -> windows_core::Result<windows_core::HSTRING>
+    where
+        P0: windows_core::Param<VideoStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).GetFFmpegVideoFilters)(
+                windows_core::Interface::as_raw(this),
+                videostream.param().abi(),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn GetMediaStreamSource(
+        &self,
+    ) -> windows_core::Result<windows::Media::Core::MediaStreamSource> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).GetMediaStreamSource)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn CreateMediaPlaybackItem(
+        &self,
+    ) -> windows_core::Result<windows::Media::Playback::MediaPlaybackItem> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateMediaPlaybackItem)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn CreateMediaPlaybackItem2(
+        &self,
+        starttime: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<windows::Media::Playback::MediaPlaybackItem> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateMediaPlaybackItem2)(
+                windows_core::Interface::as_raw(this),
+                starttime,
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn CreateMediaPlaybackItem3(
+        &self,
+        starttime: windows::Foundation::TimeSpan,
+        durationlimit: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<windows::Media::Playback::MediaPlaybackItem> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateMediaPlaybackItem3)(
+                windows_core::Interface::as_raw(this),
+                starttime,
+                durationlimit,
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn OpenWithMediaPlayerAsync<P0>(
+        &self,
+        mediaplayer: P0,
+    ) -> windows_core::Result<windows_future::IAsyncAction>
+    where
+        P0: windows_core::Param<windows::Media::Playback::MediaPlayer>,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).OpenWithMediaPlayerAsync)(
+                windows_core::Interface::as_raw(this),
+                mediaplayer.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn AddExternalSubtitleAsync<P0>(
+        &self,
+        stream: P0,
+        streamname: &windows_core::HSTRING,
+    ) -> windows_core::Result<
+        windows_future::IAsyncOperation<windows_collections::IVectorView<SubtitleStreamInfo>>,
+    >
+    where
+        P0: windows_core::Param<windows::Storage::Streams::IRandomAccessStream>,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AddExternalSubtitleAsync)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                core::mem::transmute_copy(streamname),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn AddExternalSubtitleAsync2<P0>(
+        &self,
+        stream: P0,
+    ) -> windows_core::Result<
+        windows_future::IAsyncOperation<windows_collections::IVectorView<SubtitleStreamInfo>>,
+    >
+    where
+        P0: windows_core::Param<windows::Storage::Streams::IRandomAccessStream>,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AddExternalSubtitleAsync2)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn StartBuffering(&self) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).StartBuffering)(windows_core::Interface::as_raw(
+                this,
+            ))
+            .ok()
+        }
+    }
+    pub fn Configuration(&self) -> windows_core::Result<MediaSourceConfig> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Configuration)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn MetadataTags(
+        &self,
+    ) -> windows_core::Result<
+        windows_collections::IMapView<
+            windows_core::HSTRING,
+            windows_collections::IVectorView<windows_core::HSTRING>,
+        >,
+    > {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).MetadataTags)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn Duration(&self) -> windows_core::Result<windows::Foundation::TimeSpan> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Duration)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn CurrentVideoStream(&self) -> windows_core::Result<VideoStreamInfo> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CurrentVideoStream)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn CurrentAudioStream(&self) -> windows_core::Result<AudioStreamInfo> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CurrentAudioStream)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn VideoStreams(
+        &self,
+    ) -> windows_core::Result<windows_collections::IVectorView<VideoStreamInfo>> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).VideoStreams)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn AudioStreams(
+        &self,
+    ) -> windows_core::Result<windows_collections::IVectorView<AudioStreamInfo>> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AudioStreams)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SubtitleStreams(
+        &self,
+    ) -> windows_core::Result<windows_collections::IVectorView<SubtitleStreamInfo>> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SubtitleStreams)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn HasThumbnail(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).HasThumbnail)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn PlaybackItem(
+        &self,
+    ) -> windows_core::Result<windows::Media::Playback::MediaPlaybackItem> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).PlaybackItem)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn PlaybackSession(
+        &self,
+    ) -> windows_core::Result<windows::Media::Playback::MediaPlaybackSession> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).PlaybackSession)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetPlaybackSession<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<windows::Media::Playback::MediaPlaybackSession>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetPlaybackSession)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn SetStreamDelay<P0>(
+        &self,
+        stream: P0,
+        delay: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<IStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetStreamDelay)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                delay,
+            )
+            .ok()
+        }
+    }
+    pub fn GetStreamDelay<P0>(
+        &self,
+        stream: P0,
+    ) -> windows_core::Result<windows::Foundation::TimeSpan>
+    where
+        P0: windows_core::Param<IStreamInfo>,
+    {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).GetStreamDelay)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn CreateFromStreamAsync<P0, P1>(
+        stream: P0,
+        config: P1,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<FFmpegMediaSource>>
+    where
+        P0: windows_core::Param<windows::Storage::Streams::IRandomAccessStream>,
+        P1: windows_core::Param<MediaSourceConfig>,
+    {
+        Self::IFFmpegMediaSourceStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateFromStreamAsync)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                config.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        })
+    }
+    pub fn CreateFromStreamAsync2<P0>(
+        stream: P0,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<FFmpegMediaSource>>
+    where
+        P0: windows_core::Param<windows::Storage::Streams::IRandomAccessStream>,
+    {
+        Self::IFFmpegMediaSourceStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateFromStreamAsync2)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        })
+    }
+    pub fn CreateFromInputStreamAsync<P0, P1>(
+        stream: P0,
+        config: P1,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<FFmpegMediaSource>>
+    where
+        P0: windows_core::Param<windows::Storage::Streams::IInputStream>,
+        P1: windows_core::Param<MediaSourceConfig>,
+    {
+        Self::IFFmpegMediaSourceStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateFromInputStreamAsync)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                config.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        })
+    }
+    pub fn CreateFromInputStreamAsync2<P0>(
+        stream: P0,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<FFmpegMediaSource>>
+    where
+        P0: windows_core::Param<windows::Storage::Streams::IInputStream>,
+    {
+        Self::IFFmpegMediaSourceStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateFromInputStreamAsync2)(
+                windows_core::Interface::as_raw(this),
+                stream.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        })
+    }
+    pub fn CreateFromUriAsync<P1>(
+        uri: &windows_core::HSTRING,
+        config: P1,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<FFmpegMediaSource>>
+    where
+        P1: windows_core::Param<MediaSourceConfig>,
+    {
+        Self::IFFmpegMediaSourceStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateFromUriAsync)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(uri),
+                config.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        })
+    }
+    pub fn CreateFromUriAsync2(
+        uri: &windows_core::HSTRING,
+    ) -> windows_core::Result<windows_future::IAsyncOperation<FFmpegMediaSource>> {
+        Self::IFFmpegMediaSourceStatics(|this| unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CreateFromUriAsync2)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(uri),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        })
+    }
+    fn IFFmpegMediaSourceStatics<
+        R,
+        F: FnOnce(&IFFmpegMediaSourceStatics) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<
+            FFmpegMediaSource,
+            IFFmpegMediaSourceStatics,
+        > = windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeType for FFmpegMediaSource {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IFFmpegMediaSource>();
+}
+unsafe impl windows_core::Interface for FFmpegMediaSource {
+    type Vtable = <IFFmpegMediaSource as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IFFmpegMediaSource as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for FFmpegMediaSource {
+    const NAME: &'static str = "FFmpegInteropX.FFmpegMediaSource";
+}
+unsafe impl Send for FFmpegMediaSource {}
+unsafe impl Sync for FFmpegMediaSource {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GeneralConfig(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    GeneralConfig,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl GeneralConfig {
+    pub fn AutoExtendDuration(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AutoExtendDuration)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetAutoExtendDuration(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetAutoExtendDuration)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SkipErrors(&self) -> windows_core::Result<u32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SkipErrors)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSkipErrors(&self, value: u32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSkipErrors)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn MaxSupportedPlaybackRate(&self) -> windows_core::Result<f64> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).MaxSupportedPlaybackRate)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetMaxSupportedPlaybackRate(&self, value: f64) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetMaxSupportedPlaybackRate)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn FileStreamReadSize(&self) -> windows_core::Result<u32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FileStreamReadSize)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetFileStreamReadSize(&self, value: u32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFileStreamReadSize)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn ReadAheadBufferEnabled(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).ReadAheadBufferEnabled)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetReadAheadBufferEnabled(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetReadAheadBufferEnabled)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn ReadAheadBufferSize(&self) -> windows_core::Result<i64> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).ReadAheadBufferSize)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetReadAheadBufferSize(&self, value: i64) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetReadAheadBufferSize)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn ReadAheadBufferDuration(&self) -> windows_core::Result<windows::Foundation::TimeSpan> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).ReadAheadBufferDuration)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetReadAheadBufferDuration(
+        &self,
+        value: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetReadAheadBufferDuration)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn FastSeek(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FastSeek)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetFastSeek(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFastSeek)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn FastSeekCleanAudio(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FastSeekCleanAudio)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetFastSeekCleanAudio(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFastSeekCleanAudio)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn FastSeekSmartStreamSwitching(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FastSeekSmartStreamSwitching)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetFastSeekSmartStreamSwitching(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFastSeekSmartStreamSwitching)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn AttachmentCacheFolderName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AttachmentCacheFolderName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetAttachmentCacheFolderName(
+        &self,
+        value: &windows_core::HSTRING,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetAttachmentCacheFolderName)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+    pub fn KeepMetadataOnMediaSourceClosed(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).KeepMetadataOnMediaSourceClosed)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetKeepMetadataOnMediaSourceClosed(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetKeepMetadataOnMediaSourceClosed)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+}
+impl windows_core::RuntimeType for GeneralConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IGeneralConfig>();
+}
+unsafe impl windows_core::Interface for GeneralConfig {
+    type Vtable = <IGeneralConfig as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IGeneralConfig as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for GeneralConfig {
+    const NAME: &'static str = "FFmpegInteropX.GeneralConfig";
+}
+unsafe impl Send for GeneralConfig {}
+unsafe impl Sync for GeneralConfig {}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HardwareDecoderStatus(pub i32);
+impl HardwareDecoderStatus {
+    pub const Unknown: Self = Self(0i32);
+    pub const Available: Self = Self(1i32);
+    pub const NotAvailable: Self = Self(2i32);
+}
+impl windows_core::TypeKind for HardwareDecoderStatus {
+    type TypeKind = windows_core::CopyType;
+}
+impl windows_core::RuntimeType for HardwareDecoderStatus {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"enum(FFmpegInteropX.HardwareDecoderStatus;i4)",
+    );
+}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HdrSupport(pub i32);
+impl HdrSupport {
+    pub const Automatic: Self = Self(0i32);
+    pub const Enabled: Self = Self(1i32);
+    pub const Disabled: Self = Self(2i32);
+}
+impl windows_core::TypeKind for HdrSupport {
+    type TypeKind = windows_core::CopyType;
+}
+impl windows_core::RuntimeType for HdrSupport {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"enum(FFmpegInteropX.HdrSupport;i4)");
+}
+windows_core::imp::define_interface!(
+    IAudioConfig,
+    IAudioConfig_Vtbl,
+    0x03d0245b_2a5b_52e6_b46c_87fb054f297e
+);
+impl windows_core::RuntimeType for IAudioConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IAudioConfig_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub SystemDecoderMP3:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetSystemDecoderMP3:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub SystemDecoderAAC:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetSystemDecoderAAC:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub MaxDecoderThreads:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut u32) -> windows_core::HRESULT,
+    pub SetMaxDecoderThreads:
+        unsafe extern "system" fn(*mut core::ffi::c_void, u32) -> windows_core::HRESULT,
+    pub DefaultStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetDefaultStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub FFmpegAudioFilters: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetFFmpegAudioFilters: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub DownmixAudioStreamsToStereo:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetDownmixAudioStreamsToStereo:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IAudioStreamInfo,
+    IAudioStreamInfo_Vtbl,
+    0x3f410ab9_1135_5755_9109_7ca0c099e7f1
+);
+impl windows_core::RuntimeType for IAudioStreamInfo {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IAudioStreamInfo_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Channels:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub ChannelLayout: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SampleRate:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub BitsPerSample:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub DecoderEngine: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut DecoderEngine,
+    ) -> windows_core::HRESULT,
+    pub IsActive:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IAudioStreamInfoFactory,
+    IAudioStreamInfoFactory_Vtbl,
+    0xea3f5306_a6f9_5b60_86ee_80756bd12b95
+);
+impl windows_core::RuntimeType for IAudioStreamInfoFactory {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IAudioStreamInfoFactory_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    CreateInstance: usize,
+}
+windows_core::imp::define_interface!(
+    IFFmpegInteropLoggingStatics,
+    IFFmpegInteropLoggingStatics_Vtbl,
+    0x5fb73d4c_5b72_50ba_a4a8_a645fdba5e52
+);
+impl windows_core::RuntimeType for IFFmpegInteropLoggingStatics {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IFFmpegInteropLoggingStatics_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub SetLogLevel:
+        unsafe extern "system" fn(*mut core::ffi::c_void, LogLevel) -> windows_core::HRESULT,
+    pub SetLogProvider: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetDefaultLogProvider:
+        unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IFFmpegMediaSource,
@@ -45,7 +1445,11 @@ pub struct IFFmpegMediaSource_Vtbl {
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
-    SetFFmpegAudioFilters2: usize,
+    pub SetFFmpegAudioFilters2: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub SetFFmpegVideoFilters: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
@@ -57,14 +1461,21 @@ pub struct IFFmpegMediaSource_Vtbl {
     ) -> windows_core::HRESULT,
     pub ClearFFmpegAudioFilters:
         unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
-    ClearFFmpegAudioFilters2: usize,
+    pub ClearFFmpegAudioFilters2: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub ClearFFmpegVideoFilters:
         unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
     pub ClearFFmpegVideoFilters2: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
-    GetFFmpegAudioFilters: usize,
+    pub GetFFmpegAudioFilters: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub GetFFmpegVideoFilters: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
@@ -99,10 +1510,22 @@ pub struct IFFmpegMediaSource_Vtbl {
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
-    AddExternalSubtitleAsync: usize,
-    AddExternalSubtitleAsync2: usize,
+    pub AddExternalSubtitleAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub AddExternalSubtitleAsync2: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub StartBuffering: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
-    Configuration: usize,
+    pub Configuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub MetadataTags: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
@@ -115,13 +1538,22 @@ pub struct IFFmpegMediaSource_Vtbl {
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
-    CurrentAudioStream: usize,
+    pub CurrentAudioStream: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub VideoStreams: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
-    AudioStreams: usize,
-    SubtitleStreams: usize,
+    pub AudioStreams: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SubtitleStreams: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     ChapterInfos: usize,
     FormatInfo: usize,
     pub HasThumbnail:
@@ -147,6 +1579,246 @@ pub struct IFFmpegMediaSource_Vtbl {
         *mut core::ffi::c_void,
         *mut core::ffi::c_void,
         *mut windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IFFmpegMediaSourceStatics,
+    IFFmpegMediaSourceStatics_Vtbl,
+    0xf9cc19d2_eee0_5761_8b46_47b34a83e393
+);
+impl windows_core::RuntimeType for IFFmpegMediaSourceStatics {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IFFmpegMediaSourceStatics_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub CreateFromStreamAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFromStreamAsync2: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFromInputStreamAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFromInputStreamAsync2: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFromUriAsync: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateFromUriAsync2: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IGeneralConfig,
+    IGeneralConfig_Vtbl,
+    0x16ae7a9e_51a1_555c_8542_633bbff0cd1a
+);
+impl windows_core::RuntimeType for IGeneralConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IGeneralConfig_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub AutoExtendDuration:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetAutoExtendDuration:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub SkipErrors:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut u32) -> windows_core::HRESULT,
+    pub SetSkipErrors:
+        unsafe extern "system" fn(*mut core::ffi::c_void, u32) -> windows_core::HRESULT,
+    pub MaxSupportedPlaybackRate:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut f64) -> windows_core::HRESULT,
+    pub SetMaxSupportedPlaybackRate:
+        unsafe extern "system" fn(*mut core::ffi::c_void, f64) -> windows_core::HRESULT,
+    pub FileStreamReadSize:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut u32) -> windows_core::HRESULT,
+    pub SetFileStreamReadSize:
+        unsafe extern "system" fn(*mut core::ffi::c_void, u32) -> windows_core::HRESULT,
+    pub ReadAheadBufferEnabled:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetReadAheadBufferEnabled:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub ReadAheadBufferSize:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i64) -> windows_core::HRESULT,
+    pub SetReadAheadBufferSize:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i64) -> windows_core::HRESULT,
+    pub ReadAheadBufferDuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub SetReadAheadBufferDuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub FastSeek:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetFastSeek:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub FastSeekCleanAudio:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetFastSeekCleanAudio:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub FastSeekSmartStreamSwitching:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetFastSeekSmartStreamSwitching:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub AttachmentCacheFolderName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetAttachmentCacheFolderName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub KeepMetadataOnMediaSourceClosed:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetKeepMetadataOnMediaSourceClosed:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    ILogProvider,
+    ILogProvider_Vtbl,
+    0xcd544f81_719d_5e0f_a1c4_079ecba50ddc
+);
+impl windows_core::RuntimeType for ILogProvider {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+windows_core::imp::interface_hierarchy!(
+    ILogProvider,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl ILogProvider {
+    pub fn Log(
+        &self,
+        level: LogLevel,
+        message: &windows_core::HSTRING,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).Log)(
+                windows_core::Interface::as_raw(this),
+                level,
+                core::mem::transmute_copy(message),
+            )
+            .ok()
+        }
+    }
+}
+impl windows_core::RuntimeName for ILogProvider {
+    const NAME: &'static str = "FFmpegInteropX.ILogProvider";
+}
+pub trait ILogProvider_Impl: windows_core::IUnknownImpl {
+    fn Log(&self, level: LogLevel, message: &windows_core::HSTRING) -> windows_core::Result<()>;
+}
+impl ILogProvider_Vtbl {
+    pub const fn new<Identity: ILogProvider_Impl, const OFFSET: isize>() -> Self {
+        unsafe extern "system" fn Log<Identity: ILogProvider_Impl, const OFFSET: isize>(
+            this: *mut core::ffi::c_void,
+            level: LogLevel,
+            message: *mut core::ffi::c_void,
+        ) -> windows_core::HRESULT {
+            unsafe {
+                let this: &Identity =
+                    &*((this as *const *const ()).offset(OFFSET) as *const Identity);
+                ILogProvider_Impl::Log(this, level, core::mem::transmute(&message)).into()
+            }
+        }
+        Self {
+            base__: windows_core::IInspectable_Vtbl::new::<Identity, ILogProvider, OFFSET>(),
+            Log: Log::<Identity, OFFSET>,
+        }
+    }
+    pub fn matches(iid: &windows_core::GUID) -> bool {
+        iid == &<ILogProvider as windows_core::Interface>::IID
+    }
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct ILogProvider_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Log: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        LogLevel,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IMediaSourceConfig,
+    IMediaSourceConfig_Vtbl,
+    0xa779b950_b096_559f_a4e8_727bbfc6217b
+);
+impl windows_core::RuntimeType for IMediaSourceConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IMediaSourceConfig_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub FFmpegOptions: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetFFmpegOptions: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub Audio: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetAudio: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub General: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetGeneral: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub Subtitles: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetSubtitles: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub Video: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetVideo: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
@@ -383,6 +2055,220 @@ pub struct IStreamInfo_Vtbl {
         unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    ISubtitleStreamInfo,
+    ISubtitleStreamInfo_Vtbl,
+    0xf64f5ad8_2312_5a6f_819d_c9cbc812d315
+);
+impl windows_core::RuntimeType for ISubtitleStreamInfo {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct ISubtitleStreamInfo_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub IsExternal:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub IsForced:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SubtitleTrack: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    ISubtitleStreamInfoFactory,
+    ISubtitleStreamInfoFactory_Vtbl,
+    0x60ce9d36_d4fd_547a_bb2b_77ff12407c31
+);
+impl windows_core::RuntimeType for ISubtitleStreamInfoFactory {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct ISubtitleStreamInfoFactory_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    CreateInstance: usize,
+}
+windows_core::imp::define_interface!(
+    ISubtitlesConfig,
+    ISubtitlesConfig_Vtbl,
+    0xcd31aa30_f872_5e3c_9a93_acdc969071b1
+);
+impl windows_core::RuntimeType for ISubtitlesConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct ISubtitlesConfig_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub AutoSelectForcedSubtitles:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetAutoSelectForcedSubtitles:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub OverrideSubtitleStyles:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetOverrideSubtitleStyles:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub SubtitleRegion: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetSubtitleRegion: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SubtitleStyle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetSubtitleStyle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    ExternalSubtitleEncoding: usize,
+    SetExternalSubtitleEncoding: usize,
+    ExternalSubtitleAnsiEncoding: usize,
+    SetExternalSubtitleAnsiEncoding: usize,
+    pub DefaultSubtitleDelay: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub SetDefaultSubtitleDelay: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub DefaultStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetDefaultStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub DefaultExternalSubtitleStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetDefaultExternalSubtitleStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    )
+        -> windows_core::HRESULT,
+    pub UseEmbeddedSubtitleFonts:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetUseEmbeddedSubtitleFonts:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub MinimumSubtitleDuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub SetMinimumSubtitleDuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub AdditionalSubtitleDuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub SetAdditionalSubtitleDuration: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub PreventModifiedSubtitleDurationOverlap:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetPreventModifiedSubtitleDurationOverlap:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub ModifiedSubtitleDurationGap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+    pub SetModifiedSubtitleDurationGap: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows::Foundation::TimeSpan,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IVideoConfig,
+    IVideoConfig_Vtbl,
+    0x5e451547_d856_519b_8cba_31a7af0f41ba
+);
+impl windows_core::RuntimeType for IVideoConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+#[doc(hidden)]
+pub struct IVideoConfig_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub VideoDecoderMode: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut VideoDecoderMode,
+    ) -> windows_core::HRESULT,
+    pub SetVideoDecoderMode: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        VideoDecoderMode,
+    ) -> windows_core::HRESULT,
+    pub HdrSupport:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut HdrSupport) -> windows_core::HRESULT,
+    pub SetHdrSupport:
+        unsafe extern "system" fn(*mut core::ffi::c_void, HdrSupport) -> windows_core::HRESULT,
+    pub SystemDecoderH264MaxProfile:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub SetSystemDecoderH264MaxProfile:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i32) -> windows_core::HRESULT,
+    pub SystemDecoderH264MaxLevel:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub SetSystemDecoderH264MaxLevel:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i32) -> windows_core::HRESULT,
+    pub SystemDecoderHEVCMaxProfile:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub SetSystemDecoderHEVCMaxProfile:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i32) -> windows_core::HRESULT,
+    pub SystemDecoderHEVCMaxLevel:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut i32) -> windows_core::HRESULT,
+    pub SetSystemDecoderHEVCMaxLevel:
+        unsafe extern "system" fn(*mut core::ffi::c_void, i32) -> windows_core::HRESULT,
+    pub VideoOutputAllowIyuv:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetVideoOutputAllowIyuv:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub VideoOutputAllow10bit:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetVideoOutputAllow10bit:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub VideoOutputAllowBgra8:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetVideoOutputAllowBgra8:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub VideoOutputAllowNv12:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
+    pub SetVideoOutputAllowNv12:
+        unsafe extern "system" fn(*mut core::ffi::c_void, bool) -> windows_core::HRESULT,
+    pub MaxDecoderThreads:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut u32) -> windows_core::HRESULT,
+    pub SetMaxDecoderThreads:
+        unsafe extern "system" fn(*mut core::ffi::c_void, u32) -> windows_core::HRESULT,
+    pub DefaultStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetDefaultStreamName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub FFmpegVideoFilters: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetFFmpegVideoFilters: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
     IVideoStreamInfo,
     IVideoStreamInfo_Vtbl,
     0xa62841a6_7888_5446_bcd9_69503611d531
@@ -409,7 +2295,10 @@ pub struct IVideoStreamInfo_Vtbl {
         unsafe extern "system" fn(*mut core::ffi::c_void, *mut f64) -> windows_core::HRESULT,
     pub SetFramesPerSecondOverride:
         unsafe extern "system" fn(*mut core::ffi::c_void, f64) -> windows_core::HRESULT,
-    HardwareDecoderStatus: usize,
+    pub HardwareDecoderStatus: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut HardwareDecoderStatus,
+    ) -> windows_core::HRESULT,
     pub DecoderEngine: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut DecoderEngine,
@@ -435,6 +2324,936 @@ impl windows_core::RuntimeType for IVideoStreamInfoFactory {
 pub struct IVideoStreamInfoFactory_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
     CreateInstance: usize,
+}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LogLevel(pub i32);
+impl LogLevel {
+    pub const Panic: Self = Self(0i32);
+    pub const Fatal: Self = Self(8i32);
+    pub const Error: Self = Self(16i32);
+    pub const Warning: Self = Self(24i32);
+    pub const Info: Self = Self(32i32);
+    pub const Verbose: Self = Self(40i32);
+    pub const Debug: Self = Self(48i32);
+    pub const Trace: Self = Self(56i32);
+}
+impl windows_core::TypeKind for LogLevel {
+    type TypeKind = windows_core::CopyType;
+}
+impl windows_core::RuntimeType for LogLevel {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"enum(FFmpegInteropX.LogLevel;i4)");
+}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MediaSourceConfig(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    MediaSourceConfig,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl MediaSourceConfig {
+    pub fn new() -> windows_core::Result<Self> {
+        Self::IActivationFactory(|f| f.ActivateInstance::<Self>())
+    }
+    fn IActivationFactory<
+        R,
+        F: FnOnce(&windows_core::imp::IGenericFactory) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<
+            MediaSourceConfig,
+            windows_core::imp::IGenericFactory,
+        > = windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+    pub fn FFmpegOptions(
+        &self,
+    ) -> windows_core::Result<windows::Foundation::Collections::PropertySet> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FFmpegOptions)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetFFmpegOptions<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<windows::Foundation::Collections::PropertySet>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegOptions)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn Audio(&self) -> windows_core::Result<AudioConfig> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Audio)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetAudio<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<AudioConfig>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetAudio)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn General(&self) -> windows_core::Result<GeneralConfig> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).General)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetGeneral<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<GeneralConfig>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetGeneral)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn Subtitles(&self) -> windows_core::Result<SubtitlesConfig> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Subtitles)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetSubtitles<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<SubtitlesConfig>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSubtitles)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn Video(&self) -> windows_core::Result<VideoConfig> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Video)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetVideo<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<VideoConfig>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetVideo)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+}
+impl windows_core::RuntimeType for MediaSourceConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IMediaSourceConfig>();
+}
+unsafe impl windows_core::Interface for MediaSourceConfig {
+    type Vtable = <IMediaSourceConfig as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IMediaSourceConfig as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for MediaSourceConfig {
+    const NAME: &'static str = "FFmpegInteropX.MediaSourceConfig";
+}
+unsafe impl Send for MediaSourceConfig {}
+unsafe impl Sync for MediaSourceConfig {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SubtitleStreamInfo(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    SubtitleStreamInfo,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(SubtitleStreamInfo, IStreamInfo);
+impl SubtitleStreamInfo {
+    pub fn Name(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Name)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn Language(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Language)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn CodecName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).CodecName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn Bitrate(&self) -> windows_core::Result<i64> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).Bitrate)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn IsDefault(&self) -> windows_core::Result<bool> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).IsDefault)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn StreamIndex(&self) -> windows_core::Result<i32> {
+        let this = &windows_core::Interface::cast::<IStreamInfo>(self)?;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).StreamIndex)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn IsExternal(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).IsExternal)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn IsForced(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).IsForced)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SubtitleTrack(&self) -> windows_core::Result<windows::Media::Core::TimedMetadataTrack> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SubtitleTrack)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    fn ISubtitleStreamInfoFactory<
+        R,
+        F: FnOnce(&ISubtitleStreamInfoFactory) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<
+            SubtitleStreamInfo,
+            ISubtitleStreamInfoFactory,
+        > = windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeType for SubtitleStreamInfo {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ISubtitleStreamInfo>();
+}
+unsafe impl windows_core::Interface for SubtitleStreamInfo {
+    type Vtable = <ISubtitleStreamInfo as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISubtitleStreamInfo as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for SubtitleStreamInfo {
+    const NAME: &'static str = "FFmpegInteropX.SubtitleStreamInfo";
+}
+unsafe impl Send for SubtitleStreamInfo {}
+unsafe impl Sync for SubtitleStreamInfo {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SubtitlesConfig(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    SubtitlesConfig,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl SubtitlesConfig {
+    pub fn AutoSelectForcedSubtitles(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AutoSelectForcedSubtitles)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetAutoSelectForcedSubtitles(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetAutoSelectForcedSubtitles)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn OverrideSubtitleStyles(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).OverrideSubtitleStyles)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetOverrideSubtitleStyles(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetOverrideSubtitleStyles)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SubtitleRegion(&self) -> windows_core::Result<windows::Media::Core::TimedTextRegion> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SubtitleRegion)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetSubtitleRegion<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<windows::Media::Core::TimedTextRegion>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSubtitleRegion)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn SubtitleStyle(&self) -> windows_core::Result<windows::Media::Core::TimedTextStyle> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SubtitleStyle)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .and_then(|| windows_core::Type::from_abi(result__))
+        }
+    }
+    pub fn SetSubtitleStyle<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<windows::Media::Core::TimedTextStyle>,
+    {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSubtitleStyle)(
+                windows_core::Interface::as_raw(this),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+    pub fn DefaultSubtitleDelay(&self) -> windows_core::Result<windows::Foundation::TimeSpan> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DefaultSubtitleDelay)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetDefaultSubtitleDelay(
+        &self,
+        value: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetDefaultSubtitleDelay)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn DefaultStreamName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DefaultStreamName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetDefaultStreamName(&self, value: &windows_core::HSTRING) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetDefaultStreamName)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+    pub fn DefaultExternalSubtitleStreamName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DefaultExternalSubtitleStreamName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetDefaultExternalSubtitleStreamName(
+        &self,
+        value: &windows_core::HSTRING,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetDefaultExternalSubtitleStreamName)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+    pub fn UseEmbeddedSubtitleFonts(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).UseEmbeddedSubtitleFonts)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetUseEmbeddedSubtitleFonts(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetUseEmbeddedSubtitleFonts)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn MinimumSubtitleDuration(&self) -> windows_core::Result<windows::Foundation::TimeSpan> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).MinimumSubtitleDuration)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetMinimumSubtitleDuration(
+        &self,
+        value: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetMinimumSubtitleDuration)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn AdditionalSubtitleDuration(
+        &self,
+    ) -> windows_core::Result<windows::Foundation::TimeSpan> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).AdditionalSubtitleDuration)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetAdditionalSubtitleDuration(
+        &self,
+        value: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetAdditionalSubtitleDuration)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn PreventModifiedSubtitleDurationOverlap(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).PreventModifiedSubtitleDurationOverlap)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetPreventModifiedSubtitleDurationOverlap(
+        &self,
+        value: bool,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetPreventModifiedSubtitleDurationOverlap)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn ModifiedSubtitleDurationGap(
+        &self,
+    ) -> windows_core::Result<windows::Foundation::TimeSpan> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).ModifiedSubtitleDurationGap)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetModifiedSubtitleDurationGap(
+        &self,
+        value: windows::Foundation::TimeSpan,
+    ) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetModifiedSubtitleDurationGap)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+}
+impl windows_core::RuntimeType for SubtitlesConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ISubtitlesConfig>();
+}
+unsafe impl windows_core::Interface for SubtitlesConfig {
+    type Vtable = <ISubtitlesConfig as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISubtitlesConfig as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for SubtitlesConfig {
+    const NAME: &'static str = "FFmpegInteropX.SubtitlesConfig";
+}
+unsafe impl Send for SubtitlesConfig {}
+unsafe impl Sync for SubtitlesConfig {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VideoConfig(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    VideoConfig,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl VideoConfig {
+    pub fn VideoDecoderMode(&self) -> windows_core::Result<VideoDecoderMode> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).VideoDecoderMode)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetVideoDecoderMode(&self, value: VideoDecoderMode) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetVideoDecoderMode)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn HdrSupport(&self) -> windows_core::Result<HdrSupport> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).HdrSupport)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetHdrSupport(&self, value: HdrSupport) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetHdrSupport)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SystemDecoderH264MaxProfile(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SystemDecoderH264MaxProfile)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSystemDecoderH264MaxProfile(&self, value: i32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSystemDecoderH264MaxProfile)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SystemDecoderH264MaxLevel(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SystemDecoderH264MaxLevel)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSystemDecoderH264MaxLevel(&self, value: i32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSystemDecoderH264MaxLevel)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SystemDecoderHEVCMaxProfile(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SystemDecoderHEVCMaxProfile)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSystemDecoderHEVCMaxProfile(&self, value: i32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSystemDecoderHEVCMaxProfile)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn SystemDecoderHEVCMaxLevel(&self) -> windows_core::Result<i32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).SystemDecoderHEVCMaxLevel)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetSystemDecoderHEVCMaxLevel(&self, value: i32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetSystemDecoderHEVCMaxLevel)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn VideoOutputAllowIyuv(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).VideoOutputAllowIyuv)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetVideoOutputAllowIyuv(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetVideoOutputAllowIyuv)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn VideoOutputAllow10bit(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).VideoOutputAllow10bit)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetVideoOutputAllow10bit(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetVideoOutputAllow10bit)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn VideoOutputAllowBgra8(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).VideoOutputAllowBgra8)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetVideoOutputAllowBgra8(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetVideoOutputAllowBgra8)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn VideoOutputAllowNv12(&self) -> windows_core::Result<bool> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).VideoOutputAllowNv12)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetVideoOutputAllowNv12(&self, value: bool) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetVideoOutputAllowNv12)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn MaxDecoderThreads(&self) -> windows_core::Result<u32> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).MaxDecoderThreads)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetMaxDecoderThreads(&self, value: u32) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetMaxDecoderThreads)(
+                windows_core::Interface::as_raw(this),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub fn DefaultStreamName(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).DefaultStreamName)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetDefaultStreamName(&self, value: &windows_core::HSTRING) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetDefaultStreamName)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+    pub fn FFmpegVideoFilters(&self) -> windows_core::Result<windows_core::HSTRING> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).FFmpegVideoFilters)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub fn SetFFmpegVideoFilters(&self, value: &windows_core::HSTRING) -> windows_core::Result<()> {
+        let this = self;
+        unsafe {
+            (windows_core::Interface::vtable(this).SetFFmpegVideoFilters)(
+                windows_core::Interface::as_raw(this),
+                core::mem::transmute_copy(value),
+            )
+            .ok()
+        }
+    }
+}
+impl windows_core::RuntimeType for VideoConfig {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IVideoConfig>();
+}
+unsafe impl windows_core::Interface for VideoConfig {
+    type Vtable = <IVideoConfig as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IVideoConfig as windows_core::Interface>::IID;
+}
+impl windows_core::RuntimeName for VideoConfig {
+    const NAME: &'static str = "FFmpegInteropX.VideoConfig";
+}
+unsafe impl Send for VideoConfig {}
+unsafe impl Sync for VideoConfig {}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct VideoDecoderMode(pub i32);
+impl VideoDecoderMode {
+    pub const Automatic: Self = Self(0i32);
+    pub const AutomaticSystemDecoder: Self = Self(1i32);
+    pub const ForceSystemDecoder: Self = Self(2i32);
+    pub const ForceFFmpegSoftwareDecoder: Self = Self(3i32);
+}
+impl windows_core::TypeKind for VideoDecoderMode {
+    type TypeKind = windows_core::CopyType;
+}
+impl windows_core::RuntimeType for VideoDecoderMode {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"enum(FFmpegInteropX.VideoDecoderMode;i4)");
 }
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -586,6 +3405,17 @@ impl VideoStreamInfo {
                 value,
             )
             .ok()
+        }
+    }
+    pub fn HardwareDecoderStatus(&self) -> windows_core::Result<HardwareDecoderStatus> {
+        let this = self;
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(this).HardwareDecoderStatus)(
+                windows_core::Interface::as_raw(this),
+                &mut result__,
+            )
+            .map(|| result__)
         }
     }
     pub fn DecoderEngine(&self) -> windows_core::Result<DecoderEngine> {

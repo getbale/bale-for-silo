@@ -21,7 +21,6 @@ pub mod abi_packet_source;
 pub mod abi_page;
 pub mod abi_pictures;
 pub mod abi_playback_closed_captions;
-pub mod abi_playback_input;
 pub mod abi_playback_seek;
 pub mod abi_player;
 pub mod abi_progressive;
@@ -60,8 +59,12 @@ pub mod engine_output;
 mod events_socket;
 mod events_ticket;
 pub mod evidence;
+pub mod film_media;
 pub mod film_network;
+pub mod film_opening;
+pub mod film_order;
 pub mod film_reader;
+pub mod film_streams;
 pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod frames;
@@ -113,6 +116,8 @@ pub mod rail;
 pub mod range_stream;
 mod rating_sources;
 pub mod reanchor;
+#[cfg(test)]
+mod recorded_scripts;
 pub mod request_calls;
 pub mod request_detail;
 mod request_presentation;
@@ -154,10 +159,10 @@ mod packet_source_net;
 
 #[cfg(windows)]
 #[allow(clippy::undocumented_unsafe_blocks)]
-mod ffmpeginteropx_bindings;
+pub mod ffmpeginteropx_bindings;
 #[cfg(any(test, windows))]
 mod video_output_guard;
 #[cfg(windows)]
 pub mod windows_threads;
 #[cfg(windows)]
-mod winrt_video_output_guard;
+pub mod winrt_video_output_guard;

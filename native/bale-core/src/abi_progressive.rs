@@ -104,12 +104,7 @@ pub unsafe extern "C" fn bale_core_hls_open(
         return INVALID;
     };
     let opened = catch_unwind(AssertUnwindSafe(|| {
-        let client = Arc::new(crate::auth_client::AuthClient::new(headers));
-        let (source, start) =
-            crate::hls::HlsSource::open(client.clone(), server, url, start_seconds)?;
-        client.expect_refresher();
-        let stream = ProgressiveStream::start(Box::new(source), Some(client))?;
-        Ok::<_, crate::hls::OpenError>((stream, start))
+        ProgressiveStream::open_hls(url, server, headers, start_seconds)
     }));
     match opened {
         Ok(Ok((stream, start))) => {
@@ -120,8 +115,7 @@ pub unsafe extern "C" fn bale_core_hls_open(
             }
             0
         }
-        Ok(Err(crate::hls::OpenError::Stream(error))) => error as i32,
-        Ok(Err(crate::hls::OpenError::Playlist(_))) => StreamError::HlsUnsupported as i32,
+        Ok(Err(error)) => error as i32,
         Err(_) => StreamError::Network as i32,
     }
 }

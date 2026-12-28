@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exports for Bale's pages (`bale_ui_*`, `bale_app_*`) and player (`bale_player_*`) of bale_native.dll in an Xbox MSIX."""
+"""Check the exports for Bale's pages (`bale_ui_*`, `bale_app_*`), player (`bale_player_*`) and films (`bale_film_*`) of bale_native.dll in an Xbox MSIX."""
 
 import argparse
 from pathlib import Path
@@ -29,6 +29,19 @@ REQUIRED = frozenset("""
     bale_app_window_size
     bale_app_window_system
     bale_app_window_tell
+    bale_film_ask
+    bale_film_choose_audio
+    bale_film_close
+    bale_film_create
+    bale_film_figures
+    bale_film_interrupt
+    bale_film_now
+    bale_film_open
+    bale_film_play
+    bale_film_read
+    bale_film_reading
+    bale_film_resize
+    bale_film_seek
     bale_player_accepts_system_toggle
     bale_player_back
     bale_player_begin_attempt
@@ -91,6 +104,9 @@ DEBUG_ONLY = frozenset("""
     bale_app_shell_stats
     bale_app_window_describe
     bale_app_window_test_connection
+    bale_film_file_length
+    bale_film_read_bytes
+    bale_film_read_file
     bale_player_debug_do
     bale_player_debug_pane
     bale_player_debug_plan
@@ -131,7 +147,7 @@ def main():
             pattern = r"^[ 	]*\[\s*\d+\]\s+(?:\+base\[\s*\d+\]\s+[0-9A-Fa-f]+\s+)?(\w+)[ 	]*$"
         output = subprocess.check_output(command, text=True)
         # The rest are bale-core's (.github/workflows/ci.yml checks those).
-        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith(("bale_app_", "bale_player_", "bale_ui_"))}
+        actual = {name for name in re.findall(pattern, output, re.MULTILINE) if name.startswith(("bale_app_", "bale_film_", "bale_player_", "bale_ui_"))}
 
     expected = REQUIRED | DEBUG_ONLY if args.debug_probes else REQUIRED
     if actual != expected:

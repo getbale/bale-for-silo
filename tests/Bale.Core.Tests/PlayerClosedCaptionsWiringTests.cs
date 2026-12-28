@@ -1,5 +1,4 @@
 using Bale.Xbox.Services;
-using FFmpegInteropX;
 
 namespace Bale.Core.Tests;
 
@@ -33,40 +32,21 @@ public class PlayerClosedCaptionsWiringTests
     }
 
     [Fact]
-    public void TheSourceTakesTheTokensThatTheForkKnows()
-    {
-        var config = new MediaSourceConfig();
-        FfmpegSource.ApplyCaptionSink(config, 0);
-        FfmpegSource.ApplyCaptionSink(config, 1_000_000_000);
-        Assert.Empty(config.FFmpegOptions);
-        FfmpegSource.ApplyCaptionSink(config, 42);
-        Assert.Equal("42", config.FFmpegOptions["bale_cc_sink"]);
-        FfmpegSource.ApplyCaptionSink(config, 999_999_999);
-        Assert.Equal("999999999", config.FFmpegOptions["bale_cc_sink"]);
-    }
-
-    [Fact]
     public void EveryMountOpensItsCaptionsBeforeItsSourceAndEndsThemBeforeItCloses()
     {
         var media = Read("PlayerPage.Media.cs.txt");
         // After the transport opened (an HLS mount's clock starts at its first segment) and before the FFmpeg source exists,
         // so the source is created with the mount's bale_cc_sink.
-        InOrder(Section(media, "private async Task OpenMountAsync(", "private async Task<bool> MountEngineAsync("),
-            "transport.StartPlayerClockAt(hls.SegmentStartSeconds);",
-            "FfmpegSource.ApplySubtitleSink(config, media.SubtitleStreamIndex, media.SubtitleSinkToken);",
-            "StartCaptions(media, config);",
-            "await FFmpegMediaSource.CreateFromInputStreamAsync(forward, config).AsTask()",
-            "media.Source = MediaSource.CreateFromStream(media.RandomStream, transport.MimeType ?? \"video/mp4\");",
-            "StartCaptions(media, null);");
+        InOrder(Section(media, "private static async Task OpenReaderAsync(", "private static FilmTuning DebugTuning("),
+            "media.Transport.StartPlayerClockAt(startsAt);", "private async Task OpenPictureAsync(", "var captions = StartCaptions(media);",
+            "media.SubtitleStreamIndex, media.SubtitleSinkToken, captions,", "media.Film.Open(request,");
         // Windows' own source hands over no packets, and its plan still decides whether captions stay on.
-        InOrder(Section(Read("PlayerPage.Captions.cs.txt"), "private void StartCaptions(", "private async Task PickSubtitleAsync("),
-            "_subtitles.OpenCaptions(media.Number, config is null ? null : media.Route.VideoCodec, SubtitleNow());",
-            "if (config is not null) FfmpegSource.ApplyCaptionSink(config, token);",
-            "catch (Exception ex) { LogFailure(\"closed captions\", ex); }");
+        InOrder(Section(Read("PlayerPage.Captions.cs.txt"), "private ulong StartCaptions(", "private async Task PickSubtitleAsync("),
+            "_subtitles.OpenCaptions(media.Number, media.Opens.Source is null ? null : media.Route.VideoCodec, SubtitleNow());",
+            "LogFailure(\"closed captions\", ex);", "return 0;");
         // On the UI thread, before the native sources close on the pool.
-        InOrder(Section(media, "private void DisposeMount(Attempt attempt)", "private Task _mountClose"),
-            "Cleanup(\"close the mount's subtitles\", _subtitles.CloseMount);",
-            "_mountClose = _mountClose.ContinueWith(");
+        InOrder(Section(Read("xbox-src/PlayerPage.Mount.cs"), "private void DisposeMount(Attempt attempt)", "private Task _mountClose"),
+            "Cleanup(\"close the mount's subtitles\", _subtitles.CloseMount);", "media.Film.Close();");
     }
 
     [Fact]

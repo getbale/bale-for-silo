@@ -103,6 +103,9 @@
 //! ABI 82: what lies over the film and takes the viewer's keys is Rust (`bale_player_*`, `player_abi/`). The page opens a face
 //! for each visit, tells it what happens to the film and does what it asks for. `bale_ui_player_*` are gone: the drawn layer
 //! is opened with `bale_player_open_layer`, and its text and lists no longer go through the host.
+//! ABI 90: the film itself is Rust (`bale_film_*`, `film_abi.rs`): its reader, FFmpegInteropX, the media engine, the system's
+//! media controls and the order in which they open and close. The page asks for a film by its number and hears of it in notices.
+//! ABI 91: `bale_film_reading` says whether a file's server gives any part of it. The page plays its films through them.
 //!
 //! ABI 34: bale_ui_close(handle, transition) leaves the last grid, landing or Detail visual
 //! on the outgoing host until XAML unloads it when transition is nonzero.
@@ -142,6 +145,10 @@
 //! the app, instead of `bale_app_window_power` and `_foreground`; `bale_app_window_is_away` tells whether it has left.
 //! ABI 112: `bale_app_window_network_changed` and `_film` are for the connection to the server, which is read and tested here
 //! (`app_abi/window/connection.rs`).
+//! ABI 113: the film's exports (`film_abi.rs`: `bale_film_*`) join it. `bale_film_open` takes a ContainerVisual, which the
+//! film fills. What a film and the player's controls do by themselves has no export any more: `bale_video_output_guard_*`,
+//! `bale_core_delivery_*`, `bale_core_trace_*`, `bale_core_hold_scan_*`, `bale_core_remote_key_action`,
+//! `bale_core_chapters_target`, and of `bale_core_smoothness_*` all but `_create`, `_read` and `_destroy`.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -150,6 +157,8 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
+#[cfg(any(windows, test))]
+mod film;
 #[cfg(any(windows, test))]
 mod gpu_layer;
 #[cfg(windows)]

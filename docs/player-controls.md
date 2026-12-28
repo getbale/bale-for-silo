@@ -53,7 +53,7 @@ does and carry out what it asks for.
 
 ## Proposed order (each step verified on the console before the next)
 
-1. **Play/Pause and Stop.** Code done 2026-11-16 (`PlaybackRemoteKeys`, `player_face/keys.rs`):
+1. **Play/Pause and Stop.** Code done 2026-11-16 (bale-core's `playback_input.rs`, `player_face/keys.rs`):
    media Play/Pause and Space toggle, media Stop leaves, media previous/next skip, all on the first
    press; then the owner's controller map: A reveals the controls (until 2026-12-08 it paused / resumed), triggers skip, bumpers jump between
    chapters, the D-pad is held for revealing the controls (step 2); the system media controls' Play/Pause/next/previous/
@@ -79,7 +79,7 @@ does and carry out what it asks for.
    colours (intro/credits markers), the skip chip's delta while the controls are up.
 3. **Trigger hold.** After a short pause (about 1 s) a held trigger rewinds / fast-forwards at one
    steady rate until released, with a chip showing where it will land; release commits. Code done 2026-11-16
-   (`PlaybackHoldScan`): 1 s delay, 60 s of video per second, chip "Rewind"/"Fast-forward" with the
+   (`player_face/hold_scan.rs`): 1 s delay, 60 s of video per second, chip "Rewind"/"Fast-forward" with the
    landing time; the scan ends without seeking if the player leaves. Rate to tune on the console. Built on
    the existing seek path (exact landing with FastSeek off, keyframe for software AV1).
 4. **HUD: Audio and Subtitles tabs** with mid-playback switching (local switch or replan), then

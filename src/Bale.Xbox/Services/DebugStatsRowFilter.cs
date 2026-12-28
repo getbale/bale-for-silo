@@ -15,7 +15,7 @@ internal sealed class DebugStatsRowFilter
         "Stage GPU", "Tone-map peak", "Stalls", "Dropped (engine)", "Decode rate", "Decoder discarded", "Starved", "Playback time", "Player", "Engine frames",
         "Delivery", "Source", "Media bitrate", "Buffering", "HDR output", "Display mode", "Late frames",
         "Stream waits", "Read-ahead", "Stream reads", "FFmpeg HDR", "Video media type (track)", "Video media type (mss)",
-        "Sample memory", "Xbox memory", "Delivered ahead", "CPU", "AV1 decoder",
+        "Xbox memory", "Delivered ahead", "CPU", "AV1 decoder",
     ];
 
     private static readonly string[] DefaultHidden = [];

@@ -14,19 +14,4 @@ public static class DolbyVision7Policy
     /// </summary>
     public static bool RequiresBaseLayer(PlaybackPlan plan) =>
         BaleCoreNative.Call("dolby_vision7.requires_base_layer", writer => writer.Server("plan", plan), BaleCoreJson.Default.Boolean);
-
-    public static void ValidatePlan(PlaybackPlan plan) =>
-        BaleCoreNative.Checked(BaleCoreNative.Call("dolby_vision7.validate_plan", writer => writer.Server("plan", plan),
-            BaleCoreJson.Default.BaleCoreCheckedBoolean));
-
-    /// <summary>
-    /// Silo describes the first playable video in demux order (capabilities_v3.go), not FFmpeg's
-    /// preferred/default stream. Check the complete inventory so a missing BL cannot select an EL.
-    /// </summary>
-    public static int BaseLayerTrackIndex(IReadOnlyList<int> streamIndices, int? expectedVideoCount) =>
-        BaleCoreNative.Checked(BaleCoreNative.Call("dolby_vision7.base_layer_track_index", writer =>
-        {
-            writer.Numbers("stream_indices", streamIndices);
-            writer.Number("expected_video_count", expectedVideoCount);
-        }, BaleCoreJson.Default.BaleCoreCheckedInt32));
 }

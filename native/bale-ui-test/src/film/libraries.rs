@@ -61,7 +61,7 @@ library! {
         bale_gpu_abi_version: fn() -> u32;
         bale_gpu_engine_session_open_target: fn(
             *const u16, u32, Pointer, *const u16, u32, u32, u32, Option<Attach>, Pointer, f64, u32, u32, u32,
-            *mut Pointer, *mut u8, u32
+            *const i32, *mut Pointer, *mut u8, u32
         ) -> u32;
         bale_gpu_engine_session_play: fn(Pointer) -> i32;
         bale_gpu_engine_session_pause: fn(Pointer) -> i32;

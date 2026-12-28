@@ -112,54 +112,6 @@ public class RustPortMetersDifferentialTests
     }
 
     [Fact]
-    public void StandaloneMeterAndTraceMatch()
-    {
-        var random = new Random(13);
-        for (var run = 0; run < Runs; run++)
-        {
-            var collect = random.Next(2) == 0;
-            var (expectedMeter, actualMeter) = (new Reference.PlaybackFrameDeliveryMeter(collect), new PlaybackFrameDeliveryMeter(collect));
-            var (expectedTrace, actualTrace) = (new Reference.PlaybackLateFrameTrace(), new PlaybackLateFrameTrace());
-            long now = 0, pts = 0;
-            for (var step = 0; step < 300; step++)
-            {
-                now += random.Next(0, 3000) == 0 ? 20_000 : random.Next(0, 80);
-                pts += 417_083;
-                var position = TimeSpan.FromTicks(pts + random.Next(-600_000, 300_000));
-                switch (random.Next(30))
-                {
-                    case 0:
-                        var seeking = random.Next(2) == 0;
-                        expectedMeter.SetSeeking(seeking);
-                        actualMeter.SetSeeking(seeking);
-                        break;
-                    case 1:
-                        expectedMeter.InvalidateTimeline();
-                        actualMeter.InvalidateTimeline();
-                        break;
-                    case 2:
-                        Assert.Equal(expectedMeter.Read(position, now), actualMeter.Read(position, now));
-                        break;
-                    default:
-                        var (playing, discontinuous) = (random.Next(6) != 0, random.Next(10) == 0);
-                        var late = expectedMeter.Observe(TimeSpan.FromTicks(pts), TimeSpan.FromTicks(417_083), position, playing, discontinuous, now);
-                        Assert.Equal(late, actualMeter.Observe(TimeSpan.FromTicks(pts), TimeSpan.FromTicks(417_083), position, playing, discontinuous, now));
-                        long? waits = random.Next(3) == 0 ? null : step / 7;
-                        TimeSpan? waitTime = random.Next(3) == 0 ? null : TimeSpan.FromTicks(step * random.Next(0, 3000));
-                        var gcPause = TimeSpan.FromTicks(step * random.Next(0, 60_000));
-                        expectedTrace.Sample(now + 0.25, TimeSpan.FromTicks(pts), TimeSpan.FromTicks(417_083), position, late, waits, waitTime, gcPause, step / 5, step / 50, step / 500);
-                        actualTrace.Sample(now + 0.25, TimeSpan.FromTicks(pts), TimeSpan.FromTicks(417_083), position, late, waits, waitTime, gcPause, step / 5, step / 50, step / 500);
-                        break;
-                }
-            }
-            Assert.Equal(expectedTrace.Describe(), actualTrace.Describe());
-            expectedTrace.Reset();
-            actualTrace.Reset();
-            Assert.Equal(expectedTrace.Describe(), actualTrace.Describe());
-        }
-    }
-
-    [Fact]
     public void ThroughputMatches()
     {
         // Exact halves: Math.Round rounds them to even (1 byte in 3.2 s = 2.5 bps → 2; 3 bytes → 7.5 → 8).

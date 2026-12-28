@@ -18,9 +18,6 @@ public sealed partial class PlayerPage
     /// <summary>App's key hook: true when the player acted on or swallowed the key.</summary>
     internal bool HandlePlayerKey(VirtualKey key, bool keyDown, bool firstDown)
     {
-#if DEBUG_SERVER
-        if (_enginePlayer is not null) return HandleEngineKey(key, keyDown, firstDown);
-#endif
         if (!_active || _leaving || _face is not { } face) return false;
         return face.Key((int)key, keyDown, firstDown, ModifierHeld());
     }
@@ -41,38 +38,28 @@ public sealed partial class PlayerPage
     }
 
     /// <summary>
-    /// The system media controls (media remote, the Guide's media tile). MediaPlayer's command manager
-    /// keeps owning them, so their status follows playback; Bale handles the commands so they take the
+    /// A command of the system media controls (media remote, the Guide's media tile) for the film that plays. It takes the
     /// same path as the keys: Play/Pause with state reporting, next/previous and fast-forward/rewind skip.
     /// </summary>
-    private void AttachSystemControls(MediaPlayer player)
+    private void SystemControl(FilmButton button)
     {
-        var commands = player.CommandManager;
-        commands.IsEnabled = true;
-        foreach (var behavior in new[] { commands.NextBehavior, commands.PreviousBehavior, commands.FastForwardBehavior, commands.RewindBehavior })
-            behavior.EnablingRule = MediaCommandEnablingRule.Always;
-        commands.PlayReceived += (_, args) => { args.Handled = true; SystemControl(player, PlaybackControlRequest.Play, null); };
-        commands.PauseReceived += (_, args) => { args.Handled = true; SystemControl(player, PlaybackControlRequest.Pause, null); };
-        commands.NextReceived += (_, args) => { args.Handled = true; SystemControl(player, null, true); };
-        commands.FastForwardReceived += (_, args) => { args.Handled = true; SystemControl(player, null, true); };
-        commands.PreviousReceived += (_, args) => { args.Handled = true; SystemControl(player, null, false); };
-        commands.RewindReceived += (_, args) => { args.Handled = true; SystemControl(player, null, false); };
-    }
-
-    /// <summary>A system media command for <paramref name="source"/> (the mount's MediaPlayer or its backend).</summary>
-    private void SystemControl(object source, PlaybackControlRequest? request, bool? skipForward) => _ = DispatchAsync(() =>
-    {
-        if (!_active || _leaving || _attempt?.Media is not { } media
-            || !(ReferenceEquals(media.NativePlayer, source) || ReferenceEquals(media.Player, source))) return;
+        if (!_active || _leaving) return;
+        PlaybackControlRequest? request = button switch
+        {
+            FilmButton.Play => PlaybackControlRequest.Play,
+            FilmButton.Pause => PlaybackControlRequest.Pause,
+            _ => null,
+        };
         if (request is { } control)
         {
             Log.Info("player: transport system=" + control);
             if (_face?.AcceptsSystemToggle(Environment.TickCount64) != false) _ = RunPlaybackControlAsync(control, "system");
         }
-        else if (skipForward is { } forward)
+        else
         {
+            var forward = button == FilmButton.Forward;
             Log.Info("player: transport system=" + (forward ? "forward" : "back"));
             _face?.Tell(forward ? PlayerNews.SystemSkipForward : PlayerNews.SystemSkipBack);
         }
-    });
+    }
 }

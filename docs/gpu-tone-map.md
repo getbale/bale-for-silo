@@ -527,8 +527,8 @@ to the output pixel, so stills don't shimmer). Owner asked for these to be on th
   BT.2390 ends at 2.03 times that white, so a higher value maps more of the source into the SDR range and the picture
   looks brighter (for brighter SDR TVs or a bright room); 80 is dimmer. Device-local and persisted
   (`AppSettings.SdrWhiteNits`: LocalSettings int nits, Default stored as no value, unknown or wrongly typed values read
-  as Default); each playback attempt reads it once and keeps it through replans and remounts. `FfmpegSource.ApplySdrWhite`
-  sends it as the fork key `bale_tonemap_white_nits` (wrapper bale.77, the same value for Bale's stage and rav1g's display
+  as Default); each playback attempt reads it once and keeps it through replans and remounts. The film's opening
+  (`film_opening/settings.rs`) sends it as the fork key `bale_tonemap_white_nits` (wrapper bale.77, the same value for Bale's stage and rav1g's display
   pass) in release and debug builds, only on mounts that configure the tone map (`bale_tonemap`: HDR10/HLG/DV base layer
   on an SDR display, the SDR downscale, where the scale-only pass applies no curve, and the rav1g route when it
   tone-maps), after the debug overrides that add or remove the stage. Default leaves the key unset; an open that sends
@@ -679,7 +679,7 @@ resize leaves the old charge intact.
 `scripts/bale-debug.sh mem [gc]` preserves the process totals and adds current/peak MiB,
 counts and a counted total. `mem peaks-reset` sends `POST /mem?action=peaks-reset`.
 Older DLLs print `GPU ledger: unavailable`. Category 32 is debug-only, follows successful
-`EngineBackend` open/resize/close, uses the requested BGRA8/RGB10A2 (4 B/px) or RGBA16F
+opens, resizes and closes of the film's engine, uses the requested BGRA8/RGB10A2 (4 B/px) or RGBA16F
 (8 B/px), and assumes **two buffers** because MF hides the count. MediaPlayer and standalone
 debug presentation probes remain uninstrumented.
 

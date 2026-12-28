@@ -23,5 +23,5 @@ public class PlaybackClosedCaptionsTests
     [InlineData("avc", "h264")]
     [InlineData("h265", "hevc")]
     public void TheRouteNamesTheCodecsThatCaptionsAreReadFrom(string planned, string expected) =>
-        Assert.Equal(expected, PlaybackRoutePolicy.Decide(PlaybackRoutePolicyTests.Plan("original_http", planned, "aac"), false).VideoCodec);
+        Assert.Equal(expected, FilmRoutes.Decide(PlaybackRoutePolicyTests.Plan("original_http", planned, "aac"), false).VideoCodec);
 }

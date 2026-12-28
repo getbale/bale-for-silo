@@ -69,7 +69,9 @@ public sealed class PlayerTakenPlansTests
     [Fact]
     public void ARefusedRangeOpensTheNewStreamAtItsBeginning()
     {
-        var refused = Method("PlayerPage.Media.cs", "catch (ProgressiveRangeRefusedException) when (!rangeRefused", "media.ForwardInput = ");
+        var refused = Method("PlayerPage.Media.cs", "private async Task RemountRefusedRangeAsync(", "private void MountFailed(");
+        Assert.Contains("case FilmFailure.RangeRefused when !rangeRefused && attempt.ServerFeatures.Contains(PlaybackSeekReanchor.Feature):",
+            Method("PlayerPage.Media.cs", "private async Task OpenMountAsync(", "private static async Task OpenReaderAsync("));
         InOrder(refused, "await RequestReanchorAsync(", "DisposeMount(attempt);", "ClientBufferingReplan(\"seek_reanchor\")?.BandwidthEstimateKbps;", Take,
             "AdoptBufferingPlan(attempt, controllerInitiated: false, kept);", "await MountPlanAsync(attempt, 0, paused, rangeRefused: true);");
         Assert.DoesNotContain(WaitingSeek, refused);

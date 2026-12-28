@@ -120,7 +120,7 @@ public class PlaybackProgressiveTests
         Assert.Empty(seek.AttemptedPlanKeys);
 
         var failure = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 300, new("player_failure", "MediaFailed"),
-            PlaybackRoutePolicy.Decide(plan, false));
+            FilmRoutes.Decide(plan, false));
         Assert.Equal("failure_recovery", failure.Operation);
         Assert.Equal(new[] { "key" }, failure.AttemptedPlanKeys);
         var withdrawn = failure.ClientPlaybackContext.Deliveries["progressive"];
@@ -174,13 +174,13 @@ public class PlaybackProgressiveTests
     {
         var plan = ProgressivePlan();
         plan.EffectiveRecipe = new() { VideoCodec = video, AudioCodec = audio };
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.True(route.UseFfmpeg);
         Assert.Equal(software, route.SoftwareVideo);
         // The remux carries only the server-selected audio stream.
         Assert.Equal(0, route.AudioOrdinal);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
-        Assert.False(PlaybackRoutePolicy.Decide(plan, true).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, false, ffmpegEnabled: false).UseFfmpeg);
+        Assert.False(FilmRoutes.Decide(plan, true).UseFfmpeg);
     }
 
     [Fact]

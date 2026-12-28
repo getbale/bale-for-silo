@@ -17,7 +17,7 @@ public class PlaybackReplanTests
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", audio);
         var failure = new PlaybackAudioSelectionException(decoderUnsupported: true).Failure;
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", [], 1, 42, failure,
-            PlaybackRoutePolicy.Decide(plan, false));
+            FilmRoutes.Decide(plan, false));
         Assert.DoesNotContain(audio, request.ClientCapabilities.CodecsAudio);
         Assert.All(request.ClientPlaybackContext.Deliveries.Values, delivery => Assert.DoesNotContain(audio, delivery.AudioDecodeCodecs));
         Assert.Contains("aac", request.ClientCapabilities.CodecsAudio);
@@ -40,7 +40,7 @@ public class PlaybackReplanTests
         plan.Source!.Container = container;
         plan.SelectedTracks!.Subtitle = new TrackIdentity { Id = "subtitle", Index = 2 };
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", ["prior"], 1, 42,
-            new(PlaybackAudioSelectionException.Classification), PlaybackRoutePolicy.Decide(plan, false));
+            new(PlaybackAudioSelectionException.Classification), FilmRoutes.Decide(plan, false));
         Assert.Equal("failure_recovery", request.Operation);
         Assert.Equal(PlaybackAudioSelectionException.Classification, request.Failure!.Classification);
         Assert.Equal(new[] { "prior", "attempt-key" }, request.AttemptedPlanKeys);
@@ -214,7 +214,7 @@ public class PlaybackReplanTests
     {
         var start = Start();
         var plan = PlaybackRoutePolicyTests.Plan("original_http", video, audio);
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         var request = PlaybackReplan.ForFailure(start, plan, "plan-attempt", [], 1, 42,
             PlaybackReplan.Classify(unchecked((int)0xC00D5212), false, false), route);
         Assert.Equal(!dropAv1, request.ClientCapabilities.CodecsVideo.Contains("av1"));
@@ -257,7 +257,7 @@ public class PlaybackReplanTests
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "av1", "eac3");
         plan.Source!.Width = 3840;
         plan.Source.Height = 2160;
-        var route = PlaybackRoutePolicy.Decide(plan, false);
+        var route = FilmRoutes.Decide(plan, false);
         Assert.False(Rav1gPolicy.RemountOnDav1d(true, true, false, false, false, false, route.VideoHeight));
         var request = PlaybackReplan.ForFailure(start, plan, "mount", [], 1, 42,
             PlaybackReplan.Classify(hresult, false, false), route);
@@ -275,7 +275,7 @@ public class PlaybackReplanTests
         var start = Start();
         var plan = PlaybackRoutePolicyTests.Plan("original_http", "hevc", "eac3");
         var request = PlaybackReplan.ForFailure(start, plan, "attempt", [], 1, 0,
-            PlaybackReplan.Classify(1, false, true), PlaybackRoutePolicy.Decide(plan, false, ffmpegEnabled: false));
+            PlaybackReplan.Classify(1, false, true), FilmRoutes.Decide(plan, false, ffmpegEnabled: false));
         PlaybackProbe.AssertSame(start.ClientCapabilities, request.ClientCapabilities);
         PlaybackProbe.AssertSame(start.ClientFeatures, request.ClientFeatures);
         Assert.Equal("http_failure", request.Failure!.Classification);
