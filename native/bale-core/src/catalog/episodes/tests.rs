@@ -100,6 +100,12 @@ fn an_episode_is_named_by_its_numbers() {
     assert_eq!(episode_code(Some(1), 2, None), "S01E02");
     assert_eq!(episode_code(Some(12), 15, Some(16)), "S12E15–E16");
     assert_eq!(episode_code(None, 100, Some(100)), "E100");
+    assert_eq!(episode_code(Some(0), 3, None), "S00E03");
+    assert_eq!(episode_code(Some(12), 104, None), "S12E104");
+    assert_eq!(episode_code(None, 9, Some(10)), "E09–E10");
+    assert_eq!(episode_code(Some(2), 99, Some(101)), "S02E99–E101");
+    // No range: the file ends before it begins.
+    assert_eq!(episode_code(Some(1), 5, Some(3)), "S01E05");
     let caption = |item: Value| episode_of(item).rail_caption();
     assert_eq!(caption(folded()), "3–4  Pilot");
     assert_eq!(

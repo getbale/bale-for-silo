@@ -491,6 +491,19 @@ mod tests {
         }
     }
 
+    /// Of languages and tags as films, books and servers have them: .NET said the same.
+    #[test]
+    fn labels_and_badges_say_the_recorded_names() {
+        type Names = (String, Option<String>, Option<String>);
+        let recorded = include_str!("../tests/fixtures/language-names.json");
+        let recorded: Vec<Names> = serde_json::from_str(recorded).unwrap();
+        assert!(recorded.len() > 100);
+        for (tag, label, badge) in recorded {
+            assert_eq!(display_name(Some(&tag)), label, "{tag}");
+            assert_eq!(tag_name(&tag), badge, "{tag}");
+        }
+    }
+
     #[test]
     fn the_tables_are_sorted() {
         for table in [LANGUAGES, SCRIPTS, REGIONS] {
