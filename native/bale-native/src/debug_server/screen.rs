@@ -6,7 +6,8 @@ use bale_app::reading::{Part, Reading, lines};
 use bale_core::app_session;
 use serde_json::Value;
 
-use crate::abi::app_abi::window::{reads, shown};
+use crate::abi::app_abi::window::reads;
+use crate::abi::app_abi::window::shown::{self, Shown};
 use crate::abi::app_abi::{overlays, run};
 use crate::abi::player;
 
@@ -22,19 +23,7 @@ pub fn look(with_rows: bool) -> Screen {
 pub fn outline() -> Screen {
     let window = shown::shown().unwrap_or_default();
     let shell = window.shell.map(description);
-    let place = if window.has_player {
-        if player::is_there() {
-            Place::Player
-        } else {
-            Place::SampleHome
-        }
-    } else if window.page.is_some() {
-        Place::Page
-    } else if window.shell.is_some() {
-        Place::Shell
-    } else {
-        Place::Nothing
-    };
+    let place = place(&window);
     let focus = |reading: &Reading| focus(reading, place, window.has_focus, shell.as_deref());
     Screen {
         place,
@@ -46,6 +35,22 @@ pub fn outline() -> Screen {
         focus: reads::read(focus).unwrap_or_default(),
         shell,
         ..Screen::default()
+    }
+}
+
+pub fn place(window: &Shown) -> Place {
+    if window.has_player {
+        if player::is_there() {
+            Place::Player
+        } else {
+            Place::SampleHome
+        }
+    } else if window.page.is_some() {
+        Place::Page
+    } else if window.shell.is_some() {
+        Place::Shell
+    } else {
+        Place::Nothing
     }
 }
 

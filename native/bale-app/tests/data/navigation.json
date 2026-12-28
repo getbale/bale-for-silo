@@ -2,17 +2,7 @@
   "events": [
     { "event": "start" },
     { "event": "player_left" },
-    { "event": "debug_player" },
-    { "event": "debug_preview", "preview": { "of": "profiles", "opens_pad": true } },
-    { "event": "debug_preview", "preview": { "of": "new_profile" } },
-    { "event": "debug_preview", "preview": { "of": "edit_profile" } },
-    { "event": "debug_preview", "preview": { "of": "profile_picture" } },
-    { "event": "debug_preview", "preview": { "of": "accounts" } },
-    { "event": "debug_preview", "preview": { "of": "change_account" } },
-    { "event": "debug_preview", "preview": { "of": "sign_in", "sample": "nearby" } },
-    { "event": "debug_preview", "preview": { "of": "requests" } },
-    { "event": "debug_fail_account_change" },
-    { "event": "debug_close_previews" }
+    { "event": "debug_player" }
   ],
   "answers": [
     { "is_done": true },

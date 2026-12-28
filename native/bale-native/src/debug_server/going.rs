@@ -17,6 +17,7 @@ use bale_core::catalog::title::Title;
 use bale_core::title_calls::TitleArguments;
 use bale_core::title_choice::Launch;
 
+use super::stage::is_signed_in;
 use super::ui_thread::ask_within;
 use super::{Server, screen};
 use crate::abi::app_abi::window::{self, session as login, shown};
@@ -98,9 +99,7 @@ fn scene() -> Scene {
 
 /// None: nobody is signed in.
 fn viewer() -> Option<Viewer> {
-    let session = login::open()?;
-    let is_signed_in = session.sign_in()?.known().is_signed_in;
-    login::viewer().filter(|_| is_signed_in)
+    login::viewer().filter(|_| is_signed_in())
 }
 
 fn do_it(act: Act) {

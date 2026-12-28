@@ -4,15 +4,20 @@ use std::sync::{Arc, Mutex};
 use bale_core::app_log::Moment;
 use bale_core::catalog::title::Title;
 
+use self::stage::FakeStage;
 use super::answer::{BAD_REQUEST, FAILED, OK, TIMEOUT};
 use super::going::{Act, NoTitle, Scene};
 use super::keys::{Button, Key};
 use super::playing::{Reads, Said};
 use super::screen::{Focus, Place};
+use super::stage::Stage;
 use super::*;
 use crate::player_flow::debug::Command;
 
+mod drawn;
 mod player;
+mod samples;
+mod stage;
 
 const NOW: Moment = Moment {
     ticks: 0,
@@ -42,6 +47,16 @@ struct Fake {
     /// What it answers to a command.
     obeys: Option<Answer>,
     ordered: RefCell<Vec<Command>>,
+    /// What was done with the connection and with the pages' calls.
+    done: RefCell<Vec<String>>,
+    cannot_test: bool,
+    stage: RefCell<FakeStage>,
+}
+
+impl Fake {
+    fn did(&self, what: &str) {
+        self.done.borrow_mut().push(what.to_owned());
+    }
 }
 
 impl Playing for Fake {
@@ -81,6 +96,15 @@ impl Window for Fake {
 
     fn read_title(&self, _: u64, _: &str, _: u64) -> Result<Arc<Title>, NoTitle> {
         Err(NoTitle::Failed)
+    }
+}
+
+impl Staged for Fake {
+    fn on_stage(&self, work: impl FnOnce(&mut dyn Stage) -> Answer + Send + 'static) -> Answer {
+        if self.is_busy {
+            return Answer::text(UNAVAILABLE, "busy\n");
+        }
+        work(&mut *self.stage.borrow_mut())
     }
 }
 
@@ -135,6 +159,27 @@ impl Around for Fake {
 
     fn packet_library(&self) -> String {
         "library.dll not packaged".to_owned()
+    }
+
+    fn connection(&self) -> Result<String, Answer> {
+        if self.is_busy {
+            return Err(Answer::text(UNAVAILABLE, "busy\n"));
+        }
+        self.did(&format!("read at {}", self.clock.get()));
+        Ok("connection\n".to_owned())
+    }
+
+    fn check_connection(&self) {
+        self.did("check");
+    }
+
+    fn test_connection(&self) -> bool {
+        self.did("test");
+        !self.cannot_test
+    }
+
+    fn fail_next_call(&self, name: &str, is_empty: bool) {
+        self.did(&format!("fail {name} empty={is_empty}"));
     }
 
     fn now_ms(&self) -> u64 {

@@ -177,7 +177,7 @@ public sealed class DebugToneMapBenchTests
     {
         var server = Read("DebugServer.cs.txt");
         var route = server[server.IndexOf("case (\"POST\", \"/tonemap-bench\")", StringComparison.Ordinal)..];
-        route = route[..route.IndexOf("case (", 10, StringComparison.Ordinal)];
+        route = route[..route.IndexOf("            default:", StringComparison.Ordinal)];
         Assert.Contains("PagesWindow.Player is not null", route);
         Assert.Contains("if (DebugStageGpuTiming.Enabled) return (\"409 Conflict\"", route);
         Assert.Contains("await Task.Run(() => DebugToneMapBench.Run(benchFrames))", route);

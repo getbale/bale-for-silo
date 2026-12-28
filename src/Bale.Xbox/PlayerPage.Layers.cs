@@ -22,17 +22,10 @@ public sealed partial class PlayerPage
     /// <summary>With which it was drawn last.</summary>
     private (double Width, double Height, float Scale) _errorSize;
 
-#if DEBUG_SERVER
-    internal static bool ForcePlayerFailure { get; set; }
-#endif
-
     // ---- The controls
 
     private PlayerLayer OpenLayer()
     {
-#if DEBUG_SERVER
-        if (ForcePlayerFailure) return PlayerLayer.Failed;
-#endif
         // Another page's drawing took the place of one that was open.
         TakeLayerDown();
         if (_player is not { } player) return PlayerLayer.Failed;

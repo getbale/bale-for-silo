@@ -22,7 +22,7 @@ $DebugCapability = 'inputInjectionBrokered'
 # debug probes and frame/probe export names in the native
 # DLL export tables (UTF-8, Cargo feature debug-probes). ci.yml checks every required/absent export too.
 $DebugMarkers = @(
-    @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/media-fault' }
+    @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/ffmpeg-tune' }
     @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/audio-out-test' }
     @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/playtest-ffmpeg' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'Audio passthrough probe: default render endpoint' }

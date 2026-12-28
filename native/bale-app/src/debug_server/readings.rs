@@ -1,4 +1,6 @@
-//! `log`, `navlog` and `artwork-loads`: what the app has written down.
+//! `log`, `navlog`, `artwork-loads` and `storage`: what the app has written down.
+
+use bale_core::app_storage::{here, listing};
 
 use super::Around;
 use super::answer::Answer;
@@ -30,6 +32,14 @@ pub fn artwork_loads(request: &Request, around: &impl Around) -> Answer {
     }
     let said = around.artwork_loads(request.method == "POST");
     said.map_or_else(|refused| refused, Answer::ok)
+}
+
+/// What is stored on this Xbox, by name or pattern, with types and lengths and never a value.
+pub fn storage(query: &Query) -> Answer {
+    if !query.is_empty() {
+        return Answer::bad("usage: GET /storage\n");
+    }
+    Answer::ok(listing::describe(here()))
 }
 
 fn count(text: &str) -> Option<usize> {

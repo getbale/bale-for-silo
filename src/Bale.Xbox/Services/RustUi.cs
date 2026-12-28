@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// </summary>
 internal sealed unsafe partial class RustUi : IDisposable
 {
-    internal const uint ExpectedAbi = 122;
+    internal const uint ExpectedAbi = 123;
     private const string Library = "bale_native";
 
     /// <summary>What became of a key (the DLL's Reply).</summary>
@@ -26,19 +26,8 @@ internal sealed unsafe partial class RustUi : IDisposable
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resize(ulong handle, float width, float height, float scale);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_suspend(ulong handle);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_resume(ulong handle);
-#if DEBUG_SERVER
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_stats(ulong handle, byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_describe(ulong app, byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_next_call(byte* name, nuint length, int isEmpty);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_trueline(ulong handle, byte** text, nuint* length);
-#endif
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_ui_close(ulong handle, int transition);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_open_layer(ulong player, nint compositor, nint container, float width, float height, float scale, byte* assets, nuint assetsLength, ulong* handle);
-#if DEBUG_SERVER
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_shell_fail(int isOn);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_app_fail_opens(int isOn);
-#endif
 
     private enum PageKind { Home, Player }
 
@@ -64,18 +53,8 @@ internal sealed unsafe partial class RustUi : IDisposable
         Windows.UI.Composition.ContainerVisual container, float width, float height, float scale) =>
         OpenPage(PageKind.Player, compositor, container, width, height, scale, player);
 
-#if DEBUG_SERVER
-    private static string? _lastOpenFailure;
-
-    /// <summary>Why what is on screen couldn't be opened (shown by the debug server's stats); null when it could.</summary>
-    internal static string? LastOpenFailure => PagesWindow.InPlayersPlace is null ? PagesWindow.DebugOpenFailure : _lastOpenFailure;
-#endif
-
     private static RustUi? Failed(string why)
     {
-#if DEBUG_SERVER
-        _lastOpenFailure = why;
-#endif
         Log.Info("Rust UI: " + why);
         return null;
     }
@@ -116,9 +95,6 @@ internal sealed unsafe partial class RustUi : IDisposable
             {
                 return Failed($"{kind} open failed 0x{unchecked((uint)hr):X8}");
             }
-#if DEBUG_SERVER
-            _lastOpenFailure = null;
-#endif
             return Current = new RustUi(handle);
         }
         catch (Exception ex)
@@ -167,83 +143,6 @@ internal sealed unsafe partial class RustUi : IDisposable
     internal void Suspend() => Check("suspend", bale_ui_suspend(_handle));
 
     internal void Resume() => Check("resume", bale_ui_resume(_handle));
-
-#if DEBUG_SERVER
-    /// <summary>What a page that is open or was shows and how; empty when it can't say.</summary>
-    internal static string Describe(AppPage page)
-    {
-        byte* text = null;
-        nuint length = 0;
-        if (bale_app_describe(page.Id, &text, &length) != 0) return string.Empty;
-        try
-        {
-            return Encoding.UTF8.GetString(text, checked((int)length));
-        }
-        finally
-        {
-            bale_ui_free(text, length);
-        }
-    }
-
-    /// <summary>Focus goes to the first button of a title's page.</summary>
-    /// <summary>The shell's bar ends as if it had failed, and no other opens until this is off again.</summary>
-    internal static void FailShell(bool isOn) => bale_app_shell_fail(isOn ? 1 : 0);
-
-    /// <summary>No page can be drawn, as if each had failed, until this is off again.</summary>
-    internal static void FailOpens(bool isOn)
-    {
-        FailsOpens = isOn;
-        bale_app_fail_opens(isOn ? 1 : 0);
-    }
-
-    internal static bool FailsOpens { get; private set; }
-
-    /// <summary>The next call with this name (a <c>Call</c>'s in native/bale-app) that a page makes itself gets no answer.</summary>
-    /// <param name="empty">It gets the answer of a server that has nothing instead, for a call that can be answered so.</param>
-    internal static void FailNextAppCall(string name, bool empty = false)
-    {
-        var bytes = Encoding.UTF8.GetBytes(name);
-        fixed (byte* text = bytes) bale_app_fail_next_call(text, (nuint)bytes.Length, empty ? 1 : 0);
-    }
-
-    /// <summary>The DLL's measurements as JSON, of what is drawn in the player's place or of the page on screen, or of the process alone.</summary>
-    internal static string Stats()
-    {
-        byte* text = null;
-        nuint length = 0;
-        var hr = bale_ui_stats(Current?._handle ?? PagesWindow.DebugPageHandle, &text, &length);
-        if (hr < 0) return $"unavailable (0x{unchecked((uint)hr):X8})";
-        try
-        {
-            return Encoding.UTF8.GetString(text, checked((int)length));
-        }
-        finally
-        {
-            bale_ui_free(text, length);
-        }
-    }
-
-    /// <summary>The open landing, grid or Detail page at rest as Trueline screen JSON (epx from the screen's top left), or null
-    /// with the reason: no Rust page, Home (not supported), or a page not built yet.</summary>
-    internal static (string? Json, string Reason) Trueline()
-    {
-        if ((Current?._handle ?? PagesWindow.DebugPageHandle) is not (not 0 and var open)) return (null, "no Rust page is open");
-        byte* text = null;
-        nuint length = 0;
-        var hr = bale_ui_trueline(open, &text, &length);
-        if (hr == unchecked((int)0x80004001)) return (null, "this Rust page has no Trueline export (Home)");
-        if (hr < 0) return (null, $"bale_ui_trueline failed (0x{unchecked((uint)hr):X8})");
-        if (hr == 1 || text == null) return (null, "the page is not built yet");
-        try
-        {
-            return (Encoding.UTF8.GetString(text, checked((int)length)), "");
-        }
-        finally
-        {
-            bale_ui_free(text, length);
-        }
-    }
-#endif
 
     public void Dispose() => Close();
 

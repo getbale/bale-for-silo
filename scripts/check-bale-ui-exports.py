@@ -58,16 +58,9 @@ REQUIRED = frozenset("""
 """.split())
 
 DEBUG_ONLY = frozenset("""
-    bale_app_describe
-    bale_app_fail_next_call
-    bale_app_fail_opens
     bale_app_log_lines
-    bale_app_overlays_describe
-    bale_app_shell_fail
-    bale_app_shell_stats
-    bale_app_window_describe
-    bale_app_window_test_connection
     bale_debug_server_answer
+    bale_debug_server_measure
     bale_debug_server_note
     bale_debug_server_note_back
     bale_debug_server_start
@@ -78,15 +71,13 @@ DEBUG_ONLY = frozenset("""
     bale_player_debug_do
     bale_player_debug_pane
     bale_player_debug_probed
-    bale_player_debug_read
+    bale_player_debug_read_subtitles
     bale_player_debug_refused
     bale_player_debug_rows
     bale_player_debug_settings
     bale_player_debug_subtitles
     bale_ui_open
     bale_ui_shell_memory
-    bale_ui_stats
-    bale_ui_trueline
 """.split())
 
 

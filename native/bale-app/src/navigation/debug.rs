@@ -1,7 +1,5 @@
 //! Where the debug server goes by itself.
 
-use serde::Deserialize;
-
 use super::host::Host;
 use super::journal::Entry;
 use super::target::{Target, Title};
@@ -13,8 +11,7 @@ use crate::sign_in_page::{Opens, Sample};
 const FIXTURE: &str = "fixture-viewer";
 
 /// A page with made-up content. Nothing on it is sent or kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case", tag = "of")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Preview {
     Profiles { opens_pad: bool },
     NewProfile,

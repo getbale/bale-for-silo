@@ -23,10 +23,6 @@ internal static unsafe partial class OverlayLayer
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_overlays_open(
         nint compositor, nint container, byte* assets, nuint length, delegate* unmanaged<byte*, nuint, void> tells);
     [DllImport(Library, ExactSpelling = true)] private static extern long bale_app_overlays_ask(byte* json, nuint length);
-#if DEBUG_SERVER
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_overlays_describe(byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
-#endif
 
     private static bool _isOpen;
     private static PagesElement? _element;
@@ -140,33 +136,4 @@ internal static unsafe partial class OverlayLayer
         var peer = FrameworkElementAutomationPeer.FromElement(_live) ?? FrameworkElementAutomationPeer.CreatePeerForElement(_live);
         peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
-
-#if DEBUG_SERVER
-    /// <summary>`rust-ui stats`: the open menu, the toast with its place and how it was placed, and a card menu's status line.</summary>
-    internal static string DebugLines()
-    {
-        if (DebugDescribe() is not { } shown) return string.Empty;
-        var failure = shown.GetProperty("last_menu_failure").GetString() is { } why ? "\nPanel last open failure: " + why : string.Empty;
-        var menu = shown.GetProperty("menu") is { ValueKind: JsonValueKind.Object } open ? "\nPanel: " + open.GetRawText() : string.Empty;
-        var status = shown.GetProperty("card_status") is { ValueKind: JsonValueKind.Object } line ? $"\n{{\"card_status\":{line.GetRawText()}}}" : string.Empty;
-        return $"{failure}{menu}\n{{\"toast\":{shown.GetProperty("toast").GetRawText()}}}{status}";
-    }
-
-    /// <summary>What the layer shows, as JSON; null when it can't say.</summary>
-    internal static JsonElement? DebugDescribe()
-    {
-        byte* text = null;
-        nuint length = 0;
-        if (bale_app_overlays_describe(&text, &length) != 0) return null;
-        try
-        {
-            var reader = new Utf8JsonReader(new ReadOnlySpan<byte>(text, checked((int)length)));
-            return JsonElement.ParseValue(ref reader);
-        }
-        finally
-        {
-            bale_ui_free(text, length);
-        }
-    }
-#endif
 }

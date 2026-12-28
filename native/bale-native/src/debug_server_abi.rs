@@ -5,14 +5,18 @@
 //!   thread. A 404 without a body says that the host doesn't know the command.
 //! - `bale_debug_server_note_back(how, length)`: the viewer goes back, for `navlog`. UI thread.
 //! - `bale_debug_server_note(kind, length, detail, length)`: an entry for `navlog`. From any thread.
+//! - `bale_debug_server_measure(text, length)`: what is measured of what Rust draws, for the host's `rust-home`. UI thread.
 
 use std::panic::catch_unwind;
 
 use bale_app::debug_server::answer::Answer;
+use bale_app::debug_server::drawn::measurements;
 
 use bale_core::app_log::Level;
 
+use super::app_abi::give;
 use super::text;
+use crate::abi::debug_server::stage::OnScreen;
 use crate::abi::debug_server::{self, host};
 use crate::app_log;
 
@@ -87,4 +91,15 @@ pub unsafe extern "C" fn bale_debug_server_note_back(how: *const u8, length: usi
     if let Some(how) = unsafe { text(how, length) } {
         _ = catch_unwind(|| debug_server::notes::back(how));
     }
+}
+
+/// What is measured of what Rust draws, for the host's `rust-home`; give the text back to `bale_ui_free`. UI thread.
+///
+/// # Safety
+/// `text` and `length` are writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_debug_server_measure(text: *mut *mut u8, length: *mut usize) -> i32 {
+    let measured = || Some(measurements(&OnScreen));
+    // SAFETY: the caller's promise.
+    unsafe { give(text, length, measured) }
 }

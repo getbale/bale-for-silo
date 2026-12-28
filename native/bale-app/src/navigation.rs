@@ -97,12 +97,15 @@ pub enum Event {
     DebugHome,
     /// The debug server opens a page with made-up content.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugPreview { preview: Preview },
     /// The debug server wants Change account to hear that another account couldn't be opened.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugFailAccountChange,
     /// The debug server leaves all of those.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugClosePreviews,
 }
 

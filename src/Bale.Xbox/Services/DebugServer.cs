@@ -1,9 +1,5 @@
 #if DEBUG_SERVER
-using System.Diagnostics;
-using System.Text;
-using Bale.Core.Connection;
 using Bale.Core.Native;
-using Bale.Xbox.Controls;
 using Windows.ApplicationModel.Core;
 using Windows.UI.Core;
 using Windows.UI.Xaml;
@@ -96,43 +92,12 @@ namespace Bale.Xbox.Services;
 ///   GET  /memprobe?mode=cpu|d3d11|d3d12|mixed&step=100&max=3400&cpu=1000  idle-only memory limit probe (MiB; cpu=mixed only)
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
-///   GET  /rust-grid       bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-landing    bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-detail     bale_ui's measurements (JSON), app memory and handles; every title's Detail is a page of native/bale-app
-///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-player  player drawing status and memory
-///   POST /rust-player?mode=fail-on|fail-off  force player layer opens to fail until cleared
-///   GET  /rust-calendar  bale_ui's measurements (JSON), app memory and handles (the Calendar is drawn by native/bale-ui only)
-///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
-///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
-///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
-///   POST /rust-shell?offline=on|off  the bar shows "Offline" as if the server had stopped answering, or takes it away; the next
-///                            real change of the connection overrides it
-///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
-///   POST /rust-pages?fail=on|off  on: every Rust page open (Search, person, grid, landing, profiles, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar, Detail) fails (ST-6 error state with Retry)
-///                            until off; takes effect on the next open or Retry; not kept across starts
-///   GET  /rust-dialogs       whether dialog opens are forced to fail, the last open failure and the open Rust dialog's JSON (buttons, focus, title, card)
-///   POST /rust-dialogs?fail=on|off  on: every dialog open (confirmations, Leave Bale?, readers, the link dialog, the PIN pad) fails, so each takes its safe answer at once with the "This couldn't open" toast (ST-6a) until off
-///   GET  /rust-home-sections  bale_ui's measurements (JSON), app memory and handles (Customize Home is drawn by native/bale-ui; no switch)
-///   GET  /rust-requests  bale_ui's measurements (JSON), app memory and handles, and Request detail's line (both pages are drawn by native/bale-ui; no switch)
-///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are pages of native/bale-app
-///   GET  /rust-signin     bale_ui's measurements (JSON), app memory and handles; the sign-in pages are always drawn by native/bale-ui
-///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is a page of native/bale-app; no switch)
-///   GET  /rust-settings   bale_ui's measurements (JSON), app memory and handles; Settings, Accounts and Change account are always drawn by native/bale-ui
-///   GET  /rust-ui-trueline  the open Rust landing, grid, Detail or person page at rest as Trueline screen JSON (epx; 409 with a reason otherwise)
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
 ///   GET  /frame-log       memory-only per-sample frame log; default off
 ///   POST /frame-log?mode=on  on|off; next playback attempt: frame:/frame-event: bale.log lines (QPC ms clock)
-///   GET  /media-fault     memory-only media faults and the Rust streams' recovery counters (native/bale-core/src/media_fault.rs)
-///   POST /media-fault?outage=40  outage=0..600: every Rust media request and open body read fails as a network error for
-///                         that many seconds (0 ends it), as a server that went away; hang=0..600: they get no
-///                         answer instead, each failing after 30 s; empty-tail=0..20: the next HLS mount
-///                         answers that many of a complete playlist's last segments itself with no media (server 4bee8f8)
 ///   GET  /language-names  the languages, scripts and regions .NET names otherwise here than Bale's own table
 ///                         (native/bale-core/src/language_names_table.rs)
-///   GET  /storage         what is stored on this device: names or name patterns with types and lengths, vault entries per
-///                         resource, files; never a value (native/bale-core/src/app_storage/listing.rs)
 ///   GET  /engine-target  memory-only engine swap-chain format override; default auto (follow output-depth policy)
 ///   POST /engine-target?mode=rgb10  auto|bgra|rgb10|fp16 (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT); next engine playback attempt
 ///   GET  /output-depth   memory-only engine output-depth ceiling; default display (as in release builds)
@@ -155,31 +120,6 @@ namespace Bale.Xbox.Services;
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
 ///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
-///   POST /fault/profiles  fail the next picker profile-list load once (Retry then uses the server)
-///   POST /fault/search    fail the next title-search request once (Try again then uses the server)
-///   POST /fault/catalog   fail the next page a grid reads once (History, Watchlist, a library's Browse, ...); Retry then uses the server
-///   POST /fault/home      fail the next Home load once (Retry then uses the server)
-///   POST /fault/home-empty  return no rows on the next Home load once (Refresh then uses the server)
-///   POST /fault/requests  fail the next Requests hub load once (Retry then uses the server)
-///   POST /fault/requests-empty  return no rows on the next Requests hub load once
-///   POST /fault/request-detail  fail the next request-detail load once (Retry then uses the server)
-///   POST /show/login      preview Login with disposable fixtures, without any network or saved-state writes
-///   POST /show/login/password  preview password sign-in (submissions are local simulated failures)
-///   POST /show/servers    preview Settings › Accounts (sign out / remove) on an in-memory registry
-///   POST /show/accounts   preview Change Account (rail + accounts) on an in-memory registry
-///   POST /show/server/http-warning  preview exact-origin HTTP consent
-///   POST /show/server/discovery  preview two identity-confirmed nearby rows
-///   POST /show/login/expired  preview Login with the session-expired notice
-///   POST /show/server     preview manual server entry; Back returns to the signed-in page
-///   POST /show/profiles/manage  preview Manage/Done and Add in a disposable household
-///   POST /show/profile/create  preview Create Profile; Save only changes the fixture
-///   POST /show/profile/edit  preview Edit Profile; Save and Delete only change the fixture
-///   POST /show/profile/pin   preview the PIN pad over the fixture picker
-///   POST /show/requests-sample  the Requests page with built-in rows; no feed read, no card opens, Cancel/Remove send nothing
-///   POST /show/home       close a disposable preview and return to the signed-in app
-///
-/// Only started on sideloaded builds (see App). Anyone on the LAN can reach it while it runs, so it
-/// must never ship in a Store build.
 /// </summary>
 internal sealed partial class DebugServer
 {
@@ -348,10 +288,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", DebugUiDelay.Usage);
                 return await DebugUiDelay.MeasureAsync(query.GetValueOrDefault("seconds"));
 
-            case ("GET", "/speed"):
-                return ("200 OK", await DebugConnectionSpeed.DescribeAsync());
-            case ("POST", "/speed"):
-                return ("200 OK", await DebugConnectionSpeed.TestAsync(query.GetValueOrDefault("mode")));
             case ("GET", "/rust-home"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeUsage);
                 return await RustHomeStatsAsync();
@@ -360,118 +296,6 @@ internal sealed partial class DebugServer
                 if (query.Count != 1 || query.GetValueOrDefault("action") is not ("open" or "close"))
                     return ("400 Bad Request", RustHomeUsage);
                 return await RustHomeAsync(query["action"] == "open");
-
-            case ("GET", "/rust-grid"):
-                if (query.Count != 0) return ("400 Bad Request", RustGridUsage);
-                return await RustGridStatsAsync();
-
-
-            case ("GET", "/rust-detail"):
-                if (query.Count != 0) return ("400 Bad Request", RustDetailUsage);
-                return await RustDetailStatsAsync();
-
-
-
-            case ("GET", "/rust-search"):
-                if (query.Count != 0) return ("400 Bad Request", RustSearchUsage);
-                return await RustSearchStatsAsync();
-
-
-            case ("POST", "/toast"):
-                return ("200 OK", await OnFfmpegUiAsync(() => PreviewToast(query.GetValueOrDefault("kind") ?? string.Empty)));
-            case ("GET", "/rust-player"):
-                if (query.Count != 0) return ("400 Bad Request", RustPlayerUsage);
-                return await RustPlayerStatsAsync();
-
-            case ("POST", "/rust-player"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("fail-on" or "fail-off"))
-                    return ("400 Bad Request", RustPlayerUsage);
-                await OnFfmpegUiAsync(() =>
-                {
-                    PlayerPage.ForcePlayerFailure = query["mode"] == "fail-on";
-                    if (PlayerPage.ForcePlayerFailure && PagesWindow.Player is { } player) player.ResetPlayerLayer();
-                    return true;
-                });
-                return await RustPlayerStatsAsync();
-
-            case ("GET", "/rust-calendar"):
-                if (query.Count != 0) return ("400 Bad Request", RustCalendarUsage);
-                return await RustCalendarStatsAsync();
-
-            case ("GET", "/rust-dialogs"):
-                if (query.Count != 0) return ("400 Bad Request", RustDialogsUsage);
-                return await RustDialogsStatsAsync();
-
-            case ("POST", "/rust-dialogs"):
-                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
-                    return ("400 Bad Request", RustDialogsUsage);
-                await OnUiAsync(() =>
-                {
-                    OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.FailDialogs(query["fail"] == "on"));
-                    return string.Empty;
-                });
-                return await RustDialogsStatsAsync();
-
-            case ("GET", "/rust-shell"):
-                if (query.Count != 0) return ("400 Bad Request", RustShellUsage);
-                return ("200 OK", await OnUiAsync(PagesWindow.DebugShellStats));
-
-            case ("POST", "/rust-shell"):
-                var fault = query.Count == 1 ? query.Keys.First() : null;
-                if (fault is not ("fail" or "offline") || query[fault] is not ("on" or "off"))
-                    return ("400 Bad Request", RustShellUsage);
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    if (fault == "fail") PagesWindow.DebugFailShell(query[fault] == "on");
-                    else PagesWindow.DebugOffline(query[fault] == "on");
-                    return PagesWindow.DebugShellStats();
-                }));
-
-
-            case ("GET", "/rust-pages"):
-                if (query.Count != 0) return ("400 Bad Request", RustPagesUsage);
-                return ("200 OK", await OnUiAsync(RustPagesStats));
-
-            case ("POST", "/rust-pages"):
-                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
-                    return ("400 Bad Request", RustPagesUsage);
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    RustUi.FailOpens(query["fail"] == "on");
-                    return RustPagesStats();
-                }));
-
-            case ("GET", "/rust-home-sections"):
-                if (query.Count != 0) return ("400 Bad Request", RustHomeSectionsUsage);
-                return await RustHomeSectionsStatsAsync();
-
-            case ("GET", "/rust-requests"):
-                if (query.Count != 0) return ("400 Bad Request", RustRequestsUsage);
-                return await RustRequestsStatsAsync();
-
-            case ("GET", "/rust-profile-editor"):
-                if (query.Count != 0) return ("400 Bad Request", RustProfileEditorUsage);
-                return await RustProfileEditorStatsAsync();
-
-            case ("GET", "/rust-signin"):
-                if (query.Count != 0) return ("400 Bad Request", RustSignInUsage);
-                return await RustSignInStatsAsync();
-
-            case ("GET", "/rust-profiles"):
-                if (query.Count != 0) return ("400 Bad Request", RustProfilesUsage);
-                return await RustProfilesStatsAsync();
-
-            case ("GET", "/rust-settings"):
-                if (query.Count != 0) return ("400 Bad Request", RustSettingsUsage);
-                return await RustSettingsStatsAsync();
-
-            case ("GET", "/rust-landing"):
-                if (query.Count != 0) return ("400 Bad Request", RustLandingUsage);
-                return await RustLandingStatsAsync();
-
-            case ("GET", "/rust-ui-trueline"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /rust-ui-trueline\n");
-                return await RustTruelineAsync();
 
             case ("GET", "/gc"):
                 if (query.Count != 0)
@@ -495,25 +319,9 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug frame log: {DebugFrameLogSwitch.Mode}; applies to the next playback attempt");
                 return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
 
-            case ("GET", "/media-fault"):
-                if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugMediaFault.Usage);
-                return ("200 OK", Bale.Core.Native.DebugMediaFault.Apply(null));
-
-            case ("POST", "/media-fault"):
-                // A simulated server outage for every Rust media stream (retry windows, buffered HLS through an outage).
-                if (!Bale.Core.Native.DebugMediaFault.TryParse(query, out var outageSeconds, out var hangSeconds, out var emptyTail))
-                    return ("400 Bad Request", Bale.Core.Native.DebugMediaFault.Usage);
-                var faults = Bale.Core.Native.DebugMediaFault.Apply(outageSeconds, hangSeconds, emptyTail);
-                Log.Info("Debug media fault: " + faults.ReplaceLineEndings(" ").TrimEnd());
-                return ("200 OK", faults);
-
             case ("GET", "/language-names"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugLanguageNames.Usage);
                 return ("200 OK", await Task.Run(Bale.Core.Native.DebugLanguageNames.Differences));
-
-            case ("GET", "/storage"):
-                if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugStorage.Usage);
-                return ("200 OK", await Task.Run(Bale.Core.Native.DebugStorage.List));
 
             case ("GET", "/engine-target"):
                 if (query.Count != 0)
@@ -606,43 +414,6 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug webview test: {webViewAction}");
                 return ("200 OK", await OnUiTaskAsync(() => RunWebViewTestAsync(webViewAction!)));
 
-            case ("POST", "/fault/profiles"):
-                RustUi.FailNextAppCall("profiles");
-                return ("200 OK", "next picker profile-list load will fail once; Retry will load normally\n");
-
-            case ("POST", "/fault/search"):
-                RustUi.FailNextAppCall("search titles");
-                return ("200 OK", "the next search for titles will fail once; Retry searches normally\n");
-
-            case ("POST", "/fault/catalog"):
-                RustUi.FailNextAppCall("a page of cards");
-                return ("200 OK", "the next page a grid reads will fail once; Retry reads it from the server\n");
-
-            case ("POST", "/fault/app"):
-                if (query.GetValueOrDefault("call") is not { Length: > 0 } call) return ("400 Bad Request", "call=<name>: as the log calls it, such as \"a person\"\n");
-                RustUi.FailNextAppCall(call);
-                return ("200 OK", $"the next \"{call}\" that a page reads itself will fail once\n");
-
-            case ("POST", "/fault/home"):
-                RustUi.FailNextAppCall("Home's rows");
-                return ("200 OK", "next Home load will fail once; existing rows survive quiet refresh failures; Retry will load normally\n");
-
-            case ("POST", "/fault/home-empty"):
-                RustUi.FailNextAppCall("Home's rows", empty: true);
-                return ("200 OK", "next Home load will return no rows once; Refresh will load normally\n");
-
-            case ("POST", "/fault/requests"):
-                RustUi.FailNextAppCall("the requests");
-                return ("200 OK", "next Requests load will fail once; existing shelves survive; Retry will read normally\n");
-
-            case ("POST", "/fault/requests-empty"):
-                RustUi.FailNextAppCall("the requests", empty: true);
-                return ("200 OK", "next Requests load will return no rows once; re-enter Requests to read normally\n");
-
-            case ("POST", "/fault/request-detail"):
-                RustUi.FailNextAppCall("a requested title");
-                return ("200 OK", "next request-detail load will fail once; Retry will read normally\n");
-
             case ("GET", "/gpu-timing"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /gpu-timing\n");
                 return ("200 OK", $"gpu-timing={(DebugStageGpuTiming.Enabled ? "on" : "off")} (next playback; Stage GPU row)\n");
@@ -727,92 +498,10 @@ internal sealed partial class DebugServer
                     return ("200 OK", benchReport);
                 }
 
-            case ("POST", "/fault/change-account"):
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    if (!PagesWindow.DebugFailAccountChange()) return "open Change account first\n";
-                    return "account error triggered\n";
-                }));
-            case ("POST", "/show/login"):
-            case ("POST", "/show/login/expired"):
-            case ("POST", "/show/login/password"):
-            case ("POST", "/show/server"):
-            case ("POST", "/show/server/http-warning"):
-            case ("POST", "/show/server/discovery"):
-            case ("POST", "/show/servers"):
-            case ("POST", "/show/accounts"):
-            case ("POST", "/show/profiles/manage"):
-            case ("POST", "/show/profile/create"):
-            case ("POST", "/show/profile/edit"):
-            case ("POST", "/show/profile/picture"):
-            case ("POST", "/show/profile/pin"):
-            case ("POST", "/show/home"):
-            case ("POST", "/show/requests-sample"):
-                var showStatus = "200 OK";
-                var showBody = await OnUiAsync(() =>
-                {
-                    var response = Show(path);
-                    showStatus = response.Status;
-                    return response.Body;
-                });
-                return (showStatus, showBody);
-
             default:
                 // Rust says which commands there are (native/bale-app/src/debug_server/routes.rs).
                 return ("404 Not Found", string.Empty);
         }
-    }
-
-    private static (string Status, string Body) Show(string path)
-    {
-        if (Session.Client?.IsSignedIn != true)
-        {
-            return ("409 Conflict", "previews require an existing signed-in session\n");
-        }
-
-        if (path == "/show/requests-sample")
-        {
-            PagesWindow.Tell(WindowEvent.DebugClosePreviews());
-            if (!PagesWindow.DebugHasShell) return ("409 Conflict", "the shell is not open\n");
-            if (PagesWindow.DebugDrawnPage?.Kind.StartsWith("requests", StringComparison.Ordinal) == true)
-                return ("409 Conflict", "leave the Requests page first\n");
-            PagesWindow.Tell(WindowEvent.DebugPreview("requests"));
-            return ("200 OK", "Requests sample opened: built-in rows, no feed read; Select on a card and Cancel/Remove only show a toast; Back leaves\n");
-        }
-
-        if (path == "/show/home")
-        {
-            PagesWindow.Tell(WindowEvent.DebugClosePreviews());
-            return ("200 OK", "returned to the signed-in app; session unchanged\n");
-        }
-
-        if (path is "/show/profiles/manage" or "/show/profile/create" or "/show/profile/edit" or "/show/profile/picture" or "/show/profile/pin")
-        {
-            // The fixture picker stays under both editors: Save/Back cannot enter the real household.
-            PagesWindow.Tell(path switch
-            {
-                "/show/profile/create" => WindowEvent.DebugPreview("new_profile"),
-                "/show/profile/edit" => WindowEvent.DebugPreview("edit_profile"),
-                "/show/profile/picture" => WindowEvent.DebugPreview("profile_picture"),
-                _ => WindowEvent.DebugPreview("profiles", json => json.WriteBoolean("opens_pad", path == "/show/profile/pin")),
-            });
-            return ("200 OK", "profile preview opened; Save/Delete only change this disposable household; primary PIN 1234; Back or show home returns; signed-in profile unchanged\n");
-        }
-
-        // Only disposable fixtures: even Connect, password submission, switch/remove and consent stay in memory. Each preview has new
-        // ones (native/bale-native/src/app_abi/window/session.rs).
-        PagesWindow.Tell(path switch
-        {
-            "/show/servers" => WindowEvent.DebugPreview("accounts"),
-            "/show/accounts" => WindowEvent.DebugPreview("change_account"),
-            "/show/server" => WindowEvent.DebugSignInPreview(SignInSample.Address),
-            "/show/server/http-warning" => WindowEvent.DebugSignInPreview(SignInSample.Consent),
-            "/show/server/discovery" => WindowEvent.DebugSignInPreview(SignInSample.Nearby),
-            "/show/login/expired" => WindowEvent.DebugSignInPreview(SignInSample.Expired),
-            "/show/login/password" => WindowEvent.DebugSignInPreview(SignInSample.Password),
-            _ => WindowEvent.DebugSignInPreview(SignInSample.Code),
-        });
-        return ("200 OK", "connection preview opened; no network requests or saved-state writes; Back or show home returns\n");
     }
 
     /// <summary>

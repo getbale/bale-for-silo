@@ -16,8 +16,6 @@ use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{IInspectable, Interface};
 
 use super::super::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, text};
-#[cfg(feature = "debug-probes")]
-use super::give;
 use super::overlays::{self, Tells};
 
 /// Gives the layer over every page its place: a container over the whole window that nothing else draws in.
@@ -77,18 +75,4 @@ pub unsafe extern "C" fn bale_app_overlays_ask(json: *const u8, length: usize) -
         return E_INVALIDARG.into();
     };
     overlays::guarded(|| overlays::ask(ask)).unwrap_or(E_UNEXPECTED.into())
-}
-
-/// What the layer shows, for the debug server; give the text back to `bale_ui_free`.
-///
-/// # Safety
-/// `description` and `length` are writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_overlays_describe(
-    description: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    unsafe { give(description, length, || Some(overlays::describe())) }
 }

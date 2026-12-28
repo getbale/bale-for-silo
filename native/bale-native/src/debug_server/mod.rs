@@ -9,6 +9,7 @@ pub mod notes;
 mod packet_library;
 mod playing;
 pub mod screen;
+pub mod stage;
 mod ui_thread;
 
 use std::sync::Arc;
@@ -28,6 +29,8 @@ use bale_app::player_host::debug::Settings;
 use ui::win::{UiThread, ms_since_process_start};
 
 use self::host::Host;
+use crate::abi::app_abi::calls::fault;
+use crate::abi::app_abi::window::connection;
 use crate::app_log;
 
 /// What `navlog` tells.
@@ -119,6 +122,22 @@ impl Around for Server {
     fn packet_library(&self) -> String {
         let library = packet_library::packets();
         format!("{} {}", packet_library::FILE, library.detail)
+    }
+
+    fn connection(&self) -> Result<String, Answer> {
+        ui_thread::ask(&self.ui, connection::describe)
+    }
+
+    fn check_connection(&self) {
+        connection::check_for_debugging();
+    }
+
+    fn test_connection(&self) -> bool {
+        connection::test_for_debugging()
+    }
+
+    fn fail_next_call(&self, name: &str, is_empty: bool) {
+        fault::arm(name.to_owned(), is_empty);
     }
 
     fn now_ms(&self) -> u64 {

@@ -174,6 +174,10 @@
 //! ABI 122: the debug server has the player do things itself, and has the switches `delivery`, `packet-source`, `start-budget` and
 //! `seek-watchdog`: `bale_player_debug_settings` leaves them out, `bale_player_debug_command` is gone, and the page isn't asked for a
 //! hang any more nor told what a command came to.
+//! ABI 123: the debug server reads what is drawn, and shows, fails and measures things itself (`debug_server/stage.rs`), so these are
+//! gone: `bale_ui_stats`, `bale_ui_trueline`, `bale_app_describe`, `_overlays_describe`, `_shell_stats`, `_shell_fail`, `_fail_opens`,
+//! `_fail_next_call`, `bale_app_window_describe`, `_test_connection` and `_describe_connection`. `bale_debug_server_measure` is for the
+//! host's sample of Home, and `bale_player_debug_read` only has the subtitles left: `bale_player_debug_read_subtitles`.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

@@ -16,17 +16,7 @@ public sealed class AppWindowTests
     public void WhatHappensIsToldAsTheWindowReadsIt() => Same(Samples("navigation.json")["events"]!,
         WindowEvent.Start(),
         WindowEvent.PlayerLeft(),
-        WindowEvent.DebugPlayer(),
-        WindowEvent.DebugPreview("profiles", json => json.WriteBoolean("opens_pad", true)),
-        WindowEvent.DebugPreview("new_profile"),
-        WindowEvent.DebugPreview("edit_profile"),
-        WindowEvent.DebugPreview("profile_picture"),
-        WindowEvent.DebugPreview("accounts"),
-        WindowEvent.DebugPreview("change_account"),
-        WindowEvent.DebugSignInPreview(SignInSample.Nearby),
-        WindowEvent.DebugPreview("requests"),
-        WindowEvent.DebugFailAccountChange(),
-        WindowEvent.DebugClosePreviews());
+        WindowEvent.DebugPlayer());
 
     [Fact]
     public void WhatIsAnsweredIsWhatTheWindowReads()

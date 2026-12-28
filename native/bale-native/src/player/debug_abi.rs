@@ -1,6 +1,5 @@
 //! The debug server's way into the player that is open. Only in test builds (`debug-probes`).
 
-use bale_app::player_face::PlayerFace;
 use bale_app::player_host::debug::Settings;
 use bale_app::player_host::debug_file::FileFacts;
 use serde::de::DeserializeOwned;
@@ -8,33 +7,30 @@ use serde::de::DeserializeOwned;
 use super::super::app_abi::give;
 use super::super::{E_HANDLE, E_INVALIDARG, E_POINTER, OK, S_FALSE, text};
 use super::controls::FaceWork;
-use super::debug::Text;
 use super::with;
 
-/// A [`Text`], for `bale_ui_free`. S_FALSE: there is none, or the player is at work.
+/// What the subtitles over the film count, for `bale_ui_free`. S_FALSE: there is no player, or it is at work.
 ///
 /// # Safety
-/// `description` and `length` are writable.
+/// `report` and `length` are writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_player_debug_read(
+pub unsafe extern "C" fn bale_player_debug_read_subtitles(
     player: u64,
-    what: u32,
-    description: *mut *mut u8,
+    report: *mut *mut u8,
     length: *mut usize,
 ) -> i32 {
-    let Some(what) = Text::of(what) else {
-        return E_INVALIDARG;
-    };
     let read = || {
-        let answer = with(player, |visit| visit.at_once(|visit| visit.read_text(what)));
-        answer.flatten().flatten()
+        with(player, |visit| {
+            visit.at_once(|visit| visit.subtitles.report())
+        })
+        .flatten()
     };
     // SAFETY: the caller's promise.
-    unsafe { give(description, length, read) }
+    unsafe { give(report, length, read) }
 }
 
-/// 0 puts the pane of figures up or away (S_FALSE: it is up), 1 scrolls it by `value`, 2 and 3 show a version notice and a
-/// notice of the quality, 4 takes the drawn layer down, 5 has the figures read and told (`Ask::Figures`).
+/// 0 puts the pane of figures up or away (S_FALSE: it is up), 1 scrolls it by `value`, 5 has the figures read and told
+/// (`Ask::Figures`).
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_player_debug_do(player: u64, action: u32, value: f64) -> i32 {
     let work: FaceWork = match action {
@@ -51,19 +47,6 @@ pub extern "C" fn bale_player_debug_do(player: u64, action: u32, value: f64) -> 
         1 => Box::new(move |face, now| {
             face.tell(now, |face, now| face.scroll_stats_pane(value, now))
         }),
-        2 => Box::new(|face, now| {
-            face.tell(now, |face, now| {
-                face.show_sample_version_notice(now.0.now_ms);
-                Vec::new()
-            })
-        }),
-        3 => Box::new(|face, now| {
-            face.tell(now, |face, _| {
-                face.show_sample_quality_notice();
-                Vec::new()
-            })
-        }),
-        4 => Box::new(|face, now| face.tell(now, PlayerFace::reset_layer)),
         5 => {
             let read = with(player, |visit| {
                 visit.at_once(|visit| visit.read_figures(true, false))

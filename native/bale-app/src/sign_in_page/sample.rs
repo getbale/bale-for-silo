@@ -1,7 +1,6 @@
 //! Sign-in with made-up servers, for the debug server: what is chosen changes only what is made up, and nothing is sent.
 
 use bale_core::lan_search::FoundServer;
-use serde::Deserialize;
 
 use super::SignInPage;
 use super::password::PasswordForm;
@@ -11,8 +10,7 @@ pub(super) const SAMPLE_NAME: &str = "Example server";
 const PLAIN_ADDRESS: &str = "http://192.0.2.10:8090";
 
 /// What it shows first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sample {
     Address,
     /// With the question about HTTP.

@@ -4,6 +4,9 @@
 
 pub mod answer;
 pub mod artwork_loads;
+mod connection;
+pub mod drawn;
+mod faults;
 pub mod going;
 pub mod history;
 pub mod ids;
@@ -17,7 +20,9 @@ mod press;
 mod readings;
 pub mod request;
 mod routes;
+mod samples;
 pub mod screen;
+pub mod stage;
 #[cfg(test)]
 mod tests;
 
@@ -33,9 +38,10 @@ use self::player_switches::PlayerSwitches;
 use self::playing::Playing;
 use self::request::Request;
 use self::screen::Screen;
+use self::stage::Staged;
 
 /// What the server has around it.
-pub trait Around: Window + Playing {
+pub trait Around: Window + Playing + Staged {
     /// A line for the app's log.
     fn log(&self, line: &str);
     /// The log's lines after number `since`, and the number to ask from next.
@@ -54,6 +60,14 @@ pub trait Around: Window + Playing {
     fn switches(&self) -> &PlayerSwitches;
     /// The library that `packet-source` has the player use: its file, and whether it can be. It is loaded for that.
     fn packet_library(&self) -> String;
+    /// What is known of the connection to the server, line by line.
+    fn connection(&self) -> Result<String, Answer>;
+    /// Has the connection read.
+    fn check_connection(&self);
+    /// Tests its speed and waits for the end. False: there was no test.
+    fn test_connection(&self) -> bool;
+    /// The next call with this name that a page makes gets no answer, or an empty one.
+    fn fail_next_call(&self, name: &str, is_empty: bool);
     /// A clock that only goes forward.
     fn now_ms(&self) -> u64;
     fn sleep(&self, ms: u64);
@@ -63,6 +77,10 @@ pub trait Around: Window + Playing {
 
 const PRESS: &str = "/press/";
 const KEY: &str = "/key/";
+const FAULT: &str = "/fault/";
+const SHOW: &str = "/show/";
+/// What Rust draws.
+const RUST: &str = "/rust-";
 
 /// The answer to a request's first line. A command that panics has failed, and the server goes on.
 pub fn answer(line: &str, around: &impl Around) -> Answer {
@@ -114,6 +132,11 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET", "/audio-track") => playing::audio_track(&request.query, around),
         ("GET" | "POST", "/buffering") => playing::buffering(request, around),
         ("POST", "/fault/playback") => playing::fault(around),
+        ("POST", "/fault/change-account") => samples::fail_account_change(around),
+        ("GET" | "POST", "/media-fault") => faults::media(request, around),
+        ("POST", "/toast") => samples::toast(&request.query, around),
+        (_, "/speed") => connection::answer(request, around),
+        ("GET", "/storage") => readings::storage(&request.query),
         ("GET", "/tree") => look::is_gone("tree"),
         ("POST", "/goto") => look::is_gone("goto"),
         ("POST", "/type") => press::text(request.query.get("text").unwrap_or_default(), around),
@@ -122,6 +145,15 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         (_, path) if routes::is_hosts(path) => around
             .ask_host(request)
             .unwrap_or_else(|| Answer::text(NOT_FOUND, routes::without_host(path))),
+        ("POST", path) if path.starts_with(FAULT) => {
+            faults::next_call(&path[FAULT.len()..], &request.query, around).unwrap_or_else(nobodys)
+        }
+        ("POST", path) if path.starts_with(SHOW) => {
+            samples::show(&path[SHOW.len()..], around).unwrap_or_else(nobodys)
+        }
+        (_, path) if path.starts_with(RUST) => {
+            drawn::answer(&path[RUST.len()..], request, around).unwrap_or_else(nobodys)
+        }
         _ => nobodys(),
     }
 }

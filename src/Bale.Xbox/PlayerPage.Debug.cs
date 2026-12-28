@@ -92,30 +92,9 @@ public sealed partial class PlayerPage
 
     // ---- What the debug server reads
 
-    private string DebugRead(PlayerDebugText what) => _player?.DebugRead(what) ?? string.Empty;
-
-    /// <summary>"true" or "false" for whether it is drawn, and then the text.</summary>
-    private (bool IsDrawn, string Text) DebugDrawn(PlayerDebugText what)
-    {
-        var parts = DebugRead(what).Split(' ', 2);
-        return (parts[0] == "true", parts.Length > 1 ? parts[1] : string.Empty);
-    }
-
-    internal string DebugRustStatsPane => DebugDrawn(PlayerDebugText.Pane) is var pane
-        ? DebugServer.DrawnLine("stats_pane", pane.IsDrawn, pane.Text) : string.Empty;
-
-    internal string DebugRustError => DebugDrawn(PlayerDebugText.Error) is var error
-        ? DebugServer.DrawnLine("error", error.IsDrawn, error.Text) : string.Empty;
-
-    internal string DebugSubtitleStats => DebugRead(PlayerDebugText.Subtitles);
+    internal string DebugSubtitleStats => _player?.DebugReadSubtitles() ?? string.Empty;
 
     // ---- What it has the player do
-
-    internal void DebugShowVersionNotice() => _player?.DebugDo(PlayerDebugAction.VersionNotice);
-
-    internal void DebugShowBufferingNotice() => _player?.DebugDo(PlayerDebugAction.QualityNotice);
-
-    internal void ResetPlayerLayer() => _player?.DebugDo(PlayerDebugAction.ResetLayer);
 
     internal (string Status, string Body) DebugLoadSubtitles(uint format, byte[] utf8, IReadOnlyList<(string Name, byte[] Data)> fonts)
     {

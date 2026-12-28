@@ -6,35 +6,8 @@ using System.Text.Json;
 
 namespace Bale.Core.Native;
 
-/// <summary>What the debug server reads of the player (player/debug.rs's <c>Text</c>).</summary>
-public enum PlayerDebugText : uint
-{
-    /// <summary>"true" or "false" for whether the pane of figures is drawn, and then its text.</summary>
-    Pane = 0,
-    /// <summary>The marks in use, the settings about them and the skip pill (counts and kinds only).</summary>
-    SkipMarkers = 1,
-    Playback = 2,
-    /// <summary>"true" or "false" for whether the error screen is drawn, and then its message.</summary>
-    Error = 3,
-    Delivery = 4,
-    Diagnostics = 5,
-    /// <summary>An HTTP status, and its body on the next line.</summary>
-    Failure = 6,
-    /// <summary>"not yet", "there" or "failed".</summary>
-    Comes = 7,
-    Captions = 8,
-    AudioTracks = 9,
-    StartBudget = 10,
-    SeekWatchdog = 11,
-    Buffering = 12,
-    HdrOutput = 13,
-    Subtitles = 14,
-    /// <summary>The title that the visit opened with, and on a line of its own the version of it: "auto" when nobody chose one.</summary>
-    Plays = 15,
-}
-
 /// <summary>What the debug server does with the drawn controls (player/debug_abi.rs's <c>bale_player_debug_do</c>).</summary>
-public enum PlayerDebugAction : uint { TogglePane = 0, ScrollPane = 1, VersionNotice = 2, QualityNotice = 3, ResetLayer = 4, ReadFigures = 5 }
+public enum PlayerDebugAction : uint { TogglePane = 0, ScrollPane = 1, ReadFigures = 5 }
 
 /// <summary>The formats of a subtitle file that the debug server sends.</summary>
 public enum PlayerDebugSubtitles : uint { Ass = 0, SubRip = 1, WebVtt = 2 }
@@ -51,12 +24,13 @@ public sealed unsafe partial class PlayerHost
         public nuint DataLength;
     }
 
-    /// <returns>Null: there is none now.</returns>
-    public string? DebugRead(PlayerDebugText what)
+    /// <summary>What the subtitles over the film count.</summary>
+    /// <returns>Null: they can't say now.</returns>
+    public string? DebugReadSubtitles()
     {
         byte* text = null;
         nuint length = 0;
-        if (bale_player_debug_read(Id, (uint)what, &text, &length) != 0 || text == null) return null;
+        if (bale_player_debug_read_subtitles(Id, &text, &length) != 0 || text == null) return null;
         try { return Encoding.UTF8.GetString(text, checked((int)length)); }
         finally { bale_ui_free(text, length); }
     }
@@ -149,7 +123,7 @@ public sealed unsafe partial class PlayerHost
     /// <summary>Takes all subtitles away.</summary>
     public int DebugClearSubtitles() => bale_player_debug_subtitles(Id, 0, null, 0, null, 0);
 
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_read(ulong player, uint what, byte** text, nuint* length);
+    [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_read_subtitles(ulong player, byte** text, nuint* length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_do(ulong player, uint action, double value);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_pane(ulong player, byte* json, nuint length);
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_player_debug_rows(ulong player, byte* json, nuint length);

@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 
 use super::*;
+use crate::debug_server;
 use crate::debug_server::answer::{BAD_REQUEST, CONFLICT, NOT_FOUND, OK};
 use crate::debug_server::history::History;
 use crate::debug_server::keys::Input;
@@ -8,6 +9,7 @@ use crate::debug_server::network_limits::NetworkLimits;
 use crate::debug_server::player_switches::PlayerSwitches;
 use crate::debug_server::playing::{Playing, Reads, Said};
 use crate::debug_server::screen::{self, Focus, Open, Place};
+use crate::debug_server::stage::Staged;
 
 const FILM: &str = "movie-1";
 const PAGE: u64 = 7;
@@ -273,6 +275,15 @@ impl Playing for Fake {
     }
 }
 
+impl Staged for Fake {
+    fn on_stage(
+        &self,
+        _: impl FnOnce(&mut dyn debug_server::stage::Stage) -> Answer + Send + 'static,
+    ) -> Answer {
+        panic!("going somewhere has a way of its own")
+    }
+}
+
 impl Around for Fake {
     fn log(&self, _: &str) {}
 
@@ -310,6 +321,18 @@ impl Around for Fake {
     fn packet_library(&self) -> String {
         String::new()
     }
+
+    fn connection(&self) -> Result<String, Answer> {
+        Ok(String::new())
+    }
+
+    fn check_connection(&self) {}
+
+    fn test_connection(&self) -> bool {
+        false
+    }
+
+    fn fail_next_call(&self, _: &str, _: bool) {}
 
     fn now_ms(&self) -> u64 {
         self.clock.get()

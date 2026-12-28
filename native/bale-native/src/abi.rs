@@ -77,7 +77,7 @@ mod debug_server_abi;
 mod film_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 122;
+const ABI_VERSION: u32 = 123;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -344,7 +344,7 @@ pub unsafe extern "C" fn bale_ui_open(
     handle: *mut u64,
 ) -> i32 {
     // SAFETY: the caller's promises, passed on.
-    unsafe {
+    let opened = unsafe {
         open_page(
             (compositor, container),
             (width, height, scale),
@@ -364,7 +364,9 @@ pub unsafe extern "C" fn bale_ui_open(
                 Ok(Kind::Home)
             },
         )
-    }
+    };
+    debug_server::stage::layer_opened("Home", opened);
+    opened
 }
 
 /// What a page's constructor gets.
@@ -956,42 +958,21 @@ fn focus_first_action(handle: u64) {
     }
 }
 
-/// Measurements as UTF-8 JSON, of the page if `handle` is an open one's. Give the text back to `bale_ui_free`.
-///
-/// # Safety
-/// `text` and `length` are writable.
+/// The measurements, of what is open in the pages' place too.
 #[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_stats(handle: u64, text: *mut *mut u8, length: *mut usize) -> i32 {
-    if text.is_null() || length.is_null() {
-        return E_POINTER;
-    }
-    guard("stats", || {
-        let json = stats(handle).to_string().into_bytes().into_boxed_slice();
-        // SAFETY: checked non-null; writable as the caller promises.
-        unsafe {
-            length.write(json.len());
-            text.write(Box::into_raw(json).cast());
-        }
-        OK
-    })
+fn stats_of_open() -> Value {
+    stats(open_page_handle().unwrap_or_default())
 }
 
-/// The open landing or grid page at rest as Trueline screen JSON (UTF-8), in epx from the screen's top left; give
-/// the text back to `bale_ui_free`. E_NOTIMPL for Home, S_FALSE and nothing written before the page is built.
-///
-/// # Safety
-/// `text` and `length` are writable.
 #[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_trueline(
-    handle: u64,
-    text: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    if text.is_null() || length.is_null() {
-        return E_POINTER;
-    }
+fn open_page_handle() -> Option<u64> {
+    STATE.with_borrow(|state| state.open.as_ref().map(|open| open.handle))
+}
+
+/// What is open in the pages' place, at rest, as Trueline screen JSON in epx from the screen's top left; or why it can't be had.
+#[cfg(feature = "debug-probes")]
+fn trueline_of_open() -> std::result::Result<String, String> {
+    let handle = open_page_handle().ok_or("no Rust page is open")?;
     let mut found = None;
     let hr = page(handle, "trueline", |open| {
         let done = match open.kind {
@@ -1039,22 +1020,15 @@ pub unsafe extern "C" fn bale_ui_trueline(
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
-    if hr < 0 {
-        return hr;
+    match found {
+        _ if hr == E_NOTIMPL => Err("this Rust page has no Trueline export (Home)".to_owned()),
+        _ if hr < 0 => Err(format!("trueline failed (0x{hr:08X})")),
+        Some(json) => Ok(json),
+        None => Err("the page is not built yet".to_owned()),
     }
-    let Some(json) = found else {
-        return S_FALSE;
-    };
-    let json = json.into_bytes().into_boxed_slice();
-    // SAFETY: checked non-null; writable as the caller promises.
-    unsafe {
-        length.write(json.len());
-        text.write(Box::into_raw(json).cast());
-    }
-    OK
 }
 
-/// Frees a text the DLL gave (`bale_app_menu_card`, `bale_ui_stats`, `bale_ui_trueline`). From any thread.
+/// Frees a text the DLL gave. From any thread.
 ///
 /// # Safety
 /// `text` and `length` are what one such call wrote, not freed yet, or `text` is null.

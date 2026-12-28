@@ -12,6 +12,8 @@ use ui::win::player::{self, PlayerView};
 use super::super::{E_HANDLE, Kind, OK, Place, bale_ui_resize, open_page};
 use super::controls::FaceWork;
 use super::{visit, with};
+#[cfg(feature = "debug-probes")]
+use crate::abi::debug_server;
 
 /// Opens the drawn layer in `container`, as `bale_ui_open` a page: only while the page is asked for it. Keys of the layer go
 /// to `bale_player_key_in_layer`; suspending, the accent and closing go through `handle`, as for every page.
@@ -62,6 +64,8 @@ pub unsafe extern "C" fn bale_player_open_layer(
     if opened == OK {
         layer.opened(number, (f64::from(width), f64::from(height)));
     }
+    #[cfg(feature = "debug-probes")]
+    debug_server::stage::layer_opened("Player", opened);
     opened
 }
 

@@ -46,27 +46,9 @@ public sealed class HostedPageWiringTests
             Assert.DoesNotContain(change, Page + Calls + Session);
     }
 
-    // ---- The debug server's made-up servers, accounts and profiles
-
     [Fact]
-    public void PreviewsAreForTheDebugServerOnly()
+    public void TheDebugScriptOpensThePreviews()
     {
-        var source = Read("Services/DebugServer.cs");
-        Assert.StartsWith("#if DEBUG_SERVER", source);
-        foreach (var route in new[] { "profiles/manage", "profile/create", "profile/edit", "profile/picture", "profile/pin" })
-            Assert.Contains($"case (\"POST\", \"/show/{route}\"):", source);
-        var show = source[source.IndexOf("        if (path is \"/show/profiles/manage\"", StringComparison.Ordinal)
-            ..source.IndexOf("return (\"200 OK\", \"connection preview opened;", StringComparison.Ordinal)];
-        InOrder(show, "\"/show/profile/create\" => WindowEvent.DebugPreview(\"new_profile\")", "\"/show/profile/edit\" => WindowEvent.DebugPreview(\"edit_profile\")",
-            "\"/show/profile/picture\" => WindowEvent.DebugPreview(\"profile_picture\")", "WindowEvent.DebugPreview(\"profiles\"",
-            "PagesWindow.Tell(");
-        foreach (var (path, sample) in new[]
-        {
-            ("/show/server", "Address"), ("/show/server/http-warning", "Consent"), ("/show/server/discovery", "Nearby"),
-            ("/show/login/expired", "Expired"), ("/show/login/password", "Password"), ("_", "Code"),
-        }) Assert.Contains((path == "_" ? "_" : $"\"{path}\"") + $" => WindowEvent.DebugSignInPreview(SignInSample.{sample}),", show);
-        Assert.DoesNotContain("Session.", show);
-        Assert.DoesNotContain("AppSettings.", show);
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         foreach (var route in new[] { "profiles manage", "profile create", "profile edit", "profile picture", "profile pin" })
             Assert.Contains($"\"{route}\") route={route.Replace(' ', '/')} ;;", script);

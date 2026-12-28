@@ -192,9 +192,13 @@ fn install(app: u64, host: &Host) -> windows_core::Result<Kind> {
 
 /// The debug server's `rust-pages?fail=on`: no page can be drawn until this is off again.
 #[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_fail_opens(is_on: i32) {
-    FAILS_OPENS.set(is_on != 0);
+pub fn set_fails_opens(is_on: bool) {
+    FAILS_OPENS.set(is_on);
+}
+
+#[cfg(feature = "debug-probes")]
+pub fn fails_opens() -> bool {
+    FAILS_OPENS.get()
 }
 
 #[cfg(feature = "debug-probes")]
@@ -241,25 +245,6 @@ fn draw_over_shell(app: u64, place: Option<OverShell>) -> windows_core::Result<(
     drawn.unwrap_or_else(|| Err(HRESULT(E_HANDLE).into()))
 }
 
-/// What the page shows and how, for the debug server's `where`; give the text back to `bale_ui_free`.
-///
-/// # Safety
-/// `description` and `length` are writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_describe(
-    app: u64,
-    description: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    unsafe {
-        give(description, length, || {
-            run::with(app, |page| page.description())
-        })
-    }
-}
-
 /// Writes what `make` gives as a text the host frees; S_FALSE when it gives nothing.
 ///
 /// # Safety
@@ -284,18 +269,4 @@ pub unsafe fn give<T: ToString>(
         }
         OK
     })
-}
-
-/// The next call of an app page with this name doesn't reach the server (the debug server's `fault app`): it gets no
-/// answer or, with `is_empty`, that of a server that has nothing to show, if the call knows one.
-///
-/// # Safety
-/// `name` points to `length` bytes.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_fail_next_call(name: *const u8, length: usize, is_empty: i32) {
-    // SAFETY: the caller's promise.
-    if let Some(name) = unsafe { text(name, length) } {
-        calls::fault::arm(name.to_owned(), is_empty != 0);
-    }
 }
