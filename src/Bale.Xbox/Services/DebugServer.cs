@@ -509,12 +509,10 @@ internal sealed partial class DebugServer
 
             case ("GET", "/layout"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /layout\n");
-                return ("200 OK", await OnUiAsync(DebugLayoutPreview.Describe));
+                return ("200 OK", $"layout: {NoXamlMenus}\n");
 
             case ("POST", "/layout"):
-                const string layoutUsage = "usage: POST /layout?margin=tvos|48&text=tvos|floor|default (any combination) or reset=1\n";
-                var layout = await OnUiAsync(() => DebugLayoutPreview.TrySet(query) ? DebugLayoutPreview.Describe() : layoutUsage);
-                return (layout == layoutUsage ? "400 Bad Request" : "200 OK", layout);
+                return ("200 OK", $"layout: {NoXamlMenus}\n");
 
             case ("GET", "/overlays"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
@@ -1314,6 +1312,7 @@ internal sealed partial class DebugServer
         }).Contains(condition.Value, StringComparison.OrdinalIgnoreCase));
     }
 
+    private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";
     private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
 
     private static string DescribePage()
@@ -1419,10 +1418,9 @@ internal sealed partial class DebugServer
 
     private static string? StatusKind(FrameworkElement element)
     {
-        // B.4 Loading replaced the platform rings: an active mark and the player's buffering bar.
+        // The player's waits; a page's are in its own description.
         if (element.Name == "BufferingScreen" || element.Name == "ScrubberBufferingSlot")
             return element.Visibility == Visibility.Visible ? "loading" : null;
-        if (element is BaleLoadingMark mark) return mark.IsActive && mark.Visibility == Visibility.Visible ? "loading" : null;
         var name = element.Name ?? string.Empty;
         if (name.Contains("Error", StringComparison.OrdinalIgnoreCase)) return "error";
         if (name.Contains("Empty", StringComparison.OrdinalIgnoreCase)) return "empty";
@@ -1478,7 +1476,7 @@ internal sealed partial class DebugServer
                 || Ancestors(element).Skip(1).Any(parent => statusRoots.GetValueOrDefault(parent) == kind)) continue;
             statusRoots[element] = kind;
             statuses.Add($"{kind}: {ElementName(element)} \"{EscapeText(DebugScreenText.Compact(TextOf(element, 4, visibleOnly: true)))}\""
-                + (element is BaleLoadingMark || element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
+                + (element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
         }
         builder.Append(statuses.Count == 0 ? "Status: none\n" : "Status:\n");
         foreach (var status in statuses.Take(12)) builder.Append("  ").Append(status).Append('\n');
@@ -1544,8 +1542,7 @@ internal sealed partial class DebugServer
 
         var chosen = matches[occurrence - 1].Control;
         var focused = chosen.Focus(FocusState.Keyboard);
-        // Rail.OnGettingFocus sends focus entering a rail from outside to its remembered item. goto is
-        // for setup, so focus again: now coming from inside the rail, the second request isn't redirected.
+        // Focus can be sent elsewhere on its way in. Asked again from there, it stays.
         var retried = !FocusIsWithin(chosen);
         if (retried) focused = chosen.Focus(FocusState.Keyboard);
         var redirected = !FocusIsWithin(chosen);

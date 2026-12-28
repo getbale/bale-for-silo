@@ -25,7 +25,6 @@ pub mod abi_playback_input;
 pub mod abi_playback_seek;
 pub mod abi_player;
 pub mod abi_progressive;
-pub mod abi_rail;
 pub mod abi_seek_watchdog;
 pub mod abi_start_budget;
 pub mod abi_stream;

@@ -1,31 +1,12 @@
-//! Picture-cache ABI. Callback paths are borrowed until the callback returns.
+//! The pictures' folder: the app opens it once, and the pages ask it for files.
 
 use crate::catalog::address::Address;
 use crate::pictures::Store;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 static STORE: OnceLock<Arc<Store>> = OnceLock::new();
-
-type Done = unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, usize);
-
-struct Callback {
-    done: Done,
-    context: usize,
-}
-
-impl Callback {
-    fn call(self, path: Option<&Path>, status: u16) {
-        let (bytes, len) = path
-            .and_then(Path::to_str)
-            .map_or((std::ptr::null(), usize::from(status)), |path| {
-                (path.as_ptr(), path.len())
-            });
-        // SAFETY: the caller keeps its context and callback alive until completion.
-        unsafe { (self.done)(self.context as *mut _, bytes, len) }
-    }
-}
 
 /// Opens or creates the cache folder. Returns zero on success.
 ///
@@ -44,66 +25,6 @@ pub unsafe extern "C" fn bale_core_pictures_open(folder: *const u8, len: usize) 
         };
         STORE.set(store).map_or(-1, |()| 0)
     })
-    .unwrap_or(-1)
-}
-
-/// Returns 1 for a synchronous hit, 0 for a queued callback, -404 or -410 for
-/// a remembered missing picture, or -1 for an unusable request.
-/// When a callback path is null, its length is the HTTP error status or zero.
-/// Paths are UTF-8 byte sequences without a terminating NUL.
-///
-/// # Safety
-/// Input lengths must describe valid readable buffers. The output buffer and length
-/// must be writable and disjoint from each other and the inputs. The callback and its
-/// context must remain valid until it returns, and the callback must not unwind.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_pictures_get(
-    url: *const u8,
-    url_len: usize,
-    identity: *const u8,
-    identity_len: usize,
-    done: Option<Done>,
-    context: *mut std::ffi::c_void,
-    path_out: *mut u8,
-    capacity: usize,
-    path_len: *mut usize,
-) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
-        if path_out.is_null() || path_len.is_null() || capacity == 0 {
-            return -1;
-        }
-        // SAFETY: the caller provides the writable length.
-        unsafe { path_len.write(0) };
-        // SAFETY: the caller supplies both readable buffers.
-        let (Some(url), Some(identity)) =
-            (unsafe { (input(url, url_len), input(identity, identity_len)) })
-        else {
-            return -1;
-        };
-        let (Some(store), Some(done)) = (STORE.get(), done) else {
-            return -1;
-        };
-        let callback = Callback {
-            done,
-            context: context as usize,
-        };
-        store.get(
-            url,
-            identity,
-            Box::new(move |path, status| callback.call(path, status)),
-            |path| {
-                let Some(path) = path.to_str().filter(|path| path.len() <= capacity) else {
-                    return false;
-                };
-                // SAFETY: both outputs are writable and disjoint, and the path fits.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(path.as_ptr(), path_out, path.len());
-                    path_len.write(path.len());
-                }
-                true
-            },
-        )
-    }))
     .unwrap_or(-1)
 }
 

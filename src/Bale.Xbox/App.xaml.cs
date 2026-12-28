@@ -39,21 +39,15 @@ public sealed partial class App : Application
         _ = DeviceIdentity.SoftwareVideoSupported; // Logs the console's software video decision once per launch.
         if (Window.Current.Content is null)
         {
-            Artwork.TrimInBackground();
+            PictureStore.Open();
             if (DeviceIdentity.IsXbox)
             {
                 // Draw edge to edge so artwork reaches the TV's edges; pages keep text inside the safe area themselves.
                 ApplicationView.GetForCurrentView().SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
             }
-            // After App.xaml loads and before the first page opens; accessing Resources in App() throws E_UNEXPECTED.
-            RailSlotTokens.Apply(() => Resources);
-#if DEBUG_SERVER
-            DebugLayoutPreview.ApplySaved(() => Resources);
-#endif
 
             var root = PagesWindow.Create();
             Window.Current.Content = root;
-            UiResidency.Attach(root);
             UiCollection.Start();
             Window.Current.VisibilityChanged += (_, args) => PagesWindow.OnVisible(args.Visible);
             root.PreviewKeyDown += OnPreviewKeyDown;

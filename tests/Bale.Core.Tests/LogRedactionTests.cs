@@ -80,9 +80,5 @@ public sealed class LogRedactionTests
         // Error, Info and Lines all write through Write or mask first.
         Assert.Equal(2, debug.Split("Write(\"").Length - 1);
         Assert.Contains("var masked = messages.Select(LogRedaction.MaskCredentials).ToList();", debug);
-        // Artwork logs a URL the redaction recognises, never a bare host.
-        var artwork = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Artwork.cs.txt"));
-        Assert.DoesNotContain("uri.Host}", artwork);
-        Assert.Single(artwork.Split("uri.GetLeftPart(UriPartial.Path)").Skip(1));
     }
 }

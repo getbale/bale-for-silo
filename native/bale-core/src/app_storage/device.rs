@@ -105,27 +105,3 @@ pub fn set_calendar_filter(stores: &Stores, filter: Option<&str>) -> Result<(), 
     let name = names::CALENDAR_FILTER.of("");
     stores.settings.keep_text(&name, filter)
 }
-
-/// Debug only (bale-debug.sh layout): the margin to compare with, from the next start on.
-#[cfg(feature = "debug-probes")]
-pub fn layout_margin(stores: &Stores) -> Result<Option<String>, StoreError> {
-    stores.settings.text(&names::DEBUG_LAYOUT_MARGIN.of(""))
-}
-
-#[cfg(feature = "debug-probes")]
-pub fn set_layout_margin(stores: &Stores, margin: Option<&str>) -> Result<(), StoreError> {
-    let name = names::DEBUG_LAYOUT_MARGIN.of("");
-    stores.settings.keep_text(&name, margin)
-}
-
-/// Debug only: the text sizes to compare with.
-#[cfg(feature = "debug-probes")]
-pub fn layout_text(stores: &Stores) -> Result<Option<String>, StoreError> {
-    stores.settings.text(&names::DEBUG_LAYOUT_TEXT.of(""))
-}
-
-#[cfg(feature = "debug-probes")]
-pub fn set_layout_text(stores: &Stores, text: Option<&str>) -> Result<(), StoreError> {
-    let name = names::DEBUG_LAYOUT_TEXT.of("");
-    stores.settings.keep_text(&name, text)
-}

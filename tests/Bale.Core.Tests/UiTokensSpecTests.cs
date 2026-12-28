@@ -430,20 +430,24 @@ public sealed class UiTokensSpecTests
         Assert.Empty(tokens.Intersect(NotInSpec.Keys));
 
         Match(spec, "tokens.badge_reference_width", CardOverlayMetrics.ReferenceWidth);
-        Match(spec, "pages.az_column.entry_count", AzColumnLayout.EntryCount);
-        Match(spec, "pages.az_column.tops",
-            Enumerable.Range(0, AzColumnLayout.EntryCount).Select(i => AzColumnLayout.Rows(t, i)[0].Top));
 
-        var row = EdgeFadeMask.ForRow(t, 0, t.Platform.Width);
-        var grid = EdgeFadeMask.ForGrid(t, 0, t.Platform.Height);
-        var aligned = EdgeFadeMask.ForGrid(t, 0, t.Platform.Height, alignedGrid: true);
-        MatchRamp(spec, "derived.fade.row.start", row.Start);
-        MatchRamp(spec, "derived.fade.row.end", row.End);
-        MatchRamp(spec, "derived.fade.grid.start", grid.Start);
-        MatchRamp(spec, "derived.fade.grid.end", grid.End);
-        Match(spec, "pages.grid.top_fade.top", aligned.Start!.Value.Clear);
-        Match(spec, "pages.grid.top_fade.bottom", aligned.Start!.Value.Opaque);
-        MatchRamp(spec, "derived.fade.grid.end", aligned.End);
+        // The A–Z column: 28 entries, stacked and centred in their band around the entry in focus.
+        const int entries = 28;
+        double LineHeight(int away) => Math.Abs(away) switch
+        {
+            0 => t.AzHighlightText.LineHeight, 1 => t.AzAdjacentText.LineHeight, 2 => t.AzNearText.LineHeight, _ => t.AzRestText.LineHeight,
+        };
+        Match(spec, "pages.az_column.entry_count", entries);
+        Match(spec, "pages.az_column.tops", Enumerable.Range(0, entries).Select(focus =>
+            t.Snap(t.AzColumnBand.Top + (t.AzColumnBand.Height - Enumerable.Range(0, entries).Sum(entry => LineHeight(entry - focus))) / 2)));
+
+        // Every edge fades from its safe line to the edge of the screen.
+        Match(spec, "derived.fade.row.start", new[] { t.SafeLeft, 0 });
+        Match(spec, "derived.fade.row.end", new[] { t.SafeRight, t.Platform.Width });
+        Match(spec, "derived.fade.grid.start", new[] { t.SafeTop, 0 });
+        Match(spec, "derived.fade.grid.end", new[] { t.SafeBottom, t.Platform.Height });
+        Match(spec, "pages.grid.top_fade.top", t.GridTopFade.Top);
+        Match(spec, "pages.grid.top_fade.bottom", t.GridTopFade.Bottom);
     }
 
     private static JsonDocument ReadSpec(string platform) =>
@@ -472,12 +476,6 @@ public sealed class UiTokensSpecTests
             .Distinct()
             .OrderBy(name => name, StringComparer.Ordinal);
         Assert.Equal(declared, accountedFor.OrderBy(name => name, StringComparer.Ordinal));
-    }
-
-    private static void MatchRamp(JsonElement spec, string path, EdgeRamp? ramp)
-    {
-        Assert.True(ramp.HasValue, path);
-        Match(spec, path, new[] { ramp.Value.Opaque, ramp.Value.Clear });
     }
 
     private static double[] Numbers(JsonElement value) =>

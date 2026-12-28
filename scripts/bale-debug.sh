@@ -113,8 +113,7 @@
 #   scripts/bale-debug.sh storage   what is stored on this device: each setting's name (or its pattern) with type and length, known or unknown to the app; vault entries per resource; files. Never a value
 #   scripts/bale-debug.sh player-backend [mediaplayer|engine]   next playback attempt's player: engine (default, as in release) = IMFMediaEngine with Bale's controls, MediaPlayer only if it cannot open the stream; mediaplayer = Windows MediaPlayer; memory only; no args = status
 #   scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]   next engine attempt's swap-chain format (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT): auto (default, follows output-depth policy) | force bgra | rgb10 | fp16; wins over output-depth; memory only; no args = status
-#   scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default]  options apply next launch
-#   scripts/bale-debug.sh layout reset         clear the bottom hint now and restore remaining defaults on next launch
+#   scripts/bale-debug.sh layout               says that nothing is left of the layout comparison: it went with XAML's pages
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
 #   scripts/bale-debug.sh artwork-loads [clear]       native picture-cache measurements for recent page loads

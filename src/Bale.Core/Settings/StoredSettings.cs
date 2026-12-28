@@ -45,21 +45,6 @@ public static class StoredSettings
         set => Write(new("calendar_filter"), value);
     }
 
-#if DEBUG_SERVER
-    /// <summary>The layout comparison's switches (bale-debug.sh layout), for the next start.</summary>
-    public static string? LayoutMargin
-    {
-        get => Text(new("layout_margin"));
-        set => Write(new("layout_margin"), value);
-    }
-
-    public static string? LayoutText
-    {
-        get => Text(new("layout_text"));
-        set => Write(new("layout_text"), value);
-    }
-#endif
-
     /// <summary>Null when the server was never asked, empty when it has no accent.</summary>
     /// <param name="server">Without a slash at its end.</param>
     public static string? ServerAccent(string server) => Text(OfServer("server_accent", server));

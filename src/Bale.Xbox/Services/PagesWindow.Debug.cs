@@ -195,7 +195,6 @@ internal static unsafe partial class PagesWindow
     private static void DebugNotePlayer(Page page, object? parameter)
     {
         var name = page.GetType().Name;
-        DebugUiMemory.State.Track(page, DebugUiObjectKind.Page);
         DebugArtworkLoads.Begin(name + "/New");
         var film = parameter is PlayerRequest player
             ? $"content={DebugNavigationHistory.Identity(player.Detail.ContentId)} file={DebugNavigationHistory.Identity(player.Selection.FileId ?? "auto")}"

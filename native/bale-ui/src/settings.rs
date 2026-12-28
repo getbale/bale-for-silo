@@ -553,4 +553,24 @@ mod tests {
             0.0
         );
     }
+
+    #[test]
+    fn a_scroll_keeps_the_whole_ring_in_the_opaque_part() {
+        let (viewport, max, depth) = (200.0, 320.0, 36.0);
+        for (preferred, top, bottom, expected) in [
+            (0.0, 2.0, 54.0, 0.0),
+            (16.0, 50.0, 102.0, 14.0),
+            (80.0, 222.0, 274.0, 110.0),
+            (320.0, 446.0, 498.0, 320.0),
+            (313.0, 446.0, 498.0, 320.0),
+            (160.0, 215.0, 267.0, 160.0),
+        ] {
+            let offset = focus_offset(preferred, (top, bottom), viewport, max, depth);
+            assert_eq!(offset, expected, "{preferred} {top}");
+            // An edge fades only while there is more beyond it.
+            assert!(top - offset >= if offset > 0.0 { depth } else { 0.0 });
+            assert!(offset + viewport - bottom >= if offset < max { depth } else { 0.0 });
+        }
+        assert_eq!(focus_offset(50.0, (0.0, 40.0), 200.0, 0.0, depth), 0.0);
+    }
 }

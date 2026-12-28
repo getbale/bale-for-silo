@@ -61,17 +61,17 @@ internal sealed partial class DebugServer
         // Xbox-only budget split (hevc-xbox GetExtendedMemoryInfo): general heap vs graphics partition.
         builder.Append("Xbox memory: ").Append(DebugXboxMemory.Describe()).Append('\n');
         builder.Append("Playback resources: ").Append(PlaybackResources.Describe()).Append('\n');
-        builder.Append("UI residency: ").Append(UiResidency.Describe()).Append('\n');
-        builder.Append("UI lifetime: ").Append(DebugUiMemory.State.Describe())
+        builder.Append("UI residency: ").Append(NoXamlMenus).Append('\n');
+        builder.Append("UI lifetime: ").Append(NoXamlMenus)
             .Append("; rav1g-prewarm=").Append(Rav1gPrewarm.Requested ? "requested" : "not-requested").Append('\n');
-        builder.Append("UI activity: ").Append(DebugUiMemory.State.DescribeActivity()).Append('\n');
+        builder.Append("UI activity: ").Append(NoXamlMenus).Append('\n');
         builder.Append("Reentry: ").Append(NoReentry).Append('\n');
         var ledger = DebugGpuMemory.Describe(out var videoBytes);
         var coreBytes = DebugRustMemory.CoreBytes();
         var gpuBytes = DebugRustMemory.GpuBytes();
         var ffmpegBytes = DebugRustMemory.FfmpegBytes();
         builder.Append(DebugMemorySplit.Describe(total, videoBytes, coreBytes, gpuBytes,
-            rav1g: null, managed: (ulong)Math.Max(0, info.TotalCommittedBytes), artwork: UiResidency.EstimatedArtworkBytes,
+            rav1g: null, managed: (ulong)Math.Max(0, info.TotalCommittedBytes), artwork: null,
             ffmpeg: ffmpegBytes)).Append('\n');
         builder.Append(DebugRustMemory.Describe(coreBytes, gpuBytes, rav1g: null)).Append('\n');
         builder.Append(ledger);

@@ -36,8 +36,6 @@ pub enum Deleted {
     Never,
     /// By its own setting, when that goes back to the default.
     AtDefault,
-    /// The debug command that wrote it.
-    ByDebugReset,
 }
 
 /// A name, or how the names of one kind of value are made: `start`, then `whose`, then `end`.
@@ -116,8 +114,6 @@ pub const REMEMBER_OFFER_ANSWERED: Name = Name::plain("ProfileRememberOfferAnswe
 pub const SDR_WHITE_NITS: Name = Name::plain("SdrWhiteNits");
 pub const HARDWARE_DECODING_MODE: Name = Name::plain("HardwareDecodingMode");
 pub const CALENDAR_FILTER: Name = Name::plain("calendar.filter");
-pub const DEBUG_LAYOUT_MARGIN: Name = Name::plain("debug.layout.margin");
-pub const DEBUG_LAYOUT_TEXT: Name = Name::plain("debug.layout.text");
 
 /// What a server says of itself, by its address. It stays after sign-out, for the sign-in page.
 pub const SERVER_NAME: Name = Name::of_each("ServerName.", "<server>");
@@ -165,14 +161,6 @@ pub const SETTINGS: &[Stored] = &[
         Deleted::AtDefault,
     ),
     stored(CALENDAR_FILTER, Kind::Text, Owner::Device),
-    deleted(
-        stored(DEBUG_LAYOUT_MARGIN, Kind::Text, Owner::Device),
-        Deleted::ByDebugReset,
-    ),
-    deleted(
-        stored(DEBUG_LAYOUT_TEXT, Kind::Text, Owner::Device),
-        Deleted::ByDebugReset,
-    ),
     stored(SERVER_NAME, Kind::Text, Owner::Server),
     // Removed when the server says that it has none any more.
     deleted(
@@ -227,6 +215,18 @@ pub const SETTINGS: &[Stored] = &[
     ),
     used(
         stored(Name::plain("AudioLanguage"), Kind::Text, Owner::Device),
+        Use::Retired,
+    ),
+    used(
+        stored(
+            Name::plain("debug.layout.margin"),
+            Kind::Text,
+            Owner::Device,
+        ),
+        Use::Retired,
+    ),
+    used(
+        stored(Name::plain("debug.layout.text"), Kind::Text, Owner::Device),
         Use::Retired,
     ),
     used(

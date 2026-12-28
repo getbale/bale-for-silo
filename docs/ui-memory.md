@@ -4,8 +4,9 @@
 > over them are in one window of Rust's (`native/bale-native/src/app_abi/window`): a page that nobody sees gives its pictures
 > back as it leaves the screen, and a covered shell too; none is kept drawn to make a return faster. What this document says of
 > PageFrame, ShellPage, Browse, Detail, `AmbientTint`, `DitheredGradient`, the `reentry` switches (with `shell-cache`),
-> `PlaybackMenus` and the timings of a return to Home or a Detail opening is how it was, kept for its measurements. `UiResidency`
-> still releases and restores what the player's page shows.
+> `PlaybackMenus`, `UiResidencyState`, `Artwork` and `UiShadow` and the timings of a return to Home or a Detail opening is how it
+> was, kept for its measurements. `UiResidency` only has .NET collect once when a film starts. What happens when Bale leaves the
+> screen is `native/bale-app/src/coming_back.rs`'s; the page on screen keeps its pictures then, and the driver's caches go.
 
 **UI off screen → release decoded artwork; visible again → restore from disk, visible art first.**
 This applies to EnteredBackground/Suspending and to pages underneath PlayerPage. During playback, heavy
