@@ -8,17 +8,17 @@ namespace Bale.Xbox.Services;
 /// `bale-debug.sh speed [check|test]`: what is known of the connection, a check, or Test speed. All of it is Rust's
 /// (native/bale-native/src/app_abi/window/connection.rs).
 /// </summary>
-internal static unsafe class DebugConnectionSpeed
+internal static class DebugConnectionSpeed
 {
     private const string Library = "bale_native.dll";
 
     [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_test_connection(int isTest);
-    [DllImport(Library, ExactSpelling = true)] private static extern int bale_app_window_describe_connection(byte** text, nuint* length);
-    [DllImport(Library, ExactSpelling = true)] private static extern void bale_ui_free(byte* text, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern unsafe int bale_app_window_describe_connection(byte** text, nuint* length);
+    [DllImport(Library, ExactSpelling = true)] private static extern unsafe void bale_ui_free(byte* text, nuint length);
 
     internal static Task<string> DescribeAsync() => DebugServer.OnUiAsync(Describe);
 
-    private static string Describe()
+    private static unsafe string Describe()
     {
         byte* text = null;
         nuint length = 0;

@@ -1171,7 +1171,7 @@ internal sealed partial class DebugServer
             builder.Append($"  Graph mix: error: {DebugScreenText.Compact(ex.Message, 500)}\n");
         }
         // Auto's audio track and the player's claims go by it (native/bale-core/src/title_choice/auto_audio.rs).
-        builder.Append("  Bale decodes: ").Append(string.Join(", ", ConsoleEvidence.Default.AudioDecodeCodecs)).Append("; passthrough=unclaimed\n");
+        builder.Append("  Bale decodes: ").Append(string.Join(", ", Bale.Core.Playback.ConsoleEvidence.Default.AudioDecodeCodecs)).Append("; passthrough=unclaimed\n");
         builder.Append("  Decoder enumeration and graph mix do not prove encoded passthrough or output-channel limits.\n");
     }
 }
