@@ -9,7 +9,7 @@ pub const SDR_WHITES: [i32; 7] = [100, 80, 120, 150, 200, 250, 300];
 
 const HARDWARE_ON: &str = "on";
 /// Shown as "4K Only".
-const HARDWARE_ABOVE_1080P: &str = "above_1080p";
+pub const HARDWARE_ABOVE_1080P: &str = "above_1080p";
 
 /// The id this installation tells servers. The first start makes it.
 pub fn device_id(stores: &Stores) -> Result<String, StoreError> {

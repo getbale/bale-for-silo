@@ -1,6 +1,8 @@
 //! Ported from `ConsoleToneMapPolicy`: the original-file executor's bounded HDR-to-SDR promise,
 //! never a sink-HDR claim.
 
+use serde::Serialize;
+
 use crate::dotnet::{eq_ignore_case, is_blank, trim_lower};
 use crate::formatting;
 use crate::models::{DeviceCapabilities, FileVersion, HdrCapabilities, PlaybackPlan};
@@ -13,6 +15,41 @@ pub(crate) const MANAGED_DYNAMIC_RANGE_REASON: &str = "client_managed_dynamic_ra
 
 pub fn has_hdr_output(hdr: &HdrCapabilities) -> bool {
     hdr.hdr10 || hdr.hdr10_plus || hdr.hlg || !hdr.dolby_vision_profiles.is_empty()
+}
+
+/// What bale_gpu.dll's tone-map stage can do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct StageAbilities {
+    /// It is there, in the version whose functions the wrapper calls. Without it the others are false.
+    pub is_available: bool,
+    /// It writes 10-bit SDR.
+    pub p010: bool,
+    /// It scales down to a smaller output.
+    pub downscale: bool,
+    /// It scales SDR down without mapping it, 8-bit sources too.
+    pub sdr_downscale: bool,
+    /// Its 8-bit output is dithered, so that an 8-bit SDR display can have it without bands (engine_output.rs).
+    pub dithered_nv12: bool,
+}
+
+impl StageAbilities {
+    /// `formats`: what `bale_tonemap_output_formats` answers, or 0 from a library that doesn't have it
+    /// (native/bale-gpu/src/tonemap/types.rs, `BALE_TONEMAP_OUTPUT_*`).
+    pub fn of(is_available: bool, formats: u32) -> Self {
+        const P010: u32 = 2;
+        const DOWNSCALE: u32 = 4;
+        const INPUT_NV12: u32 = 8;
+        const SDR709: u32 = 16;
+        const NV12_DITHERED: u32 = 32;
+        let has = |bits: u32| is_available && formats & bits == bits;
+        Self {
+            is_available,
+            p010: has(P010),
+            downscale: has(DOWNSCALE),
+            sdr_downscale: has(DOWNSCALE | INPUT_NV12 | SDR709),
+            dithered_nv12: has(NV12_DITHERED),
+        }
+    }
 }
 
 /// bale.29 adds HLG eligibility; earlier stages only promised PQ. Keep the whole production claim

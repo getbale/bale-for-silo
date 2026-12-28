@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+mod report;
+#[cfg(any(test, feature = "debug-probes"))]
+pub use report::step_name;
+pub use report::{Profile, ProfileError, Report, guid_text};
+
 // D3D11_DECODER_PROFILE_* from the Windows SDK's d3d11.h, as Guid.ToString() writes them. The C#
 // Guid constants must match (BaleCoreNativeTests checks ProfileName against each).
 const H264: &str = "1b81be68-a0c7-11d3-b984-00c04f2e73c5";
@@ -72,6 +77,23 @@ impl Limits {
         ]
         .iter()
         .all(Option::is_none)
+    }
+
+    /// For the log.
+    fn line(&self) -> String {
+        let height = |size: Option<DecodeSize>| {
+            size.map_or("none".to_owned(), |size| format!("{}p", size.height))
+        };
+        format!(
+            "decode probe: h264={} hevc={}/{} vp9={}/{} vc1={} mpeg2={}",
+            height(self.h264),
+            height(self.hevc_main),
+            height(self.hevc_main10),
+            height(self.vp9_profile0),
+            height(self.vp9_profile2),
+            height(self.vc1),
+            height(self.mpeg2)
+        )
     }
 }
 
