@@ -149,7 +149,9 @@ impl PlayerFlow {
     /// Where the reader begins, and how much of the film it needs there. Only a resume may open beside its place.
     pub(super) fn film_start(&self, place: f64) -> FilmStart {
         let resumes = self.resumes_at(place);
+        let play = self.attempt.as_ref().and_then(|a| a.play.as_ref());
         FilmStart {
+            play: play.map_or(0, |play| play.number),
             place,
             needed_to: if resumes {
                 place + RESUMES_WITHIN

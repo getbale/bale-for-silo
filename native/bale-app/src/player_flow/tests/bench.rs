@@ -281,8 +281,8 @@ impl Bench {
             Question::FreeMemory
             | Question::Summary(_)
             | Question::EnableHdr
-            | Question::MatchDisplay => Answer::Is(true),
-            Question::Claims => Answer::Claims {
+            | Question::MatchDisplay(_) => Answer::Is(true),
+            Question::Claims(_) => Answer::Claims {
                 file: "42".to_owned(),
                 without_server: Some(Box::new(plans::asked())),
             },
@@ -553,7 +553,7 @@ fn kind_of_question(question: &Question) -> &'static str {
         Question::Settled => "settled",
         Question::FreeMemory => "memory",
         Question::PrepareStart(_) => "prepare",
-        Question::Claims => "claims",
+        Question::Claims(_) => "claims",
         Question::Probe(_) => "probe",
         Question::Start(_) => "start",
         Question::NewPlan { .. } => "plan",
@@ -566,7 +566,7 @@ fn kind_of_question(question: &Question) -> &'static str {
         Question::SaveTrack(_) => "save",
         Question::ReadAppearance => "look",
         Question::EnableHdr => "hdr",
-        Question::MatchDisplay => "match",
+        Question::MatchDisplay(_) => "match",
         Question::RestoreDisplay => "restore",
     }
 }

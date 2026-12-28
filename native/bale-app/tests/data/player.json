@@ -35,7 +35,8 @@
     { "ask": "picture_there", "film": 7, "format": 24 },
     { "ask": "observe_frames", "film": 7, "observer": 4096 },
     { "ask": "note_seek", "film": 7, "runs": true },
-    { "ask": "smoothness", "begins": "player: smoothness summary", "ends": "Playback time: 1.0 s for 1.0 s of media", "frame_rate": 24.0 }
+    { "ask": "smoothness", "begins": "player: smoothness summary", "ends": "Playback time: 1.0 s for 1.0 s of media", "frame_rate": 24.0 },
+    { "ask": "figures", "rows": [["Player", "IMFMediaEngine"], ["CPU", null]], "film": 7, "reader": "ffmpeg", "has_opened": true, "has_started": false, "has_source": true, "frame_rate": 24.0, "av1": { "switch": "rav1g", "is_software": true, "is_rav1g": true, "library": null, "gpu_engine": true, "verdict": "ok", "was_withdrawn": false } }
   ],
   "answers": ["done", { "is": true }, { "is": false }, { "failed": -2147467259 }],
   "opening": { "clock": { "pattern": "HH:mm", "separator": ":", "am": "AM", "pm": "PM" } },
@@ -49,6 +50,6 @@
     "overrides": { "open_at": "exact", "rav1g": [["bale_rav1g_perf", "1"]], "stage_output": [0, 0], "output_depth": "source" },
     "tuning": { "keeps_dolby_open": false, "frame_log": true, "decoder": "default", "tone_map": "default", "color_info": "default", "older_reader": 4 },
     "ignores_limits": true,
-    "wants_packets": true
+    "packets": { "functions": 4096, "detail": "version 1 ready" }
   }
 }

@@ -10,7 +10,7 @@ pub fn words_of(question: &Question) -> String {
         Question::Settled => "settled".into(),
         Question::FreeMemory => "memory".into(),
         Question::PrepareStart(_) => "prepare".into(),
-        Question::Claims => "claims".into(),
+        Question::Claims(_) => "claims".into(),
         Question::Probe(_) => "probe".into(),
         Question::Start(start) => match start.place {
             Some(place) => format!("start {place}"),
@@ -34,7 +34,7 @@ pub fn words_of(question: &Question) -> String {
         Question::SaveTrack(_) => "save".into(),
         Question::ReadAppearance => "look".into(),
         Question::EnableHdr => "hdr".into(),
-        Question::MatchDisplay => "match".into(),
+        Question::MatchDisplay(_) => "match".into(),
         Question::RestoreDisplay => "restore".into(),
     }
 }

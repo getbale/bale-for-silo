@@ -2,9 +2,10 @@
 
 use bale_core::evidence::debug::ClaimSwitches;
 use bale_core::film_opening::Overrides;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::player_flow::debug::Switches;
+use crate::player_stats::debug_rows::DebugRow;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -24,7 +25,17 @@ pub struct Settings {
     /// `network-limits off`
     pub ignores_limits: bool,
     /// `packet-source on`
-    pub wants_packets: bool,
+    pub packets: Option<Packets>,
+}
+
+/// The library that can read a playlist in Bale's place.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Packets {
+    /// Where its functions are. 0: it can't be used.
+    pub functions: u64,
+    /// Why, for the log.
+    pub detail: String,
 }
 
 /// What a film is told beside the [`Overrides`] that went into its opening.
@@ -68,4 +79,37 @@ impl Settings {
         overrides.output_depth = now.output_depth;
         overrides.engine_target.clone_from(&now.engine_target);
     }
+}
+
+/// The statistics as far as the player knows them, and what the page needs for the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Figures<'a> {
+    pub rows: &'a [DebugRow],
+    /// 0: none is mounted.
+    pub film: u64,
+    /// `ffmpeg`, or whose reader plays it: `hls` or `native`.
+    pub reader: &'static str,
+    pub has_opened: bool,
+    pub has_started: bool,
+    /// Its streams are known.
+    pub has_source: bool,
+    pub frame_rate: Option<f64>,
+    pub av1: Av1<'a>,
+}
+
+/// How the film's AV1 is decoded, if it is AV1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Av1<'a> {
+    /// The decoder that the debug server's switch names.
+    pub switch: &'a str,
+    /// The processor or rav1g decodes the film, and it is AV1.
+    pub is_software: bool,
+    pub is_rav1g: bool,
+    /// Why there is no rav1g here.
+    pub library: Option<&'a str>,
+    /// None: nobody knows yet whether the graphics processor decodes it.
+    pub gpu_engine: Option<bool>,
+    pub verdict: Option<&'a str>,
+    /// A film before this one had to go on without rav1g.
+    pub was_withdrawn: bool,
 }

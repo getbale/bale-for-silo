@@ -264,8 +264,9 @@ impl Start {
         let request = &flows.request;
         let stored = flows.title.playback_position_seconds;
         self.place = timeline::start_place(request.place, stored, request.keeps_place);
+        let request = request.clone();
         self.step = StartStep::Claimed;
-        Next::Wait(Wait::answer(flows.ask(turn, Question::Claims)))
+        Next::Wait(Wait::answer(flows.ask(turn, Question::Claims(request))))
     }
 
     fn ask(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>, input: Input) -> Next {
@@ -413,7 +414,8 @@ impl Flow for StartDebugFile {
         match self.step {
             DebugStep::Begin => {
                 self.step = DebugStep::Claimed;
-                Next::Wait(Wait::answer(flows.ask(turn, Question::Claims)))
+                let request = flows.request.clone();
+                Next::Wait(Wait::answer(flows.ask(turn, Question::Claims(request))))
             }
             DebugStep::Claimed => match no_failure(input) {
                 Ok(_) if flows.is_attempt_over() => Next::DONE,

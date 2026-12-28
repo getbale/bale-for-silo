@@ -15,6 +15,7 @@ use super::reanchoring::RemountRefusedRange;
 use super::recovering::{Failed, Recover};
 use super::world::{Opens, SubtitleAnswer, SubtitleCall};
 use super::{PlayerFlow, Turn, timeline};
+use crate::player_host::DisplayWish;
 
 /// Decoders of the films before are gone by then, or won't be: a close that hangs must not keep the player.
 pub const CLOSE_TIME: i64 = 5_000;
@@ -148,6 +149,7 @@ impl OpenFilm {
         let versions = flows.title.versions();
         let is_mapped = requires_tone_map(&play.plan, !play.asked.has_hdr_output, versions, true);
         let needs_hdr = !is_mapped && requires_hdr10(&play.plan);
+        let wish = DisplayWish::of(&play.plan);
         let switches = flows.debug.switches;
         if switches.pretends_hdr {
             turn.world.order(Order::LogPretendedHdr);
@@ -159,7 +161,7 @@ impl OpenFilm {
             Step::DisplayReady
         };
         let question = match (needs_hdr, switches.matches_frame_rate) {
-            (_, true) => Question::MatchDisplay,
+            (_, true) => Question::MatchDisplay(wish),
             (true, false) => Question::EnableHdr,
             (false, false) => Question::RestoreDisplay,
         };

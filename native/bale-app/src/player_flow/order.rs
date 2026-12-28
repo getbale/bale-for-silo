@@ -10,6 +10,7 @@ use super::errors::Trouble;
 use super::films::{FilmNews, FilmStart};
 use super::request::PlayRequest;
 use crate::player_face::request::{NextPlay, Request};
+use crate::player_host::DisplayWish;
 
 /// Names an order whose answer is waited for. 0 is none.
 pub type Number = u64;
@@ -141,7 +142,7 @@ pub enum Question {
     /// The viewer's journal and what else a start needs.
     PrepareStart(Option<Number>),
     /// What the console can play, and which file that makes it.
-    Claims,
+    Claims(PlayRequest),
     /// What a file is that no server knows. Its reader is open.
     Probe(u64),
     Start(StartQuestion),
@@ -168,7 +169,7 @@ pub enum Question {
     /// HDMI switches to HDR10 for this film.
     EnableHdr,
     /// A debug build has HDMI go by the film's frame rate too.
-    MatchDisplay,
+    MatchDisplay(DisplayWish),
     RestoreDisplay,
 }
 

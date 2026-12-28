@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
 
-use super::debug::Settings;
+use super::debug::{Av1, Figures, Settings};
 use super::*;
+use crate::player_stats::debug_rows::DebugRow;
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("../../tests/data/player.json")).unwrap()
@@ -71,6 +72,27 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
             ends: "Playback time: 1.0 s for 1.0 s of media",
             frame_rate: Some(24.0),
         },
+        Ask::Figures(Figures {
+            rows: &[
+                DebugRow("Player", Some("IMFMediaEngine".to_owned())),
+                DebugRow("CPU", None),
+            ],
+            film: 7,
+            reader: "ffmpeg",
+            has_opened: true,
+            has_started: false,
+            has_source: true,
+            frame_rate: Some(24.0),
+            av1: Av1 {
+                switch: "rav1g",
+                is_software: true,
+                is_rav1g: true,
+                library: None,
+                gpu_engine: Some(true),
+                verdict: Some("ok"),
+                was_withdrawn: false,
+            },
+        }),
     ];
     assert_eq!(json!(asks.to_vec()), samples()["asks"]);
 }
@@ -132,7 +154,8 @@ fn the_debug_servers_switches_reach_the_flows() {
     assert_eq!(switches.seek_watchdog_ms, 15_000);
     assert_eq!(switches.opens_near, Some(false));
     assert!(switches.pretends_hdr && switches.matches_frame_rate);
-    assert!(!settings.is_ffmpeg_on() && settings.forces_ffmpeg && settings.wants_packets);
+    assert!(!settings.is_ffmpeg_on() && settings.forces_ffmpeg);
+    assert_eq!(settings.packets.unwrap().functions, 4096);
     assert_eq!(settings.delivery.as_deref(), Some("hls"));
     assert_eq!(settings.tuning.older_reader, Some(4));
 }

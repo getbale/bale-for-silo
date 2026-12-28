@@ -2,11 +2,14 @@
 
 use bale_core::film_order::Failure;
 
+use super::order::Number;
 use crate::player_face::facts::Media;
 
 /// Where a film's reader begins, and how far into the film it is needed at once. Player seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FilmStart {
+    /// The play whose plan names the file. 0: a debug file's.
+    pub play: Number,
     pub place: f64,
     pub needed_to: f64,
 }

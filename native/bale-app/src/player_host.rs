@@ -130,6 +130,9 @@ pub enum Ask<'a> {
         ends: &'a str,
         frame_rate: Option<f64>,
     },
+    /// The statistics were read: the page completes the rows, and shows them if its pane is up (`bale_player_debug_pane`).
+    #[cfg(any(test, feature = "debug-probes"))]
+    Figures(debug::Figures<'a>),
 }
 
 /// What the display is to be switched to.

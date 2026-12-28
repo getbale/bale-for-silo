@@ -9,7 +9,7 @@ use crate::dotnet::{char_to_upper_invariant, double, is_blank, non_empty, option
 const PAGE_SIZE: usize = 9;
 
 /// Bale's `PlaybackStats` record. The smoothness texts arrive finished.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct StatsArgs {
     pub backend_display_name: Option<String>,
     pub backend_route: Option<String>,

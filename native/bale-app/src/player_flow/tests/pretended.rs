@@ -270,12 +270,12 @@ impl Pretended {
                 self.questions.insert(number, wanted.clone());
                 assert!(!self.has_ended, "a plan after the end");
             }
-            Question::EnableHdr | Question::MatchDisplay => {
+            Question::EnableHdr | Question::MatchDisplay(_) => {
                 assert!(!self.has_ended, "HDMI after the end");
                 self.leases.is_hdmi_switched = true;
             }
             Question::RestoreDisplay => self.leases.is_hdmi_switched = false,
-            Question::Start(_) | Question::PrepareStart(_) | Question::Claims => {
+            Question::Start(_) | Question::PrepareStart(_) | Question::Claims(_) => {
                 assert!(!self.has_ended, "a start after the end");
             }
             _ => {}

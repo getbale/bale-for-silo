@@ -31,6 +31,7 @@ mod start_screen;
 #[cfg(test)]
 mod tests;
 mod texts;
+pub use texts::headline;
 mod tracks;
 mod up_next;
 

@@ -100,7 +100,8 @@ impl PlayerFlow {
         ])
     }
 
-    fn moment(&mut self, turn: &Turn<'_>) -> Moment {
+    /// The film's clock, as the subtitles go by it.
+    pub fn moment(&mut self, turn: &Turn<'_>) -> Moment {
         let media = self.attempt.as_ref().and_then(|a| a.media.as_ref());
         let timeline_offset = media.map_or(0.0, |media| media.timeline.offset);
         let current = media.filter(|media| !media.has_failed && self.is_current(media.number));

@@ -5,12 +5,13 @@ use std::sync::Arc;
 use super::bench::{Bench, Says};
 use super::plans::{self, Delivery, Offer};
 use crate::player_face::request::Request;
-use crate::player_flow::PlayerFlow;
 use crate::player_flow::debug::{Command, DebugFile, DebugRoute};
+use crate::player_flow::described::Comes;
 use crate::player_flow::errors::Trouble;
 use crate::player_flow::films::FilmNews;
 use crate::player_flow::order::{Answer, Event};
 use crate::player_flow::request::PlayRequest;
+use crate::player_flow::{PlayerFlow, Turn};
 
 /// `bale-debug.sh play-url`, at this second.
 fn file(place: Option<f64>) -> Bench {
@@ -161,6 +162,45 @@ fn the_debug_server_can_break_the_film() {
         "film 2 open",
     ]);
     assert!(bench.did("reply 200 OK"));
+}
+
+#[test]
+fn the_debug_server_can_stop_the_player_where_it_is() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.debug(Command::Stop);
+    bench.assert_order(&["player: stop", "ask stop", "reply 200 OK"]);
+    bench.assert_never("LeaveWindow");
+}
+
+#[test]
+fn the_debug_server_reads_how_the_film_does() {
+    let mut bench = Bench::default();
+    let read = |bench: &mut Bench| {
+        let turn = Turn {
+            ms: bench.ms,
+            is_offline: false,
+            world: &mut bench.world,
+        };
+        bench.flow.describe_playback(&turn)
+    };
+    assert_eq!(bench.flow.comes(), Comes::NotYet);
+    assert_eq!(
+        read(&mut bench),
+        "state=loading delivery=none source=0s duration=unknowns spinner=hidden"
+    );
+
+    let mut bench = Bench::playing(Delivery::Original);
+    assert_eq!(bench.flow.comes(), Comes::IsThere);
+    assert_eq!(bench.flow.delivery(), Some("original_http"));
+    let playing = read(&mut bench);
+    assert!(
+        playing.starts_with("state=playing delivery=original_http source="),
+        "{playing}"
+    );
+    bench.send(Event::Back);
+    assert_eq!(bench.flow.comes(), Comes::NotYet);
+    // Its attempt is gone, and the last delivery is still known.
+    assert_eq!(bench.flow.delivery(), Some("original_http"));
 }
 
 #[test]

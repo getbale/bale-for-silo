@@ -26,8 +26,8 @@ pub struct PlayRequest {
 impl PlayRequest {
     pub fn new(launch: Launch) -> Self {
         Self {
-            place: launch.starts_over.then_some(0.0),
             launch,
+            place: None,
             keeps_place: false,
             starts_paused: false,
             head_start: None,

@@ -11,6 +11,7 @@ use bale_core::{seek_watchdog, start_budget};
 use super::adoption::check_playable;
 use super::error_screen::ShowError;
 use super::errors::Trouble;
+use super::leaving::AfterEnd;
 use super::order::{Answer, FilmOrder, Number, Order, Question};
 use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
 use super::playback_control::Control;
@@ -66,6 +67,8 @@ pub enum Command {
     Fail,
     /// The buffering controller hears a wait that isn't there.
     Stall(i64),
+    /// The visit ends as with Back, but the player stays on screen.
+    Stop,
 }
 
 /// A file that plays without a server.
@@ -156,6 +159,7 @@ impl PlayerFlow {
             Command::PickCaptions(channel) => self.debug_pick_captions(turn, number, channel),
             Command::Fail => self.debug_fail(turn, number),
             Command::Stall(ms) => self.debug_stall(turn, number, ms),
+            Command::Stop => self.end_visit(turn, Some(AfterEnd::Reply(number))),
         }
     }
 

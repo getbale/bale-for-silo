@@ -12,6 +12,8 @@ mod beside;
 mod closing;
 mod controls;
 pub mod debug;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod described;
 mod ending;
 mod error_screen;
 pub mod errors;
