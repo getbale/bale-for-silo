@@ -1,8 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 7 and, of step 9, 9a and the first half of 9b are done; 7e has yet to be tried on
-the Xbox. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every
-port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 7 and, of step 9, 9a and the first half of 9b are done. When a step is done, its
+row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -89,7 +88,7 @@ moves last, in one step, and everything it talks to moves before it. Each part s
 | 7b (done 2026-12-27) | Subtitles, closed captions, picture subtitles | the most independent group; its drawing is Rust already |
 | 7c (done 2026-12-27) | What the viewer sees and presses: controls, options, pills, Up Next, notices, start screen | 78 names are shared inside this group, so it moves as a whole; a key needs its answer at once, so it is a direct call |
 | 7d (done 2026-12-28) | Opening and closing the film: FFmpegInteropX, the engine, the swap chain, media controls, memory | opening and closing belong together (nine steps in a fixed order, partly off the UI thread); the test app of step 0 has the frame. HDMI's HDR switch stays C# as long as it can, since our TV can't prove it |
-| 7e (code done 2026-12-28) | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
+| 7e (done 2026-12-28) | The flows that take the lock, as one state in `bale-app`, tested with a film and a server that are pretended | then nothing of the player is left in C# but its place in the page |
 
 7d began with what goes instead of moving (owner, 2026-12-27): `MediaPlayer` as the way out when the engine refuses a film, and the
 debug tools `present-engine`, `idle-test`, `player-backend` and `frame-delivery`. `frame-log` stays: the rav1g project reads its lines.
@@ -259,10 +258,18 @@ version runs). About one start in seven still gets its bar 0.4 s later: an answe
 others, on a connection that was open. Asking on every connection twice beforehand didn't rule it out, so it was left out again. The app has
 1,100 lines of C# less.
 
-Part 7e is meant to change nothing that a viewer sees. Who may do what when in the player is one state in Rust, without a lock, tested on
-Linux with a pretended film and server; the page in C# keeps its elements, the keys, HDMI's switch and .NET's memory. New is what happens
-when the player's own code fails: the film closes and the viewer is back on the page before, where the app used to end. Not tried on the
-Xbox yet. The app has 10,400 lines of C# less.
+Part 7e (0.2.9032.448) changes nothing that a viewer sees. Who may do what when in the player is one state in Rust, without a lock, tested
+on Linux with a pretended film and server; the page in C# keeps its elements, the keys, HDMI's switch and .NET's memory. New is what happens
+when the player's own code fails: the film closes and the viewer is back on the page before, where the app used to end. On the Xbox no film
+started at first: the mark "a step is under way" was lost as soon as something happened during a step, so the page's first answer came into the
+middle of the step that had asked. Linux's tests couldn't see it; the mark is one shared, tested type now (`busy.rs`), for the window too.
+After that, 14 kinds of films log what they logged before, line by line. Tried as well: skips in a row, near the end and with a change of
+sound between them (direct, remux, HLS), subtitles chosen with a skip during the load, a film that fails twice and its Retry, the quality
+lowered and restored, an outage of 20 s, a remux paused for 72 s, a skip that never lands, an episode into the next, Back at ten moments of a
+start and during Up Next, leaving Bale during a start, a film, the error and the next episode, another account after a film. Readings: an H.264
+film opens after 787 ms (median of nine; 816 before), an AV1 film after 745 ms; four films without a missed frame or a stall; the tour 148 →
+565 → 159 MiB (150 → 585 → 173 on 0.2.9032.428); after twelve films the app still gets as much memory as after six. Not tried: HDR output,
+Dolby Vision and a receiver. The app has 10,400 lines of C# less.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
