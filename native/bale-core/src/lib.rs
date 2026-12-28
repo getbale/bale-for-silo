@@ -82,9 +82,9 @@ pub mod http_redirect;
 pub mod http_request;
 mod http_tcp;
 pub mod iec61937;
+pub mod known_artwork;
 // Only Windows browses the network; elsewhere nothing but the tests uses it.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub mod known_artwork;
 pub mod lan_search;
 pub mod landing_calls;
 pub mod language;

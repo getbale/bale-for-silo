@@ -51,7 +51,7 @@ impl KnownArtwork {
             Remembered::TitleArt.keep(stores, key, text)
         });
         let is_new = read.episode_images != before.episode_images;
-        let images = Some(read.episode_images).filter(|_| is_new).and_then(name);
+        let images = is_new.then_some(read.episode_images).and_then(name);
         let images = images.map(|text| Remembered::EpisodeImages.keep(stores, key, text));
         title_art.unwrap_or(Ok(())).and(images.unwrap_or(Ok(())))
     }

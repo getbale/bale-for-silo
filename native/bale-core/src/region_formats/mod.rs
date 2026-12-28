@@ -114,7 +114,7 @@ impl Locale {
 
     fn find(languages: &dyn Languages, name: &str, region: Option<&str>) -> Self {
         let is_name = !name.is_empty() && !eq_ignore_case(Some(name), "und");
-        let name = Some(name).filter(|_| is_name);
+        let name = is_name.then_some(name);
         let name = name.and_then(|name| languages.canonical(name));
         let name = name.unwrap_or_default();
         let is_own = !name.is_empty() && region == Some(&name);
