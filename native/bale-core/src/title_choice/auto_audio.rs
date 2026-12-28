@@ -32,6 +32,17 @@ struct PassthroughEntry {
     channel_counts: Vec<i64>,
 }
 
+impl AudioCapabilities {
+    /// What Bale decodes. Nothing is passed on undecoded: no receiver was ever asked. The server adapts a track that a debug
+    /// build doesn't decode.
+    pub fn of_bale() -> Self {
+        Self {
+            decode_codecs: crate::evidence::baseline().audio_decode_codecs(),
+            passthrough: None,
+        }
+    }
+}
+
 /// A track with its place in the file.
 type Placed<'a> = (usize, &'a AudioTrack);
 

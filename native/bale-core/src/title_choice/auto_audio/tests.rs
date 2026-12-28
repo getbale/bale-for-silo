@@ -246,3 +246,11 @@ fn the_consoles_own_decoders_keep_the_best_track() {
 fn decodes_all(codecs: &Value) -> Value {
     json!({ "decode_codecs": codecs, "passthrough": null })
 }
+
+#[test]
+fn bale_decodes_what_it_claims_and_passes_nothing_on() {
+    let bale = AudioCapabilities::of_bale();
+    let decodes = |codec: &str| bale.decode_codecs.iter().any(|known| known == codec);
+    assert!(decodes("aac") && decodes("eac3") && decodes("truehd"));
+    assert_eq!(bale.passthrough, None);
+}

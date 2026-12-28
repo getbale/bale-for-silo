@@ -16,6 +16,7 @@ const EXCEPTION: i32 = hresult(0x8013_1500);
 const INVALID_DATA: i32 = hresult(0x8013_1501);
 const OUT_OF_RANGE: i32 = hresult(0x8013_1502);
 const INVALID_OPERATION: i32 = hresult(0x8013_1509);
+const INVALID_ARGUMENT: i32 = hresult(0x8007_0057);
 const CANCELLED: i32 = hresult(0x8013_153B);
 const INPUT_OUTPUT: i32 = hresult(0x8013_1620);
 
@@ -98,6 +99,14 @@ impl Trouble {
         Self {
             reason: Some(reason),
             ..Self::new("InvalidOperationException", INVALID_OPERATION)
+        }
+    }
+
+    /// Something that was picked isn't there any more.
+    pub fn gone(reason: &'static str) -> Self {
+        Self {
+            reason: Some(reason),
+            ..Self::new("ArgumentException", INVALID_ARGUMENT)
         }
     }
 

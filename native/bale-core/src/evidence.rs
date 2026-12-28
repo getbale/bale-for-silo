@@ -35,7 +35,7 @@ pub struct VideoDecodeClaim {
     hardware: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct NativeEmbeddedSubtitles {
     container: &'static str,
     codecs: &'static [&'static str],
@@ -44,7 +44,7 @@ pub struct NativeEmbeddedSubtitles {
     font_attachments: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Subtitles {
     native_embedded: Vec<NativeEmbeddedSubtitles>,
     embedded_text: bool,
@@ -57,7 +57,7 @@ pub struct Subtitles {
 
 /// `DeviceCapabilities`, every field written: System.Text.Json's generated code sets an init-only property missing from the
 /// JSON to null rather than to its C# initializer.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct DeviceClaims {
     containers: Vec<&'static str>,
     video_codecs: Vec<&'static str>,
@@ -85,6 +85,13 @@ pub struct DeviceClaims {
     hls_supported: bool,
     /// HLS through the Rust HLS reader and FFmpeg: packages carry the original's codecs but AV1.
     hls_ffmpeg_supported: bool,
+}
+
+impl DeviceClaims {
+    pub fn audio_decode_codecs(&self) -> Vec<String> {
+        let codecs = self.audio_decode_codecs.iter();
+        codecs.map(|&codec| codec.to_owned()).collect()
+    }
 }
 
 /// MP4 and MKV (Windows reads both) plus every container only FFmpeg's demuxer opens.
