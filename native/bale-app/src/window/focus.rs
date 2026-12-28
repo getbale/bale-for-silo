@@ -95,6 +95,13 @@ impl Focus {
         self.is_over_shell = false;
     }
 
+    /// A page has just been drawn, also in the place of one that couldn't be: it has heard nothing so far.
+    pub fn page_opened(&mut self) {
+        if self.told == Some(Holder::Page) {
+            self.told = None;
+        }
+    }
+
     pub fn open_layer(&mut self) {
         self.is_layer_open = true;
     }
@@ -150,6 +157,19 @@ mod tests {
         focus.settle();
         focus.page_goes();
         assert_eq!(focus.settle(), Moved::default(), "the bar keeps it");
+    }
+
+    #[test]
+    fn a_page_that_opens_again_hears_that_it_has_the_focus() {
+        let mut focus = on_page();
+        focus.page_opened();
+        assert!(focus.take(Holder::Page));
+        assert_eq!(focus.settle(), moved(None, Some(Holder::Page)));
+        // Beside the bar, which has it, nothing changes.
+        focus.take(Holder::Bar);
+        focus.settle();
+        focus.page_opened();
+        assert_eq!(focus.settle(), Moved::default());
     }
 
     #[test]

@@ -195,6 +195,7 @@ fn open_page(app: u64) {
         }
     });
     ground::show();
+    focus::page_opened(app, handle);
     if !is_failed {
         happen(Event::Opened { page: app });
     }
