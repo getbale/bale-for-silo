@@ -17,6 +17,7 @@ from xml.etree import ElementTree as Xml
 
 import check_package
 import fetch_parts
+import gpu_exports
 import make_layout
 import pins
 from check_package import Kind, Package, Refused
@@ -206,19 +207,46 @@ class Contents(PackageTest):
         # It has no factory: the program gets it from a MediaSourceConfig.
         self.assertNotIn("FFmpegInteropX.VideoConfig", asked_for)
 
-    def test_libraries(self) -> None:
+    def libraries(self) -> dict[str, bytes]:
+        """Those of a good release package."""
         plain = library(["VCRUNTIME140_APP.dll", "api-ms-win-crt-heap-l1-1-0.dll"], [])
-        files = dict.fromkeys(("bale.exe", "bale_gpu.dll", "FFmpegInteropX.dll", *check_package.FFMPEG), plain)
+        files = dict.fromkeys(("bale.exe", "FFmpegInteropX.dll", *check_package.FFMPEG), plain)
+        files["bale_gpu.dll"] = library([], gpu_exports.GPU_EXPORTS)
         files["rav1g.dll"] = library(["d3d12.dll"], list(pins.RAV1G_EXPORTS))
-        check_package.check_libraries(self.package(files))
-        desktop = files | {"avutil-61.dll": library(["VCRUNTIME140.dll"], [])}
-        self.assert_fails("avutil-61.dll imports the desktop", check_package.check_libraries, self.package(desktop))
-        short = files | {"rav1g.dll": library([], list(pins.RAV1G_EXPORTS[1:]))}
-        self.assert_fails("exports: rav1g_abi_version", check_package.check_libraries, self.package(short))
-        broken = files | {"bale_gpu.dll": b"MZ"}
-        self.assert_fails("bale_gpu.dll:", check_package.check_libraries, self.package(broken))
-        no_runtime = files | {"AppxManifest.xml": manifest(change=('"Microsoft.VCLibs.140.00"', '"Other"'))}
-        self.assert_fails("must declare Microsoft.VCLibs", check_package.check_libraries, self.package(no_runtime))
+        return files
+
+    def test_libraries(self) -> None:
+        def assert_refused(message: str, changes: dict[str, bytes]) -> None:
+            package = self.package(self.libraries() | changes)
+            self.assert_fails(message, check_package.check_libraries, package, RELEASE)
+
+        check_package.check_libraries(self.package(self.libraries()), RELEASE)
+        desktop = library(["VCRUNTIME140.dll"], [])
+        assert_refused("avutil-61.dll imports the desktop", {"avutil-61.dll": desktop})
+        short = library([], list(pins.RAV1G_EXPORTS[1:]))
+        assert_refused("exports: rav1g_abi_version", {"rav1g.dll": short})
+        assert_refused("bale_gpu.dll:", {"bale_gpu.dll": b"MZ"})
+        no_runtime = manifest(change=('"Microsoft.VCLibs.140.00"', '"Other"'))
+        assert_refused("must declare Microsoft.VCLibs", {"AppxManifest.xml": no_runtime})
+
+    def test_exports_of_bale_gpu(self) -> None:
+        every, debug = gpu_exports.GPU_EXPORTS, gpu_exports.GPU_DEBUG_EXPORTS
+        removed = gpu_exports.GPU_REMOVED_EXPORTS[0]
+
+        def check(exports: list[str], kind: Kind) -> None:
+            files = self.libraries() | {"bale_gpu.dll": library([], exports)}
+            check_package.check_libraries(self.package(files), kind)
+
+        check([*every, *debug], DEBUG)
+        for exports, kind, message in (
+            (every[1:], RELEASE, f"production bale_gpu.dll is missing exports: {every[0]}"),
+            ([*every, debug[0]], RELEASE, f"production bale_gpu.dll must not export: {debug[0]}"),
+            ([*every, removed], STORE, f"production bale_gpu.dll must not export: {removed}"),
+            ([*every, *debug[1:]], DEBUG, f"debug-server bale_gpu.dll is missing exports: {debug[0]}"),
+            ([*every, *debug, removed], DEBUG, f"debug-server bale_gpu.dll must not export: {removed}"),
+        ):
+            with self.subTest(message=message):
+                self.assert_fails(message, check, exports, kind)
 
     def test_dav1d(self) -> None:
         for content, is_right in ((b"\x001.5.5\0", True), (b"\x001.5.5-3-gabc\0", True), (b"\x001.5.50\0", False)):

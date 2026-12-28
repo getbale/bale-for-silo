@@ -1,55 +1,9 @@
 //! Where menus open and how many rows they show: the UI spec's own numbers, and its generator's
 //! (docs/ui/ui-layout-overlays.py).
 
-use std::path::PathBuf;
-
-use serde_json::Value;
-
 use super::*;
-use crate::layout_tokens::{LayoutPlatform, compute, dialog_button_width};
-
-/// The spec's platforms. Bale runs on the first; the others show that the rules don't lean on its numbers.
-const PLATFORMS: [(&str, LayoutPlatform); 3] = [
-    ("xbox", LayoutPlatform::XBOX),
-    ("tvos", full_hd(80.0, 60.0, 1.0)),
-    ("roku", full_hd(96.0, 54.0, 3.0)),
-];
-
-const fn full_hd(safe_side: f64, safe_top: f64, step: f64) -> LayoutPlatform {
-    LayoutPlatform {
-        width: 1920.0,
-        height: 1080.0,
-        safe_side,
-        safe_top,
-        step,
-    }
-}
-
-fn tokens_of(platform: &str) -> LayoutTokensTable {
-    let (_, platform) = PLATFORMS
-        .iter()
-        .find(|(name, _)| *name == platform)
-        .unwrap();
-    compute(*platform).unwrap()
-}
-
-/// The spec as its generator resolved it for a platform.
-fn spec(platform: &str) -> Value {
-    let file = format!("../../docs/ui/tokens/ui-tokens.{platform}.json");
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file);
-    let text = std::fs::read(&path).unwrap_or_else(|error| {
-        panic!("{error}: the UI spec is a submodule (git submodule update --init)")
-    });
-    serde_json::from_slice(&text).unwrap()
-}
-
-fn number(value: &Value) -> f64 {
-    value.as_f64().unwrap()
-}
-
-fn numbers(value: &Value) -> Vec<f64> {
-    value.as_array().unwrap().iter().map(number).collect()
-}
+use crate::layout_tokens::test_spec::{PLATFORMS, number, numbers, spec, tokens_of};
+use crate::layout_tokens::{compute, dialog_button_width};
 
 /// One height per row: two lines where it has details.
 fn rows(tokens: &LayoutTokensTable, details: &[bool]) -> Vec<f64> {
@@ -103,6 +57,22 @@ fn a_cards_menu_is_where_the_spec_has_it() {
                 );
             }
             assert_eq!(expected["is_capped"], place.is_capped, "{name} {example}");
+        }
+    }
+}
+
+/// A capped list ends with half of the row it cuts.
+#[test]
+fn a_cut_row_shows_as_much_as_the_spec_has_it() {
+    for (name, platform) in PLATFORMS {
+        let tokens = compute(platform).unwrap();
+        let menu = &spec(name)["pages"]["menu"];
+        for (row_height, member) in [
+            (tokens.menu_row_height, "one_line_hint"),
+            (tokens.menu_detail_row_height, "two_line_hint"),
+        ] {
+            let hint = menu_hint(row_height, platform.step);
+            assert_eq!(hint, number(&menu[member]), "{name} {member}");
         }
     }
 }

@@ -315,6 +315,8 @@ pub fn overlay_for_card(
 }
 
 #[cfg(test)]
+mod accent_tests;
+#[cfg(test)]
 mod menu_tests;
 
 #[cfg(test)]

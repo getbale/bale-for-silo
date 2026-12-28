@@ -59,6 +59,9 @@ What `build.sh` does, step by step:
 `check_package.py` looks for texts of the debug code: all of them must be in a debug package, and none in a release one. When such
 a text changes, it says so.
 
+`package/gpu_exports.py` lists what `bale_gpu.dll` must export in every build, in a debug one alone, and no longer. A new export goes
+into one of the lists: a test of native/bale-gpu compares them with the sources.
+
 The scripts' own tests need no network and no Windows headers:
 
     uv run --no-project python -m unittest discover -s native/bale-xbox/package

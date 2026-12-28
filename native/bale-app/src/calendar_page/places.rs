@@ -119,6 +119,7 @@ pub fn widths(scale: f32) -> Widths {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_spec::{Tokens, number_between, spec_file};
 
     #[test]
     fn the_header_and_the_day_match_the_approved_mock() {
@@ -140,6 +141,33 @@ mod tests {
         let frame = look.metrics.layout(ui::calendar::PickerLevel::Days);
         assert_eq!(frame.width, 292.0);
         assert_eq!((look.left, look.top), (header().line.0, 71.0 + 28.0 + 8.0));
+    }
+
+    #[test]
+    fn the_picker_looks_as_the_specs_tokens_say() {
+        let tokens = Tokens::xbox();
+        let look = picker();
+        let frame = look.metrics.layout(ui::calendar::PickerLevel::Days);
+        assert_eq!(frame.width, tokens.number("/pages/calendar/picker_width"));
+        assert_eq!(look.radius, tokens.number("/tokens/radius/panel"));
+        assert_eq!(look.scrim, tokens.number("/colors/scrim/menu/alpha"));
+        let origin = tokens.number("/colors/calendar/picker_origin_alpha");
+        assert_eq!(look.origin_opacity, origin);
+        let shadow = Shade {
+            color: tokens.argb("/colors/shadow/color"),
+            opacity: tokens.number("/colors/shadow/alpha"),
+            blur: tokens.number("/tokens/shadow/blur"),
+            y: tokens.number("/tokens/shadow/offset_y"),
+        };
+        assert_eq!(look.shadow, shadow);
+    }
+
+    /// ui-pages.md B.2 item 6, "Card art".
+    #[test]
+    fn a_logos_picture_is_asked_for_in_the_width_the_spec_gives_it() {
+        let pages = spec_file("ui-pages.md");
+        let share = number_between(&pages, "The logo box (3, 4) is ", " % of the card's width");
+        assert_eq!(LOGO_WIDTH as f32, share / 100.0);
     }
 
     #[test]

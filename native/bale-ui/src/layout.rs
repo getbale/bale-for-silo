@@ -489,6 +489,9 @@ pub struct Shade {
 }
 
 #[cfg(test)]
+mod spec_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn swatch_ink_follows_the_swatch_itself() {

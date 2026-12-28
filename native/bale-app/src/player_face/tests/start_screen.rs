@@ -9,7 +9,8 @@ use ui::overlay::Piece;
 use super::visit::*;
 use crate::player_face::calls::{Answer, Call};
 use crate::player_face::facts::Facts;
-use crate::player_face::{Opened, PlayerFace};
+use crate::player_face::{Opened, PlayerFace, pieces};
+use crate::test_spec::{Tokens, number_between, spec_file};
 
 /// The film is on its way.
 fn starting(opened: Opened) -> Visit {
@@ -227,6 +228,34 @@ fn a_wait_runs_in_the_bars_place_while_the_controls_are_up() {
     assert!(is_on_timeline(&visit));
     visit.tap(PAD_MENU);
     assert!(is_on_timeline(&visit));
+}
+
+/// ui-layout-loading.py `use_player()`: a bar on the bottom safe line, and a shade that starts a way above it.
+#[test]
+fn a_waits_bar_and_shade_are_where_the_spec_has_them() {
+    let tokens = Tokens::xbox();
+    let unit = tokens.number("/unit");
+    let look = pieces::WaitBar {
+        is_on_timeline: false,
+        animates: true,
+    };
+    let canvas = ["/platform/canvas/0", "/platform/canvas/1"].map(|path| tokens.number(path));
+    let size = (canvas[0].into(), canvas[1].into());
+    let [
+        Piece::BufferShade(shade),
+        Piece::LoadingBar { rect: bar, .. },
+    ] = &pieces::wait_bar(look, size)[..]
+    else {
+        panic!("a shade and a bar");
+    };
+    let script = spec_file("ui-layout-loading.py");
+    let thickness = number_between(&script, "bar_y = C.B - ", "*u") * unit;
+    let bar_top = tokens.number("/derived/safe_bottom") - thickness;
+    let left = tokens.number("/derived/content_left");
+    let width = tokens.number("/derived/content_width");
+    assert_eq!(*bar, [left, bar_top, width, thickness]);
+    let top = bar_top - number_between(&script, "top:{bar_y - ", "*u}px") * unit;
+    assert_eq!(*shade, [0.0, top, canvas[0], canvas[1] - top]);
 }
 
 #[test]
