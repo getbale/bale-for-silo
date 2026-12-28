@@ -2,12 +2,11 @@
 //! of its own. The host says what the system knows of the network and when a film is there, and its player goes by what is known
 //! here. Settings shows it.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use bale_app::host::{Connection, Request, Told};
 use bale_app::navigation::target::Target;
 use bale_app::window::host::{Ask, LocalDay};
-use bale_core::abi_api::ApiSession;
 use bale_core::connection_speed::{App, ConnectionSpeed, Known, Network, Whose, Why};
 use ui::log;
 use ui::win::UiThread;
@@ -201,7 +200,7 @@ pub fn debug(is_test: bool) -> bool {
         ui.post(|| _ = guarded("the connection", || check(Why::Debug)));
         return true;
     }
-    let (found, finds) = std::sync::mpsc::channel::<(Arc<ApiSession>, Network)>();
+    let (found, finds) = std::sync::mpsc::channel();
     ui.post(move || {
         let find = || session::open().map(|session| (session, network()));
         if let Some(Some(all)) = guarded("the connection", find) {
