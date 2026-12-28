@@ -1,7 +1,7 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 7 and, of step 9, 9a and 9b are done; the first part of 8 and 9c are being
-built. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 7, the first part of 8 and, of step 9, 9a and 9b are done; 9c runs on the Xbox,
+its last checks wait for the second part of 8. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -103,7 +103,7 @@ the C# app still runs, so that the switch itself is small.
 | 9a (done 2026-12-28) | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
 | 9b (done 2026-12-28) | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test. Second half, after 7e: the settings that the player shares (audio language, buffering quality, the Xbox's caption style) | each of them goes from Rust to C# and often back to Rust today |
 | 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
-| 9d | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
+| 9d (its package done 2026-12-28) | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
 
 C# that only serves XAML (elements, focus helpers, Narrator's stand-ins, the memory collection around a film) isn't ported: it goes.
 
@@ -284,6 +284,14 @@ XAML, are gone, `where` names what lies over the page, and a window that is busy
 one refusal. Pages, dialogs and the player were made to fail and showed their messages. Bale left for Edge and brought back answers again.
 An outage of 20 s in a film passed without a stall. Found on the way: a search field lost the focus's name when its results came, which
 Narrator would have noticed in the Rust program; fixed, with a test. The app has 3,600 lines of C# less.
+
+The Rust program (9c, test package 0.1.10.1, 2026-12-28) starts, shows every page and plays films on the Xbox without .NET and XAML in the
+package. Tried with a controller: typing on the on-screen keyboard, one step for each press of Back, "Leave Bale?", the menus, a tone mapped
+HDR film with the controls, the shelf and skipping, the next episode by itself, a film that fails (the server's version, then the error and
+Retry), leaving for another app during a film and coming back to its title page. The controls go away while a film is paused; the C# app
+does the same. It uses 62 to 97 MiB on Home. Its package is built from the repository alone, with its own checks, and every test that only
+.NET had is in Rust. Still to do, once the second part of 8 is in: films by address (subtitles, HDR, captions against the C# app's
+pictures), the TV's refresh rate, Narrator, speed and long runs, the release package.
 
 A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
 window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
