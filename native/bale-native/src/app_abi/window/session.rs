@@ -18,7 +18,7 @@ use bale_core::sign_in::{self, SignIn};
 use ui::log;
 use ui::win::UiThread;
 
-use super::{answer, ask, connection, guarded, happen, keys, run, way, with};
+use super::{answer, ask, connection, guarded, happen, keys, run, this_xbox, way, with};
 use crate::abi::app_abi::{calls, create, tell};
 
 pub struct Session;
@@ -52,12 +52,12 @@ pub fn viewer() -> Option<Viewer> {
     })
 }
 
-/// What a server gets to know of this Xbox, which only the host can find out.
+/// What a server gets to know of this Xbox.
 pub fn device() -> SignInDevice {
     if let Some(device) = with(|window| window.device.clone()).flatten() {
         return device;
     }
-    let device: Option<SignInDevice> = answer(&Ask::Device);
+    let device = this_xbox::sign_in_device();
     with(|window| window.device.clone_from(&device));
     device.unwrap_or_default()
 }

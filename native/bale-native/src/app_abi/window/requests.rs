@@ -7,7 +7,7 @@ use bale_app::navigation::{Event, Navigation};
 use bale_app::session_calls::{self, From};
 use bale_app::window::host::{Ask, is_for_reading};
 
-use super::{ask, connection, guarded, happen, screens, session, way};
+use super::{ask, connection, guarded, happen, screens, session, this_xbox, way};
 use crate::abi::app_abi::run;
 
 /// A page has asked for this, as it was drawn as `handle`. Its visit may be over by now.
@@ -43,7 +43,9 @@ fn carry_out(app: u64, handle: u64, request: Arc<Request>) {
     let viewer = session::viewer();
     let is_current = way(|way| way.visit(app, viewer.as_ref()).is_current);
     let is_current = is_current.unwrap_or_default();
-    if connection::does(app, is_current, &request) {
+    if connection::does(app, is_current, &request)
+        || this_xbox::does(app, is_on_screen, is_current, &request)
+    {
         return;
     }
     ask(&Ask::Request {

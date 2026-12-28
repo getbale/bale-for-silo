@@ -128,7 +128,7 @@ pub struct SignIn {
 }
 
 /// This Xbox, as a server gets to know it.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct SignInDevice {
     /// Whoever approves its code sees these two.
     pub name: String,
@@ -157,7 +157,8 @@ pub struct Playback {
     pub audio: AudioCapabilities,
     /// What is known of the viewer's setting, empty for no preference; None: it was never read.
     pub audio_language: Option<String>,
-    /// None: the display isn't known, and Auto takes the server's order.
+    /// None: the display isn't known, and Auto takes the server's order. Not from the host, like the next two.
+    #[serde(skip)]
     pub display: Option<DisplayMatch>,
     /// The episode that a series' page goes on with, when the viewer comes from the player.
     #[serde(skip)]
@@ -290,7 +291,8 @@ pub enum Told {
         time: String,
         day: Option<String>,
     },
-    /// The connected display is known now, or is another one ([`Playback::display`]).
+    /// The connected display is known now, or is another one ([`Playback::display`]). Not from the host.
+    #[serde(skip_deserializing)]
     Display {
         display: Option<DisplayMatch>,
     },
@@ -921,7 +923,6 @@ mod tests {
         assert_eq!(attach.tomorrow, Some(1_798_326_000));
         let playback = attach.playback.unwrap();
         assert_eq!(playback.audio_language.as_deref(), Some("de"));
-        assert!(playback.display.is_some());
         let clock = [
             time.clock.pattern,
             time.clock.separator,
@@ -931,9 +932,7 @@ mod tests {
         assert_eq!(clock, ["h:mm tt", ":", "AM", "PM"]);
 
         let xbox = attach.on_this_xbox.unwrap();
-        assert_eq!(xbox.app_version, "0.2.1");
         assert!(xbox.opens_last_profile && xbox.uses_xbox_captions);
-        assert_eq!(xbox.hardware_decoding, DecodingMode::Above1080p);
         assert_eq!(xbox.sdr_white_nits, 150);
         let captions = CaptionStyle {
             font_color: Some("#ffff00".into()),
@@ -956,8 +955,6 @@ mod tests {
                 day: Some(day),
             }),
             Ok(Told::Day { day: None, .. }),
-            Ok(Told::Display { display: Some(_) }),
-            Ok(Told::Display { display: None }),
             Ok(Told::Link { opened: true }),
             Ok(Told::PickFile { file }),
             Ok(Told::Play { start: Some(12.5) }),

@@ -1,7 +1,8 @@
 //! The one window that everything of Bale is in, but for the player. It has the way between the pages
 //! ([`bale_app::navigation`]), and carries out what that says: `screens.rs` opens and closes the pages, `stage.rs` has their
 //! places, `fades.rs` leads from one to the next, `focus.rs` and `keys.rs` say whose the focus and the keys are, and
-//! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale, and `connection.rs` about the connection to the server. What it can't do itself it asks the host for ([`Ask`]).
+//! `ground.rs` draws what is behind the pages. `coming_back.rs` is about leaving Bale, `connection.rs` about the connection to the server, and
+//! `this_xbox.rs` about the console. What it can't do itself it asks the host for ([`Ask`]).
 //!
 //! Everything here is on the UI thread. The host may call back while it is asked something: nothing of the window is borrowed
 //! then, and what happens meanwhile waits until the step at hand is done.
@@ -17,6 +18,7 @@ mod requests;
 mod screens;
 mod session;
 mod stage;
+mod this_xbox;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -42,6 +44,7 @@ use super::run;
 
 pub use self::focus::{layer_closes, layer_opens};
 pub use self::requests::asked;
+pub use self::this_xbox::tell_display;
 
 /// Asks the host for something, as [`Ask`]'s JSON.
 pub type Asks = extern "C" fn(json: *const u8, length: usize);

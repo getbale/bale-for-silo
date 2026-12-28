@@ -18,6 +18,7 @@ use ui::log;
 use super::{ask, connection, fades, ground, guarded, happen, with};
 use crate::abi::app_abi::{calls, overlays, tell};
 use crate::abi::{bale_ui_resume, bale_ui_suspend};
+use crate::console;
 
 thread_local! {
     /// Beside the window: the system speaks before there is one, too.
@@ -65,7 +66,11 @@ fn carry_out(step: Step) {
         Step::ReleaseIdle { why } => _ = ask(&Ask::ReleaseIdle { why }),
         Step::Left { leave } => _ = ask(&Ask::Left { leave }),
         Step::ReadConnection => connection::check(Why::Foreground),
-        Step::ReadAudioOutput => _ = ask(&Ask::ReadAudioOutput),
+        Step::ReadAudioOutput => {
+            if let Some(console) = console::here() {
+                console.read_sound_output();
+            }
+        }
         Step::PlayerGoesBack => _ = ask(&Ask::PlayerGoesBack),
     }
 }
