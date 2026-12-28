@@ -167,8 +167,8 @@ impl EngineClock {
         None
     }
 
-    /// The engine's current time in seconds and whether it is playing, as EngineBackend maps the engine to
-    /// MediaPlaybackState.Playing: not paused, seeking, ended or waiting for data (ready state below
+    /// The engine's current time in seconds and whether it is playing, as film_order/watch.rs has it of
+    /// the player's film: not paused, seeking, ended or waiting for data (ready state below
     /// HAVE_FUTURE_DATA). None while empty or with a time that is not finite.
     pub(crate) fn read(&self) -> Option<(f64, bool)> {
         let slot = self.0.lock().ok()?;

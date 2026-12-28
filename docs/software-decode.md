@@ -11,7 +11,7 @@ Answer first:
 
 - **Bale over-claimed until 2026-11-24 (fixed, see "Now" below).** From 2026-11-17 the claims carried an unbounded
   software `video_decode` entry for every FFmpeg codec, H.264/HEVC/VP9 included, and the route sends what the
-  console's hardware decoder can't take to software. But `FfmpegSource.Configuration` refused a software route for a
+  console's hardware decoder can't take to software. But the player refused a software route for a
   hardware codec ("The video codec cannot use the local fallback"). So every such file (4K H.264, H.264 High 10 ...)
   was planned direct, failed its first open, and only the failure replan (which withdraws every software entry) had
   the server transcode it. HEVC RExt, VP9 profile 1/3 and 8-bit H.264 4:2:2/4:4:4 could fail outright: the
@@ -87,7 +87,7 @@ bitrate bound, `software_video_decode_v1` on.
 
 silo-server applies codec, profile (literal; a file without a recorded profile never matches), bit depth, size and the
 absolute frame rate to them. **The player decides each mount itself** (`route::decide` → `software_fallback`, read by
-`FfmpegSource`): a hardware codec's software route decodes in FFmpeg software only when
+`film_opening`): a hardware codec's software route decodes in FFmpeg software only when
 
 1. a software entry the attempt claims now (its start request, after any replan) admits the delivered file's catalog
    version (`software_decode::fallback_admits` over `formatting::decodes`, Bale's mirror of the server's matching: codec,
@@ -97,7 +97,7 @@ absolute frame rate to them. **The player decides each mount itself** (`route::d
 3. no Dolby Vision base layer is involved, and (phase B, below) a stage the route needs takes software frames; until
    phase B no console stage could be involved at all, since the stage read d3d11va textures only.
 
-Otherwise `FfmpegSource` refuses as before and the replan withdraws the codec (fix 2). The player's check is what keeps
+Otherwise the opening refuses as before and the replan withdraws the codec (fix 2). The player's check is what keeps
 the envelope: Bale's hardware entries name no profiles and the server skips profiles on platform-attested hardware
 entries, so it plans HEVC RExt 8/10-bit, VP9 profile 1/3 and 8-bit H.264 4:2:2 direct at any size and rate the hardware
 entry allows (4K, 60 fps). **Display matching** (`match_display`) counts a version only where the console plays it: a
@@ -136,10 +136,10 @@ the guard rejects them). bale.81 converts every software frame that is not 8-bit
 3. After a declined downscale the player remounts the same plan once without it (as for hardware); a software route
    above 1080p is then refused at open, before any decoder exists, so the replan withdraws the codec.
 
-**FfmpegSource** keeps FFmpeg software forced on a software route with a stage (Automatic could pick d3d11va), sends
-`bale_tonemap` and the output size/depth/white keys as for d3d11va, and logs `player: software fallback codec=h264
+**The film's settings** (`film_opening/settings.rs`) keep FFmpeg software forced on a software route with a stage (Automatic could pick d3d11va), send
+`bale_tonemap` and the output size/depth/white keys as for d3d11va, and log `player: software fallback codec=h264
 3840x2160 (past the hardware decoder; console downscale)` (or `; console tone map`). The decoder check
-(`ValidateVideoDecoders`) and `FfmpegVideoOutputGuard` expect the software decoder's stream on those routes ("The
+(`film_streams/decoders.rs`) and the output guard (`video_output_guard.rs`) expect the software decoder's stream on those routes ("The
 software stage requires FFmpeg software decoding."). The stats/engine route words say `ffmpeg software + console
 downscale` / `software + console tone map`.
 
@@ -207,7 +207,7 @@ depth, profile or bitrate) for every FFmpeg codec but AV1 (owner, 2026-11-17, "a
 plus `software_video_decode_v1`. silo-server therefore admits any H.264/HEVC/VP9 original
 ([below](#silo-server)).
 
-**The player.** `FfmpegSource.Configuration` accepts a software route only for `SoftwareDecodePolicy.VideoCodecs`, which
+**The player.** The film's opening accepts a software route only for `SoftwareDecodePolicy.VideoCodecs`, which
 since 2026-11-17 means the software-only codecs (AV1, MPEG-4 Part 2, VP8, WMV ...). A software route for H.264/HEVC/VP9
 throws `InvalidDataException("The video codec cannot use the local fallback.")`; the open fails, the single failure
 replan (`SoftwareDecodePolicy.WithoutFailedFallbacks`) withdraws every software entry, and the server transcodes or picks
@@ -224,7 +224,7 @@ software again, it is refused again, and the attempt ends in "Playback failed". 
 server's matching (`formatting::decodes` before and after `PlaybackReplan.ForFailure`, 2026-11-24): admitted for
 HEVC `rext` 10-bit, VP9 `profile 1` 8-bit and H.264 `high 4:2:2` 8-bit; H.264 High 10 and 12-bit HEVC are excluded by
 bit depth, so those transcode. Not console-verified. Only a software decode (or a replan that withdraws the codec) can
-play these; that was the intent of the 2026-11-17 claims, and the `FfmpegSource` gate is the missing piece.
+play these; that was the intent of the 2026-11-17 claims, and the opening's gate is the missing piece.
 
 Measured software video so far (owner's Series X, whole-app process CPU, idle state):
 
@@ -470,12 +470,12 @@ What was asked of the fork thread (delivered as bale.80 and bale.81):
   D3D11 upload of `bale_film_grain_mode=3` (swscale into a mapped STAGING texture, NV12 or P010, ring of three), copy to
   a shader-readable texture, run the existing `VideoFrameProcessor` (bale_gpu's tone map / scale-only downscale /
   dither) into its pooled output, and present that as processed output (`HasProcessedOutput`, the fixed BT.709 contract
-  and the tone-map mark `{b41e6a52-3c9d-4f0b-8e7a-5d2c1f9a0b37}` that `FfmpegVideoOutputGuard` checks).
+  and the tone-map mark `{b41e6a52-3c9d-4f0b-8e7a-5d2c1f9a0b37}` that the output guard checks).
 - Same failure rule as the d3d11va stage: a device, upload or stage failure latches `NotifyError`, never an unprocessed
   frame.
 - Bonus: swscale then writes straight into the staging texture, so Media Foundation's CPU copy goes away (two CPU
   full-frame passes become one).
-- Bale side (done): drop `!software_video` from `route.rs`'s `console_downscale`, let `FfmpegSource` keep `bale_tonemap`
+- Bale side (done): drop `!software_video` from `route.rs`'s `console_downscale`, let the settings keep `bale_tonemap`
   on a software route, set the output size keys as for d3d11va, and only then let `can_manage` count software entries.
 
 **Phase C, a performance signal.** Apple keeps slow devices off broad claims because nothing can replan on
@@ -489,13 +489,13 @@ withdrawn (the server transcodes), keeping position and tracks. That safety net 
 |---|---|---|
 | Claims | `native/bale-core/src/evidence.rs` (`video_decode`) | done: the bounded envelopes (`software_decode::FALLBACK_ENVELOPES`), the 4K30 H.264 one only with the stage (`DeviceFilter::ForSoftwareStage`); fix 1 dropped the unbounded ones |
 | Which hardware codecs may decode in software | `native/bale-core/src/software_decode.rs` | done: `SOFTWARE_FALLBACK_VIDEO_CODECS` (h264, hevc, vp9), `SoftwareDecodePolicy.SoftwareFallbackVideoCodecs` |
-| Gate | `src/Bale.Xbox/Services/FfmpegSource.cs` | done: a software route of those codecs needs `route.SoftwareFallback`; the debug `SoftwareFallbackAdmits` bypasses it |
+| Gate | `native/bale-core/src/film_opening/settings.rs` | done: a software route of those codecs needs `route.SoftwareFallback`; the debug `SoftwareFallbackAdmits` bypasses it |
 | Envelope check | `route.rs` (`software_fallback`) + `software_decode::fallback_admits` | done: the delivered file's version against the attempt's current software entries, the 30 fps chroma rule; phase B: a needed stage must take software frames, above 1080p only through the downscale or on a fitting display |
 | Route | `route.rs` | `hardware_admits` unchanged; done (phase B): `console_downscale` takes software routes when `software_stage` holds |
-| Stage on software frames | `FfmpegSource.cs`, `video_output_guard.rs` | done (phase B). FFmpeg software uses the stage's keys. The native guard checks the live software stream and its output |
+| Stage on software frames | `film_opening/settings.rs`, `video_output_guard.rs` | done (phase B). FFmpeg software uses the stage's keys. The native guard checks the live software stream and its output |
 | Tone map promise | `tone_map.rs` (`can_manage`) | done (phase B): also 10/12-bit HDR inside a software envelope, any chroma, never DV (`SoftwareDynamicRangeMappingSupported`) |
 | Failure | `player_session/withdraw.rs` (`ffmpeg_route`) | done (fix 2): a failed software route withdraws every software entry and, for a hardware codec, the codec itself |
-| Tuning | `SoftwareDecodeTuning` | decode-ahead/BufferTime apply to any software video; `threads=4` changed nothing at 4K30 |
+| Tuning | `film_opening/settings.rs` | decode-ahead/BufferTime apply to any software video; `threads=4` changed nothing at 4K30 |
 | Device gate | `software_video_supported` | unchanged: Series consoles with AVX2 only (no software entries otherwise, so no fallback) |
 | Version choice | `formatting.rs` (`match_display`) | done: hardware entries count only for profiles the hardware decodes; the 1080p fallback through `fallback_admits`, never the 4K entry |
 | Packages | `PackagedVideoCodecs` | lists unchanged; the decode entries are per request, so a remux of such a file (read by FFmpeg, same route) takes the same software decoder |

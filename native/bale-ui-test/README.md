@@ -70,7 +70,7 @@ texture space the system adds.
 
 Step 0 of [the plan for the rest of the Rust port](../../docs/rust-app-plan.md): the film lies under the page, as a
 composition surface made from the engine's swap chain, with no XAML. `/film` takes the settings Bale chooses for a film
-by hand (`FfmpegSource.cs`): `opt=name:value` for the wrapper's options (several times), `decoder=`, `buffer=`, `start=`,
+by hand (`native/bale-core/src/film_opening`): `opt=name:value` for the wrapper's options (several times), `decoder=`, `buffer=`, `start=`,
 `sub=1` for made-up subtitles of which every other line moves, `controls=1` for Bale's player controls on top. The film
 has to be on a server that answers byte ranges, also those counted from the end.
 

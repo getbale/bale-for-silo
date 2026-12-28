@@ -31,8 +31,8 @@ Verified on the console with E-AC-3, AC-3, DTS 5.1, DTS 7.1, TrueHD and FLAC tra
 On direct plays of the original the open also sets `bale_dolby_uniform_type=2` (3 since 2026-12-21, below; every Dolby track
 declared as E-AC-3 at the file's largest Dolby channel count) and `bale_pcm_uniform_type=1` (decoded audio as float 48 kHz 7.1), so
 Dolby <-> Dolby and decoded <-> decoded picks are feed switches; only Dolby <-> decoded still does the MF switch. Every
-FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_truehd, wrapper bale.108). Constants in
-`FfmpegAudioSwitch`; debug A/B: `ffmpeg-tune dolbytype=off|1`, `pcmtype=off`, `truehd=off`.
+FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_truehd, wrapper bale.108). Set by
+`film_opening/sound.rs`; debug A/B: `ffmpeg-tune dolbytype=off|1`, `pcmtype=off`, `truehd=off`.
 
 Owner's console audio output at the listening check: HDMI audio "Stereo uncompressed", headset "Dolby Atmos for
 Headphones", passthrough allowed. That matches the measured 2 ch float mix format: the console downmixes everything.
@@ -59,7 +59,7 @@ decoder's 192 ms blocks did not help.
 
 Media Foundation's E-AC-3 renderer tries a spatial-object output type first, adding about a second to the open.
 `bale_gpu_dolby_output` asks the default render endpoint what it can do with Dolby, and
-`PlaybackDolbyRoute` sets `bale_system_decoder_dolby` from the answer:
+`film_opening/sound.rs` sets `bale_system_decoder_dolby` from the answer:
 
 | Output | Value | Who decodes Dolby |
 |---|---|---|
@@ -90,7 +90,7 @@ same position endlessly (stuck buffering; 40 restarts in 12 s on the console; wi
 switch was clean). The player instead remounts the same plan locally (no server replan) at the current position, opening
 on the picked track, paused or playing as before, which keeps Dolby passthrough (Atmos). The pick is saved and reported
 to the server as for a local switch. Dolby -> Dolby picks the feed refuses reopen too (untested which is safe); switches
-out of Dolby keep the MF switch. Decision: `PlaybackDolbyReopen` (Bale.Core); logs `player: audio switch into Dolby
+out of Dolby keep the MF switch. Decision: `select_sound` (`native/bale-native/src/film/sound.rs`); logs `player: audio switch into Dolby
 reopens at position from=N to=N` and `player: audio reopen opened ms=N`; `bale-debug.sh audio-track` answers
 `reopened`. A Rust E-AC-3 decoder in bale_gpu would make these picks feed switches later.
 

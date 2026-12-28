@@ -62,13 +62,14 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    and tests on Linux; Windows build with static-CRT and export checks), packaging, C# loader, ABI
    version check, `SoftwareDecodePolicy.NormalizeCodec` end to end. The C# test
    `LowerCasesLikeToLowerInvariant` caught a casing difference (.NET leaves U+0130 unchanged), so
-   each ported string helper gets a test against the .NET original.
+   each ported string helper gets a test against the .NET original. (That C# property went on 2026-12-27; the cases are
+   `dotnet.rs`'s own.)
 2. **Decoder and route policy** (done, 8c9c4e2, verified on the console in 0.1.525): `SoftwareDecodePolicy`,
    `HardwareDecodeLimits`, `PlaybackRoutePolicy`, `ConsoleToneMapPolicy`, `DolbyVision7Policy`,
    `DisplayHdrPolicy`, `DisplayMatchPolicy`. `PlaybackFormatting.Decodes`/`IsDolbyVision` stayed
    C# until slice 6; `CanManage` passed their answers in. The FFmpeg output guard runs in bale-core
    (`video_output_guard.rs`, `winrt_video_output_guard.rs`). It releases each request before returning.
-   C# owns the subscription handle, receives the first failure and reads rav1g stats on demand.
+   Since 2026-12-27 the film in Rust holds it, and the route is decided inside `film_opening`: C# has no access to either.
 3. **Capability claims** (done, d3050cb; routes verified on the console in 0.1.526, same six titles
    as slice 2). Open: the first launch after installing 0.1.526
    died silently (no log line, no dump) during the first debug `play`, after the debug server had
@@ -84,7 +85,7 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    UI thread, logging) around these calls.
 4. **Plan handling, pure parts** (done, ab3d951; verified on the console in 0.1.529: six titles,
    embedded PGS and an SRT sidecar; owner's scope 2026-11-15):
-   `PlaybackOriginalAudioSelection.ResolveIndex`, `PlaybackVersionNotice.Describe` (now asked by the player's controls in Rust only),
+   the choice of the audio track (`audio_selection.rs`, asked by the film in Rust only), `PlaybackVersionNotice.Describe` (now asked by the player's controls in Rust only),
    the subtitle formats and embedded tracks (now `subtitles.rs` and `player_subtitles/drawn.rs`), and `PlaybackFormatting.SubtitleLanguageKey`
    with its alias table. `ResolutionRank` and `Decodes` stayed C# (passed in) until slice 6.
    Kept in C#: `PlaybackMediaUrl` for the film (a security check that must use the same `Uri` parser as the code
@@ -940,6 +941,32 @@ user, and `PlayerPage.Face.cs` and `PlayerPage.FaceLayer.cs` connect it to the p
 call and not a message. A panic in the face puts it to sleep without a picture until the next key, and the film goes on.
 
 The tracks picked in the player belong to the play (`native/bale-core/src/player_session/track_picks.rs`).
+
+### The film itself (docs/rust-app-plan.md, part 7d)
+
+Since 2026-12-27 a film is opened, played and closed by Rust. C# asks two things of it: with what it opens, and to open it.
+
+- `native/bale-core/src/film_opening/` answers with what a film opens: the route, the engine's output, FFmpegInteropX's settings and
+  options, the guard on the decoded frames, the start, the refusals and the lines for the log. It is one function without side effects,
+  recorded against the C# it replaces for every kind of film (`tests/fixtures/film-openings.json`, `film-settings.json`).
+- `film_media/` has the film's bytes: the address, the login that is renewed while the film runs, and the reader.
+- `film_order/` has the order in which the parts open and close, what ends an opening (`cancel.rs`), and what the page hears of an
+  open film (`watch.rs`). Films close one after another (`turns.rs`), because a new film may only take memory once the last one's is
+  free. All three are tested on Linux with pretended parts.
+- `film_streams.rs` holds the decoders, the Dolby Vision base layer and the audio track against the plan.
+- `native/bale-native/src/film/` has the real parts: FFmpegInteropX's source, the device, the engine in bale_gpu.dll, the picture and
+  the system's media controls. Each film has a worker thread that does everything that takes time and looks at the engine ten times a
+  second, and a helper thread for calls that take FFmpegInteropX's source lock.
+
+The picture is a composition surface made from the engine's swap chain, in a visual under the subtitles and the controls. There is no
+`SwapChainPanel` any more.
+
+C# (`Film.cs`, and `FilmBackend` over it in `Services/PlaybackBackend.cs`) makes every call on the UI thread and never waits; what
+becomes of the film comes back as news on that thread, in order. The lock, the attempt, recovery, the start budget and the watchdogs
+stay in `PlayerPage` until part 7e. HDMI's HDR switch stays as well.
+
+`frame-log` still observes the samples from C# (`NativeFrameDelivery`), and the debug server's probes that build a player of their own
+(`playtest*`, the subtitle, DTS and audio-tap probes) still use the C# projection of FFmpegInteropX. That projection goes with them.
 
 ### Stays in C#
 

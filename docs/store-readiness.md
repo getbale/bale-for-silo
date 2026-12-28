@@ -144,7 +144,7 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
   elements must stay 48 epx from the left and right and 27 epx from the top and bottom. Nothing checks this
   automatically: screenshot each screen on the console (`xbox-screenshot.sh`) and look at the edges, the player's
   controls and the Options panel included.
-- **SystemMediaTransportControls.** The engine player registers with SMTC (`EngineSystemControls`): play, pause, next /
+- **SystemMediaTransportControls.** The engine player registers with SMTC (`native/bale-native/src/film/controls.rs`): play, pause, next /
   fast-forward and previous / rewind from media remotes and the system overlay, with the playback status kept current.
 - **Text and control sizes.** Microsoft suggests at least 15 epx for main text, 12 epx for non-critical text and 32 epx
   high interactive elements (archived guidance, not a certification requirement). Per owner decision D10 (2026-12-01),

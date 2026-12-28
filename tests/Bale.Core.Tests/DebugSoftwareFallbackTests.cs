@@ -5,9 +5,7 @@ using static Bale.Core.Tests.FilmOpeningTestSupport;
 namespace Bale.Core.Tests;
 
 // The debug software fallback past the release envelope (ffmpeg-tune swfallback=on / decoder=software,
-// docs/software-decode.md); SoftwareFallbackTests covers the release fallback itself. FfmpegSource logs through the
-// shared stand-in, so this stays in the collection of the other log users.
-[Collection("Player seek")]
+// docs/software-decode.md); SoftwareFallbackTests covers the release fallback itself.
 public sealed class DebugSoftwareFallbackTests
 {
     private static readonly DebugFfmpegInputTuning Fallback = new(SoftwareFallback: true);

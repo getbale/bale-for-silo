@@ -8,8 +8,7 @@ namespace Bale.Core.Tests;
 
 // Phase B of docs/software-decode.md (owner, 2026-11-24; wrapper bale.80+): FFmpeg software frames take the console stage
 // (the tone map, the downscale to the display) like d3d11va frames, so Media Foundation never scales a software frame above
-// 1080p down. FfmpegSource logs through the shared stand-in, so this stays in the collection of the other log users.
-[Collection("Player seek")]
+// 1080p down.
 public sealed class SoftwareStageTests
 {
     private static readonly (int Width, int Height) Hd = (1920, 1080);

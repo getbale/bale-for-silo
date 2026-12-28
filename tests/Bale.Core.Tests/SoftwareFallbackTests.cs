@@ -9,8 +9,7 @@ namespace Bale.Core.Tests;
 
 // Phase A of docs/software-decode.md (owner, 2026-11-24): H.264/HEVC/VP9 the console's hardware decoder can't take decode
 // in FFmpeg software inside the console-measured envelopes; everything else is refused and the replan withdraws the
-// codec. FfmpegSource logs through the shared stand-in, so this stays in the collection of the other log users.
-[Collection("Player seek")]
+// codec.
 public sealed class SoftwareFallbackTests
 {
     // What a Series console's decoder probe reports (HardwareDecodeClaimsTests): H.264 stops at 1080p.

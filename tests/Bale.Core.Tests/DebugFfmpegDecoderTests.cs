@@ -6,8 +6,6 @@ using static Bale.Core.Tests.FilmOpeningTestSupport;
 
 namespace Bale.Core.Tests;
 
-// Shares the existing log stand-in with HDMI tests; do not interleave exact log assertions.
-[Collection("Player seek")]
 public sealed class DebugFfmpegDecoderTests
 {
     [Fact]
