@@ -1,5 +1,4 @@
 #if DEBUG_SERVER
-using System.Text;
 using System.Text.Json;
 using Bale.Core.Native;
 using Bale.Xbox.Services;
@@ -10,68 +9,21 @@ namespace Bale.Xbox;
 /// <summary>What the debug server asks of the player, and what the player asks only in a debug build.</summary>
 public sealed partial class PlayerPage
 {
-    private const string NoPipeline = "no active player pipeline\n";
-
-    private readonly DebugPlayerFigures _figures = new();
-    /// <summary>What the pane of figures shows.</summary>
-    private IReadOnlyList<(string Label, string Value)> _paneRows = [];
-
     private int DebugCarry(ulong number, string what, JsonElement ask)
     {
         switch (what)
         {
             case "probe_file": _ = ProbeFileAsync(number, Film(ask)); break;
             case "debug_settings": _player!.DebugSet(DebugPlayerSettings.Read()); break;
-            case "film_comes": _figures.FilmComes(); break;
-            case "picture_there": if (_picture?.Film == Film(ask)) _picture.DebugCount(ask.GetProperty("format").GetUInt32()); break;
-            case "observe_frames": _figures.Observe(Film(ask), (nint)ask.GetProperty("observer").GetUInt64()); break;
-            case "note_seek": _figures.NoteSeek(Film(ask), Is(ask, "runs")); break;
-            case "figures":
-                var hasChanged = _figures.Take(ask);
-                if (_player?.DebugCompleteRows(_figures.Rows) is < 0 and var hr) Log.Info($"player: the figures' rows were refused hr=0x{hr:X8}");
-                if (hasChanged && DebugStatsVisible) FillPane();
-                break;
         }
         return Done;
     }
 
-    // ---- The figures
+    // ---- The pane of figures, which Rust fills
 
     internal bool DebugStatsVisible { get; private set; }
 
-    internal IReadOnlyList<(string Label, string Value)> DebugStatsRows
-    {
-        get
-        {
-            // stats and where must see the film as it is now, not as it was at the last second.
-            _player?.DebugDo(PlayerDebugAction.ReadFigures);
-            return _figures.Rows;
-        }
-    }
-
-    internal string DebugLateFrameTrace => _figures.LateFrameTrace;
-
-    internal void ResetDebugLateFrameTrace() => _figures.ResetLateFrameTrace();
-
-    internal void ToggleDebugStats()
-    {
-        DebugStatsVisible = _player?.DebugDo(PlayerDebugAction.TogglePane) == true;
-        _paneRows = [];
-        if (DebugStatsVisible) FillPane();
-    }
-
-    internal void RefreshDebugStatsRows()
-    {
-        if (DebugStatsVisible) FillPane();
-    }
-
-    private void FillPane()
-    {
-        var rows = _figures.Rows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray();
-        if (_paneRows.SequenceEqual(rows)) return;
-        _paneRows = rows;
-        _player?.DebugFillPane(rows);
-    }
+    internal void ToggleDebugStats() => DebugStatsVisible = _player?.DebugDo(PlayerDebugAction.TogglePane) == true;
 
     /// <summary>Right stick (keyboard U/N) scrolls the stats pane while it's open; true when handled.</summary>
     internal bool ScrollDebugStats(VirtualKey key)
@@ -86,28 +38,6 @@ public sealed partial class PlayerPage
         if (step is not { } delta) return false;
         _player?.DebugDo(PlayerDebugAction.ScrollPane, delta);
         return true;
-    }
-
-    // ---- What the debug server reads
-
-    internal string DebugSubtitleStats => _player?.DebugReadSubtitles() ?? string.Empty;
-
-    // ---- What it has the player do
-
-    internal (string Status, string Body) DebugLoadSubtitles(uint format, byte[] utf8, IReadOnlyList<(string Name, byte[] Data)> fonts)
-    {
-        const int notReady = unchecked((int)0x8007139F); // ERROR_INVALID_STATE
-        var named = fonts.Select(font => (Encoding.UTF8.GetBytes(font.Name), font.Data)).ToArray();
-        var hr = _player?.DebugLoadSubtitles((PlayerDebugSubtitles)format, utf8, named) ?? notReady;
-        if (hr == notReady) return ("409 Conflict", NoPipeline);
-        if (hr < 0) return ("500 Internal Server Error", $"subtitle overlay load failed hr=0x{unchecked((uint)hr):X8}\n");
-        return ("200 OK", $"Loaded: fonts={fonts.Count}\n" + DebugSubtitleStats);
-    }
-
-    internal (string Status, string Body) DebugClearSubtitles()
-    {
-        _player?.DebugClearSubtitles();
-        return ("200 OK", "Cleared\n" + DebugSubtitleStats);
     }
 
     // ---- A file without a server

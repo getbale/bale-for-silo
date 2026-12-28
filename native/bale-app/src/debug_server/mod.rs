@@ -34,6 +34,9 @@ mod routes;
 mod samples;
 pub mod screen;
 pub mod stage;
+pub mod stage_probes;
+pub mod stats;
+pub mod suboverlay;
 #[cfg(test)]
 mod tests;
 pub mod threads;
@@ -155,6 +158,10 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET" | "POST", "/mem-pressure") => memory_pressure::answer(request, around),
         ("GET", "/threads") => threads::answer(&request.query, around),
         ("GET", "/ui-delay") => ui_delay::answer(&request.query, around),
+        ("GET", "/stats") => stats::answer(around),
+        ("GET" | "POST", "/suboverlay") => suboverlay::answer(request, around),
+        ("GET" | "POST", "/gpu-timing") => stage_probes::timing(request, around),
+        ("POST", "/tonemap-bench") => stage_probes::bench(request, around),
         ("POST", "/seek") => playing::seek(&request.query, around),
         ("POST", "/playback") => playing::playback(&request.query, around),
         ("GET" | "POST", "/captions") => playing::captions(request, around),

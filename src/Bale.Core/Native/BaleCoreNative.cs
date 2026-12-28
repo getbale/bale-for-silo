@@ -15,7 +15,7 @@ internal static unsafe class BaleCoreNative
 {
     // bale-core on Windows, libbale_native.so on Linux.
     private const string Library = "bale_native";
-    private const uint AbiVersion = 4;
+    private const uint AbiVersion = 5;
     private const int CallOk = 0;
     private const int CallFailed = 1;
 
@@ -103,7 +103,6 @@ public sealed class BaleCoreException(string message) : Exception(message);
 [JsonSerializable(typeof(Playback.DeviceCapabilities))]
 [JsonSerializable(typeof(Playback.DisplayModeFacts))]
 #if DEBUG_SERVER
-[JsonSerializable(typeof(FilmFigures))]
 #endif
 [JsonSerializable(typeof(Playback.HardwareDecodeLimits))]
 [JsonSerializable(typeof(string[]))]

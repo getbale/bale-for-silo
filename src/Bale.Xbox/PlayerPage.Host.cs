@@ -120,9 +120,6 @@ public sealed partial class PlayerPage : IPlayerPage
 
     private void HidePicture(ulong film)
     {
-#if DEBUG_SERVER
-        _figures.PictureGoes(film);
-#endif
         if (_picture is not { } picture || picture.Film != film) return;
         _picture = null;
         picture.Dispose();

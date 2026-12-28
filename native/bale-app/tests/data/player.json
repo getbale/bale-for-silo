@@ -26,12 +26,7 @@
     { "ask": "free_playback_memory" },
     { "ask": "release_idle_memory" },
     { "ask": "finish_suspend" },
-    { "ask": "over" },
-    { "ask": "film_comes" },
-    { "ask": "picture_there", "film": 7, "format": 24 },
-    { "ask": "observe_frames", "film": 7, "observer": 4096 },
-    { "ask": "note_seek", "film": 7, "runs": true },
-    { "ask": "figures", "rows": [["Player", "IMFMediaEngine"], ["CPU", null]], "film": 7, "reader": "ffmpeg", "has_opened": true, "has_started": false, "has_source": true }
+    { "ask": "over" }
   ],
   "answers": ["done", { "is": true }, { "is": false }, { "failed": -2147467259 }],
   "opening": { "clock": { "pattern": "HH:mm", "separator": ":", "am": "AM", "pm": "PM" } },

@@ -2,9 +2,8 @@ use serde_json::{Value, json};
 
 use bale_core::player_session::delivery_choice::DeliveryChoice;
 
-use super::debug::{Figures, HostSettings, Settings};
+use super::debug::{HostSettings, Settings};
 use super::*;
-use crate::player_stats::debug_rows::DebugRow;
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("../../tests/data/player.json")).unwrap()
@@ -48,30 +47,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
         Ask::ReleaseIdleMemory,
         Ask::FinishSuspend,
         Ask::Over,
-        Ask::FilmComes,
-        Ask::PictureThere {
-            film: 7,
-            format: 24,
-        },
-        Ask::ObserveFrames {
-            film: 7,
-            observer: 4096,
-        },
-        Ask::NoteSeek {
-            film: 7,
-            runs: true,
-        },
-        Ask::Figures(Figures {
-            rows: &[
-                DebugRow("Player", Some("IMFMediaEngine".to_owned())),
-                DebugRow("CPU", None),
-            ],
-            film: 7,
-            reader: "ffmpeg",
-            has_opened: true,
-            has_started: false,
-            has_source: true,
-        }),
     ];
     assert_eq!(json!(asks.to_vec()), samples()["asks"]);
 }

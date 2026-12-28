@@ -2,18 +2,19 @@
 //! so that a command that takes long keeps no other from its answer. For a console on a trusted network: it has no sign-in.
 
 mod going;
+pub mod graphics;
 pub mod host;
 mod injector;
 mod listener;
 pub mod machine;
 pub mod media;
-mod memory;
+pub mod memory;
 pub mod notes;
 mod packet_library;
 mod playing;
 pub mod screen;
 pub mod stage;
-mod threads;
+pub mod threads;
 mod ui_thread;
 
 use std::sync::Arc;

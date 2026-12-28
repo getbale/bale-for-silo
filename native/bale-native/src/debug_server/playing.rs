@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use bale_app::debug_server::answer::{Answer, UNAVAILABLE};
 use bale_app::debug_server::playing::{Playing, Reads, Said};
+use bale_app::debug_server::suboverlay::{Drawn, Subtitles};
 use bale_app::player_flow::debug::{Command, NO_PIPELINE};
 
 use super::Server;
@@ -17,6 +18,14 @@ const LONGEST: Duration = Duration::from_secs(15 * 60);
 impl Playing for Server {
     fn read_player(&self, what: Reads) -> Result<Said, Answer> {
         ask(&self.ui, move || player::says(what))
+    }
+
+    fn player_rows(&self) -> Result<Option<Vec<(String, String)>>, Answer> {
+        ask(&self.ui, player::rows)
+    }
+
+    fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
+        ask(&self.ui, move || player::draw_subtitles(subtitles.as_ref()))
     }
 
     fn order_player(&self, command: Command) -> Result<Option<Answer>, Answer> {

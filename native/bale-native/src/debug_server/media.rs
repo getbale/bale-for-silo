@@ -10,12 +10,15 @@ use bale_app::debug_server::media::Media;
 use bale_app::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
 use bale_app::debug_server::memory_pressure::{Machine, Pressure};
 use bale_app::debug_server::probe_gate::ProbeGate;
+use bale_app::debug_server::stage_probes::NoGpu;
+use bale_app::debug_server::stats::HiddenRows;
 use bale_app::debug_server::threads::Thread;
 use bale_app::debug_server::ui_delay::Delay;
 use bale_app::player_host::debug::Settings;
+use bale_core::hand_download::{self, NoFile};
 
 use super::machine::{Here, PRESSURE};
-use super::{Server, memory, threads};
+use super::{Server, graphics, memory, threads};
 use crate::console;
 use crate::console::system::Av1Switches;
 
@@ -23,6 +26,8 @@ static FILMS: LazyLock<FilmSwitches> = LazyLock::new(FilmSwitches::default);
 static DECODERS: DecoderLog = DecoderLog::new();
 /// The host has probes too, which ask here.
 pub static PROBES: ProbeGate = ProbeGate::new();
+/// The host sets them, and the pane goes by them.
+pub static HIDDEN_ROWS: HiddenRows = HiddenRows::new();
 
 /// What is set here for an attempt that begins.
 pub fn put_into(settings: &mut Settings) {
@@ -43,6 +48,11 @@ pub fn av1_switches() -> Av1Switches {
         uses_rav1g: !set.uses_dav1d,
         claims_rav1g: set.av1_claim.max_height() == 2160,
     })
+}
+
+/// `gpu-timing on` holds for the next film.
+pub fn times_stage() -> bool {
+    FILMS.read(|set| set.times_stage)
 }
 
 /// What the decoders say in FFmpeg's log.
@@ -76,6 +86,26 @@ impl Media for Server {
         if let Some(console) = console::here() {
             console.warm_rav1g_now();
         }
+    }
+
+    fn hidden_rows(&self) -> &HiddenRows {
+        &HIDDEN_ROWS
+    }
+
+    fn time_stage(&self, is_on: bool) -> Result<(), NoGpu> {
+        graphics::time_stage(is_on)
+    }
+
+    fn bench_stage(&self, frames: u32) -> Result<String, NoGpu> {
+        graphics::bench_stage(frames)
+    }
+
+    fn subtitle_events(&self, count: u32) -> Result<String, NoGpu> {
+        graphics::subtitle_events(count)
+    }
+
+    fn download(&self, url: &str, largest: usize) -> Result<Vec<u8>, NoFile> {
+        hand_download::download(url, largest)
     }
 
     fn probes(&self) -> &ProbeGate {
@@ -115,7 +145,7 @@ impl Media for Server {
     }
 
     fn process_ticks(&self) -> Option<u64> {
-        threads::process_ticks()
+        threads::process_ticks().ok()
     }
 
     fn ui_delays(&self, seconds: u64) -> Vec<Delay> {

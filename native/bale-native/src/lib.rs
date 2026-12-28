@@ -185,6 +185,11 @@
 //! page isn't told of rav1g or of a film's smoothness.
 //! ABI 126: the debug server measures memory, threads and the window's delay: `bale_debug_server_probe` lets the host's probes share its
 //! gate, `bale_core_debug_heap_bytes` and the console's question `is_rav1g_warm` are gone.
+//! ABI 127: what is measured of a film is read, kept and shown here (`film/frame_reader.rs`, `player/stats/debug.rs`), and the debug server
+//! draws subtitles by hand itself. The page isn't asked for any of it any more, and these are gone: `bale_film_figures`,
+//! `bale_film_clock`, `bale_player_debug_pane`, `_rows`, `_subtitles` and `_read_subtitles`. The host has `bale_debug_server_rows`,
+//! `_hide_rows` and `_frame_trace` for the two commands that are still its own, and `bale_debug_server_start` takes a function that
+//! reads what .NET's garbage collector did. `bale_core_frames_add_snapshot`, `_snapshot_for`, `_describe` and `_reset_trace` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -205,7 +210,7 @@ mod film;
 mod gpu_layer;
 #[cfg(windows)]
 mod gpu_library;
-#[cfg(any(feature = "debug-probes", all(test, not(windows))))]
+#[cfg(any(all(windows, feature = "debug-probes"), all(test, not(windows))))]
 mod gpu_probes;
 #[cfg(windows)]
 pub use abi::program;

@@ -133,8 +133,8 @@ fn began_in(thread: HANDLE) -> String {
     )
 }
 
-/// The time that the whole program had.
-pub fn process_ticks() -> Option<u64> {
+/// The time that the whole program had, or an HRESULT.
+pub fn process_ticks() -> Result<u64, i32> {
     let [mut begun, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
     // SAFETY: the pseudo handle needs no closing, and the four times are writable.
     let read = unsafe {
@@ -146,7 +146,8 @@ pub fn process_ticks() -> Option<u64> {
             &mut user,
         )
     };
-    read.ok().map(|()| ticks(kernel) + ticks(user))
+    read.map(|()| ticks(kernel) + ticks(user))
+        .map_err(|error| error.code().0)
 }
 
 /// Hands the window's thread an empty piece of work every 10 ms and sees when it was done.

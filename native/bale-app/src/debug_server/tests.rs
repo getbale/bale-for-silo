@@ -12,12 +12,14 @@ use super::keys::{Button, Key};
 use super::playing::{Reads, Said};
 use super::screen::{Focus, Place};
 use super::stage::Stage;
+use super::suboverlay::{Drawn, Subtitles};
 use super::*;
 use crate::player_flow::debug::Command;
 
 mod badges;
 mod drawn;
 mod film_switches;
+mod film_tools;
 mod media;
 mod memory;
 mod player;
@@ -55,6 +57,9 @@ struct Fake {
     /// What it answers to a command.
     obeys: Option<Answer>,
     ordered: RefCell<Vec<Command>>,
+    /// What was drawn over the film, and what the layer says of it.
+    drawn: RefCell<Vec<Option<Subtitles>>>,
+    draws: i32,
     /// What was done with the connection and with the pages' calls.
     done: RefCell<Vec<String>>,
     cannot_test: bool,
@@ -81,6 +86,32 @@ impl Playing for Fake {
         }
         self.ordered.borrow_mut().push(command);
         Ok(self.obeys.clone())
+    }
+
+    fn player_rows(&self) -> Result<Option<Vec<(String, String)>>, Answer> {
+        let said = self.read_player(Reads::Buffering)?;
+        let row = |value| {
+            vec![
+                ("Video".to_owned(), value),
+                ("CPU".to_owned(), "1".to_owned()),
+            ]
+        };
+        Ok(match said {
+            Said::NoPlayer => None,
+            said => Some(row(said.or(""))),
+        })
+    }
+
+    fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
+        if self.is_busy {
+            return Err(Answer::text(UNAVAILABLE, "busy\n"));
+        }
+        self.drawn.borrow_mut().push(subtitles);
+        let report = self.player.clone().map(|said| said.or(""));
+        Ok(report.map(|report| Drawn {
+            hresult: self.draws,
+            report,
+        }))
     }
 }
 

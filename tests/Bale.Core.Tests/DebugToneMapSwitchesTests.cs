@@ -63,29 +63,12 @@ public sealed class DebugToneMapSwitchesTests
 
 public sealed class DebugToneMapBenchTests
 {
-    [Theory]
-    [InlineData(0u, false)]
-    [InlineData(1u, true)]
-    [InlineData(60u, true)]
-    [InlineData(240u, true)]
-    [InlineData(241u, false)]
-    public void FramesStayWithinBaleGpusBound(uint frames, bool valid)
-        => Assert.Equal(valid, DebugToneMapBench.ValidFrames(frames));
-
+    /// <summary>The bench is Rust's: native/bale-app/src/debug_server/stage_probes.rs.</summary>
     [Fact]
-    public void BenchRunsOnlyOutsideThePlayerWithStageTimingOffAndIsInTheDebugScript()
+    public void TheDebugScriptAsksForIt()
     {
-        var server = Read("DebugServer.cs.txt");
-        var route = server[server.IndexOf("case (\"POST\", \"/tonemap-bench\")", StringComparison.Ordinal)..];
-        route = route[..route.IndexOf("            default:", StringComparison.Ordinal)];
-        Assert.Contains("PagesWindow.Player is not null", route);
-        Assert.Contains("if (DebugStageGpuTiming.Enabled) return (\"409 Conflict\"", route);
-        Assert.Contains("await Task.Run(() => DebugToneMapBench.Run(benchFrames))", route);
-        var script = Read("bale-debug.sh");
+        var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "bale-debug.sh"));
         Assert.Contains("#   scripts/bale-debug.sh tonemap-bench [N]", script);
         Assert.Contains("\"$BASE/tonemap-bench?frames=${2:-60}\"", script);
-        Assert.StartsWith("#if DEBUG_SERVER", Read("DebugToneMapBench.cs.txt"));
     }
-
-    private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

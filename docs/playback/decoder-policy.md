@@ -241,11 +241,11 @@
   filter setters and `Close`/`Dispose` (the fork's bale/README.md, "rav1g prewarm and threading notes"; with
   rav1g the UI thread froze in `CurrentVideoStream` and the start budget and debug server stopped with it).
   Call them at open, before the engine has the source (no sample thread yet), on the sample thread (`SampleRequested`
-  observers), or on the film's helper thread (`film/helper.rs`). The HUD, stats, `where` and `DebugVideoMediaType` read
+  observers), or on the film's helper thread (`film/helper.rs`). The HUD, stats, `where` and the row Video media type read
   the film's last figures (`film/figures.rs`: read at open, refreshed by the helper, one read at a time, never awaited
   by the UI tick); the film's worker closes the native sources in `film_order`'s order, and the next mount and the
   page's idle trim await that close (bounded, never blocking).
-  `FfmpegUiThreadTests` pins this; docs/player-plan.md, "rav1g".
+  See docs/player-plan.md, "rav1g".
 - **Start budget (silo-apple `b9446d5d`, owner 2026-11-18):** every mount, first plan and each replacement, on every
   route (FFmpeg and Windows' reader, HLS through the Rust reader, progressive), shows its first
   frame within 45 s (`start_budget.rs`), held while the device is offline and deferred while

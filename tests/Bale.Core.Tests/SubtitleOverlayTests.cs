@@ -11,18 +11,10 @@ public class SubtitleOverlayTests
         Assert.True(video >= 0 && layer > video);
     }
 
+    /// <summary>The command is Rust's: native/bale-app/src/debug_server/suboverlay.rs.</summary>
     [Fact]
-    public void TheDebugEndpointIsDebugOnlyAndNeverPrintsExceptionText()
-    {
-        var source = Read("DebugServer.SubtitleOverlay.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER", source);
-        Assert.DoesNotContain("ex.Message", source);
-        Assert.DoesNotContain("AbsoluteUri", source);
-        var server = Read("DebugServer.cs.txt");
-        Assert.Contains("case (\"GET\", \"/suboverlay\"):", server);
-        Assert.Contains("case (\"POST\", \"/suboverlay\"):", server);
+    public void TheDebugScriptAsksForIt() =>
         Assert.Contains("scripts/bale-debug.sh suboverlay [stats|events [N]|load <url> [font-url...]|clear]", Read("bale-debug.sh"));
-    }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

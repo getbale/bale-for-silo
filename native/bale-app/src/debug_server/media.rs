@@ -1,5 +1,7 @@
 //! What the tools for films, sound and memory need of the program around the debug server.
 
+use bale_core::hand_download::NoFile;
+
 use super::answer::Answer;
 use super::av1::Rav1gFound;
 use super::decoder_log::DecoderLog;
@@ -7,6 +9,8 @@ use super::film_switches::FilmSwitches;
 use super::memory::{Counts, Entry, Managed, XboxMemory};
 use super::memory_pressure::{Machine, Pressure};
 use super::probe_gate::ProbeGate;
+use super::stage_probes::NoGpu;
+use super::stats::HiddenRows;
 use super::threads::Thread;
 use super::ui_delay::Delay;
 
@@ -20,6 +24,18 @@ pub trait Media {
     fn rav1g(&self) -> Rav1gFound;
     /// rav1g is made ready for its first film at once.
     fn warm_rav1g(&self);
+
+    // ---- The film that plays
+
+    fn hidden_rows(&self) -> &HiddenRows;
+    /// The next film's stage is timed.
+    fn time_stage(&self, is_on: bool) -> Result<(), NoGpu>;
+    /// bale_gpu's report of it, which takes seconds.
+    fn bench_stage(&self, frames: u32) -> Result<String, NoGpu>;
+    /// The last so many pictures that came to the subtitles' layer, in lines.
+    fn subtitle_events(&self, count: u32) -> Result<String, NoGpu>;
+    /// A file of somebody's choice.
+    fn download(&self, url: &str, largest: usize) -> Result<Vec<u8>, NoFile>;
 
     // ---- Probes
 

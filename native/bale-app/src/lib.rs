@@ -19,6 +19,8 @@ pub mod debug_server;
 pub mod detail_cards;
 mod drawn_focus;
 pub mod failure_text;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod film_measures;
 pub mod grid_page;
 pub mod home_sections_page;
 pub mod host;

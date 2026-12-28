@@ -2,6 +2,8 @@
 
 use std::ffi::c_void;
 
+use bale_app::film_measures::{stage_timing, tone_map_peak};
+
 use crate::gpu_layer::functions;
 
 type Pointer = *mut c_void;
@@ -16,6 +18,34 @@ functions! {
         bale_mem_snapshot: fn(*mut LedgerEntry, u32) -> u32;
         bale_mem_reset_peaks: fn();
         bale_mem_underflows: fn(u32) -> u64;
+        bale_mem_account: fn(u32, i64, i32);
+    }
+}
+
+functions! {
+    /// How long the tone map's stage takes. Only a build with bale_gpu's feature `stage-timing` has them.
+    TimingFunctions {
+        bale_tonemap_debug_timing_enable: fn(u32) -> i32;
+        bale_tonemap_debug_timing_read: fn(*mut stage_timing::Stats) -> i32;
+    }
+}
+
+functions! {
+    /// As above.
+    BenchFunctions {
+        bale_tonemap_debug_bench: fn(u32, *mut u8, u32) -> u32;
+    }
+}
+
+functions! {
+    PeakFunctions {
+        bale_tonemap_peak_read: fn(*mut tone_map_peak::Info) -> i32;
+    }
+}
+
+functions! {
+    SubtitleEventFunctions {
+        bale_sub_debug_bitmap_events: fn(u32, *mut u8, u32) -> u32;
     }
 }
 
@@ -77,7 +107,13 @@ mod tests {
     const SAMPLES: &str = include_str!("../../bale-gpu/src/memprobe.rs");
     const LIFECYCLE: &str = include_str!("../../bale-gpu/src/lifecycle.rs");
     const HEAP: &str = include_str!("../../bale-gpu/src/counting_allocator.rs");
+    const TONE_MAP: &str = include_str!("../../bale-gpu/src/tonemap/ffi.rs");
+    const TONE_MAP_TYPES: &str = include_str!("../../bale-gpu/src/tonemap/types.rs");
+    const BENCH: &str = include_str!("../../bale-gpu/src/tonemap/bench.rs");
+    const GPU: &str = include_str!("../../bale-gpu/src/lib.rs");
     const OURS: &str = include_str!("gpu_probes.rs");
+    const TIMING: &str = include_str!("../../bale-app/src/film_measures/stage_timing.rs");
+    const PEAK: &str = include_str!("../../bale-app/src/film_measures/tone_map_peak.rs");
 
     #[test]
     fn the_functions_are_those_of_bale_gpu() {
@@ -86,6 +122,10 @@ mod tests {
         let (devices, heap) = CountFunctions::SIGNATURES.split_at(1);
         compare(LIFECYCLE, devices);
         compare(HEAP, heap);
+        compare(TONE_MAP, TimingFunctions::SIGNATURES);
+        compare(TONE_MAP, PeakFunctions::SIGNATURES);
+        compare(BENCH, BenchFunctions::SIGNATURES);
+        compare(GPU, SubtitleEventFunctions::SIGNATURES);
         for (source, function, abi) in [
             (LEDGER, "bale_mem_abi_version", LEDGER_ABI),
             (MEMPROBE, "bale_memprobe_abi_version", MEMPROBE_ABI),
@@ -107,6 +147,14 @@ mod tests {
         ] {
             assert_eq!(plain(fields(OURS, ours)), fields(source, theirs), "{ours}");
         }
+        for (ours, name, theirs) in [
+            (TIMING, "Stats", "BaleToneMapTimingStats"),
+            (PEAK, "Info", "BaleToneMapPeakInfo"),
+        ] {
+            assert_eq!(fields(ours, name), fields(TONE_MAP_TYPES, theirs), "{name}");
+        }
+        assert_eq!(size_of::<stage_timing::Stats>(), 112);
+        assert_eq!(size_of::<tone_map_peak::Info>(), 40);
         assert_eq!(size_of::<LedgerEntry>(), 24);
         assert_eq!(size_of::<ProbeSample>(), 104);
     }

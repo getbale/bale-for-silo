@@ -6,25 +6,6 @@ namespace Bale.Core.Tests;
 
 public class DebugPlayUrlTests
 {
-    [Theory]
-    [InlineData(null, 50)]
-    [InlineData("", 50)]
-    [InlineData("1", 1)]
-    [InlineData("500", 500)]
-    public void ParsesTheEventCount(string? value, int expected)
-    {
-        Assert.True(DebugSubtitleEvents.TryParseCount(value, out var count));
-        Assert.Equal(expected, count);
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("501")]
-    [InlineData("-1")]
-    [InlineData("1000")]
-    [InlineData("x")]
-    public void RejectsInvalidEventCounts(string value) => Assert.False(DebugSubtitleEvents.TryParseCount(value, out _));
-
     /// <summary>What Rust makes of them: native/bale-app/src/player_host/debug_file.rs, on the same sample.</summary>
     [Fact]
     public void AFilesFactsAreSentAsThePlayerReadsThem()

@@ -1,5 +1,4 @@
-//! The debug server's statistics: the rows of the Options shelf's figures, then what Bale's developers want to know. Some are
-//! the host's own, which it fills in.
+//! The debug server's statistics: the rows of the Options shelf's figures, then what Bale's developers want to know.
 
 use bale_core::av1_decoder::{DescribeArgs, describe};
 use bale_core::display::requires_hdr10;
@@ -7,11 +6,11 @@ use bale_core::dotnet::format_fixed;
 use bale_core::playback_stats::rows::{StatsArgs, hud_rows};
 use bale_core::range_stream::RangeStats;
 use bale_core::smoothness::NativeSmoothnessSnapshot;
-use serde::Serialize;
 
 use crate::debug_server::decoder_log::{DecoderCounts, Rav1gSaid};
+use crate::film_measures::Rows;
 
-use super::{MountedFilm, PLAYER, Sources, with_base_layer};
+use super::{MountedFilm, PLAYER, Sources, UNAVAILABLE, with_base_layer};
 
 /// How the film's AV1 is decoded, if it is AV1.
 #[derive(Clone, Debug, Default)]
@@ -32,11 +31,9 @@ pub struct Av1 {
     pub said: Rav1gSaid,
 }
 
-const UNAVAILABLE: &str = "unavailable";
-
-/// A row and what it says. None: the host knows it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct DebugRow(pub &'static str, pub Option<String>);
+/// A row and what it says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DebugRow(pub &'static str, pub String);
 
 /// The engine's own count of the film's pictures, which starts anew after a seek or a pause.
 #[derive(Clone, Copy, Debug, Default)]
@@ -65,6 +62,8 @@ pub struct DebugReadings {
     pub display_mode: String,
     pub decoder: DecoderCounts,
     pub av1: Av1,
+    pub measured: Rows,
+    pub xbox_memory: String,
 }
 
 /// `debug hdr` says how the picture would leave the console. `is_pretended`: the display's HDR10 is only made up.
@@ -99,6 +98,7 @@ pub fn debug_rows(
     let dropped = smooth.map(|smooth| smooth.dropped_frames.to_string());
     let reads = readings.reads.as_ref();
     let waits = reads.filter(|(_, gives_parts)| *gives_parts);
+    let measured = readings.measured;
     // Only a source that is there was set to something.
     let [decoder, tone_map, color_info] = readings.overrides;
     let is_set = has_source && readings.read_ahead.is_some();
@@ -114,22 +114,22 @@ pub fn debug_rows(
 
     let mut rows: Vec<DebugRow> = hud_rows(stats)
         .into_iter()
-        .map(|row| DebugRow(row.label, Some(row.value)))
+        .map(|row| DebugRow(row.label, row.value))
         .collect();
     rows.extend([
         DebugRow("Player", said(has_player.then(|| PLAYER.to_owned()))),
         DebugRow("Engine frames", said(frames)),
         DebugRow("Stalls", said(smooth.map(stalls_text))),
         DebugRow("Dropped (engine)", said(dropped)),
-        DebugRow("Decode rate", Some(counts.rate_text(stats.frame_rate))),
-        DebugRow("Stage GPU", None),
-        DebugRow("Tone-map peak", None),
-        DebugRow("Decoder discarded", Some(counts.discarded_text())),
-        DebugRow("Starved", Some(counts.starved_text())),
+        DebugRow("Decode rate", counts.rate_text(stats.frame_rate)),
+        DebugRow("Stage GPU", measured.stage_gpu),
+        DebugRow("Tone-map peak", measured.tone_map_peak),
+        DebugRow("Decoder discarded", counts.discarded_text()),
+        DebugRow("Starved", counts.starved_text()),
         DebugRow("Playback time", said(smooth.map(super::playback_time_text))),
-        DebugRow("HDR output", Some(readings.hdr_output)),
-        DebugRow("Display mode", Some(readings.display_mode)),
-        DebugRow("Late frames", None),
+        DebugRow("HDR output", readings.hdr_output),
+        DebugRow("Display mode", readings.display_mode),
+        DebugRow("Late frames", measured.late_frames),
         DebugRow(
             "Stream waits",
             said(waits.map(|(reads, _)| stream_waits(reads))),
@@ -148,19 +148,19 @@ pub fn debug_rows(
             "AV1 decoder",
             said(has_source.then(|| av1_decoder(readings.av1))),
         ),
-        DebugRow("Video media type (track)", None),
-        DebugRow("Video media type (mss)", None),
-        DebugRow("Xbox memory", None),
-        DebugRow("Delivered ahead", None),
+        DebugRow("Video media type (track)", measured.track),
+        DebugRow("Video media type (mss)", measured.sample),
+        DebugRow("Xbox memory", readings.xbox_memory),
+        DebugRow("Delivered ahead", measured.delivered_ahead),
     ]);
     if film.is_some() {
-        rows.push(DebugRow("CPU", None));
+        rows.push(DebugRow("CPU", measured.cpu));
     }
     rows
 }
 
-fn said(value: Option<String>) -> Option<String> {
-    Some(value.unwrap_or_else(|| UNAVAILABLE.to_owned()))
+fn said(value: Option<String>) -> String {
+    value.unwrap_or_else(|| UNAVAILABLE.to_owned())
 }
 
 /// Which decoder has the film, from what is known of the output, and from what rav1g said of it.

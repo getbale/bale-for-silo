@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, LazyLock, Mutex};
 
+#[cfg(feature = "debug-probes")]
+use bale_app::film_measures::picture_memory::PictureMemory;
 use bale_core::catalog::title::Title;
 use bale_core::film_media::MediaReader;
 use bale_core::film_opening::{Opening, Question};
@@ -16,6 +18,8 @@ use windows::UI::Composition::ContainerVisual;
 
 use super::controls::{self, Titles};
 use super::figures::Figures;
+#[cfg(feature = "debug-probes")]
+use super::frame_reader::FrameReader;
 use super::parts::{PlayingFile, Reads, Wants};
 use super::picture;
 #[cfg(feature = "debug-probes")]
@@ -94,6 +98,8 @@ pub fn close(number: u64) -> Option<bool> {
     let shared = &film.shared;
     shared.shut();
     picture::let_go(number);
+    #[cfg(feature = "debug-probes")]
+    shared.count_memory(PictureMemory::goes);
     film.send(Command::Close(turn()));
     let reader = film.reader();
     if let Some(reader) = reader.filter(|reader| reader.packets_failed()) {
@@ -210,6 +216,20 @@ impl Film {
 
     pub fn reader(&self) -> Option<Arc<MediaReader>> {
         lock(&self.shared.reader).clone()
+    }
+
+    /// The film has its picture, in surfaces of bale_gpu's format: their memory counts from here on.
+    #[cfg(feature = "debug-probes")]
+    pub fn has_picture(&self, format: u32) {
+        let size = self.shared.size();
+        self.shared
+            .count_memory(|memory| memory.comes(format, size));
+    }
+
+    /// Whoever reads its frames.
+    #[cfg(feature = "debug-probes")]
+    pub fn frames(&self) -> Option<Arc<FrameReader>> {
+        lock(&self.shared.frames).clone()
     }
 
     fn send(&self, command: Command) {

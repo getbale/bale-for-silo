@@ -19,6 +19,8 @@ pub mod ffmpeg_log;
 mod ffmpeg_log_tests;
 #[cfg(windows)]
 mod figures;
+#[cfg(all(windows, feature = "debug-probes"))]
+mod frame_reader;
 #[cfg(windows)]
 mod helper;
 #[cfg(all(windows, feature = "debug-probes"))]

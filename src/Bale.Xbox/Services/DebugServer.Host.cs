@@ -16,8 +16,24 @@ internal sealed partial class DebugServer
     private unsafe void Listen()
     {
         s_server = this;
-        bale_debug_server_start(&OnAsk);
+        bale_debug_server_start(&OnAsk, &ReadCollections);
     }
+
+    /// <summary>What Rust holds the film's late pictures against (native/bale-native/src/debug_server/host.rs).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Collections
+    {
+        public long PauseTicks;
+        public int Gen0, Gen1, Gen2, Reserved;
+    }
+
+    /// <summary>From any thread, often: it reads four numbers.</summary>
+    [UnmanagedCallersOnly]
+    private static unsafe void ReadCollections(Collections* now) => *now = new()
+    {
+        PauseTicks = GC.GetTotalPauseDuration().Ticks,
+        Gen0 = GC.CollectionCount(0), Gen1 = GC.CollectionCount(1), Gen2 = GC.CollectionCount(2),
+    };
 
     [UnmanagedCallersOnly]
     private static unsafe void OnAsk(ulong number, byte* request, nuint length)
@@ -64,7 +80,7 @@ internal sealed partial class DebugServer
             bale_debug_server_answer(number, first, (nuint)statusText.Length, second, (nuint)typeText.Length, third, (nuint)body.Length);
     }
 
-    [DllImport(Library, ExactSpelling = true)] private static extern unsafe void bale_debug_server_start(delegate* unmanaged<ulong, byte*, nuint, void> host);
+    [DllImport(Library, ExactSpelling = true)] private static extern unsafe void bale_debug_server_start(delegate* unmanaged<ulong, byte*, nuint, void> host, delegate* unmanaged<Collections*, void> collections);
     [DllImport(Library, ExactSpelling = true)] private static extern unsafe void bale_debug_server_answer(ulong number, byte* status, nuint statusLength, byte* type, nuint typeLength, byte* body, nuint bodyLength);
 }
 #endif

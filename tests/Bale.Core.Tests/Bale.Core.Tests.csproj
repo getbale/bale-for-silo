@@ -31,11 +31,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Bale.Core/Bale.Core.csproj" AdditionalProperties="BaleDebugServer=true" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFileProbe.cs" Link="DebugFileProbe.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugSubtitleEvents.cs" Link="DebugSubtitleEvents.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/DebugScreenText.cs" Link="DebugScreenText.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugStageGpuTiming.cs" Link="DebugStageGpuTiming.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugStatsRowFilter.cs" Link="DebugStatsRowFilter.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugMemprobe.cs" Link="DebugMemprobe.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugMemprobeGpu.cs" Link="DebugMemprobeGpu.cs" />
@@ -51,9 +49,6 @@
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegPlaytest.cs" Link="DebugFfmpegPlaytest.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugFfmpegPlayback.cs" Link="DebugFfmpegPlayback.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugToneMapSwitches.cs" Link="DebugToneMapSwitches.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugToneMapBench.cs" Link="DebugToneMapBench.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugToneMapBench.cs" Link="DebugToneMapBench.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugToneMapPeak.cs" Link="DebugToneMapPeak.cs" />
     <!-- Settings › Subtitles: its sheets, the Auto callers and the console caption reader. -->
     <!-- The shell menus' open and close motion, for TopMenuDropdownWiringTests. -->
     <None Include="../../native/bale-ui/src/win/pieces.rs" Link="bale_ui_pieces.rs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -63,14 +58,12 @@
     <None Include="../../native/bale-app/src/debug_server/**/*.rs" LinkBase="debug-server-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-core/src/**/*.rs" LinkBase="bale-core-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-gpu/src/**/*.rs" LinkBase="bale-gpu-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugVideoMediaType.cs" Link="DebugVideoMediaType.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugVideoColour.cs" Link="DebugVideoColour.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugMediaAttributes.cs" Link="DebugMediaAttributes.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Debug.cs" Link="PlayerPage.Debug.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/PlayerPage.xaml" Link="PlayerPage.xaml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Ffmpeg.cs" Link="DebugServer.Ffmpeg.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Subtitles.cs" Link="DebugServer.Subtitles.cs.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.SubtitleOverlay.cs" Link="DebugServer.SubtitleOverlay.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugProcessCpu.cs" Link="DebugProcessCpu.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/NativeFrameDelivery.cs" Link="NativeFrameDelivery.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugFfmpegPlayback.cs" Link="DebugFfmpegPlayback.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -102,7 +95,6 @@
     <None Include="../../scripts/check-rav1g-package.ps1" Link="check-rav1g-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/test-rav1g-checks.ps1" Link="test-rav1g-checks.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/restore-rav1g.ps1" Link="restore-rav1g.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../src/Bale.Xbox/Services/DebugVideoMediaType.cs" Link="DebugVideoMediaType.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.WebViewTest.cs" Link="DebugServer.WebViewTest.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugRustProbe.cs" Link="DebugRustProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugAudioProbe.cs" Link="DebugAudioProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -120,7 +112,6 @@
     <!-- Exercise HDMI failure/restore orchestration against a minimal API stand-in, not a display. -->
     <Compile Include="../../src/Bale.Xbox/Services/DisplayHdrOutput.cs" Link="DisplayHdrOutput.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DisplayHdrOutput.Match.cs" Link="DisplayHdrOutput.Match.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugFrameLog.cs" Link="DebugFrameLog.cs" />
     <None Include="../../scripts/xbox-logs.sh" Link="xbox-logs.sh" CopyToOutputDirectory="PreserveNewest" />
     <!-- Store readiness (StoreManifestTests): the client channel per build and the CsWinRT check's explicit debug build. -->
     <None Include="../../native/bale-native/src/console/identity.rs" Link="console-identity.rs.txt" CopyToOutputDirectory="PreserveNewest" />

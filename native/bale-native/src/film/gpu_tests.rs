@@ -103,3 +103,17 @@ fn what_is_read_has_the_same_fields_in_the_same_order() {
     }
     assert_eq!(size_of::<EngineStream>(), 348);
 }
+
+#[cfg(feature = "debug-probes")]
+#[test]
+fn a_frames_record_has_the_same_fields_in_the_same_order() {
+    const FRAMES: &str = include_str!("../../../bale-core/src/frames.rs");
+    let named = |source| -> Vec<String> {
+        let fields = fields(source, "FrameRecord").into_iter();
+        fields
+            .map(|field| field.replace("now_milliseconds", "now_ms"))
+            .collect()
+    };
+    assert_eq!(named(FRAMES), named(OBSERVER));
+    assert_eq!(size_of::<FrameRecord>(), 40);
+}

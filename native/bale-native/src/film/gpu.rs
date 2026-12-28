@@ -3,6 +3,8 @@
 use std::ffi::c_void;
 
 use bale_core::film_order::watch::{EngineEvent, EngineState};
+#[cfg(feature = "debug-probes")]
+use bale_core::frames::FrameRecord;
 
 use crate::gpu_layer::functions;
 
@@ -49,6 +51,9 @@ functions! {
         bale_gpu_engine_session_notify_lines: fn(Pointer, *mut u8, u32, *mut u32) -> i32;
         bale_frame_observer_create: fn(Pointer, Pointer, *mut Pointer) -> i32;
         bale_frame_observer_attach_engine: fn(Pointer, Pointer) -> i32;
+        bale_frame_observer_mark: fn(Pointer, u32) -> i32;
+        bale_frame_observer_drain: fn(Pointer, *mut FrameRecord, u32, *mut u64) -> u32;
+        bale_frame_observer_status: fn(Pointer) -> i32;
         bale_frame_observer_destroy: fn(Pointer);
     }
 }

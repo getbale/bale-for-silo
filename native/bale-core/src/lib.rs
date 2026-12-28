@@ -66,6 +66,8 @@ pub mod formatting;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod frames;
 pub mod grid_calls;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod hand_download;
 pub mod hardware;
 pub mod hls;
 pub mod home_events;

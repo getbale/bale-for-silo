@@ -155,7 +155,7 @@ pub fn time(text: &str) -> Option<f64> {
 }
 
 /// `%XX` as the UTF-8 it stands for. What isn't one stays as it is.
-fn unescaped(text: &str) -> String {
+pub fn unescaped(text: &str) -> String {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();
     while let [first, after @ ..] = rest {

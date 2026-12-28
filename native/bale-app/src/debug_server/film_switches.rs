@@ -32,6 +32,8 @@ pub struct Set {
     pretends_hdr: bool,
     /// The log has a line for each frame.
     logs_frames: bool,
+    /// `gpu-timing`: the statistics have the time of the tone map's stage. bale_gpu knows it too.
+    pub times_stage: bool,
     target: EngineTarget,
     depth: Ceiling,
 }

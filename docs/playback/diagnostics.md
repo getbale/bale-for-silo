@@ -26,7 +26,7 @@
   applied playback rate and decoded MSS output subtype when available. Ratio/verdict compare media
   advance with wall time × applied rate, not unadjusted wall time. These overrides affect only that
   probe, never the real player, and are absent with `BaleDebugServer=false`; release defaults remain.
-- Software-video probes use the player's native sample observer (`NativeFrameDelivery`). Late totals and
+- Software-video probes use the native sample observer that the player uses (through `NativeFrameDelivery`). Late totals and
   min/median sample-end-ahead (floored at zero, sampled **at delivery**) exclude preroll, paused or
   buffering delivery, seeks and discontinuities. Total delivered counts all observed video samples
   except seeks, including preroll/non-playing frames. Min/median collection is opt-in for the bounded

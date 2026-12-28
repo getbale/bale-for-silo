@@ -67,7 +67,7 @@ struct Mounted {
     has_player: bool,
     /// It has a picture and a size.
     is_open: bool,
-    /// The page knows the format of its pictures.
+    /// The memory of its pictures counts.
     #[cfg(feature = "debug-probes")]
     is_counted: bool,
     #[cfg(feature = "debug-probes")]
@@ -488,14 +488,6 @@ impl Hears {
                 self.note_wait(film, at, false);
                 return None;
             }
-            #[cfg(feature = "debug-probes")]
-            News::Observes(observer) => {
-                let observer = observer.into_raw() as usize as u64;
-                with(self.visit, |visit| {
-                    visit.host.ask(&Ask::ObserveFrames { film, observer });
-                });
-                return None;
-            }
         })
     }
 
@@ -604,14 +596,16 @@ mod debug {
             tuning.unwrap_or_default()
         }
 
-        /// The page counts the memory of the pictures from the first one on.
+        /// The memory of the pictures counts from the first one on.
         pub(super) fn note_picture(&self, film: u64) {
             let is_new = self.films.with(film, |mounted| {
                 mounted.is_open && !std::mem::replace(&mut mounted.is_counted, true)
             });
-            if let Some(decided) = self.films.decided(film).filter(|_| is_new == Some(true)) {
-                let format = decided.format;
-                self.host.ask(&Ask::PictureThere { film, format });
+            if is_new == Some(true)
+                && let Some(decided) = self.films.decided(film)
+                && let Some(film) = film::film(film)
+            {
+                film.has_picture(decided.format);
             }
         }
 

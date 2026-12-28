@@ -60,40 +60,21 @@ public class RustPortMetersDifferentialTests
         for (var run = 0; run < Runs; run++)
         {
             var collect = random.Next(2) == 0;
-            var capacity = Pick(random, [1, 3, 512]);
-            var expected = new Reference.PlaybackFrameRecordProcessor(capacity, collect);
-            var actual = new PlaybackFrameRecordProcessor(capacity, collect);
-            var (wall, pts, gc, waits, waitTime, gen) = (1000.0, 0L, 0L, 0L, 0L, 0);
+            var expected = new Reference.PlaybackFrameRecordProcessor(collect);
+            var actual = new PlaybackFrameRecordProcessor(collect);
+            var (wall, pts) = (1000.0, 0L);
             for (var step = 0; step < 400; step++)
             {
-                switch (random.Next(20))
+                switch (random.Next(18))
                 {
                     case 0:
-                    case 1:
-                        gc += random.Next(3) == 0 ? random.Next(0, 200_000) : 0;
-                        waits += random.Next(2);
-                        waitTime += random.Next(3) == 0 ? random.Next(0, 100_000) : 0;
-                        gen += random.Next(2);
-                        var snapshot = new PlaybackFrameEnvironmentSnapshot(wall + random.Next(-30, 80), TimeSpan.FromTicks(gc),
-                            gen, gen / 3, gen / 9, random.Next(4) == 0 ? null : waits,
-                            random.Next(4) == 0 ? null : TimeSpan.FromTicks(waitTime));
-                        expected.AddSnapshot(snapshot);
-                        actual.AddSnapshot(snapshot);
-                        Assert.Equal(expected.SnapshotFor(wall), actual.SnapshotFor(wall));
-                        break;
-                    case 2:
                         var kind = (uint)random.Next(2, 5);
                         expected.Process(new PlaybackFrameRecord(kind, 0, wall));
                         actual.Process(new PlaybackFrameRecord(kind, 0, wall));
                         break;
-                    case 3:
+                    case 1:
                         var position = TimeSpan.FromTicks(pts + random.Next(-1_000_000, 1_000_000));
                         Assert.Equal(expected.Read(position, (long)wall), actual.Read(position, (long)wall));
-                        Assert.Equal(expected.DescribeLateFrameTrace(), actual.DescribeLateFrameTrace());
-                        break;
-                    case 4 when random.Next(10) == 0:
-                        expected.ResetLateFrameTrace();
-                        actual.ResetLateFrameTrace();
                         break;
                     default:
                         wall += random.Next(4) == 0 ? random.Next(0, 300) + random.NextDouble() : 41.70833 + random.NextDouble() - 0.5;
@@ -107,7 +88,6 @@ public class RustPortMetersDifferentialTests
                 }
             }
             Assert.Equal(expected.Read(TimeSpan.FromTicks(pts), (long)wall), actual.Read(TimeSpan.FromTicks(pts), (long)wall));
-            Assert.Equal(expected.DescribeLateFrameTrace(), actual.DescribeLateFrameTrace());
         }
     }
 

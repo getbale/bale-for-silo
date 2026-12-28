@@ -958,8 +958,8 @@ The picture is a composition surface made from the engine's swap chain, in a vis
 The player makes every call on the UI thread and never waits; what becomes of the film comes back as news on that thread, in order. Who
 may open, replace or stop a film, and when, is "The player's flows" below. HDMI's HDR switch is still C#'s.
 
-`frame-log` still observes the samples from C# (`NativeFrameDelivery`), and the debug server's probes that build a player of their own
-(`playtest*`, the subtitle, DTS and audio-tap probes) still use the C# projection of FFmpegInteropX. That projection goes with them.
+The debug server's probes that build a player of their own (`playtest*`, the subtitle, DTS and audio-tap probes) still use the C#
+projection of FFmpegInteropX, and `NativeFrameDelivery` to count their pictures. Both go with them.
 
 ### What the console can do (docs/rust-app-plan.md, part 9a)
 
@@ -1058,10 +1058,12 @@ against a made-up window (`Around`); `native/bale-native/src/debug_server` has t
 It answers what is about the window, the pages, the player and what is stored by itself, and starts with
 `bale_debug_server_start`, for a host in C# or in Rust alike.
 
-What is about C# objects goes on to the host through a callback, as JSON (`HOSTS` in `routes.rs` is the list): the player's
-rows (`stats`, `stats-rows`), what the console and the memory are, the probes with a player of their own, the decoders' and the tone
-map's switches, and `suboverlay`, whose download and text decoding are .NET's. `Services/DebugServer.cs` answers those. Without a
-host they say so.
+What is about C# objects goes on to the host through a callback, as JSON (`HOSTS` in `routes.rs` is the list): what the console can do,
+the sound's tests, the probes with a player of their own, and `stats-rows` and `frame-trace`, which ask Rust for what they say.
+`Services/DebugServer.cs` answers those. Without a host they say so.
+
+What is measured of the film that plays is read on the player's own look, once a second: `native/bale-app/src/film_measures` makes the
+rows of what `native/bale-native/src/film` and bale_gpu.dll say, and keeps what one film's rows need from look to look.
 
 ## Rules
 

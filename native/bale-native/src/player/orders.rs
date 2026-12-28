@@ -7,6 +7,8 @@ use bale_app::player_host::Ask;
 use super::super::app_abi::window::connection;
 use super::session;
 use super::visit::Visit;
+#[cfg(feature = "debug-probes")]
+use crate::film;
 use crate::film::holders;
 
 impl Visit {
@@ -125,7 +127,11 @@ impl Visit {
                 self.attempts.with(|attempt| attempt.refuses_packets = true);
             }
             Order::LogReads(film) => self.log_reads(film),
-            Order::NoteSeek { film, runs } => _ = self.host.ask(&Ask::NoteSeek { film, runs }),
+            Order::NoteSeek { film, runs } => {
+                if let Some(frames) = film::film(film).and_then(|film| film.frames()) {
+                    frames.mark_seek(runs);
+                }
+            }
             _ => {}
         }
     }

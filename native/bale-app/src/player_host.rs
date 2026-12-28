@@ -84,33 +84,6 @@ pub enum Ask<'a> {
     FinishSuspend,
     /// Nothing more comes from this player.
     Over,
-
-    // ---- For the debug server
-    /// Another film is about to open: what was measured of the last one doesn't count any more.
-    #[cfg(any(test, feature = "debug-probes"))]
-    FilmComes,
-    /// Its picture is there, in surfaces of bale_gpu's format.
-    #[cfg(any(test, feature = "debug-probes"))]
-    PictureThere {
-        film: u64,
-        format: u32,
-    },
-    /// bale_gpu's own observer of its samples, by its address. The page reads it, and destroys it before the film's picture
-    /// goes.
-    #[cfg(any(test, feature = "debug-probes"))]
-    ObserveFrames {
-        film: u64,
-        observer: u64,
-    },
-    /// A seek runs in it, or is over: the frames of one don't count.
-    #[cfg(any(test, feature = "debug-probes"))]
-    NoteSeek {
-        film: u64,
-        runs: bool,
-    },
-    /// The statistics were read: the page completes the rows, and shows them if its pane is up (`bale_player_debug_pane`).
-    #[cfg(any(test, feature = "debug-probes"))]
-    Figures(debug::Figures<'a>),
 }
 
 /// What the display is to be switched to.

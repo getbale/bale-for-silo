@@ -4,10 +4,9 @@
 use bale_core::evidence::debug::ClaimSwitches;
 use bale_core::film_opening::Overrides;
 use bale_core::player_session::delivery_choice::DeliveryChoice;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::player_flow::debug::Switches;
-use crate::player_stats::debug_rows::DebugRow;
 
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
@@ -99,18 +98,4 @@ impl Settings {
         overrides.output_depth = now.output_depth;
         overrides.engine_target.clone_from(&now.engine_target);
     }
-}
-
-/// The statistics as far as the player knows them, and what the page needs for the rest.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct Figures<'a> {
-    pub rows: &'a [DebugRow],
-    /// 0: none is mounted.
-    pub film: u64,
-    /// `ffmpeg`, or whose reader plays it: `hls` or `native`.
-    pub reader: &'static str,
-    pub has_opened: bool,
-    pub has_started: bool,
-    /// Its streams are known.
-    pub has_source: bool,
 }

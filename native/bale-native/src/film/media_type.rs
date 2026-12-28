@@ -1,9 +1,9 @@
-//! The picture's format in Windows' own terms, for the debug server. The host puts it into words.
+//! The picture's format in Windows' own terms, for the debug server (`bale_app::film_measures::media_type`).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::Serialize;
+use bale_app::film_measures::media_type::{Format, Value};
 use windows::Foundation::{IPropertyValue, PropertyType, TypedEventHandler};
 use windows::Media::Core::{
     MediaStreamSource, MediaStreamSourceSampleRequestedEventArgs, VideoStreamDescriptor,
@@ -14,43 +14,17 @@ use windows_core::{Array, GUID, IInspectable, Interface, Ref, Result};
 use super::parts::{FilmParts, refused};
 use super::shared::{Shared, lock};
 
-/// A format with every property it has, by Media Foundation's numbers.
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct Format {
-    subtype: String,
-    width: u32,
-    height: u32,
-    properties: Vec<(String, Value)>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Value {
-    Uint32(u32),
-    /// As text: a number of JSON's may lose the last digits.
-    Uint64(String),
-    Double(f64),
-    Guid(String),
-    /// In hexadecimal digits.
-    Blob(String),
-    Text(String),
-    /// Of another type.
-    Other(i32),
-}
-
-impl Format {
-    fn of(format: &VideoEncodingProperties) -> Result<Self> {
-        let mut properties = Vec::new();
-        for property in format.Properties()? {
-            properties.push((guid(property.Key()?), value(&property.Value()?)?));
-        }
-        Ok(Self {
-            subtype: format.Subtype()?.to_string_lossy(),
-            width: format.Width()?,
-            height: format.Height()?,
-            properties,
-        })
+fn read(format: &VideoEncodingProperties) -> Result<Format> {
+    let mut properties = Vec::new();
+    for property in format.Properties()? {
+        properties.push((guid(property.Key()?), value(&property.Value()?)?));
     }
+    Ok(Format {
+        subtype: format.Subtype()?.to_string_lossy(),
+        width: format.Width()?,
+        height: format.Height()?,
+        properties,
+    })
 }
 
 fn guid(guid: GUID) -> String {
@@ -61,14 +35,14 @@ fn value(value: &IInspectable) -> Result<Value> {
     let value: IPropertyValue = value.cast()?;
     Ok(match value.Type()? {
         PropertyType::UInt32 => Value::Uint32(value.GetUInt32()?),
-        PropertyType::UInt64 => Value::Uint64(value.GetUInt64()?.to_string()),
+        PropertyType::UInt64 => Value::Uint64(value.GetUInt64()?),
         PropertyType::Double => Value::Double(value.GetDouble()?),
         PropertyType::Guid => Value::Guid(guid(value.GetGuid()?)),
         PropertyType::String => Value::Text(value.GetString()?.to_string_lossy()),
         PropertyType::UInt8Array => {
             let mut bytes = Array::new();
             value.GetUInt8Array(&mut bytes)?;
-            Value::Blob(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+            Value::Blob(bytes.to_vec())
         }
         other => Value::Other(other.0),
     })
@@ -96,9 +70,7 @@ impl FormatWatch {
                     return Ok(());
                 };
                 done.store(true, Ordering::Release);
-                let format = video
-                    .EncodingProperties()
-                    .and_then(|format| Format::of(&format));
+                let format = video.EncodingProperties().and_then(|format| read(&format));
                 if let (Ok(format), Some(film)) = (format, film.upgrade()) {
                     lock(&film.found).probes.sample_format = Some(format);
                 }
@@ -139,7 +111,7 @@ impl FilmParts {
 
     /// The format of the item's own picture track, which the engine doesn't play.
     pub fn read_track_format(&self) {
-        let read = || -> Result<Option<Format>> {
+        let track = || -> Result<Option<Format>> {
             let Some(item) = &self.item else {
                 return Ok(None);
             };
@@ -148,12 +120,12 @@ impl FilmParts {
             match u32::try_from(index) {
                 Ok(index) if index < tracks.Size()? => {
                     let format = tracks.GetAt(index)?.GetEncodingProperties()?;
-                    Format::of(&format).map(Some)
+                    read(&format).map(Some)
                 }
                 _ => Ok(None),
             }
         };
-        if let Ok(Some(format)) = read() {
+        if let Ok(Some(format)) = track() {
             lock(&self.film.found).probes.track_format = Some(format);
         }
     }

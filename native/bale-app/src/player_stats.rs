@@ -2,6 +2,8 @@
 //! are in `debug_rows.rs`.
 
 #[cfg(any(test, feature = "debug-probes"))]
+pub mod debug_pane;
+#[cfg(any(test, feature = "debug-probes"))]
 pub mod debug_rows;
 #[cfg(test)]
 mod tests;
@@ -21,6 +23,9 @@ use crate::player_face::facts::Media;
 const ENGINE: &str = "Bale Engine";
 /// What plays the film, in the log and the figures.
 pub const PLAYER: &str = "IMFMediaEngine";
+/// What a debug build's row says that knows nothing.
+#[cfg(any(test, feature = "debug-probes"))]
+pub const UNAVAILABLE: &str = "unavailable";
 /// The longest name of a codec that is shown.
 const CODEC_LENGTH: usize = 80;
 

@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
 use bale_app::debug_server::request::Request;
+use bale_app::film_measures::picture_memory::Change;
 use serde::Deserialize;
 use windows::Win32::System::LibraryLoader::LoadPackagedLibrary;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
@@ -130,6 +131,16 @@ pub fn gpu_ledger() -> Option<Vec<Entry>> {
     };
     let read = read.iter().take(count as usize);
     Some(read.map(entry).collect())
+}
+
+/// Media Foundation's surfaces for the film's picture, by the count's number for them.
+const PICTURES: u32 = 32;
+
+pub fn count_picture(change: Change) {
+    if let Ok(gpu) = ledger_functions() {
+        // SAFETY: the function takes any numbers, at any time.
+        unsafe { (gpu.bale_mem_account)(PICTURES, change.bytes, change.surfaces) };
+    }
 }
 
 pub fn reset_gpu_peaks() -> bool {

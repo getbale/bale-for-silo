@@ -13,7 +13,6 @@ namespace Bale.Xbox.Services;
 /// (scripts/bale-debug.sh) instead of a controller. Rust has the server and answers what it can (native/bale-app/src/debug_server);
 /// these commands are still answered here:
 ///
-///   GET  /stats           all active player stat rows, with [hidden] on overlay-hidden rows
 ///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
 ///   GET  /stats-rows      current row labels with on/off overlay state
@@ -57,8 +56,6 @@ namespace Bale.Xbox.Services;
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
 ///   GET  /language-names  the languages, scripts and regions .NET names otherwise here than Bale's own table
 ///                         (native/bale-core/src/language_names_table.rs)
-///   GET  /gpu-timing      stage GPU timing switch (off by default)
-///   POST /gpu-timing?mode=on  stage GPU time (event queries, total upper bound) for the next playback; on|off
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
@@ -81,9 +78,6 @@ internal sealed partial class DebugServer
     {
         switch (method, path)
         {
-            case ("GET", "/stats"):
-                return await StatsAsync();
-
             case ("GET", "/frame-trace"):
                 if (query.Count != 0)
                     return ("400 Bad Request", "usage: GET /frame-trace or POST /frame-trace?action=reset\n");
@@ -138,17 +132,6 @@ internal sealed partial class DebugServer
             case ("GET", "/subtest"):
                 return await SubtitleProbeAsync(query.GetValueOrDefault("url"), query.GetValueOrDefault("route"), query.GetValueOrDefault("seconds"),
                     query.GetValueOrDefault("sidecar"), query.GetValueOrDefault("index"), query.GetValueOrDefault("show"));
-
-            case ("GET", "/suboverlay"):
-                if (query.Count == 1 && query.TryGetValue("events", out var eventCount))
-                    return DebugSubtitleEvents.TryParseCount(eventCount, out var events)
-                        ? DebugSubtitleEvents.Read(events) : ("400 Bad Request", SubtitleOverlayUsage);
-                if (query.Count != 0) return ("400 Bad Request", SubtitleOverlayUsage);
-                return await SubtitleOverlayStatsAsync();
-
-            case ("POST", "/suboverlay"):
-                // The raw query: font= may repeat, which the dictionary above cannot hold.
-                return await SubtitleOverlayAsync(raw);
 
             case ("GET", "/engine-events"):
                 if (query.Count > 1 || query.Count == 1 && query.GetValueOrDefault("on") is not ("1" or "0"))
@@ -233,18 +216,6 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug webview test: {webViewAction}");
                 return ("200 OK", await OnUiTaskAsync(() => RunWebViewTestAsync(webViewAction!)));
 
-            case ("GET", "/gpu-timing"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /gpu-timing\n");
-                return ("200 OK", $"gpu-timing={(DebugStageGpuTiming.Enabled ? "on" : "off")} (next playback; Stage GPU row)\n");
-
-            case ("POST", "/gpu-timing"):
-                if (query.Count != 1 || !DebugStageGpuTiming.TryParse(query.GetValueOrDefault("mode"), out _))
-                    return ("400 Bad Request", "usage: POST /gpu-timing?mode=on|off\n");
-                var timingFailure = DebugStageGpuTiming.Set(query.GetValueOrDefault("mode"));
-                if (timingFailure is not null) return ("503 Service Unavailable", timingFailure + "\n");
-                Log.Info($"debug: stage GPU timing {(DebugStageGpuTiming.Enabled ? "on" : "off")} for next playback");
-                return ("200 OK", $"gpu-timing={(DebugStageGpuTiming.Enabled ? "on" : "off")} (applies to the next playback; active stage unchanged)\n");
-
             case ("POST", "/tonemap-debug"):
                 {
                     // bale_gpu reads BALE_TONEMAP_DEBUG at each tone-map create (opens-to-failure work, 2026-11-17).
@@ -291,30 +262,6 @@ internal sealed partial class DebugServer
                     var report = await Task.Run(() => DebugToneMapChurn.Churn(iterations, control));
                     Log.Info("debug: tone map " + report.TrimEnd());
                     return ("200 OK", report);
-                }
-
-            case ("POST", "/tonemap-bench"):
-                {
-                    // bale_gpu-only stage GPU time, pixel passes against compute pass, on a private device.
-                    // Never during playback, and not with stage timing on: its event queries would time the bench too.
-                    var framesText = query.GetValueOrDefault("frames") ?? "60";
-                    if (query.Keys.Any(key => key is not "frames")
-                        || !uint.TryParse(framesText, System.Globalization.NumberStyles.None,
-                            System.Globalization.CultureInfo.InvariantCulture, out var benchFrames)
-                        || !DebugToneMapBench.ValidFrames(benchFrames))
-                        return ("400 Bad Request", "frames: 1-240 timed applies per arm (default 60)\n");
-                    var inPlayer = false;
-                    await OnUiAsync(() =>
-                    {
-                        inPlayer = PagesWindow.Player is not null;
-                        return string.Empty;
-                    });
-                    if (inPlayer) return ("409 Conflict", "leave the player first\n");
-                    if (DebugStageGpuTiming.Enabled) return ("409 Conflict", "turn gpu-timing off first\n");
-                    var benchReport = await Task.Run(() => DebugToneMapBench.Run(benchFrames));
-                    foreach (var line in benchReport.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                        Log.Info("debug: " + line.Trim());
-                    return ("200 OK", benchReport);
                 }
 
             default:
