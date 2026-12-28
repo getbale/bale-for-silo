@@ -9,6 +9,8 @@ use crate::player_stats::plan_frame_rate;
 
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod debug;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod debug_file;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "ask", rename_all = "snake_case")]
@@ -46,12 +48,6 @@ pub enum Ask<'a> {
     /// The debug server's switches (`bale_player_debug_settings`).
     #[cfg(any(test, feature = "debug-probes"))]
     DebugSettings,
-    /// How the next film hangs, once: 1 as it opens, 2 when it has opened.
-    #[cfg(any(test, feature = "debug-probes"))]
-    TakeHang,
-    /// 1: the next seek never lands, once.
-    #[cfg(any(test, feature = "debug-probes"))]
-    TakeSeekHang,
 
     // ---- To be done
     /// The element with the controls: whether it is on screen, and whether the focus can go there.
@@ -90,13 +86,6 @@ pub enum Ask<'a> {
     Over,
 
     // ---- For the debug server
-    /// A command's answer: an HTTP status and a text.
-    #[cfg(any(test, feature = "debug-probes"))]
-    Reply {
-        number: u64,
-        status: &'a str,
-        body: &'a str,
-    },
     /// Another film is about to open: what the decoders said of the last one doesn't count any more.
     #[cfg(any(test, feature = "debug-probes"))]
     FilmComes,

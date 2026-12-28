@@ -1,8 +1,9 @@
-//! What the debug server has set for the player. C# keeps the switches; an attempt reads them all once, as it begins.
+//! What the debug server has set for the player. An attempt reads it all once, as it begins: C# still keeps some of the switches,
+//! and the rest is `debug_server::player_switches`'s.
 
 use bale_core::evidence::debug::ClaimSwitches;
 use bale_core::film_opening::Overrides;
-use bale_core::playback_plan::PlaybackPlan;
+use bale_core::player_session::delivery_choice::DeliveryChoice;
 use serde::{Deserialize, Serialize};
 
 use crate::player_flow::debug::Switches;
@@ -11,49 +12,33 @@ use crate::player_stats::debug_rows::DebugRow;
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(skip)]
     pub start_budget_ms: Option<i64>,
+    #[serde(skip)]
     pub seek_watchdog_ms: Option<i64>,
     /// `display-match`
     pub matches_frame_rate: bool,
     /// `ffmpeg direct`: FFmpeg reads every film.
     pub forces_ffmpeg: bool,
-    /// `delivery`; none is "auto".
-    pub delivery: Option<String>,
+    /// `delivery`
+    #[serde(skip)]
+    pub delivery: DeliveryChoice,
     pub claims: ClaimSwitches,
     /// `ffmpeg-tune` and what holds for the next film.
     pub overrides: Overrides,
     pub tuning: Tuning,
     /// `network-limits off`
+    #[serde(skip)]
     pub ignores_limits: bool,
     /// `packet-source on`
+    #[serde(skip)]
     pub packets: Option<Packets>,
     /// What rav1g said of the last film that it couldn't decode, from the library's own log.
     pub rav1g_trouble: Option<String>,
 }
 
-/// What the debug server gives a player to open with, beside the title: a file that plays without a server.
-#[derive(Deserialize)]
-pub struct FileToPlay {
-    /// The version of the title that it is.
-    pub file: String,
-    pub place: Option<f64>,
-    pub plan: PlaybackPlan,
-    /// The subtitle stream that is shown.
-    #[serde(default)]
-    pub subtitle: Option<i32>,
-    pub claim: i32,
-}
-
-/// What its file turned out to be, beside the title.
-#[derive(Deserialize)]
-pub struct Probed {
-    pub plan: PlaybackPlan,
-    pub words: String,
-}
-
 /// The library that can read a playlist in Bale's place.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Packets {
     /// Where its functions are. 0: it can't be used.
     pub functions: u64,
@@ -88,6 +73,7 @@ impl Settings {
             seek_watchdog_ms: self.seek_watchdog_ms.unwrap_or(release.seek_watchdog_ms),
             pretends_hdr: self.claims.pretends_hdr,
             matches_frame_rate: self.matches_frame_rate,
+            av1_claim: self.claims.av1_max_height,
             opens_near: self.overrides.opens_near(),
         }
     }

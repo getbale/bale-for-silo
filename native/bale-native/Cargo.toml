@@ -8,7 +8,15 @@ publish = false
 
 [features]
 # Test and debug-server code; the production build has none of it (scripts/check-production-package.ps1).
-debug-probes = ["bale-app/debug-probes", "bale-core/debug-probes", "ui/debug-probes"]
+debug-probes = [
+    "bale-app/debug-probes",
+    "bale-core/debug-probes",
+    "ui/debug-probes",
+    # The debug server presses keys.
+    "dep:windows-collections",
+    "windows/Gaming_Input",
+    "windows/UI_Input_Preview_Injection",
+]
 
 # bale_native.dll on the Xbox, libbale_native.so for the .NET tests (without the UI, which is Windows code).
 [lib]
@@ -24,6 +32,7 @@ bale-gradient = { path = "../bale-gradient" }
 ui = { package = "bale-ui", path = "../bale-ui" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+windows-collections = { version = "0.3.2", optional = true }
 windows-core = "0.62.2"
 windows-future = "0.3.2"
 windows-numerics = "0.3.1"

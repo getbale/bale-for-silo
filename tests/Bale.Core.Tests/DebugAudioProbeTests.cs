@@ -17,8 +17,7 @@ public class DebugAudioProbeTests
         Assert.Contains("if (query.Count != 0) return (\"400 Bad Request\", DebugAudioProbe.Usage);", route);
         Assert.Contains("return await DebugAudioProbe.RunAsync();", route);
         Assert.Contains("///   GET  /audio-probe", server);
-        var notFound = server.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /caps, GET /audio-probe,", notFound);
+        Assert.Contains("GET /caps, GET /audio-probe,", DebugRoutes.All);
     }
 
     [Fact]

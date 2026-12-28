@@ -1,33 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using Bale.Core.Playback;
-using Bale.Xbox.Services;
 using static Bale.Core.Tests.PlaybackTestSupport;
 
 namespace Bale.Core.Tests;
 
+/// <summary>What the debug server's <c>delivery</c> makes of a start (native/bale-core/src/player_session/delivery_choice.rs).</summary>
 public class DebugPlaybackDeliveryTests
 {
-    [Fact]
-    public void SwitchDefaultsToAutoAndRejectsInvalidValuesWithoutChangingIt()
-    {
-        var previous = DebugPlaybackDelivery.Mode;
-        try
-        {
-            Assert.Equal("auto", previous);
-            Assert.True(DebugPlaybackDelivery.TrySet("hls"));
-            Assert.Equal("hls", DebugPlaybackDelivery.Mode);
-            foreach (var invalid in new string?[] { null, "", "HLS", "off", "hls ", " hls", "hls&mode=auto" })
-            {
-                Assert.False(DebugPlaybackDelivery.TrySet(invalid));
-                Assert.Equal("hls", DebugPlaybackDelivery.Mode);
-            }
-            Assert.True(DebugPlaybackDelivery.TrySet("auto"));
-            Assert.Equal("auto", DebugPlaybackDelivery.Mode);
-        }
-        finally { DebugPlaybackDelivery.TrySet(previous); }
-    }
-
     [Fact]
     public void HlsDisablesOnlyOtherDeliveriesAndAutoLeavesTheRequestUntouched()
     {
@@ -60,8 +40,6 @@ public class DebugPlaybackDeliveryTests
     [Fact]
     public void HlsH264IsHlsWithoutAnyHevcClaim()
     {
-        Assert.True(DebugPlaybackDelivery.TrySet("hls-h264"));
-        DebugPlaybackDelivery.TrySet("auto");
         var start = Start(new(AudioIndex: 1), 0);
         Assert.Contains("hevc", start.ClientCapabilities.CodecsVideo);
         Assert.Contains(start.ClientCapabilities.VideoDecode, decode => decode.Codec == "hevc");
@@ -99,30 +77,4 @@ public class DebugPlaybackDeliveryTests
         Assert.Equal(mode == "auto", body.GetProperty("client_playback_context").GetProperty("deliveries")
             .GetProperty("original_http").GetProperty("enabled").GetBoolean());
     }
-
-    [Fact]
-    public void TheSwitchIsCompiledOutWithoutDebugServer()
-    {
-        var source = Read("DebugPlaybackDelivery.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER\n", source);
-        Assert.EndsWith("#endif\n", source);
-        Assert.DoesNotContain("Settings", source);
-        Assert.DoesNotContain("Storage", source);
-        var server = Read("DebugServer.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER", server);
-        Assert.Contains("case (\"GET\", \"/delivery\"):", server);
-        Assert.Contains("case (\"POST\", \"/delivery\"):", server);
-        Assert.Contains("query.Count != 1 || !DebugPlaybackDelivery.TrySet(deliveryMode)", server);
-        var duplicateGuard = server.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/delivery\"", duplicateGuard);
-        var script = Read("bale-debug.sh");
-        Assert.Contains("scripts/bale-debug.sh delivery [hls|hls-h264|progressive|auto]", script);
-        Assert.Contains("\"$BASE/delivery\" --data-urlencode \"mode=$2\"", script);
-        // The shipping configuration removes DEBUG_SERVER, even though CI's development MSIX
-        // uses Configuration=Release with BaleDebugServer=true like the other diagnostic switches.
-        Assert.Contains("<DefineConstants Condition=\"'$(BaleDebugServer)' == 'true'\">$(DefineConstants);DEBUG_SERVER</DefineConstants>",
-            Read("Bale.Xbox.csproj.txt"));
-    }
-
-    private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 }

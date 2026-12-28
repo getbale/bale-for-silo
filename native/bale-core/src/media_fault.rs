@@ -14,7 +14,7 @@
 //! Films that the engine reads have the outage and the hang from `film_reader/debug_line.rs`.
 //!
 //! Arming exists only with the `debug-probes` feature (debug-server builds, and the Linux test library): without it
-//! there is no `media_fault.set` call, [`outage`] (the hook of both) is a constant `false` and [`take_empty_tail`] a constant 0, so the
+//! there is no `set`, [`outage`] (the hook of both) is a constant `false` and [`take_empty_tail`] a constant 0, so the
 //! hooks in the streams compile to nothing. The counters count in every build.
 
 #[cfg(feature = "debug-probes")]
@@ -24,9 +24,6 @@ use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(feature = "debug-probes")]
 use std::time::{Duration, Instant};
-
-#[cfg(feature = "debug-probes")]
-use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "debug-probes")]
 fn now_ms() -> u64 {
@@ -129,8 +126,7 @@ pub fn count(counter: &AtomicU64) {
 }
 
 #[cfg(feature = "debug-probes")]
-#[derive(Deserialize, Default)]
-#[serde(default)]
+#[derive(Default)]
 pub struct SetArgs {
     /// Seconds of outage from now; 0 ends an armed one.
     pub outage_seconds: Option<u64>,
@@ -141,7 +137,7 @@ pub struct SetArgs {
 }
 
 #[cfg(feature = "debug-probes")]
-#[derive(Serialize, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct State {
     pub outage_remaining_ms: u64,
     pub hang_remaining_ms: u64,
@@ -155,6 +151,30 @@ pub struct State {
     pub hls_retries: u64,
     pub hls_resumes: u64,
     pub hls_given_up: u64,
+}
+
+#[cfg(feature = "debug-probes")]
+impl State {
+    /// A line for each: its name and its number.
+    pub fn lines(&self) -> String {
+        let numbers = [
+            ("outage-remaining-ms", self.outage_remaining_ms),
+            ("hang-remaining-ms", self.hang_remaining_ms),
+            ("empty-tail-armed", self.empty_tail_armed.into()),
+            ("range-retries", self.range_retries),
+            ("range-renewals", self.range_renewals),
+            ("range-given-up", self.range_given_up),
+            ("hls-empty-segments", self.hls_empty_segments),
+            ("hls-empty-served", self.hls_empty_served),
+            ("hls-no-media", self.hls_no_media),
+            ("hls-retries", self.hls_retries),
+            ("hls-resumes", self.hls_resumes),
+            ("hls-given-up", self.hls_given_up),
+        ];
+        numbers
+            .map(|(name, number)| format!("{name}: {number}\n"))
+            .concat()
+    }
 }
 
 #[cfg(feature = "debug-probes")]
@@ -255,5 +275,30 @@ pub(crate) mod tests {
         assert!(!waiting.is_finished());
         assert_eq!(arm(0).hang_remaining_ms, 0);
         assert!(!waiting.join().unwrap());
+    }
+
+    #[cfg(feature = "debug-probes")]
+    #[test]
+    fn the_armed_faults_and_the_counters_have_a_line_each() {
+        let state = State {
+            outage_remaining_ms: 1,
+            hang_remaining_ms: 2,
+            empty_tail_armed: 3,
+            range_retries: 4,
+            range_renewals: 5,
+            range_given_up: 6,
+            hls_empty_segments: 7,
+            hls_empty_served: 8,
+            hls_no_media: 9,
+            hls_retries: 10,
+            hls_resumes: 11,
+            hls_given_up: 12,
+        };
+        assert_eq!(
+            state.lines(),
+            "outage-remaining-ms: 1\nhang-remaining-ms: 2\nempty-tail-armed: 3\nrange-retries: 4\nrange-renewals: 5\n\
+             range-given-up: 6\nhls-empty-segments: 7\nhls-empty-served: 8\nhls-no-media: 9\nhls-retries: 10\n\
+             hls-resumes: 11\nhls-given-up: 12\n"
+        );
     }
 }

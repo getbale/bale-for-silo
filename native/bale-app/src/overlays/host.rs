@@ -15,6 +15,7 @@ pub enum Ask {
     #[serde(skip_deserializing)]
     Power { is_on: bool },
     /// Say something that needs no answer. The number that comes back is the toast's.
+    #[serde(skip_deserializing)]
     Toast {
         title: String,
         detail: Option<String>,
@@ -35,9 +36,11 @@ pub enum Ask {
     HasFocus { has_focus: bool },
     /// No dialog opens from now on, for the debug server.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip_deserializing)]
     FailDialogs { is_on: bool },
     /// Say this as what became of a card's menu on the page on screen, for the debug server.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip_deserializing)]
     CardStatus { text: String },
 }
 

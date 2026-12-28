@@ -326,7 +326,7 @@ public sealed partial class DebugFfmpegInputTuningTests : IDisposable
         Assert.DoesNotContain("Settings", tuning);
         Assert.DoesNotContain("Storage", tuning);
         // An attempt goes by the one of its beginning (native/bale-app/src/player_host/debug.rs).
-        Assert.Contains("return Write(DebugFfmpegInputTuning.Current, packets,", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "DebugPlayerSettings.cs")));
+        Assert.Contains("return Write(DebugFfmpegInputTuning.Current, failed", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "xbox-src", "Services", "DebugPlayerSettings.cs")));
     }
 
     [Fact]
@@ -402,14 +402,13 @@ public sealed partial class DebugFfmpegInputTuningTests : IDisposable
     }
 
     [Fact]
-    public void TheEndpointSetsTheTuningAndWhereListsTheFigures()
+    public void TheEndpointSetsTheTuning()
     {
         var server = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", server);
         Assert.Contains("case (\"GET\", \"/ffmpeg-tune\"):", server);
         Assert.Contains("case (\"POST\", \"/ffmpeg-tune\"):", server);
         Assert.Contains("DebugFfmpegInputTuning.TrySet(query, out var tuning, out var tuningError)", server);
-        Assert.Contains("foreach (var (label, value) in player.DebugStatsRows)", server);
     }
 
     [Theory]

@@ -62,13 +62,22 @@ mod app_abi;
 #[path = "player/mod.rs"]
 mod player;
 
+#[cfg(feature = "debug-probes")]
+#[path = "debug_server/mod.rs"]
+pub mod debug_server;
+
+#[path = "app_log_abi.rs"]
+mod app_log_abi;
 #[path = "console_abi.rs"]
 mod console_abi;
+#[cfg(feature = "debug-probes")]
+#[path = "debug_server_abi.rs"]
+mod debug_server_abi;
 #[path = "film_abi.rs"]
 mod film_abi;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 117;
+const ABI_VERSION: u32 = 124;
 
 const OK: i32 = 0;
 const S_FALSE: i32 = 1;
@@ -335,7 +344,7 @@ pub unsafe extern "C" fn bale_ui_open(
     handle: *mut u64,
 ) -> i32 {
     // SAFETY: the caller's promises, passed on.
-    unsafe {
+    let opened = unsafe {
         open_page(
             (compositor, container),
             (width, height, scale),
@@ -355,7 +364,9 @@ pub unsafe extern "C" fn bale_ui_open(
                 Ok(Kind::Home)
             },
         )
-    }
+    };
+    debug_server::stage::layer_opened("Home", opened);
+    opened
 }
 
 /// What a page's constructor gets.
@@ -932,65 +943,36 @@ fn is_artwork_pending(handle: u64) -> bool {
     code == S_FALSE
 }
 
-/// Runs `work` on `handle`'s Detail page.
-fn on_detail(handle: u64, what: &str, work: impl FnOnce(&mut DetailView) -> Result<()>) -> i32 {
-    page(handle, what, |open| {
+/// Puts the focus on the first button of a title's page, without a slide, for the debug server.
+#[cfg(feature = "debug-probes")]
+fn focus_first_action(handle: u64) {
+    const WHAT: &str = "focus action";
+    let hresult = page(handle, WHAT, |open| {
         if open.kind != Kind::Detail {
             return E_HANDLE;
         }
-        if detail::with(what, work).is_some() {
-            OK
-        } else {
-            E_UNEXPECTED
-        }
-    })
-}
-
-/// Puts focus on action `index` without a slide (a return from the player or a menu).
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_detail_focus_action(handle: u64, index: i32) -> i32 {
-    let Ok(index) = usize::try_from(index) else {
-        return E_INVALIDARG;
-    };
-    on_detail(handle, "focus action", |view| view.focus_action(index))
-}
-
-/// Measurements as UTF-8 JSON, of the page if `handle` is an open one's. Give the text back to `bale_ui_free`.
-///
-/// # Safety
-/// `text` and `length` are writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_stats(handle: u64, text: *mut *mut u8, length: *mut usize) -> i32 {
-    if text.is_null() || length.is_null() {
-        return E_POINTER;
+        detail::with(WHAT, |view| view.focus_action(0)).map_or(E_UNEXPECTED, |()| OK)
+    });
+    if hresult < 0 {
+        log::write(&format!("{WHAT} failed 0x{hresult:08X}"));
     }
-    guard("stats", || {
-        let json = stats(handle).to_string().into_bytes().into_boxed_slice();
-        // SAFETY: checked non-null; writable as the caller promises.
-        unsafe {
-            length.write(json.len());
-            text.write(Box::into_raw(json).cast());
-        }
-        OK
-    })
 }
 
-/// The open landing or grid page at rest as Trueline screen JSON (UTF-8), in epx from the screen's top left; give
-/// the text back to `bale_ui_free`. E_NOTIMPL for Home, S_FALSE and nothing written before the page is built.
-///
-/// # Safety
-/// `text` and `length` are writable.
+/// The measurements, of what is open in the pages' place too.
 #[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_trueline(
-    handle: u64,
-    text: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    if text.is_null() || length.is_null() {
-        return E_POINTER;
-    }
+fn stats_of_open() -> Value {
+    stats(open_page_handle().unwrap_or_default())
+}
+
+#[cfg(feature = "debug-probes")]
+fn open_page_handle() -> Option<u64> {
+    STATE.with_borrow(|state| state.open.as_ref().map(|open| open.handle))
+}
+
+/// What is open in the pages' place, at rest, as Trueline screen JSON in epx from the screen's top left; or why it can't be had.
+#[cfg(feature = "debug-probes")]
+fn trueline_of_open() -> std::result::Result<String, String> {
+    let handle = open_page_handle().ok_or("no Rust page is open")?;
     let mut found = None;
     let hr = page(handle, "trueline", |open| {
         let done = match open.kind {
@@ -1038,22 +1020,15 @@ pub unsafe extern "C" fn bale_ui_trueline(
         };
         if done.is_some() { OK } else { E_UNEXPECTED }
     });
-    if hr < 0 {
-        return hr;
+    match found {
+        _ if hr == E_NOTIMPL => Err("this Rust page has no Trueline export (Home)".to_owned()),
+        _ if hr < 0 => Err(format!("trueline failed (0x{hr:08X})")),
+        Some(json) => Ok(json),
+        None => Err("the page is not built yet".to_owned()),
     }
-    let Some(json) = found else {
-        return S_FALSE;
-    };
-    let json = json.into_bytes().into_boxed_slice();
-    // SAFETY: checked non-null; writable as the caller promises.
-    unsafe {
-        length.write(json.len());
-        text.write(Box::into_raw(json).cast());
-    }
-    OK
 }
 
-/// Frees a text the DLL gave (`bale_app_menu_card`, `bale_ui_stats`, `bale_ui_trueline`). From any thread.
+/// Frees a text the DLL gave. From any thread.
 ///
 /// # Safety
 /// `text` and `length` are what one such call wrote, not freed yet, or `text` is null.

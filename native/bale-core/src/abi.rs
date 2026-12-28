@@ -185,20 +185,12 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         _ if name.starts_with("app.") || name.starts_with("saved_list.") => {
             crate::app_session::call(name, input)
         }
-        // bale-debug.sh storage.
-        #[cfg(feature = "debug-probes")]
-        "storage.list" => with_json(name, input, |(): ()| {
-            crate::app_storage::listing::describe(crate::app_storage::here())
-        }),
         // For the .NET tests: a play's bodies without a server.
         #[cfg(feature = "debug-probes")]
         "player_session.probe" => {
             use crate::player_session::body_probe::{Probe, probe};
             with_json(name, input, |a: Probe| probe(a))
         }
-        // Debug only (bale-debug.sh media-fault): memory-only media faults and the recovery counters.
-        #[cfg(feature = "debug-probes")]
-        "media_fault.set" => with_json(name, input, crate::media_fault::set),
         "server_address.try_parse" => with_json(name, input, |a: OptStringArg| {
             saved_servers::try_parse_server_address(a.input.as_deref())
         }),

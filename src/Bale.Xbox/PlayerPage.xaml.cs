@@ -41,8 +41,6 @@ public sealed partial class PlayerPage : Page
         Unloaded += (_, _) => _player?.Left();
     }
 
-    static PlayerPage() => PlayerHost.WriteLog = WriteLines;
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
@@ -123,15 +121,6 @@ public sealed partial class PlayerPage : Page
     }
 
     // ---- The log
-
-    private static void WriteLines(string[] lines)
-    {
-#if DEBUG_SERVER
-        Log.Lines(lines);
-#else
-        foreach (var line in lines) Log.Info(line);
-#endif
-    }
 
     void IPlayerPage.Failed(string what, Exception ex) => LogFailure(what, ex);
 

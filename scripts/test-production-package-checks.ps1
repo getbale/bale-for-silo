@@ -94,16 +94,16 @@ try {
     Assert-Throws { Check (Package @{ 'AppxManifest.xml' = Manifest -Dependency 'Microsoft.UI.Xaml.2.8' }) } 'carries WinUI 2'
     Assert-Throws { Check (Package @{ 'Bale.pdb' = 'symbols' }) } 'carries symbol files: Bale.pdb'
     Assert-Throws { Check (Package @{ 'Assets/RustHome/p0_0.jpg' = 'picture' }) } 'carries the Rust Home page (debug server only): Assets/RustHome/p0_0.jpg'
-    Assert-Throws { Check (Package @{ 'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start', '/media-fault') }) } "holds debug-server code ('/media-fault')"
+    Assert-Throws { Check (Package @{ 'Bale.exe' = Binary -Utf16 @('/api/v2/playback/start', '/ffmpeg-tune') }) } "holds debug-server code ('/ffmpeg-tune')"
     Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @('libass probe: panicked') }) } "holds debug-server code ('libass probe: panicked')"
     foreach ($name in @('bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present')) {
         Assert-Throws { Check (Package @{ 'bale_gpu.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
-    foreach ($name in @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_pictures_stats', 'bale_core_pictures_clear')) {
+    foreach ($name in @('query keys must appear at most once', 'bale_core_debug_heap_bytes', 'bale_core_frames_create', 'artwork-loads: no page loads', 'artwork-loads: cache cleared')) {
         Assert-Throws { Check (Package @{ 'bale_native.dll' = Binary -Utf8 @($name) }) } "holds debug-server code ('$name')"
     }
     # UTF-8 text in the managed image is no route literal; the marker's encoding counts.
-    if ((Check (Package @{ 'Bale.exe' = Binary -Utf8 @('/media-fault') })) -notmatch 'PASS') { throw 'Only UTF-16 route literals count in Bale.exe' }
+    if ((Check (Package @{ 'Bale.exe' = Binary -Utf8 @('/ffmpeg-tune') })) -notmatch 'PASS') { throw 'Only UTF-16 route literals count in Bale.exe' }
     Assert-Throws { Check (Package @{ 'rav1g.dll' = $null }) } 'rav1g.dll missing from the production package'
     Assert-Throws { Check (Package @{ 'Licenses/rav1g/LICENSE.txt' = $null }) } 'Licenses/rav1g/LICENSE.txt missing'
     Assert-Throws { Check (Package @{ 'Bale.exe' = $null }) } 'Bale.exe missing from the MSIX'
@@ -111,10 +111,11 @@ try {
     # The debug-server direction: the capability and every marker must be there.
     $markers = @{
         'AppxManifest.xml' = Manifest -Version '0.1.812.3' -Extra @('inputInjectionBrokered') -Dependency 'Microsoft.UI.Xaml.2.8'
-        'Bale.exe' = Binary -Utf16 @('/media-fault', '/audio-out-test', '/playtest-ffmpeg')
+        'Bale.exe' = Binary -Utf16 @('/ffmpeg-tune', '/audio-out-test', '/playtest-ffmpeg')
         'bale_gpu.dll' = Binary -Utf8 @('Audio passthrough probe: default render endpoint, exclusive-mode', 'libass probe: panicked',
             'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present')
-        'bale_native.dll' = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create', 'bale_core_pictures_stats', 'bale_core_pictures_clear')
+        'bale_native.dll' = Binary -Utf8 @('query keys must appear at most once', 'bale_core_debug_heap_bytes', 'bale_core_frames_create',
+            'artwork-loads: no page loads', 'artwork-loads: cache cleared')
         'rav1g.dll' = $null
     }
     if ((Check (Package $markers) 'true') -notmatch 'debug markers present') { throw 'A debug-server package with its markers must pass' }
@@ -123,10 +124,10 @@ try {
     $testRav1g = $markers.Clone(); $testRav1g['rav1g.dll'] = 'test build dll'
     foreach ($name in $Rav1gLicenseFiles) { $testRav1g["Licenses/rav1g/$name"] = "text of $name" }
     if ((Check (Package $testRav1g) 'true') -notmatch 'debug markers present') { throw 'A debug-server package with a test rav1g build must pass' }
-    $noMarker = $markers.Clone(); $noMarker['Bale.exe'] = Binary -Utf16 @('/media-fault', '/audio-out-test')
+    $noMarker = $markers.Clone(); $noMarker['Bale.exe'] = Binary -Utf16 @('/ffmpeg-tune', '/audio-out-test')
     Assert-Throws { Check (Package $noMarker) 'true' } "lacks the debug marker '/playtest-ffmpeg'"
-    $noFrameMarker = $markers.Clone(); $noFrameMarker['bale_native.dll'] = Binary -Utf8 @('bale_core_debug_heap_bytes', 'bale_core_frames_create')
-    Assert-Throws { Check (Package $noFrameMarker) 'true' } "lacks the debug marker 'bale_core_pictures_stats'"
+    $noFrameMarker = $markers.Clone(); $noFrameMarker['bale_native.dll'] = Binary -Utf8 @('query keys must appear at most once', 'bale_core_debug_heap_bytes', 'bale_core_frames_create')
+    Assert-Throws { Check (Package $noFrameMarker) 'true' } "lacks the debug marker 'artwork-loads: no page loads'"
     $longerName = $markers.Clone(); $longerName['bale_gpu.dll'] = Binary -Utf8 @('Audio passthrough probe: default render endpoint',
         'libass probe: panicked', 'bale_gpu_debug_heap_bytes', 'bale_frame_observer_create', 'bale_gpu_engine_present_target')
     Assert-Throws { Check (Package $longerName) 'true' } "lacks the debug marker 'bale_gpu_engine_present'"
@@ -158,8 +159,8 @@ try {
         if ($libraries.Count -ne 2) { throw '-BaleCoreLibraries takes <production>,<debug-server>' }
         & "$PSScriptRoot/check-bale-core-calls.ps1" -LibraryPath $libraries[0] -DebugServer false
         & "$PSScriptRoot/check-bale-core-calls.ps1" -LibraryPath $libraries[1] -DebugServer true
-        Assert-Throws { & "$PSScriptRoot/check-bale-core-calls.ps1" -LibraryPath $libraries[1] -DebugServer false } 'still answers the debug call media_fault.set'
-        Assert-Throws { & "$PSScriptRoot/check-bale-core-calls.ps1" -LibraryPath $libraries[0] -DebugServer true } 'lacks the debug call media_fault.set'
+        Assert-Throws { & "$PSScriptRoot/check-bale-core-calls.ps1" -LibraryPath $libraries[1] -DebugServer false } 'still answers the debug call language.names'
+        Assert-Throws { & "$PSScriptRoot/check-bale-core-calls.ps1" -LibraryPath $libraries[0] -DebugServer true } 'lacks the debug call language.names'
     }
     Write-Output "Production package and WACK summary checks: fixtures pass$(if ($BaleCoreLibraries) { ', bale_core JSON calls checked both ways' })"
 }

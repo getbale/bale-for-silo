@@ -222,16 +222,20 @@ pub fn describe() -> String {
     known_here().unwrap_or_default().lines(now())
 }
 
-/// Reads the connection, or tests it exactly and waits for the end. Not on the UI thread. False: there was no test.
+/// Has the connection read. From any thread.
 #[cfg(feature = "debug-probes")]
-pub fn debug(is_test: bool) -> bool {
+pub fn check_for_debugging() {
+    if let Some((_, ui)) = SPEED.get() {
+        ui.post(|| _ = guarded("the connection", || check(Why::Debug)));
+    }
+}
+
+/// Tests its speed exactly and waits for the end. Not on the UI thread. False: there was no test.
+#[cfg(feature = "debug-probes")]
+pub fn test_for_debugging() -> bool {
     let Some((speed, ui)) = SPEED.get() else {
         return false;
     };
-    if !is_test {
-        ui.post(|| _ = guarded("the connection", || check(Why::Debug)));
-        return true;
-    }
     let (found, finds) = std::sync::mpsc::channel();
     ui.post(move || {
         if let Some(Some(session)) = guarded("the connection", session::open) {

@@ -18,8 +18,6 @@ use std::ffi::c_void;
 
 use bale_app::navigation::Event;
 use bale_app::overlays::host::Ask as LayerAsk;
-#[cfg(feature = "debug-probes")]
-use bale_app::reading::lines;
 use bale_app::window::host::Holder;
 use bale_app::window::keys::Key;
 use ui::log;
@@ -28,18 +26,12 @@ use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{IInspectable, Interface};
 
 use super::keys::Done;
-#[cfg(feature = "debug-probes")]
-use super::reads;
 use super::stage::{Size, Stage};
 use super::{
     Asks, WINDOW, Window, colours, coming_back, connection, fades, focus, ground, guarded, happen,
     keys, screens, way, with,
 };
-#[cfg(feature = "debug-probes")]
-use crate::abi::app_abi::give;
 use crate::abi::app_abi::overlays;
-#[cfg(feature = "debug-probes")]
-use crate::abi::app_abi::run;
 use crate::abi::{E_INVALIDARG, E_POINTER, E_UNEXPECTED, OK, pixels, text};
 use crate::console::rest;
 
@@ -85,8 +77,6 @@ pub unsafe extern "C" fn bale_app_window_open(
                 assets: assets.into(),
                 ui: UiThread::current()?,
                 device: None,
-                #[cfg(feature = "debug-probes")]
-                told: None,
                 size,
                 highlight: None,
                 stage: Stage::new(container.cast::<ContainerVisual>()?),
@@ -136,8 +126,6 @@ pub unsafe extern "C" fn bale_app_window_tell(json: *const u8, length: usize) ->
         return E_INVALIDARG;
     };
     export("an event", || {
-        #[cfg(feature = "debug-probes")]
-        super::session::begin_preview(&event);
         happen(event);
         Ok(())
     })
@@ -168,7 +156,13 @@ pub extern "C" fn bale_app_window_key(
         is_down: is_down != 0,
         is_repeat: is_repeat != 0,
     };
-    guarded("a key", || keys::key(key)).map_or(0, key_code)
+    let done = guarded("a key", || keys::key(key));
+    #[cfg(feature = "debug-probes")]
+    if let Some(done) = done {
+        let reply = done.reply as i32;
+        crate::abi::debug_server::notes::key(key, done.whose, reply, done.is_dropped);
+    }
+    done.map_or(0, key_code)
 }
 
 /// A key goes down, whoever gets it: a page, the player or a text field.
@@ -245,28 +239,6 @@ pub extern "C" fn bale_app_window_is_away() -> i32 {
     i32::from(coming_back::is_away())
 }
 
-/// Reads the connection, or tests its speed as Settings does, for the debug server. The answer to a test comes when it is over: not
-/// on the UI thread. 0: there was no test.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_window_test_connection(is_test: i32) -> i32 {
-    guarded("the connection", || connection::debug(is_test != 0)).map_or(0, i32::from)
-}
-
-/// Gives what is known of the connection as text, to be released with `bale_ui_free`, for the debug server. UI thread.
-///
-/// # Safety
-/// `text` and `length` are writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_window_describe_connection(
-    text: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    unsafe { give(text, length, || Some(connection::describe())) }
-}
-
 /// The player that was opened last is laid out, and fades in now.
 ///
 /// # Safety
@@ -286,48 +258,4 @@ pub unsafe extern "C" fn bale_app_window_player(visual: *mut c_void) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_app_window_open_again() {
     guarded("opening again", screens::open_all_again);
-}
-
-/// What is on screen, as JSON, for the debug server; give the text back to `bale_ui_free`.
-///
-/// # Safety
-/// `description` and `length` are writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_window_describe(
-    description: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    unsafe { give(description, length, || with(|window| window.describe())) }
-}
-
-#[cfg(feature = "debug-probes")]
-impl Window {
-    fn describe(&self) -> serde_json::Value {
-        let kind = |app: u64| way(|way| way.target(app).map(|target| target.kind().into_owned()));
-        let shell = self.stage.shell();
-        let page = self.stage.page();
-        let screen = match (shell, page) {
-            (Some(_), _) => Some("shell"),
-            (None, Some(_)) => Some("page"),
-            (None, None) => self.stage.has_player().then_some("player"),
-        };
-        serde_json::json!({
-            "screen": screen,
-            "shell": shell.map(|shell| serde_json::json!({ "app": shell.app, "handle": shell.handle })),
-            "page": page.map(|page| serde_json::json!({
-                "app": page.app,
-                "handle": page.handle,
-                "kind": kind(page.app).flatten(),
-                "is_failed": run::is_failed(page.app),
-            })),
-            "depth": way(|way| way.depth()),
-            "is_fading": way(|way| way.is_fading()),
-            "focus": self.focus.holder(),
-            "has_element": self.focus.has_element(),
-            "gradient": self.gradient.is_drawn(),
-            "reads": reads::read(|reading| lines(&reading.tree())),
-        })
-    }
 }

@@ -34,12 +34,11 @@ public class DebugHdrPlaybackTests
     }
 
     [Fact]
-    public void TheDebugServerSetsItAndSaysWhatTheFilmGets()
+    public void TheDebugServerSetsIt()
     {
         var server = Read("DebugServer.cs.txt");
         Assert.Contains("case (\"GET\", \"/hdr\")", server);
         Assert.Contains("case (\"POST\", \"/hdr\")", server);
-        Assert.Contains("Append(player.DebugHdrOutput)", server);
     }
 
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));

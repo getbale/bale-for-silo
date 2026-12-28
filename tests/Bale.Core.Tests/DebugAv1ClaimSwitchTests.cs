@@ -44,8 +44,7 @@ public class DebugAv1ClaimSwitchTests
     {
         var routes = Read("DebugServer.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", routes);
-        var duplicateGuard = routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/av1-claim\"", duplicateGuard);
+        Assert.Contains("/av1-claim", DebugRoutes.KeysOnce);
         var get = routes[routes.IndexOf("case (\"GET\", \"/av1-claim\")", StringComparison.Ordinal)
             ..routes.IndexOf("case (\"POST\", \"/av1-claim\")", StringComparison.Ordinal)];
         Assert.Contains("if (query.Count != 0)", get);
@@ -60,8 +59,7 @@ public class DebugAv1ClaimSwitchTests
         Assert.Contains("applies to the next playback attempt", post);
         Assert.Contains("///   GET  /av1-claim", routes);
         Assert.Contains("///   POST /av1-claim?height=2160", routes);
-        var notFound = routes.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}", notFound);
+        Assert.Contains("GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}", DebugRoutes.All);
         Assert.Contains("scripts/bale-debug.sh av1-claim [1080|2160|2160-dav1d]", Read("bale-debug.sh"));
     }
 

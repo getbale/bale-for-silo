@@ -14,10 +14,6 @@ public class OverlayAskTests
         byte[][] asks =
         [
             OverlayAsk.Window(960, 540, 2),
-            OverlayAsk.Toast("Request sent", "Soon", isDone: true),
-            OverlayAsk.Toast("Playback ended", null, isDone: false),
-            OverlayAsk.FailDialogs(isOn: true),
-            OverlayAsk.CardStatus("Couldn't update that."),
         ];
         Assert.Equal(samples.Count, asks.Length);
         foreach (var (sample, ask) in samples.Zip(asks))

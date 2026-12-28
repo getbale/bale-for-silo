@@ -19,7 +19,6 @@ fn file(place: Option<f64>) -> Bench {
     let debug_file = DebugFile {
         plan,
         subtitle: None,
-        claim: 2_160,
     };
     let request = PlayRequest {
         place,

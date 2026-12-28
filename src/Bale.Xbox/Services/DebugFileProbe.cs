@@ -1,9 +1,50 @@
 #if DEBUG_SERVER
-using System.Globalization;
+using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace Bale.Xbox.Services;
+
+/// <summary>The one video stream, in FFmpeg's names.</summary>
+internal sealed record DebugVideoFacts(string? Codec, int Width, int Height, int BitDepth, string? PixelFormat = null, string? Profile = null,
+    string? ColorTransfer = null, string? ColorPrimaries = null, string? ColorSpace = null, string? ColorRange = null);
+
+/// <summary>Only technical stream facts; no URL, file name, tags or media titles leave the probe.</summary>
+internal sealed record DebugFileProbe(string Container, DebugVideoFacts Video, string? AudioCodec, double? FrameRate, double? DurationSeconds)
+{
+    /// <summary>As the player reads them (native/bale-app/src/player_host/debug_file.rs's <c>FileFacts</c>).</summary>
+    internal byte[] Facts()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(buffer))
+        {
+            json.WriteStartObject();
+            json.WriteString("container", Container);
+            json.WriteString("codec", Video.Codec);
+            json.WriteNumber("width", Video.Width);
+            json.WriteNumber("height", Video.Height);
+            json.WriteNumber("bit_depth", Video.BitDepth);
+            json.WriteString("pixel_format", Video.PixelFormat);
+            json.WriteString("profile", Video.Profile);
+            json.WriteString("color_transfer", Video.ColorTransfer);
+            json.WriteString("color_primaries", Video.ColorPrimaries);
+            json.WriteString("color_space", Video.ColorSpace);
+            json.WriteString("color_range", Video.ColorRange);
+            json.WriteString("audio_codec", AudioCodec);
+            WriteNumber(json, "frame_rate", FrameRate);
+            WriteNumber(json, "duration_seconds", DurationSeconds);
+            json.WriteEndObject();
+        }
+        return buffer.WrittenSpan.ToArray();
+    }
+
+    private static void WriteNumber(Utf8JsonWriter json, string name, double? value)
+    {
+        if (value is { } number) json.WriteNumber(name, number);
+        else json.WriteNull(name);
+    }
+}
 
 internal sealed class DebugPlayUrlException(string reason) : Exception(reason);
 

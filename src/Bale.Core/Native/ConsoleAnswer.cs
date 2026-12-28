@@ -31,8 +31,6 @@ public static class ConsoleAnswer
 
     public static JsonTypeInfo<string> Text => BaleCoreJson.Default.String;
 
-    public static JsonTypeInfo<Connection.ClientIdentity> Identity => BaleCoreJson.Default.ClientIdentity;
-
     public static JsonTypeInfo<DisplayHdr> DisplayHdr => BaleCoreJson.Default.DisplayHdr;
 
     public static JsonTypeInfo<DisplayVersionMatch> DisplayMatch => BaleCoreJson.Default.DisplayVersionMatch;

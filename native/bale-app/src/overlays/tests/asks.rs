@@ -1,6 +1,5 @@
 //! What the host and the layer say to each other.
 
-use crate::host::ToastKind;
 use crate::overlays::host::{Ask, Tell};
 
 /// The .NET tests hold the host to the same samples (OverlayTests).
@@ -26,27 +25,11 @@ fn the_host_and_the_layer_understand_each_other() {
 }
 
 fn asked() -> Vec<Ask> {
-    vec![
-        Ask::Window {
-            width: 960.0,
-            height: 540.0,
-            scale: 2.0,
-        },
-        Ask::Toast {
-            title: "Request sent".into(),
-            detail: Some("Soon".into()),
-            kind: ToastKind::Done,
-        },
-        Ask::Toast {
-            title: "Playback ended".into(),
-            detail: None,
-            kind: ToastKind::Info,
-        },
-        Ask::FailDialogs { is_on: true },
-        Ask::CardStatus {
-            text: "Couldn't update that.".into(),
-        },
-    ]
+    vec![Ask::Window {
+        width: 960.0,
+        height: 540.0,
+        scale: 2.0,
+    }]
 }
 
 fn told() -> Vec<Tell> {

@@ -30,8 +30,12 @@ pub fn set_failing(is_on: bool) {
     }
 }
 
+pub fn is_failing() -> bool {
+    IS_FAILING.get()
+}
+
 pub(super) fn refuse() -> windows_core::Result<()> {
-    if IS_FAILING.get() {
+    if is_failing() {
         let why = "forced by rust-shell?fail=on";
         return Err(windows_core::Error::new(E_FAIL, why));
     }
@@ -58,7 +62,7 @@ pub fn stats(keys: &str) -> String {
     } else {
         "rust"
     };
-    let forced = if IS_FAILING.get() {
+    let forced = if is_failing() {
         " (forced failure on)"
     } else {
         ""

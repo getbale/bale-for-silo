@@ -28,13 +28,6 @@ pub struct Gradient {
     picture: Option<GroundPicture>,
 }
 
-#[cfg(feature = "debug-probes")]
-impl Gradient {
-    pub fn is_drawn(&self) -> bool {
-        self.picture.is_some()
-    }
-}
-
 /// Every page that has the gradient behind it gets the picture that counts now, which is made if need be. When there is no such
 /// page, it is given back.
 pub fn show() {

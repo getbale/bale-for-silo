@@ -13,9 +13,6 @@ use crate::navigation::host::Call;
 pub enum Ask<'a> {
     /// Do something for the way between the pages: [`Answer`](crate::navigation::host::Answer).
     Call(Call),
-    /// The open login or its profile is another one, or there is none any more. The host has it from the session, for the debug
-    /// server.
-    Session,
     /// A page comes on screen. `kind`: which, as [`Target::kind`](crate::navigation::target::Target::kind) says it.
     Attach { page: u64, kind: &'a str },
     /// Something that a page wants of the host.
@@ -44,8 +41,6 @@ pub enum Ask<'a> {
     /// Nothing of this page can be drawn, not even that it can't: the host has to say so, with a Retry, until the page is
     /// closed. None: it isn't about one page.
     CannotDraw { page: Option<u64> },
-    /// The fade that was going on is over.
-    Settled,
     /// The host frees what the last film left in its own memory, and says when it has, after `wait_ms` at the latest.
     Collect { leave: u64, wait_ms: u64 },
     /// The graphics devices that nobody uses go.
@@ -134,7 +129,6 @@ mod tests {
                 page: 4,
                 kind: &Target::Title(Title::default()).kind(),
             },
-            Ask::Session,
             Ask::Request {
                 page: 4,
                 is_on_screen: true,
@@ -149,7 +143,6 @@ mod tests {
             Ask::PlayerIsGone,
             Ask::PlayerBack,
             Ask::CannotDraw { page: Some(4) },
-            Ask::Settled,
             Ask::Collect {
                 leave: 1,
                 wait_ms: 3000,

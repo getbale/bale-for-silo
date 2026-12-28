@@ -30,8 +30,6 @@ public sealed class ConsoleFactsTests
         Assert.Null(Answer("warm_rav1g", ConsoleAnswer.Text));
         Assert.StartsWith("GPU (D3D11", Answer("decoders_text", ConsoleAnswer.Text));
         Assert.Equal(new ConsoleRav1g(true, true, "rav1g.dll usable (interface 4)"), Answer("rav1g", ConsoleAnswer.Rav1g));
-        Assert.Equal(new ClientIdentity("0123456789abcdef0123456789abcdef", "Den", "xbox", "Bale", "0.2.9058", "9058", "sideload", "tv", "Xbox Series X"),
-            Answer("identity", ConsoleAnswer.Identity));
     }
 
     [Fact]
@@ -60,7 +58,7 @@ public sealed class ConsoleFactsTests
     [Fact]
     public void AQuestionSaysWhatItIsAbout()
     {
-        Assert.Equal("""{"ask":"identity"}""", Encoding.UTF8.GetString(ConsoleAnswer.Question("identity")));
+        Assert.Equal("""{"ask":"rav1g"}""", Encoding.UTF8.GetString(ConsoleAnswer.Question("rav1g")));
     }
 
     // ---- When the app asks
@@ -87,7 +85,7 @@ public sealed class ConsoleFactsTests
 
     /// <summary>The order that console/system/windows.rs's <c>HostCalls</c> has.</summary>
     [Fact]
-    public void TheCallsAreInRustsOrder() => InOrder(Read("Services/ConsoleFacts.cs"), "[StructLayout(LayoutKind.Sequential)]", " Log;", " Av1;", " DisplayMatch;");
+    public void TheCallsAreInRustsOrder() => InOrder(Read("Services/ConsoleFacts.cs"), "[StructLayout(LayoutKind.Sequential)]", " Av1;", " DisplayMatch;");
 
     [Fact]
     public void OnlyTheDebugServersSwitchesAreItsOwn()

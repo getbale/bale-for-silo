@@ -1,50 +1,23 @@
 #if DEBUG_SERVER
-using System.Diagnostics;
-using System.Text;
-using Bale.Core.Connection;
 using Bale.Core.Native;
-using Bale.Xbox.Controls;
 using Windows.ApplicationModel.Core;
-using Windows.Foundation;
-using Windows.Gaming.Input;
-using Windows.Networking.Sockets;
-using Windows.Storage.Streams;
 using Windows.UI.Core;
-using Windows.UI.Input.Preview.Injection;
 using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 
 namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Development-only control channel, so the app can be driven and inspected from a Linux shell
-/// (scripts/bale-debug.sh) instead of a controller. A tiny HTTP server on the LAN:
+/// (scripts/bale-debug.sh) instead of a controller. Rust has the server and answers what it can (native/bale-app/src/debug_server);
+/// these commands are still answered here:
 ///
-///   GET  /log?since=N     log lines after sequence N; the reply's first line is the next N
-///   POST /press/{button}  up, down, left, right, a, b, menu, view: injected as real gamepad input
-///   POST /key/{key}       a real keystroke, by VirtualKey name: Enter, Escape, Tab, Down, Back, F5...
-///   POST /type?text=...   types text as real keystrokes into whatever has focus
-///   GET  /focus           the focused element and its text, plus v2 landing card geometry and caption state
-///   GET  /where           compact page, server version, overlays, focus, status and on-screen controls
-///   POST /home            fresh Home for the active profile; clears Back/Forward history
-///   POST /open?id=...&file=...  open Detail, optionally select an exact file; wait until loaded
-///   POST /play?id=...&file=...&start=...  Detail's normal Play path; wait for player ready/error
-///   POST /play-url?url=...&start=...&sub=N  HTTP file through the real player; no Silo session; sub= mounts embedded
-///                         image subtitle stream N (FFmpeg index) through the bitmap sink (FFmpeg route only)
-///   GET  /navlog?n=50     last 1–200 page, input-command and player lifecycle events
 ///   GET  /stats           all active player stat rows, with [hidden] on overlay-hidden rows
 ///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
-///   GET  /buffering       buffering-quality controller state (mode, plan, stalls, throughput, pill)
-///   POST /buffering?action=stall&ms=8000  inject a network stall into the controller (detection bypassed)
 ///   GET  /stats-rows      current row labels with on/off overlay state
 ///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
-///   GET  /wait?for=...    wait for page Detail | loaded | text ... | focus ...; timeout=8000 ms (max 15000)
-///                         returns /where on success or HTTP 408 on timeout (with /where body)
 ///   GET  /caps            installed decoders, GPU decode profiles, HDMI/advanced color, platform, default audio mix and baseline
 ///                         only=video|gpu|audio|display|platform|device|graph runs one section
 ///   GET  /audio-probe     audio passthrough probe (docs/audio-passthrough.md): the default endpoint's mix format and
@@ -74,8 +47,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /playtest-engine?url=...  muted IMFMediaEngine frame-server probe; seconds=3 (1–60), mode=cs|rust|rust-ffmpeg (Rust port in bale_gpu.dll; rust-ffmpeg = FFmpeg software source via engine extension),
 ///                                  target=bgra|fp16|rgb10 (mode=rust only, default bgra: engine output format and texture; fp16/rgb10 add the HDR readback and an hdr-range= verdict)
 ///   POST /ffmpeg?mode=...  next real-player attempt: policy (default)|direct (FFmpeg demux, system video, every direct mount)|off; memory only
-///   GET  /delivery        current memory-only delivery override; default auto
-///   POST /delivery?mode=hls  hls|progressive|auto; next attempts keep only that delivery class; restart resets
 ///   GET  /ffmpeg-tune     current memory-only FFmpeg overrides
 ///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next player attempt (prefetch = Bale's older film reader); each key accepts default
 ///                         optional buffer=0–5000, ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only)
@@ -109,9 +80,6 @@ namespace Bale.Xbox.Services;
 ///                         grain=dav1d|d3d11|off|on|default (production default=GPU, on/dav1d=dav1d; off=export-only; wrapper 2.1.0-bale.10+)
 ///   GET  /layout          active and saved layout previews
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
-///   GET  /overlays        card overlays: source (profile|server-default|built-in), enabled, preset, the source document,
-///                         computed badge sizes for poster and wide cards (and the displayed card), and the focused card's badges per position
-///   GET  /artwork-loads   native picture-cache measurements for recent page loads
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
 ///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
 ///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
@@ -122,49 +90,12 @@ namespace Bale.Xbox.Services;
 ///   GET  /memprobe?mode=cpu|d3d11|d3d12|mixed&step=100&max=3400&cpu=1000  idle-only memory limit probe (MiB; cpu=mixed only)
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
-///   GET  /rust-grid       bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-landing    bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-detail     bale_ui's measurements (JSON), app memory and handles; every title's Detail is a page of native/bale-app
-///   GET  /rust-search     bale_ui's measurements (JSON), app memory and handles
-///   GET  /rust-player  player drawing status and memory
-///   POST /rust-player?mode=fail-on|fail-off  force player layer opens to fail until cleared
-///   GET  /rust-calendar  bale_ui's measurements (JSON), app memory and handles (the Calendar is drawn by native/bale-ui only)
-///   GET  /rust-shell         whether the Rust top bar is open (or down after a failed open), its tabs, menus, keys and drawing
-///   POST /rust-shell?fail=on|off  on: the open Rust bar closes as failed and every open fails until off (the failure path:
-///                            no bar, Back still navigates); off: the bar opens again at once; not kept across starts
-///   POST /rust-shell?offline=on|off  the bar shows "Offline" as if the server had stopped answering, or takes it away; the next
-///                            real change of the connection overrides it
-///   GET  /rust-pages         whether Rust page opens are forced to fail, and the last open failure
-///   POST /rust-pages?fail=on|off  on: every Rust page open (Search, person, grid, landing, profiles, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar, Detail) fails (ST-6 error state with Retry)
-///                            until off; takes effect on the next open or Retry; not kept across starts
-///   GET  /rust-dialogs       whether dialog opens are forced to fail, the last open failure and the open Rust dialog's JSON (buttons, focus, title, card)
-///   POST /rust-dialogs?fail=on|off  on: every dialog open (confirmations, Leave Bale?, readers, the link dialog, the PIN pad) fails, so each takes its safe answer at once with the "This couldn't open" toast (ST-6a) until off
-///   GET  /rust-home-sections  bale_ui's measurements (JSON), app memory and handles (Customize Home is drawn by native/bale-ui; no switch)
-///   GET  /rust-requests  bale_ui's measurements (JSON), app memory and handles, and Request detail's line (both pages are drawn by native/bale-ui; no switch)
-///   GET  /rust-profile-editor  bale_ui's measurements (JSON), app memory and handles; New/Edit profile and Choose a picture are pages of native/bale-app
-///   GET  /rust-signin     bale_ui's measurements (JSON), app memory and handles; the sign-in pages are always drawn by native/bale-ui
-///   GET  /rust-profiles   bale_ui's measurements (JSON), app memory and handles (Who's watching is a page of native/bale-app; no switch)
-///   GET  /rust-settings   bale_ui's measurements (JSON), app memory and handles; Settings, Accounts and Change account are always drawn by native/bale-ui
-///   GET  /rust-ui-trueline  the open Rust landing, grid, Detail or person page at rest as Trueline screen JSON (epx; 409 with a reason otherwise)
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
 ///   GET  /frame-log       memory-only per-sample frame log; default off
 ///   POST /frame-log?mode=on  on|off; next playback attempt: frame:/frame-event: bale.log lines (QPC ms clock)
-///   GET  /start-budget    memory-only start-budget switches, and the current mount's budget
-///   POST /start-budget?seconds=10&hang=open  seconds=1..120|default (new mounts); hang=none|open|ready (next mount only:
-///                         open never finishes opening, ready never reports MediaOpened)
-///   GET  /seek-watchdog   memory-only seek-watchdog switches, and the watched seek's budget
-///   POST /seek-watchdog?seconds=5&hang=once  seconds=1..120|default (new seeks); hang=none|once (the next local seek
-///                         is watched but never reaches the source)
-///   GET  /media-fault     memory-only media faults and the Rust streams' recovery counters (native/bale-core/src/media_fault.rs)
-///   POST /media-fault?outage=40  outage=0..600: every Rust media request and open body read fails as a network error for
-///                         that many seconds (0 ends it), as a server that went away; hang=0..600: they get no
-///                         answer instead, each failing after 30 s; empty-tail=0..20: the next HLS mount
-///                         answers that many of a complete playlist's last segments itself with no media (server 4bee8f8)
 ///   GET  /language-names  the languages, scripts and regions .NET names otherwise here than Bale's own table
 ///                         (native/bale-core/src/language_names_table.rs)
-///   GET  /storage         what is stored on this device: names or name patterns with types and lengths, vault entries per
-///                         resource, files; never a value (native/bale-core/src/app_storage/listing.rs)
 ///   GET  /engine-target  memory-only engine swap-chain format override; default auto (follow output-depth policy)
 ///   POST /engine-target?mode=rgb10  auto|bgra|rgb10|fp16 (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT); next engine playback attempt
 ///   GET  /output-depth   memory-only engine output-depth ceiling; default display (as in release builds)
@@ -179,180 +110,34 @@ namespace Bale.Xbox.Services;
 ///                                 pipeline compiles) off the UI thread
 ///   GET  /av1-claim       memory-only AV1 claim; default 2160 (the release claim: rav1g's 2160p60 40 Mbps entry with a usable rav1g.dll), dav1d capped at 1080p60
 ///   POST /av1-claim?height=2160  1080|2160|2160-dav1d; next playback attempt; 2160 adds rav1g's 2160p60 entry only with rav1g, 2160-dav1d with dav1d too (memory tests); 1080 forces 1080p60
-///   GET  /network-limits  whether the server's connection limits apply; off from the first debug play until restart
-///   POST /network-limits?mode=off  on|off|default; applies to the next playback attempt
 ///   GET  /display-match   memory-only content frame-rate matching; default off
 ///   POST /display-match?mode=on  on|off; applies to the next playback attempt
 ///   GET  /hdr             memory-only HDR comparison mode; default off
 ///   POST /hdr?mode=...    pretend|off; pretend HDR10 and keep SDR output for console tone mapping
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
-///   POST /seek?seconds=...&pause=true  absolute source seconds on the active player; optional pause
-///   POST /playback?state=play|pause|toggle  control the active native/FFmpeg/HLS player
-///   GET  /captions        in-band closed captions of the active player: the where line's Captions: (DebugServer.Captions.cs)
-///   POST /captions?action=cc|cc1|cc2|cc3|cc4|off  the subtitle menu's CC row of that channel (cc = CC1) or its Off row,
-///                         through the menu's own path
-///   GET  /audio-track     the playing file's audio tracks: <ordinal> <language> <codec> <channels> [current]
-///   GET  /audio-track?ordinal=<n>  the Audio menu's pick of that track through its own path (DebugServer.AudioTrack.cs);
-///                         answers the track and local|feed|reopened|replanned|unchanged|refused; 409 without a player, 400 out of range
 ///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
 ///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
-///   POST /goto?target=... focus a named or labelled control (optional #N), for setup only
-///   GET  /targets         the visible, enabled tab-stop controls goto can reach
-///   GET  /tree            the visible element tree with bounds and text
-///   POST /fault/profiles  fail the next picker profile-list load once (Retry then uses the server)
-///   POST /fault/search    fail the next title-search request once (Try again then uses the server)
-///   POST /fault/catalog   fail the next page a grid reads once (History, Watchlist, a library's Browse, ...); Retry then uses the server
-///   POST /fault/home      fail the next Home load once (Retry then uses the server)
-///   POST /fault/home-empty  return no rows on the next Home load once (Refresh then uses the server)
-///   POST /fault/requests  fail the next Requests hub load once (Retry then uses the server)
-///   POST /fault/requests-empty  return no rows on the next Requests hub load once
-///   POST /fault/request-detail  fail the next request-detail load once (Retry then uses the server)
-///   POST /fault/playback  inject a decoder failure into the current player (one replan, then error)
-///   POST /show/login      preview Login with disposable fixtures, without any network or saved-state writes
-///   POST /show/login/password  preview password sign-in (submissions are local simulated failures)
-///   POST /show/servers    preview Settings › Accounts (sign out / remove) on an in-memory registry
-///   POST /show/accounts   preview Change Account (rail + accounts) on an in-memory registry
-///   POST /show/server/http-warning  preview exact-origin HTTP consent
-///   POST /show/server/discovery  preview two identity-confirmed nearby rows
-///   POST /show/login/expired  preview Login with the session-expired notice
-///   POST /show/server     preview manual server entry; Back returns to the signed-in page
-///   POST /show/profiles/manage  preview Manage/Done and Add in a disposable household
-///   POST /show/profile/create  preview Create Profile; Save only changes the fixture
-///   POST /show/profile/edit  preview Edit Profile; Save and Delete only change the fixture
-///   POST /show/profile/pin   preview the PIN pad over the fixture picker
-///   POST /show/requests-sample  the Requests page with built-in rows; no feed read, no card opens, Cancel/Remove send nothing
-///   POST /show/home       close a disposable preview and return to the signed-in app
-///
-/// Only started on sideloaded builds (see App). Anyone on the LAN can reach it while it runs, so it
-/// must never ship in a Store build.
 /// </summary>
 internal sealed partial class DebugServer
 {
-    public const int Port = 8790;
-
-    private readonly StreamSocketListener _listener = new();
-    private InputInjector? _injector;
-
-    public async Task StartAsync()
+    internal void Start()
     {
         // MemoryManager's level and limit events in the log from launch (docs/ui-memory.md, "Memory pressure").
         DebugMemoryPressure.WatchPlatform();
-        _listener.ConnectionReceived += (listener, args) => _ = HandleAsync(args.Socket);
-        await _listener.BindServiceNameAsync(Port.ToString());
-
-        // Set up injection now: the first input after InitializeGamepadInjection is otherwise lost.
-        Log.Info("Debug server: " + await OnUiAsync(() =>
-        {
-            _injector = InputInjector.TryCreate();
-            _injector?.InitializeGamepadInjection();
-            return _injector is null ? "input injection unavailable" : "input injection ready";
-        }));
-        Log.Info($"Debug server listening on port {Port}");
+        Listen();
     }
 
-    private async Task HandleAsync(StreamSocket socket)
+    private async Task<(string Status, string Body)> RouteAsync(string method, string path, Dictionary<string, string> query, string raw)
     {
-        using (socket)
-        {
-            try
-            {
-                var request = await ReadRequestLineAsync(socket.InputStream);
-                // The audio tap's WAV is the one binary answer (DebugServer.AudioTap.cs).
-                if (await TryAudioTapWavAsync(request, socket.OutputStream)) return;
-                var (status, body) = await RouteAsync(request);
-                await WriteResponseAsync(socket.OutputStream, status, body);
-            }
-            catch (Exception ex)
-            {
-                // Request parsing can fail on a query containing a stream grant.
-                Log.Info($"Debug server: failure 0x{unchecked((uint)ex.HResult):X8}");
-            }
-        }
+        try { return await RouteCoreAsync(method, path, query, raw); }
+        catch (Exception ex) { return ("500 Internal Server Error", Failed(ex)); }
     }
 
-    private async Task<(string Status, string Body)> RouteAsync(string requestLine)
+    private async Task<(string Status, string Body)> RouteCoreAsync(string method, string path, Dictionary<string, string> query, string raw)
     {
-        (string Status, string Body) response;
-        try { response = await RouteCoreAsync(requestLine); }
-        catch (Exception ex)
-        {
-            response = ("500 Internal Server Error", $"debug command failed hr=0x{unchecked((uint)ex.HResult):X8}\n");
-        }
-        var parts = requestLine.Split(' ');
-        if (parts.Length >= 2 && Uri.TryCreate("http://bale" + parts[1], UriKind.Absolute, out var target))
-        {
-            var query = ParseQuery(target.Query, out _);
-            await RecordCommandAsync(target.AbsolutePath.TrimEnd('/'), query, response.Status);
-        }
-        return response;
-    }
-
-    private async Task<(string Status, string Body)> RouteCoreAsync(string requestLine)
-    {
-        // "POST /press/down HTTP/1.1"
-        var parts = requestLine.Split(' ');
-        if (parts.Length < 2)
-        {
-            return ("400 Bad Request", "bad request\n");
-        }
-
-        var method = parts[0];
-        var target = new Uri("http://bale" + parts[1]);
-        var path = target.AbsolutePath.TrimEnd('/');
-        var query = ParseQuery(target.Query, out var duplicateQueryKeys);
-        if (duplicateQueryKeys && path is ("/layout" or "/open" or "/play" or "/play-url" or "/home" or "/navlog" or "/playtest-ffmpeg" or "/ffmpeg-tune" or "/delivery" or "/packet-source" or "/stats-rows" or "/frame-trace" or "/display-match" or "/network-limits" or "/rust-home" or "/rust-landing" or "/rust-detail" or "/rust-settings" or "/rust-profiles" or "/rust-signin" or "/rust-profile-editor" or "/rust-player" or "/rust-calendar" or "/rust-requests" or "/rust-home-sections" or "/rust-dialogs" or "/rust-shell" or "/rust-pages" or "/rust-ui-trueline" or "/gc" or "/frame-log" or "/start-budget" or "/seek-watchdog" or "/media-fault" or "/captions" or "/audio-track" or "/engine-events" or "/engine-target" or "/output-depth" or "/av1-decoder" or "/rav1g-tune" or "/av1-claim" or "/memprobe" or "/mem-pressure" or "/gpu-timing" or "/audio-tap" or "/audio-out-test" or "/webview-test"))
-            return ("400 Bad Request", "query keys must appear at most once\n");
-
         switch (method, path)
         {
-            case ("GET", "/log"):
-                var (lines, next) = Log.Since(long.TryParse(query.GetValueOrDefault("since"), out var since) ? since : 0);
-                return ("200 OK", next + "\n" + string.Join("\n", lines) + (lines.Count > 0 ? "\n" : string.Empty));
-
-            case ("POST", var press) when press.StartsWith("/press/", StringComparison.Ordinal):
-                var button = press.Substring("/press/".Length);
-                await OnUiAsync(() => Press(button));
-                await Task.Delay(150);
-                return ("200 OK", await OnUiAsync(DescribeFocus) + "\n");
-
-            case ("POST", var key) when key.StartsWith("/key/", StringComparison.Ordinal):
-                var result = await OnUiAsync(() => Key(key.Substring("/key/".Length)));
-                await Task.Delay(150);
-                return ("200 OK", result + "; " + await OnUiAsync(DescribeFocus) + "\n");
-
-            case ("POST", "/type"):
-                var typed = await OnUiAsync(() => Type(query.GetValueOrDefault("text") ?? string.Empty));
-                await Task.Delay(150);
-                return ("200 OK", typed + "; " + await OnUiAsync(DescribeFocus) + "\n");
-
-            case ("GET", "/focus"):
-                return ("200 OK", await OnUiAsync(() => DescribeFocus() + "\n"));
-
-            case ("GET", "/where"):
-                return ("200 OK", await OnUiAsync(DescribeWhere));
-
-            case ("POST", "/home"):
-                if (query.Count != 0) return ("400 Bad Request", "home takes no arguments\n");
-                return await NavigateDebugAsync(null);
-
-            case ("POST", "/open"):
-            case ("POST", "/play"):
-                if (!DebugNavigationRequest.TryParse(query, path == "/play", out var navigation))
-                    return ("400 Bad Request", DebugNavigationRequest.Usage + "\n");
-                if (path == "/play") DebugNetworkLimits.DebugPlayRequested();
-                return await NavigateDebugAsync(navigation, path == "/play");
-
-            case ("POST", "/play-url"):
-                if (!DebugPlayUrlRequest.TryParse(query, out var urlPlayback))
-                    return ("400 Bad Request", DebugPlayUrlRequest.Usage + "\n");
-                return await NavigateDebugUrlAsync(urlPlayback);
-
-            case ("GET", "/navlog"):
-                if (query.Keys.Any(key => key != "n") || !DebugNavigationRequest.TryCount(query.GetValueOrDefault("n"), out var count))
-                    return ("400 Bad Request", "navlog n must be 1 to 200 (default 50)\n");
-                return ("200 OK", DebugNavigationHistory.Shared.Last(count));
-
             case ("GET", "/stats"):
                 return await StatsAsync();
 
@@ -420,19 +205,7 @@ internal sealed partial class DebugServer
 
             case ("POST", "/suboverlay"):
                 // The raw query: font= may repeat, which the dictionary above cannot hold.
-                return await SubtitleOverlayAsync(target.Query);
-
-            case ("GET", "/captions"):
-                if (query.Count != 0) return ("400 Bad Request", CaptionsUsage);
-                return await CaptionsAsync(null);
-
-            case ("POST", "/captions"):
-                if (query.Count != 1 || query.GetValueOrDefault("action") is not ("cc" or "cc1" or "cc2" or "cc3" or "cc4" or "off"))
-                    return ("400 Bad Request", CaptionsUsage);
-                return await CaptionsAsync(query["action"]);
-
-            case ("GET", "/audio-track"):
-                return await AudioTrackAsync(query);
+                return await SubtitleOverlayAsync(raw);
 
             case ("GET", "/engine-events"):
                 if (query.Count > 1 || query.Count == 1 && query.GetValueOrDefault("on") is not ("1" or "0"))
@@ -451,29 +224,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", "mode must be policy, direct or off\n");
                 Log.Info($"Debug FFmpeg mode: {ffmpegMode}; applies to the next playback attempt");
                 return ("200 OK", $"FFmpeg mode: {ffmpegMode}; applies to the next playback attempt\n");
-
-            case ("GET", "/delivery"):
-                if (query.Count != 0) return ("400 Bad Request", "delivery status takes no query keys\n");
-                return ("200 OK", $"Delivery mode: {DebugPlaybackDelivery.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/delivery"):
-                var deliveryMode = query.GetValueOrDefault("mode");
-                if (query.Count != 1 || !DebugPlaybackDelivery.TrySet(deliveryMode))
-                    return ("400 Bad Request", "mode must be hls, hls-h264, progressive or auto\n");
-                Log.Info($"Debug delivery mode: {deliveryMode}; applies to the next playback attempt");
-                return ("200 OK", $"Delivery mode: {deliveryMode}; applies to the next playback attempt\n");
-
-            case ("GET", "/packet-source"):
-                if (query.Count != 0) return ("400 Bad Request", "packet-source status takes no query keys\n");
-                return ("200 OK", $"packet-source={(DebugPacketSourceSwitch.Enabled ? "on" : "off")}; "
-                    + $"{PacketSourceLibrary.FileName} {await Task.Run(() => PacketSourceLibrary.Detail)}\n");
-
-            case ("POST", "/packet-source"):
-                var packetSource = query.GetValueOrDefault("mode");
-                if (query.Count != 1 || !DebugPacketSourceSwitch.TrySet(packetSource))
-                    return ("400 Bad Request", "mode must be on or off\n");
-                Log.Info($"Debug packet-source: {packetSource}; applies to the next playback attempt");
-                return ("200 OK", $"packet-source={packetSource}; applies to the next playback attempt\n");
 
             case ("GET", "/ffmpeg-tune"):
                 return ("200 OK", $"FFmpeg tuning: {DebugFfmpegInputTuning.Current.Description}; applies to the next FFmpeg player attempt\n");
@@ -505,19 +255,6 @@ internal sealed partial class DebugServer
             case ("POST", "/layout"):
                 return ("200 OK", $"layout: {NoXamlMenus}\n");
 
-            case ("GET", "/overlays"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /overlays\n");
-                return ("200 OK", await DebugCardOverlays.DescribeAsync());
-
-
-            case ("POST", "/artwork-loads"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: POST /artwork-loads\n");
-                return ("200 OK", await OnUiAsync(DebugArtworkLoads.Clear));
-
-            case ("GET", "/artwork-loads"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /artwork-loads\n");
-                return ("200 OK", await OnUiAsync(DebugArtworkLoads.Describe));
-
             case ("GET", "/reentry"):
             case ("POST", "/reentry"):
                 return ("200 OK", NoReentry + "\n");
@@ -545,10 +282,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", DebugUiDelay.Usage);
                 return await DebugUiDelay.MeasureAsync(query.GetValueOrDefault("seconds"));
 
-            case ("GET", "/speed"):
-                return ("200 OK", await DebugConnectionSpeed.DescribeAsync());
-            case ("POST", "/speed"):
-                return ("200 OK", await DebugConnectionSpeed.TestAsync(query.GetValueOrDefault("mode")));
             case ("GET", "/rust-home"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeUsage);
                 return await RustHomeStatsAsync();
@@ -557,118 +290,6 @@ internal sealed partial class DebugServer
                 if (query.Count != 1 || query.GetValueOrDefault("action") is not ("open" or "close"))
                     return ("400 Bad Request", RustHomeUsage);
                 return await RustHomeAsync(query["action"] == "open");
-
-            case ("GET", "/rust-grid"):
-                if (query.Count != 0) return ("400 Bad Request", RustGridUsage);
-                return await RustGridStatsAsync();
-
-
-            case ("GET", "/rust-detail"):
-                if (query.Count != 0) return ("400 Bad Request", RustDetailUsage);
-                return await RustDetailStatsAsync();
-
-
-
-            case ("GET", "/rust-search"):
-                if (query.Count != 0) return ("400 Bad Request", RustSearchUsage);
-                return await RustSearchStatsAsync();
-
-
-            case ("POST", "/toast"):
-                return ("200 OK", await OnFfmpegUiAsync(() => PreviewToast(query.GetValueOrDefault("kind") ?? string.Empty)));
-            case ("GET", "/rust-player"):
-                if (query.Count != 0) return ("400 Bad Request", RustPlayerUsage);
-                return await RustPlayerStatsAsync();
-
-            case ("POST", "/rust-player"):
-                if (query.Count != 1 || query.GetValueOrDefault("mode") is not ("fail-on" or "fail-off"))
-                    return ("400 Bad Request", RustPlayerUsage);
-                await OnFfmpegUiAsync(() =>
-                {
-                    PlayerPage.ForcePlayerFailure = query["mode"] == "fail-on";
-                    if (PlayerPage.ForcePlayerFailure && PagesWindow.Player is { } player) player.ResetPlayerLayer();
-                    return true;
-                });
-                return await RustPlayerStatsAsync();
-
-            case ("GET", "/rust-calendar"):
-                if (query.Count != 0) return ("400 Bad Request", RustCalendarUsage);
-                return await RustCalendarStatsAsync();
-
-            case ("GET", "/rust-dialogs"):
-                if (query.Count != 0) return ("400 Bad Request", RustDialogsUsage);
-                return await RustDialogsStatsAsync();
-
-            case ("POST", "/rust-dialogs"):
-                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
-                    return ("400 Bad Request", RustDialogsUsage);
-                await OnUiAsync(() =>
-                {
-                    OverlayLayer.Ask(Bale.Core.Native.OverlayAsk.FailDialogs(query["fail"] == "on"));
-                    return string.Empty;
-                });
-                return await RustDialogsStatsAsync();
-
-            case ("GET", "/rust-shell"):
-                if (query.Count != 0) return ("400 Bad Request", RustShellUsage);
-                return ("200 OK", await OnUiAsync(PagesWindow.DebugShellStats));
-
-            case ("POST", "/rust-shell"):
-                var fault = query.Count == 1 ? query.Keys.First() : null;
-                if (fault is not ("fail" or "offline") || query[fault] is not ("on" or "off"))
-                    return ("400 Bad Request", RustShellUsage);
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    if (fault == "fail") PagesWindow.DebugFailShell(query[fault] == "on");
-                    else PagesWindow.DebugOffline(query[fault] == "on");
-                    return PagesWindow.DebugShellStats();
-                }));
-
-
-            case ("GET", "/rust-pages"):
-                if (query.Count != 0) return ("400 Bad Request", RustPagesUsage);
-                return ("200 OK", await OnUiAsync(RustPagesStats));
-
-            case ("POST", "/rust-pages"):
-                if (query.Count != 1 || query.GetValueOrDefault("fail") is not ("on" or "off"))
-                    return ("400 Bad Request", RustPagesUsage);
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    RustUi.FailOpens(query["fail"] == "on");
-                    return RustPagesStats();
-                }));
-
-            case ("GET", "/rust-home-sections"):
-                if (query.Count != 0) return ("400 Bad Request", RustHomeSectionsUsage);
-                return await RustHomeSectionsStatsAsync();
-
-            case ("GET", "/rust-requests"):
-                if (query.Count != 0) return ("400 Bad Request", RustRequestsUsage);
-                return await RustRequestsStatsAsync();
-
-            case ("GET", "/rust-profile-editor"):
-                if (query.Count != 0) return ("400 Bad Request", RustProfileEditorUsage);
-                return await RustProfileEditorStatsAsync();
-
-            case ("GET", "/rust-signin"):
-                if (query.Count != 0) return ("400 Bad Request", RustSignInUsage);
-                return await RustSignInStatsAsync();
-
-            case ("GET", "/rust-profiles"):
-                if (query.Count != 0) return ("400 Bad Request", RustProfilesUsage);
-                return await RustProfilesStatsAsync();
-
-            case ("GET", "/rust-settings"):
-                if (query.Count != 0) return ("400 Bad Request", RustSettingsUsage);
-                return await RustSettingsStatsAsync();
-
-            case ("GET", "/rust-landing"):
-                if (query.Count != 0) return ("400 Bad Request", RustLandingUsage);
-                return await RustLandingStatsAsync();
-
-            case ("GET", "/rust-ui-trueline"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /rust-ui-trueline\n");
-                return await RustTruelineAsync();
 
             case ("GET", "/gc"):
                 if (query.Count != 0)
@@ -692,69 +313,9 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug frame log: {DebugFrameLogSwitch.Mode}; applies to the next playback attempt");
                 return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
 
-            case ("GET", "/start-budget"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /start-budget or POST /start-budget?seconds={1..120|default}&hang={none|open|ready}\n");
-                return ("200 OK", DebugStartBudget.Describe()
-                    + await OnUiAsync(() => PagesWindow.Player is { } budgetPlayer ? budgetPlayer.DebugStartBudgetState : "mount: none\n"));
-
-            case ("POST", "/start-budget"):
-                // A shorter budget and a one-shot hang, to watch a mount that never starts reach
-                // the single failure replan (noPlayableTrackWithinBudget).
-                // Validate both before changing either.
-                if (query.Count == 0 || query.Keys.Any(key => key is not ("seconds" or "hang"))
-                    || query.TryGetValue("hang", out var budgetHang) && budgetHang is not ("none" or "open" or "ready")
-                    || query.TryGetValue("seconds", out var budgetSeconds) && !DebugStartBudget.TrySetBudget(budgetSeconds)
-                    || budgetHang is not null && !DebugStartBudget.TrySetHang(budgetHang))
-                    return ("400 Bad Request", "usage: POST /start-budget?seconds={1..120|default}&hang={none|open|ready}\n");
-                Log.Info("Debug start budget: " + DebugStartBudget.Describe().TrimEnd());
-                return ("200 OK", DebugStartBudget.Describe());
-
-            case ("GET", "/seek-watchdog"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /seek-watchdog or POST /seek-watchdog?seconds={1..120|default}&hang={none|once}\n");
-                return ("200 OK", DebugSeekWatchdog.Describe()
-                    + await OnUiAsync(() => PagesWindow.Player is { } watchdogPlayer ? watchdogPlayer.DebugSeekWatchdogState : "seek: none\n"));
-
-            case ("GET", "/network-limits"):
-                return ("200 OK", $"Network limits: {DebugNetworkLimits.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/network-limits"):
-                if (query.Count != 1 || !DebugNetworkLimits.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "network-limits requires mode=on|off|default\n");
-                return ("200 OK", $"Network limits: {DebugNetworkLimits.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/seek-watchdog"):
-                // Another budget and a one-shot stuck seek, to watch the same-plan remount at
-                // the target and, armed again after it, the single failure replan (softwarePipelineFailed / nativeItemFailed).
-                // Validate both before changing either.
-                if (query.Count == 0 || query.Keys.Any(key => key is not ("seconds" or "hang"))
-                    || query.TryGetValue("hang", out var watchdogHang) && watchdogHang is not ("none" or "once")
-                    || query.TryGetValue("seconds", out var watchdogSeconds) && !DebugSeekWatchdog.TrySetBudget(watchdogSeconds)
-                    || watchdogHang is not null && !DebugSeekWatchdog.TrySetHang(watchdogHang))
-                    return ("400 Bad Request", "usage: POST /seek-watchdog?seconds={1..120|default}&hang={none|once}\n");
-                Log.Info("Debug seek watchdog: " + DebugSeekWatchdog.Describe().TrimEnd());
-                return ("200 OK", DebugSeekWatchdog.Describe());
-
-            case ("GET", "/media-fault"):
-                if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugMediaFault.Usage);
-                return ("200 OK", Bale.Core.Native.DebugMediaFault.Apply(null));
-
-            case ("POST", "/media-fault"):
-                // A simulated server outage for every Rust media stream (retry windows, buffered HLS through an outage).
-                if (!Bale.Core.Native.DebugMediaFault.TryParse(query, out var outageSeconds, out var hangSeconds, out var emptyTail))
-                    return ("400 Bad Request", Bale.Core.Native.DebugMediaFault.Usage);
-                var faults = Bale.Core.Native.DebugMediaFault.Apply(outageSeconds, hangSeconds, emptyTail);
-                Log.Info("Debug media fault: " + faults.ReplaceLineEndings(" ").TrimEnd());
-                return ("200 OK", faults);
-
             case ("GET", "/language-names"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugLanguageNames.Usage);
                 return ("200 OK", await Task.Run(Bale.Core.Native.DebugLanguageNames.Differences));
-
-            case ("GET", "/storage"):
-                if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugStorage.Usage);
-                return ("200 OK", await Task.Run(Bale.Core.Native.DebugStorage.List));
 
             case ("GET", "/engine-target"):
                 if (query.Count != 0)
@@ -847,89 +408,6 @@ internal sealed partial class DebugServer
                 Log.Info($"Debug webview test: {webViewAction}");
                 return ("200 OK", await OnUiTaskAsync(() => RunWebViewTestAsync(webViewAction!)));
 
-            case ("POST", "/seek"):
-                return await SeekPlaybackAsync(query.GetValueOrDefault("seconds"), query.GetValueOrDefault("pause"));
-
-            case ("POST", "/playback"):
-                return await ControlPlaybackAsync(query.GetValueOrDefault("state"));
-
-            case ("GET", "/wait"):
-                if (!DebugWaitCondition.TryParse(query.GetValueOrDefault("for"), query.GetValueOrDefault("timeout"), out var condition, out var error))
-                    return ("400 Bad Request", error + "\n");
-                return await WaitAsync(condition);
-
-            case ("POST", "/goto"):
-                var gotoStatus = "500 Internal Server Error";
-                var gotoBody = await OnUiAsync(() =>
-                {
-                    var response = GoTo(query.GetValueOrDefault("target") ?? string.Empty);
-                    gotoStatus = response.Status;
-                    return response.Body;
-                });
-                return (gotoStatus, gotoBody);
-
-            case ("GET", "/targets"):
-                return ("200 OK", await OnUiAsync(() => DescribeTargets(FindTargets())));
-
-            case ("GET", "/tree"):
-                return ("200 OK", await OnUiAsync(DescribeTree));
-
-            case ("POST", "/fault/profiles"):
-                RustUi.FailNextAppCall("profiles");
-                return ("200 OK", "next picker profile-list load will fail once; Retry will load normally\n");
-
-            case ("POST", "/fault/search"):
-                RustUi.FailNextAppCall("search titles");
-                return ("200 OK", "the next search for titles will fail once; Retry searches normally\n");
-
-            case ("POST", "/fault/catalog"):
-                RustUi.FailNextAppCall("a page of cards");
-                return ("200 OK", "the next page a grid reads will fail once; Retry reads it from the server\n");
-
-            case ("POST", "/fault/app"):
-                if (query.GetValueOrDefault("call") is not { Length: > 0 } call) return ("400 Bad Request", "call=<name>: as the log calls it, such as \"a person\"\n");
-                RustUi.FailNextAppCall(call);
-                return ("200 OK", $"the next \"{call}\" that a page reads itself will fail once\n");
-
-            case ("POST", "/fault/home"):
-                RustUi.FailNextAppCall("Home's rows");
-                return ("200 OK", "next Home load will fail once; existing rows survive quiet refresh failures; Retry will load normally\n");
-
-            case ("POST", "/fault/home-empty"):
-                RustUi.FailNextAppCall("Home's rows", empty: true);
-                return ("200 OK", "next Home load will return no rows once; Refresh will load normally\n");
-
-            case ("POST", "/fault/requests"):
-                RustUi.FailNextAppCall("the requests");
-                return ("200 OK", "next Requests load will fail once; existing shelves survive; Retry will read normally\n");
-
-            case ("POST", "/fault/requests-empty"):
-                RustUi.FailNextAppCall("the requests", empty: true);
-                return ("200 OK", "next Requests load will return no rows once; re-enter Requests to read normally\n");
-
-            case ("POST", "/fault/request-detail"):
-                RustUi.FailNextAppCall("a requested title");
-                return ("200 OK", "next request-detail load will fail once; Retry will read normally\n");
-
-            case ("GET", "/buffering"):
-                var bufferingFound = false;
-                var bufferingState = await OnUiAsync(() =>
-                {
-                    bufferingFound = PagesWindow.Player is not null;
-                    return PagesWindow.Player is { } player ? player.DebugBuffering : "no active player\n";
-                });
-                return (bufferingFound ? "200 OK" : "409 Conflict", bufferingState);
-
-            case ("POST", "/buffering"):
-                // Buffering quality: inject a network stall into the controller.
-                if (query.GetValueOrDefault("action") != "stall"
-                    || !long.TryParse(query.GetValueOrDefault("ms") ?? "8000", System.Globalization.NumberStyles.None,
-                        System.Globalization.CultureInfo.InvariantCulture, out var stallMs) || stallMs is < 1 or > 120_000)
-                    return ("400 Bad Request", "usage: POST /buffering?action=stall&ms=1..120000 (default 8000)\n");
-                return await await OnFfmpegUiAsync(() => PagesWindow.Player is { } stalling
-                    ? stalling.DebugBufferingStallAsync(stallMs)
-                    : Task.FromResult((Status: "409 Conflict", Body: "no active player\n")));
-
             case ("GET", "/gpu-timing"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /gpu-timing\n");
                 return ("200 OK", $"gpu-timing={(DebugStageGpuTiming.Enabled ? "on" : "off")} (next playback; Stage GPU row)\n");
@@ -1014,184 +492,10 @@ internal sealed partial class DebugServer
                     return ("200 OK", benchReport);
                 }
 
-            case ("POST", "/fault/change-account"):
-                return ("200 OK", await OnUiAsync(() =>
-                {
-                    if (!PagesWindow.DebugFailAccountChange()) return "open Change account first\n";
-                    return "account error triggered\n";
-                }));
-            case ("POST", "/fault/playback"):
-                var injected = await await OnFfmpegUiAsync(() => PagesWindow.Player is { } failing
-                    ? failing.DebugFailPlaybackAsync()
-                    : Task.FromResult((Status: "409 Conflict", Body: "no active player pipeline\n")));
-                return injected.Status != "200 OK" ? injected
-                    : (injected.Status, "injected playback decoding failure; one replan, then error\n");
-
-            case ("POST", "/show/login"):
-            case ("POST", "/show/login/expired"):
-            case ("POST", "/show/login/password"):
-            case ("POST", "/show/server"):
-            case ("POST", "/show/server/http-warning"):
-            case ("POST", "/show/server/discovery"):
-            case ("POST", "/show/servers"):
-            case ("POST", "/show/accounts"):
-            case ("POST", "/show/profiles/manage"):
-            case ("POST", "/show/profile/create"):
-            case ("POST", "/show/profile/edit"):
-            case ("POST", "/show/profile/picture"):
-            case ("POST", "/show/profile/pin"):
-            case ("POST", "/show/home"):
-            case ("POST", "/show/requests-sample"):
-                var showStatus = "200 OK";
-                var showBody = await OnUiAsync(() =>
-                {
-                    var response = Show(path);
-                    showStatus = response.Status;
-                    return response.Body;
-                });
-                return (showStatus, showBody);
-
             default:
-                return ("404 Not Found", "routes: GET /layout, POST /layout?margin=tvos|48&text=tvos|floor|default (or reset=1), GET /gpu-timing, POST /gpu-timing?mode={on|off}, GET /log?since=N, POST /press/{up|down|left|right|a|b|menu|view|lb|rb|lt|rt}, POST /key/{VirtualKey}, POST /type?text=, GET /focus, GET /where, POST /home, POST /open?id=...&file=..., POST /play?id=...&file=...&start=..., POST /play-url?url=...&start=...&sub=N, GET /navlog?n=50, GET /stats, GET /frame-trace, POST /frame-trace?action=reset, GET /stats-rows, POST /stats-rows?action={hide|show|only|reset}&labels=..., GET /caps, GET /audio-probe, GET /audio-out-test?seconds=5&tone=440, GET /audio-out-test?variants=1, GET /dts-probe?core=...&clips=...,..., GET /audio-tap?point={pre|post}&action={arm|state|stop|take|disarm}&seconds=1..30&part={wav|log}, POST /audio-tap?effect={on|off}, GET /playtest?url=...&seconds=3, GET /playtest-ffmpeg?url=...&seconds=3&mode=auto, GET /playtest-engine?url=...&seconds=3&mode=cs|rust|rust-ffmpeg&target=bgra|fp16|rgb10 (target: rust only), GET /playtest-present?url=...&seconds=10&target=bgra|fp16|rgb10&hdr=on|off, GET /rust, GET /asstest[?png=ms], POST /ffmpeg?mode={policy|off}, GET /ffmpeg-tune, POST /ffmpeg-tune?decoder={auto|system|software|default}&tonemap={off|bt2390|hable|default} (requires decoder=auto and wrapper 2.1.0-bale.25+)&colorinfo={on|off|default} (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+)&readahead={on|off|default}&readsize=16384..1048576&prefetch=2..16&buffer=0..5000&ahead=0..64&delay=0..64&prio=0..2&maxres=0|1&dpb=0..16&hdr=on|off|default&white=80..400 (tone-map SDR white, nits; wins over Settings SDR Brightness)&grain=dav1d|d3d11|off|on|default&threads=0..16&swfallback=on|off&d3d12probe=on|off (each key accepts default; grain default=GPU (d3d11), on/dav1d=dav1d; swfallback=on decodes H.264/HEVC/VP9 past the hardware decoder in FFmpeg software), GET /mem?gc=1, POST /mem?action=peaks-reset, GET /memprobe?mode={cpu|d3d11|d3d12|mixed}&step=100&max=3400&cpu=1000, GET /gc, POST /gc?latency={batch|interactive|sustained|default}, GET /frame-log, POST /frame-log?mode={on|off}, GET /start-budget, POST /start-budget?seconds={1..120|default}&hang={none|open|ready}, GET /seek-watchdog, POST /seek-watchdog?seconds={1..120|default}&hang={none|once}, GET /media-fault, POST /media-fault?outage={0..600}&empty-tail={0..20}, GET /language-names, GET /av1-claim, POST /av1-claim?height={1080|2160|2160-dav1d}, GET /display-match, POST /display-match?mode={on|off}, GET /network-limits, POST /network-limits?mode={on|off|default}, GET /hdr, POST /hdr?mode={pretend|off}, GET /webview-test, POST /webview-test?action={open-video|open-blank|close}, GET /rust-home, POST /rust-home?action={open|close}, GET /rust-grid, GET /rust-landing, GET /rust-detail, GET /rust-search, GET /rust-settings, GET /rust-ui-trueline, POST /seek?seconds=...&pause=true, GET /buffering, POST /buffering?action=stall&ms=8000, POST /playback?state={play|pause|toggle}, GET /captions, POST /captions?action={cc|cc1|cc2|cc3|cc4|off}, GET /audio-track[?ordinal=N], GET /engine-events[?on=1|0], GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000, POST /goto?target=, GET /targets, GET /tree, POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}, POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}\n");
+                // Rust says which commands there are (native/bale-app/src/debug_server/routes.rs).
+                return ("404 Not Found", string.Empty);
         }
-    }
-
-    private static (string Status, string Body) Show(string path)
-    {
-        if (Session.Client?.IsSignedIn != true)
-        {
-            return ("409 Conflict", "previews require an existing signed-in session\n");
-        }
-
-        if (path == "/show/requests-sample")
-        {
-            PagesWindow.Tell(WindowEvent.DebugClosePreviews());
-            if (!PagesWindow.DebugHasShell) return ("409 Conflict", "the shell is not open\n");
-            if (PagesWindow.DebugDrawnPage?.Kind.StartsWith("requests", StringComparison.Ordinal) == true)
-                return ("409 Conflict", "leave the Requests page first\n");
-            PagesWindow.Tell(WindowEvent.DebugPreview("requests"));
-            return ("200 OK", "Requests sample opened: built-in rows, no feed read; Select on a card and Cancel/Remove only show a toast; Back leaves\n");
-        }
-
-        if (path == "/show/home")
-        {
-            PagesWindow.Tell(WindowEvent.DebugClosePreviews());
-            return ("200 OK", "returned to the signed-in app; session unchanged\n");
-        }
-
-        if (path is "/show/profiles/manage" or "/show/profile/create" or "/show/profile/edit" or "/show/profile/picture" or "/show/profile/pin")
-        {
-            // The fixture picker stays under both editors: Save/Back cannot enter the real household.
-            PagesWindow.Tell(path switch
-            {
-                "/show/profile/create" => WindowEvent.DebugPreview("new_profile"),
-                "/show/profile/edit" => WindowEvent.DebugPreview("edit_profile"),
-                "/show/profile/picture" => WindowEvent.DebugPreview("profile_picture"),
-                _ => WindowEvent.DebugPreview("profiles", json => json.WriteBoolean("opens_pad", path == "/show/profile/pin")),
-            });
-            return ("200 OK", "profile preview opened; Save/Delete only change this disposable household; primary PIN 1234; Back or show home returns; signed-in profile unchanged\n");
-        }
-
-        // Only disposable fixtures: even Connect, password submission, switch/remove and consent stay in memory. Each preview has new
-        // ones (native/bale-native/src/app_abi/window/session.rs).
-        PagesWindow.Tell(path switch
-        {
-            "/show/servers" => WindowEvent.DebugPreview("accounts"),
-            "/show/accounts" => WindowEvent.DebugPreview("change_account"),
-            "/show/server" => WindowEvent.DebugSignInPreview(SignInSample.Address),
-            "/show/server/http-warning" => WindowEvent.DebugSignInPreview(SignInSample.Consent),
-            "/show/server/discovery" => WindowEvent.DebugSignInPreview(SignInSample.Nearby),
-            "/show/login/expired" => WindowEvent.DebugSignInPreview(SignInSample.Expired),
-            "/show/login/password" => WindowEvent.DebugSignInPreview(SignInSample.Password),
-            _ => WindowEvent.DebugSignInPreview(SignInSample.Code),
-        });
-        return ("200 OK", "connection preview opened; no network requests or saved-state writes; Back or show home returns\n");
-    }
-
-    /// <summary>A real gamepad press and release, so focus, XY navigation, ItemClick and Back behave exactly as with a controller.</summary>
-    private string Press(string button)
-    {
-        var buttons = button.ToLowerInvariant() switch
-        {
-            "up" => GamepadButtons.DPadUp,
-            "down" => GamepadButtons.DPadDown,
-            "left" => GamepadButtons.DPadLeft,
-            "right" => GamepadButtons.DPadRight,
-            "a" or "select" => GamepadButtons.A,
-            "b" or "back" => GamepadButtons.B,
-            "menu" => GamepadButtons.Menu,
-            "view" => GamepadButtons.View,
-            "lb" => GamepadButtons.LeftShoulder,
-            "rb" => GamepadButtons.RightShoulder,
-            "lt" or "rt" => GamepadButtons.None,
-            _ => (GamepadButtons?)null,
-        };
-        if (buttons is null)
-        {
-            return $"unknown button {button}";
-        }
-
-        if (_injector is null)
-        {
-            return "input injection unavailable";
-        }
-
-        // Triggers are analog: fully pulled, then released.
-        var name = button.ToLowerInvariant();
-        _injector.InjectGamepadInput(new InjectedInputGamepadInfo
-        {
-            Buttons = buttons.Value,
-            LeftTrigger = name == "lt" ? 1 : 0,
-            RightTrigger = name == "rt" ? 1 : 0,
-        });
-        _injector.InjectGamepadInput(new InjectedInputGamepadInfo());
-        return "pressed";
-    }
-
-    /// <summary>A keystroke by VirtualKey name, pressed and released.</summary>
-    private string Key(string name)
-    {
-        if (!Enum.TryParse<Windows.System.VirtualKey>(name, ignoreCase: true, out var key))
-        {
-            return $"unknown key {name}";
-        }
-
-        if (_injector is null)
-        {
-            return "input injection unavailable";
-        }
-
-        _injector.InjectKeyboardInput(new[]
-        {
-            new InjectedInputKeyboardInfo { VirtualKey = (ushort)key },
-            new InjectedInputKeyboardInfo { VirtualKey = (ushort)key, KeyOptions = InjectedInputKeyOptions.KeyUp },
-        });
-        return $"key {key}";
-    }
-
-    /// <summary>Text as real Unicode keystrokes, so it reaches whatever has focus exactly like a keyboard would.</summary>
-    private string Type(string text)
-    {
-        if (_injector is null)
-        {
-            return "input injection unavailable";
-        }
-
-        // One injection per character: a batch mixing Unicode keystrokes with a virtual key is rejected
-        // (E_INVALIDARG), and a space only works as the Space virtual key.
-        foreach (var ch in text)
-        {
-            var down = ch == ' '
-                ? new InjectedInputKeyboardInfo { VirtualKey = (ushort)Windows.System.VirtualKey.Space }
-                : new InjectedInputKeyboardInfo { ScanCode = ch, KeyOptions = InjectedInputKeyOptions.Unicode };
-            var up = ch == ' '
-                ? new InjectedInputKeyboardInfo { VirtualKey = (ushort)Windows.System.VirtualKey.Space, KeyOptions = InjectedInputKeyOptions.KeyUp }
-                : new InjectedInputKeyboardInfo { ScanCode = ch, KeyOptions = InjectedInputKeyOptions.Unicode | InjectedInputKeyOptions.KeyUp };
-            _injector.InjectKeyboardInput(new[] { down, up });
-        }
-
-        // Never echo entered credentials, including when the software keyboard owns focus.
-        return $"typed {text.Length} characters";
     }
 
     /// <summary>
@@ -1207,518 +511,14 @@ internal sealed partial class DebugServer
             + $"rav1g={loaded ?? "not loaded yet"}\n";
     }
 
-    private static string DescribeFocus()
-    {
-        if (FocusManager.GetFocusedElement() is not FrameworkElement element)
-        {
-            return "nothing focused";
-        }
-        if (PagesWindow.DebugBarFocus is { } shell) return shell;
-
-        var name = AutomationProperties.GetName(element);
-        return $"{Describe(element)} text=\"{TextOf(element, 6, visibleOnly: true)}\""
-            + (string.IsNullOrEmpty(name) ? string.Empty : $" name=\"{EscapeText(name)}\"");
-    }
-
-    private static async Task<(string Status, string Body)> WaitAsync(DebugWaitCondition condition)
-    {
-        var elapsed = Stopwatch.StartNew();
-        while (true)
-        {
-            var matched = false;
-            var summary = await OnUiAsync(() =>
-            {
-                matched = MatchesWait(condition);
-                return matched || elapsed.ElapsedMilliseconds >= condition.TimeoutMs ? DescribeWhere() : string.Empty;
-            });
-            if (summary.Length > 0)
-            {
-                var status = summary.StartsWith("error: ", StringComparison.Ordinal) ? "500 Internal Server Error"
-                    : matched ? "200 OK" : "408 Request Timeout";
-                return (status, summary);
-            }
-            // Don't block the dispatcher: navigation, layout and loading all have to keep running.
-            await Task.Delay((int)Math.Clamp(condition.TimeoutMs - elapsed.ElapsedMilliseconds, 1, 100));
-        }
-    }
-
-    private static bool MatchesWait(DebugWaitCondition condition)
-    {
-        if (condition.Kind == "page")
-            return PagesWindow.DebugPageName?.Contains(condition.Value, StringComparison.OrdinalIgnoreCase) == true;
-        if (condition.Kind == "focus")
-            return DescribeFocus().Contains(condition.Value, StringComparison.OrdinalIgnoreCase);
-        var elements = ScreenElements(OpenPopups());
-        if (condition.Kind == "loaded")
-            return !PagesWindow.IsFading && !elements.Any(element => StatusKind(element) == "loading");
-        return elements.Any(element => (element switch
-        {
-            TextBlock block => block.Text,
-            TextBox box => box.Text,
-            ContentControl { Content: string content } => content,
-            _ => string.Empty,
-        }).Contains(condition.Value, StringComparison.OrdinalIgnoreCase));
-    }
-
     private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";
     private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
-
-    private static string DescribePage()
-    {
-        var route = PagesWindow.DebugDescribePage();
-        return DebugScreenText.Compact((PagesWindow.DebugPageName ?? "none")
-            + (PagesWindow.DebugHasShell ? " tab=" + PagesWindow.DebugTab : string.Empty)
-            + (route.Length == 0 ? string.Empty : " " + route), 320);
-    }
-
-    private static string ElementName(FrameworkElement element) =>
-        PagesWindow.DebugNameOf(element);
 
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()
             .Where(popup => popup.IsOpen && popup.IsHitTestVisible && popup.Visibility == Visibility.Visible && popup.Opacity != 0)
             .Where(popup => popup.Child is FrameworkElement)
             .Select(popup => (popup, (FrameworkElement)popup.Child)).ToList();
-
-    private static IEnumerable<FrameworkElement> VisibleElements(FrameworkElement element, int depth = 0)
-    {
-        if (element.Visibility != Visibility.Visible || element.Opacity <= 0 || depth > 60) yield break;
-        yield return element;
-        if (element is PasswordBox) yield break; // Never read native/revealed credential template parts.
-        // A player that was left still fades out in the window's tree.
-        if (!PagesWindow.DebugIsOnScreen(element)) yield break;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-        {
-            if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-                foreach (var descendant in VisibleElements(child, depth + 1)) yield return descendant;
-        }
-    }
-
-    private static IEnumerable<DependencyObject> Ancestors(DependencyObject element)
-    {
-        for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
-            yield return node;
-    }
-
-    private static bool IsOnScreen(FrameworkElement element)
-    {
-        if (element.ActualWidth <= 0 || element.ActualHeight <= 0) return false;
-        // A null target transforms to the window's coordinate space, including popup offsets.
-        var bounds = Bounds(element, null);
-        bounds.Intersect(new Rect(0, 0, Window.Current.Bounds.Width, Window.Current.Bounds.Height));
-        foreach (var scroller in Ancestors(element).Skip(1).OfType<ScrollViewer>())
-            bounds.Intersect(Bounds(scroller, null));
-        return !bounds.IsEmpty && bounds.Width > 0 && bounds.Height > 0;
-    }
-
-    private static List<FrameworkElement> ScreenElements(List<(Popup Popup, FrameworkElement Root)> popups)
-    {
-        var roots = popups.Select(popup => popup.Root).ToList();
-        if (Window.Current.Content is FrameworkElement root) roots.Add(root);
-        return roots.SelectMany(root => VisibleElements(root)).Where(IsOnScreen).Distinct().ToList();
-    }
-
-    private static ItemsControl? ContainingList(FrameworkElement element) =>
-        Ancestors(element).Skip(1).OfType<ItemsControl>().FirstOrDefault();
-
-    private static int IndexIn(FrameworkElement element, ItemsControl list)
-    {
-        foreach (var node in Ancestors(element).TakeWhile(node => !ReferenceEquals(node, list)))
-        {
-            // XAML-declared action buttons are their own items. Native AOT list containers project
-            // as ContentControl, not ListViewItem/GridViewItem; never cast them to those types.
-            var index = list.Items.IndexOf(node);
-            if (index < 0 && node is ContentControl content) index = list.Items.IndexOf(content.Content);
-            if (index < 0 && node is FrameworkElement item) index = list.Items.IndexOf(item.DataContext);
-            if (index >= 0) return index;
-        }
-        return -1;
-    }
-
-    private static string ControlGroup(Control control)
-    {
-        if (ContainingList(control) is { } list) return ElementName(list);
-        var panel = Ancestors(control).Skip(1).OfType<FrameworkElement>()
-            .FirstOrDefault(element => element is Panel or Border or UserControl && !string.IsNullOrEmpty(element.Name));
-        return panel is null ? "page" : ElementName(panel);
-    }
-
-    private static IEnumerable<Control> VisibleControls(FrameworkElement root) =>
-        // ItemsControl inherits IsTabStop, but its aggregate text is a group, not an action.
-        // ListView/GridView share that base; keep their AOT-projected ContentControl items.
-        VisibleElements(root).OfType<Control>()
-            .Where(control => control.IsTabStop && control is not ItemsControl && IsOnScreen(control));
-
-    private static DebugVisibleControl VisibleControl(Control control, string scope)
-    {
-        var text = TextOf(control, 3, visibleOnly: true);
-        if (string.IsNullOrWhiteSpace(text)) text = AutomationProperties.GetName(control) ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(text) && control is ContentControl { Content: string content }) text = content;
-        var list = ContainingList(control);
-        var index = list is null ? -1 : IndexIn(control, list);
-        var selected = index >= 0 && list is ListViewBase selection && selection.SelectedItems.Contains(list.Items[index]);
-        return new DebugVisibleControl(scope + ControlGroup(control),
-            ElementName(control) + (text.Length == 0 ? string.Empty : $" \"{EscapeText(DebugScreenText.Compact(text, 100))}\""),
-            Focused: ReferenceEquals(FocusManager.GetFocusedElement(), control),
-            Checked: control is ToggleButton { IsChecked: true } or ToggleSwitch { IsOn: true } or ToggleMenuFlyoutItem { IsChecked: true },
-            Selected: selected, Disabled: !control.IsEnabled);
-    }
-
-    private static string? StatusKind(FrameworkElement element)
-    {
-        // The player's waits; a page's are in its own description.
-        if (element.Name == "BufferingScreen" || element.Name == "ScrubberBufferingSlot")
-            return element.Visibility == Visibility.Visible ? "loading" : null;
-        var name = element.Name ?? string.Empty;
-        if (name.Contains("Error", StringComparison.OrdinalIgnoreCase)) return "error";
-        if (name.Contains("Empty", StringComparison.OrdinalIgnoreCase)) return "empty";
-        if (name.Contains("Loading", StringComparison.OrdinalIgnoreCase)) return "loading";
-        return null;
-    }
-
-    private static string DescribeWhere()
-    {
-        var builder = new StringBuilder("Page: " + DescribePage() + "\n");
-        builder.Append("Server: ").Append(Bale.Core.Connection.AppSession.ServerVersion ?? "unknown").Append('\n');
-        if (PagesWindow.Player is { } player)
-        {
-            builder.Append("Player: ").Append(player.DebugPlayback).Append('\n');
-            builder.Append("HDR output: ").Append(player.DebugHdrOutput).Append('\n');
-            builder.Append("Stats: visible=").Append(player.DebugStatsVisible ? "true" : "false");
-            foreach (var (label, value) in player.DebugStatsRows)
-                builder.Append(" | ").Append(label).Append('=').Append(EscapeText(value));
-            builder.Append('\n');
-            builder.Append("Player error: \"").Append(EscapeText(DebugScreenText.Compact(player.DebugError))).Append("\"\n");
-            builder.Append("Skip markers: ").Append(player.DebugSkipMarkers).Append('\n');
-            builder.Append("Captions: ").Append(player.DebugCaptions).Append('\n');
-        }
-        var popups = OpenPopups();
-        builder.Append(popups.Count == 0 ? "Overlays: none\n" : "Overlays:\n");
-        foreach (var (popup, root) in popups.Take(8))
-        {
-            var presenter = VisibleElements(root).FirstOrDefault(element => element is ContentDialog or FlyoutPresenter or MenuFlyoutPresenter) ?? root;
-            var title = presenter is ContentDialog { Title: string dialogTitle } ? dialogTitle : TextOf(presenter, 3, visibleOnly: true);
-            builder.Append("  ").Append(ElementName(popup)).Append(" / ").Append(ElementName(presenter))
-                .Append(" title=\"").Append(EscapeText(DebugScreenText.Compact(title))).Append("\"\n");
-        }
-        if (popups.Count > 8) builder.Append($"  +{popups.Count - 8} more\n");
-        builder.Append("Focus: ").Append(DebugScreenText.Compact(DescribeFocus(), 320));
-        if (FocusManager.GetFocusedElement() is FrameworkElement focus)
-        {
-            // A Rust page's focus is inside its host: its name, as Narrator hears it.
-            if ((focus is Controls.RustGridHost drawn ? drawn.FocusedName : PagesWindow.DebugFocusedName) is { Length: > 0 } rustName)
-                builder.Append(" rust=\"").Append(EscapeText(DebugScreenText.Compact(rustName))).Append('"');
-            else if (ContainingList(focus) is { } list)
-            {
-                var index = IndexIn(focus, list);
-                builder.Append($" in {ElementName(list)} {(index < 0 ? "?" : (index + 1).ToString())}/{list.Items.Count}");
-            }
-        }
-        builder.Append('\n');
-
-        var statuses = new List<string>();
-        var statusRoots = new Dictionary<DependencyObject, string>();
-        foreach (var element in ScreenElements(popups))
-        {
-            if (StatusKind(element) is not { } kind
-                || Ancestors(element).Skip(1).Any(parent => statusRoots.GetValueOrDefault(parent) == kind)) continue;
-            statusRoots[element] = kind;
-            statuses.Add($"{kind}: {ElementName(element)} \"{EscapeText(DebugScreenText.Compact(TextOf(element, 4, visibleOnly: true)))}\""
-                + (element.Name is "BufferingScreen" or "ScrubberBufferingSlot" ? " [active]" : string.Empty));
-        }
-        builder.Append(statuses.Count == 0 ? "Status: none\n" : "Status:\n");
-        foreach (var status in statuses.Take(12)) builder.Append("  ").Append(status).Append('\n');
-        if (statuses.Count > 12) builder.Append($"  +{statuses.Count - 12} more\n");
-
-        // While a popup owns input, don't offer the background page's inaccessible controls.
-        var controls = new List<DebugVisibleControl>();
-        if (popups.Count > 0)
-        {
-            foreach (var (_, root) in popups)
-                controls.AddRange(VisibleControls(root)
-                    .Select(control => VisibleControl(control, "popup " + ElementName(root) + "/")));
-        }
-        else if (Window.Current.Content is FrameworkElement windowRoot)
-        {
-            controls.AddRange(VisibleControls(windowRoot)
-                .Select(control => VisibleControl(control, string.Empty)));
-        }
-        return builder.Append(DebugScreenText.Visible(controls)).ToString();
-    }
-
-    private static (string Status, string Body) GoTo(string target)
-    {
-        var occurrence = 1;
-        var suffix = target.LastIndexOf('#');
-        if (suffix >= 0 && int.TryParse(target.Substring(suffix + 1), out var index))
-        {
-            target = target.Substring(0, suffix);
-            occurrence = index;
-        }
-
-        if (string.IsNullOrWhiteSpace(target) || occurrence < 1)
-        {
-            return ("400 Bad Request", "target is required; an optional #N must be 1-based\n");
-        }
-
-        var candidates = FindTargets();
-        var matches = new List<(Control Control, FrameworkElement Root)>();
-        var tier = int.MaxValue;
-        foreach (var candidate in candidates)
-        {
-            var matchTier = MatchTier(candidate.Control, target);
-            if (matchTier == 0 || matchTier > tier)
-            {
-                continue;
-            }
-
-            if (matchTier < tier)
-            {
-                tier = matchTier;
-                matches.Clear();
-            }
-
-            matches.Add(candidate);
-        }
-
-        if (occurrence > matches.Count)
-        {
-            var detail = matches.Count == 0 ? "no matches" : $"tier={tier} matches={matches.Count}";
-            var near = candidates.OrderByDescending(candidate => NearScore(candidate.Control, target)).Take(20);
-            return ("404 Not Found", $"no match for target=\"{EscapeText(target)}\" #{occurrence}; {detail}\nnear targets:\n" + DescribeTargets(near));
-        }
-
-        var chosen = matches[occurrence - 1].Control;
-        var focused = chosen.Focus(FocusState.Keyboard);
-        // Focus can be sent elsewhere on its way in. Asked again from there, it stays.
-        var retried = !FocusIsWithin(chosen);
-        if (retried) focused = chosen.Focus(FocusState.Keyboard);
-        var redirected = !FocusIsWithin(chosen);
-
-        var tierName = tier switch { 1 => "x:Name", 2 => "automation name", 3 => "text", _ => "substring" };
-        var note = redirected ? "; redirected" : retried ? "; entered rail, refocused" : string.Empty;
-        return (redirected ? "409 Conflict" : "200 OK", $"tier={tier} ({tierName}) matches={matches.Count} match={occurrence} chosen={Describe(chosen)} focus={focused}{note}; {DescribeFocus()}\n");
-    }
-
-    private static bool FocusIsWithin(DependencyObject target)
-    {
-        for (var node = FocusManager.GetFocusedElement() as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
-        {
-            if (ReferenceEquals(node, target)) return true;
-        }
-
-        return false;
-    }
-
-    private static int MatchTier(Control control, string target)
-    {
-        if (string.Equals(control.Name, target, StringComparison.OrdinalIgnoreCase))
-        {
-            return 1;
-        }
-
-        var automationName = AutomationProperties.GetName(control) ?? string.Empty;
-        if (string.Equals(automationName, target, StringComparison.OrdinalIgnoreCase))
-        {
-            return 2;
-        }
-
-        var text = TextOf(control, 6);
-        var texts = TextsOf(control, int.MaxValue);
-        if (string.Equals(text, target, StringComparison.OrdinalIgnoreCase)
-            || texts.Any(value => string.Equals(value, target, StringComparison.OrdinalIgnoreCase)))
-        {
-            return 3;
-        }
-
-        return automationName.Contains(target, StringComparison.OrdinalIgnoreCase)
-            || text.Contains(target, StringComparison.OrdinalIgnoreCase)
-            || texts.Any(value => value.Contains(target, StringComparison.OrdinalIgnoreCase)) ? 4 : 0;
-    }
-
-    private static List<(Control Control, FrameworkElement Root)> FindTargets()
-    {
-        var targets = new List<(Control Control, FrameworkElement Root)>();
-        var window = Window.Current;
-        if (window.Content is FrameworkElement root)
-        {
-            CollectTargets(root, root, 0, targets);
-        }
-
-        foreach (var popup in VisualTreeHelper.GetOpenPopups(window))
-        {
-            if (popup.Visibility == Visibility.Visible && popup.Opacity != 0 && popup.Child is FrameworkElement popupRoot)
-            {
-                // Popup children live outside Window.Content's tree; their bounds use the popup root.
-                CollectTargets(popupRoot, popupRoot, 0, targets);
-            }
-        }
-
-        return targets;
-    }
-
-    private static void CollectTargets(FrameworkElement element, FrameworkElement root, int depth, List<(Control Control, FrameworkElement Root)> targets)
-    {
-        if (element.Visibility != Visibility.Visible || element.Opacity == 0 || depth > 60)
-        {
-            return;
-        }
-
-        if (element is Control { IsEnabled: true, IsTabStop: true, ActualWidth: > 0, ActualHeight: > 0 } control)
-        {
-            targets.Add((control, root));
-        }
-
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-        {
-            if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-            {
-                CollectTargets(child, root, depth + 1, targets);
-            }
-        }
-    }
-
-    private static string DescribeTargets(IEnumerable<(Control Control, FrameworkElement Root)> targets)
-    {
-        var builder = new StringBuilder();
-        foreach (var (control, root) in targets)
-        {
-            if (builder.Length > 400_000)
-            {
-                break;
-            }
-
-            var bounds = Bounds(control, root);
-            builder.Append(Describe(control).Replace("\r", "\\r").Replace("\n", "\\n"))
-                .Append($" [{bounds.X:0},{bounds.Y:0} {bounds.Width:0}x{bounds.Height:0}]");
-            var automationName = AutomationProperties.GetName(control);
-            if (!string.IsNullOrEmpty(automationName))
-            {
-                builder.Append($" automation=\"{EscapeText(automationName)}\"");
-            }
-
-            builder.Append($" text=\"{EscapeText(TextOf(control, 6))}\"\n");
-        }
-
-        return builder.ToString();
-    }
-
-    private static int NearScore(Control control, string target)
-    {
-        int Score(string value)
-        {
-            if (value.Length == 0)
-            {
-                return 0;
-            }
-
-            if (value.Contains(target, StringComparison.OrdinalIgnoreCase) || target.Contains(value, StringComparison.OrdinalIgnoreCase))
-            {
-                return Math.Min(value.Length, target.Length);
-            }
-
-            var prefix = 0;
-            while (prefix < Math.Min(value.Length, target.Length)
-                && string.Compare(value, prefix, target, prefix, 1, StringComparison.OrdinalIgnoreCase) == 0)
-            {
-                prefix++;
-            }
-
-            return prefix;
-        }
-
-        return Math.Max(Score(control.Name ?? string.Empty),
-            Math.Max(Score(AutomationProperties.GetName(control) ?? string.Empty), Score(TextOf(control, 6))));
-    }
-
-    private static string EscapeText(string text) =>
-        text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
-
-    private static string DescribeTree()
-    {
-        var builder = new StringBuilder();
-        if (Window.Current.Content is FrameworkElement root)
-        {
-            Walk(root, root, 0, builder);
-        }
-
-        return builder.ToString();
-    }
-
-    private static void Walk(FrameworkElement element, FrameworkElement root, int depth, StringBuilder builder)
-    {
-        if (element.Visibility != Visibility.Visible || element.Opacity == 0 || depth > 60 || builder.Length > 400_000)
-        {
-            return;
-        }
-
-        var text = element is TextBlock block && !string.IsNullOrWhiteSpace(block.Text) ? $" \"{block.Text}\"" : string.Empty;
-        var bounds = Bounds(element, root);
-        builder.Append(' ', depth * 2).Append(Describe(element)).Append($" [{bounds.X:0},{bounds.Y:0} {bounds.Width:0}x{bounds.Height:0}]").Append(text).Append('\n');
-        if (element is PasswordBox) return; // Do not inspect native/revealed credential template parts.
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
-        {
-            if (VisualTreeHelper.GetChild(element, i) is FrameworkElement child)
-            {
-                Walk(child, root, depth + 1, builder);
-            }
-        }
-    }
-
-    private static string Describe(FrameworkElement element)
-    {
-        var content = element is ContentControl { Content: { } value and not UIElement } ? $" content={value}" : string.Empty;
-        var focus = element is Control { FocusState: not FocusState.Unfocused } ? " (focused)" : string.Empty;
-        return $"{PagesWindow.DebugNameOf(element)}{content}{focus}";
-    }
-
-    /// <summary>The first few TextBlock texts under an element, joined: what a person would read on it.</summary>
-    private static string TextOf(DependencyObject element, int limit, bool visibleOnly = false) => string.Join(" | ", TextsOf(element, limit, visibleOnly));
-
-    private static List<string> TextsOf(DependencyObject element, int limit, bool visibleOnly = false)
-    {
-        if (visibleOnly && element is FrameworkElement root)
-        {
-            // Focus/text inspection can start midway down a tree, beneath a hidden ancestor.
-            if (Ancestors(root).OfType<UIElement>().Any(ancestor => ancestor.Visibility != Visibility.Visible
-                || ancestor.Opacity <= 0 || ancestor is PasswordBox)) return [];
-            return VisibleElements(root).OfType<TextBlock>().Where(block => IsOnScreen(block) && !string.IsNullOrWhiteSpace(block.Text))
-                .Select(block => block.Text).Take(limit).ToList();
-        }
-        var texts = new List<string>();
-        void Collect(DependencyObject node)
-        {
-            if (texts.Count >= limit || node is PasswordBox)
-            {
-                return;
-            }
-
-            if (node is TextBlock { Text.Length: > 0 } block)
-            {
-                texts.Add(block.Text);
-            }
-
-            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-            {
-                Collect(VisualTreeHelper.GetChild(node, i));
-            }
-        }
-
-        Collect(element);
-        return texts;
-    }
-
-    private static Rect Bounds(FrameworkElement element, FrameworkElement? root)
-    {
-        try
-        {
-            return element.TransformToVisual(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-        }
-        catch (ArgumentException)
-        {
-            return Rect.Empty;
-        }
-    }
 
     internal static async Task<string> OnUiAsync(Func<string> action)
     {
@@ -1735,55 +535,6 @@ internal sealed partial class DebugServer
             }
         });
         return await done.Task;
-    }
-
-    private static async Task<string> ReadRequestLineAsync(IInputStream input)
-    {
-        using var reader = new DataReader(input) { InputStreamOptions = InputStreamOptions.Partial };
-        var text = new StringBuilder();
-        while (!text.ToString().Contains("\r\n\r\n") && text.Length < 16_384)
-        {
-            var read = await reader.LoadAsync(1024);
-            if (read == 0)
-            {
-                break;
-            }
-
-            text.Append(reader.ReadString(read));
-        }
-
-        reader.DetachStream();
-        var all = text.ToString();
-        var end = all.IndexOf("\r\n", StringComparison.Ordinal);
-        return end < 0 ? all : all.Substring(0, end);
-    }
-
-    private static async Task WriteResponseAsync(IOutputStream output, string status, string body)
-    {
-        var bytes = Encoding.UTF8.GetBytes(body);
-        var header = Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
-        using var writer = new DataWriter(output);
-        writer.WriteBytes(header);
-        writer.WriteBytes(bytes);
-        await writer.StoreAsync();
-        await writer.FlushAsync();
-        writer.DetachStream();
-    }
-
-    private static Dictionary<string, string> ParseQuery(string query, out bool duplicateKeys)
-    {
-        var values = new Dictionary<string, string>();
-        duplicateKeys = false;
-        foreach (var pair in query.TrimStart('?').Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var split = pair.Split(new[] { '=' }, 2);
-            var key = Uri.UnescapeDataString(split[0]);
-            if (values.ContainsKey(key)) duplicateKeys = true;
-            values[key] = split.Length > 1 ? Uri.UnescapeDataString(split[1].Replace('+', ' ')) : string.Empty;
-        }
-
-        return values;
     }
 }
 #endif

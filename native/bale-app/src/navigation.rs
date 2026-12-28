@@ -86,21 +86,26 @@ pub enum Event {
     NextEpisode,
     /// The debug server opens a title's page.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugTitle { id: String },
     /// The debug server opens a player, which is ready.
     #[cfg(any(test, feature = "debug-probes"))]
     DebugPlayer,
     /// The debug server opens the shell anew.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugHome,
     /// The debug server opens a page with made-up content.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugPreview { preview: Preview },
     /// The debug server wants Change account to hear that another account couldn't be opened.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugFailAccountChange,
     /// The debug server leaves all of those.
     #[cfg(any(test, feature = "debug-probes"))]
+    #[serde(skip)]
     DebugClosePreviews,
 }
 

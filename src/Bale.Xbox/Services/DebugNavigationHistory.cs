@@ -1,42 +1,30 @@
 #if DEBUG_SERVER
-using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Bale.Xbox.Services;
 
-/// <summary>Memory-only, bounded history. Callers supply identities, never screen text or raw requests.</summary>
-internal sealed class DebugNavigationHistory
+/// <summary>What `navlog` tells, which Rust keeps (native/bale-app/src/debug_server/history.rs). Callers supply identities, never screen text or raw requests.</summary>
+internal static unsafe class DebugNavigationHistory
 {
-    internal const int Capacity = 200;
-    internal static DebugNavigationHistory Shared { get; } = new();
-    private readonly object _gate = new();
-    private readonly Queue<string> _entries = new();
+    private const string Library = "bale_native";
 
-    // A final allowlist protects against URLs/tokens arriving in route parameters or control names.
-    internal static string Identity(string? value) => DebugNavigationRequest.IsId(value) ? value! : "redacted";
-
-    internal void Add(string kind, string detail)
+    internal static void Add(string kind, string detail)
     {
-        lock (_gate)
-        {
-            _entries.Enqueue(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) + " " + kind + " " + detail);
-            while (_entries.Count > Capacity) _entries.Dequeue();
-        }
+        byte[] kindText = Encoding.UTF8.GetBytes(kind), detailText = Encoding.UTF8.GetBytes(detail);
+        fixed (byte* first = kindText, second = detailText)
+            bale_debug_server_note(first, (nuint)kindText.Length, second, (nuint)detailText.Length);
     }
 
-    internal string Last(int count)
+    /// <summary>The viewer goes back.</summary>
+    /// <param name="how">From the system, or by which key.</param>
+    internal static void GoesBack(string how)
     {
-        lock (_gate)
-            return string.Join("\n", _entries.Skip(Math.Max(0, _entries.Count - Math.Clamp(count, 1, Capacity))))
-                + (_entries.Count == 0 ? string.Empty : "\n");
+        var text = Encoding.UTF8.GetBytes(how);
+        fixed (byte* first = text) bale_debug_server_note_back(first, (nuint)text.Length);
     }
 
-    internal static void PlayerEvent(string message)
-    {
-        // Do not retain arbitrary log messages: native failures can contain stream grants.
-        // A real start's line goes on with its times, a debug file's doesn't.
-        if (message == "player: start" || message.StartsWith("player: start |", StringComparison.Ordinal)) Shared.Add("player", "opening");
-        else if (message == "player: opened") Shared.Add("player", "open");
-        else if (message == "player: stop") Shared.Add("player", "stop");
-    }
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_debug_server_note_back(byte* how, nuint length);
+    [DllImport(Library, ExactSpelling = true)] private static extern void bale_debug_server_note(byte* kind, nuint kindLength, byte* detail, nuint detailLength);
 }
 #endif

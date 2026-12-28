@@ -81,7 +81,6 @@ public sealed unsafe partial class PlayerHost
     private struct HostCalls
     {
         public nint Context;
-        public delegate* unmanaged<byte*, nuint, void> Log;
         public delegate* unmanaged<nint, ulong, byte*, nuint, int> Ask;
         public delegate* unmanaged<nint, PlayerPageFacts*, void> Facts;
     }
@@ -94,9 +93,6 @@ public sealed unsafe partial class PlayerHost
     private readonly nint _number = (nint)Interlocked.Increment(ref s_hosts);
 
     private PlayerHost(IPlayerPage page) => _page = page;
-
-    /// <summary>Writes lines to the app's log, from any thread. No line holds an address, a header or a text of the server's.</summary>
-    public static Action<string[]> WriteLog { get; set; } = _ => { };
 
     /// <summary>For the exports that take the player beside something of the page's. 0: it couldn't be opened, or it is over.</summary>
     public ulong Id { get; private set; }
@@ -111,7 +107,7 @@ public sealed unsafe partial class PlayerHost
         var isOpen = false;
         try
         {
-            var calls = new HostCalls { Context = host._number, Log = &OnLog, Ask = &OnAsk, Facts = &OnFacts };
+            var calls = new HostCalls { Context = host._number, Ask = &OnAsk, Facts = &OnFacts };
             var opening = PlayerAnswer.Opening(CultureInfo.CurrentCulture);
             ulong id = 0;
             int result;
@@ -196,13 +192,6 @@ public sealed unsafe partial class PlayerHost
     // Nothing may be thrown back into Rust.
 
     [UnmanagedCallersOnly]
-    private static void OnLog(byte* text, nuint length)
-    {
-        try { WriteLog(Encoding.UTF8.GetString(text, checked((int)length)).Split('\n', StringSplitOptions.RemoveEmptyEntries)); }
-        catch (Exception) { }
-    }
-
-    [UnmanagedCallersOnly]
     private static int OnAsk(nint context, ulong number, byte* text, nuint length)
     {
         if (!Hosts.TryGetValue(context, out var host)) return 0;
@@ -228,9 +217,6 @@ public sealed unsafe partial class PlayerHost
     {
         Hosts.TryRemove(_number, out _);
         Id = 0;
-#if DEBUG_SERVER
-        DebugOver();
-#endif
     }
 
     [UnmanagedCallersOnly]

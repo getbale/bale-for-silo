@@ -37,6 +37,10 @@ impl PlayerFace {
         self.enter(now, |face, _| face.pane.scroll(by)).1
     }
 
+    pub fn is_stats_pane_up(&self) -> bool {
+        self.pane.is_up()
+    }
+
     /// Whether the pane is drawn, and what of it.
     pub fn describe_stats_pane(&self) -> (bool, String) {
         let is_drawn = self.pane.is_up() && self.overlay.is_shown();

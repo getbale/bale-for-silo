@@ -28,6 +28,8 @@ pub struct Switches {
     /// A plan in HDR plays without the display's HDR10 mode.
     pub pretends_hdr: bool,
     pub matches_frame_rate: bool,
+    /// `av1-claim`, for what is said of a debug file.
+    pub av1_claim: i32,
     /// Whether films may open beside their place. None: as in a viewer's build.
     pub opens_near: Option<bool>,
 }
@@ -39,6 +41,7 @@ impl Default for Switches {
             seek_watchdog_ms: seek_watchdog::BUDGET_MS,
             pretends_hdr: false,
             matches_frame_rate: false,
+            av1_claim: 2160,
             opens_near: None,
         }
     }
@@ -71,12 +74,14 @@ pub enum Command {
     Stop,
 }
 
+/// What stands for the id of a file that no server knows, and for its title's.
+pub const DEBUG_FILE: &str = "debug-file";
+
 /// A file that plays without a server.
 pub struct DebugFile {
     pub plan: PlaybackPlan,
+    /// The subtitle stream that is shown.
     pub subtitle: Option<i32>,
-    /// `av1-claim=2160`, for the figures.
-    pub claim: i32,
 }
 
 impl std::fmt::Debug for DebugFile {
@@ -135,7 +140,7 @@ struct Reply {
 pub const OK: &str = "200 OK";
 pub const CONFLICT: &str = "409 Conflict";
 pub const BUSY: &str = "player is changing its playback pipeline\n";
-const NO_PIPELINE: &str = "no active player pipeline\n";
+pub const NO_PIPELINE: &str = "no active player pipeline\n";
 const NO_FAILURE_SAID: &str = "Playback failed\n";
 
 impl PlayerFlow {

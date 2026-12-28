@@ -22,16 +22,11 @@ public sealed partial class SiloClient : IDisposable
     /// <summary>A client with a login of its own, for the command-line tool and the tests.</summary>
     /// <param name="onSessionExpired">Runs before the requests fail that waited for the login.</param>
     public SiloClient(Uri server, ClientIdentity identity, Func<SiloClient, Task>? onSessionExpired = null)
-        : this(server, Native.BaleCoreApi.ForViewer(ServerAddress.ToBaseUrl(server), identity), identity, detailBackdropWidth: 1920)
-    {
-        _onSessionExpired = onSessionExpired;
-        _native.ListenToLogin(() => TokensRefreshed?.Invoke(this, EventArgs.Empty), ShowSessionExpiredAsync);
-    }
-
-    private SiloClient(Uri server, Native.BaleCoreApi native, ClientIdentity identity, int detailBackdropWidth)
     {
         Server = server;
-        _native = native;
+        _onSessionExpired = onSessionExpired;
+        _native = Native.BaleCoreApi.ForViewer(ServerAddress.ToBaseUrl(server), identity);
+        _native.ListenToLogin(() => TokensRefreshed?.Invoke(this, EventArgs.Empty), ShowSessionExpiredAsync);
         _device = new Native.BaleCoreApi(ServerAddress.ToBaseUrl(server), SiloRequestHeaders.All(identity));
         DeviceLogin = new DeviceLoginFlow(_device);
         Settings = new Settings.PlaybackSettingsFeed(_native);
@@ -39,7 +34,7 @@ public sealed partial class SiloClient : IDisposable
         Landing = new LandingFeed(_native, Settings);
         Grids = new GridFeed(_native);
         Calendar = new CalendarFeed(_native, Settings);
-        Detail = new DetailFeed(_native, detailBackdropWidth);
+        Detail = new DetailFeed(_native, backdropWidth: 1920);
         SubtitleSettings = new Settings.SubtitleSettingsFeed(_native);
         Playback = new Playback.PlaybackClient(_native, server, CapturePlaybackScope, CaptureHeadersAsync)
         {

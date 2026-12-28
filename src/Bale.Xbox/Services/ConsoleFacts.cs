@@ -19,7 +19,6 @@ internal static unsafe class ConsoleFacts
     [StructLayout(LayoutKind.Sequential)]
     private struct HostCalls
     {
-        public delegate* unmanaged<byte*, nuint, void> Log;
         public delegate* unmanaged<int> Av1;
         public delegate* unmanaged<byte*, nuint, void> DisplayMatch;
     }
@@ -34,7 +33,7 @@ internal static unsafe class ConsoleFacts
         {
             // An older DLL is told of by the window, which can't draw with it either.
             if (bale_ui_abi_version() != RustUi.ExpectedAbi) return;
-            var calls = new HostCalls { Log = &OnLog, DisplayMatch = &OnDisplayMatch };
+            var calls = new HostCalls { DisplayMatch = &OnDisplayMatch };
 #if DEBUG_SERVER
             calls.Av1 = &OnAv1;
 #endif
@@ -74,13 +73,6 @@ internal static unsafe class ConsoleFacts
     }
 
     // ---- What Rust asks. An exception must not cross into it.
-
-    [UnmanagedCallersOnly]
-    private static void OnLog(byte* line, nuint length)
-    {
-        try { Log.Info(Encoding.UTF8.GetString(line, checked((int)length))); }
-        catch { }
-    }
 
     /// <summary>What Auto goes by now; nothing: the official apps' own choice, the largest version first.</summary>
     [UnmanagedCallersOnly]

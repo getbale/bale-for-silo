@@ -5,44 +5,31 @@ using System.Text.Json;
 namespace Bale.Xbox.Services;
 
 /// <summary>
-/// The debug server's switches as the player takes them (native/bale-app/src/player_host/debug.rs's <c>Settings</c>). An attempt goes
-/// by those of its beginning.
+/// The debug server's switches that are kept here, as the player takes them (native/bale-app/src/player_host/debug.rs's
+/// <c>Settings</c>). An attempt goes by those of its beginning.
 /// </summary>
 internal static class DebugPlayerSettings
 {
     internal static byte[] Read()
     {
-        var packets = DebugPacketSourceSwitch.Enabled ? (PacketSourceLibrary.Api, PacketSourceLibrary.Detail) : default((nint, string)?);
         var (_, _, fallback, failed, _) = DebugRav1gLog.Snapshot();
-        return Write(DebugFfmpegInputTuning.Current, packets, failed ?? fallback);
+        return Write(DebugFfmpegInputTuning.Current, failed ?? fallback);
     }
 
-    /// <param name="packets">The library that reads a playlist in Bale's place; null while it isn't wanted.</param>
     /// <param name="rav1gTrouble">What rav1g said of the last film that it couldn't decode.</param>
-    internal static byte[] Write(DebugFfmpegInputTuning tuning, (nint Functions, string Detail)? packets, string? rav1gTrouble)
+    internal static byte[] Write(DebugFfmpegInputTuning tuning, string? rav1gTrouble)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
-            json.WriteNumber("start_budget_ms", DebugStartBudget.BudgetMs);
-            json.WriteNumber("seek_watchdog_ms", DebugSeekWatchdog.BudgetMs);
             json.WriteBoolean("matches_frame_rate", DebugDisplayMatch.Enabled);
             json.WriteBoolean("forces_ffmpeg", DebugFfmpegPlayback.Mode == "direct");
-            json.WriteString("delivery", DebugPlaybackDelivery.Mode);
-            json.WriteBoolean("ignores_limits", DebugNetworkLimits.Ignored);
             WriteClaims(json);
             json.WriteStartObject("overrides");
             tuning.WriteOverrides(json);
             json.WriteEndObject();
             WriteTuning(json, tuning);
-            if (packets is { } library)
-            {
-                json.WriteStartObject("packets");
-                json.WriteNumber("functions", (ulong)library.Functions);
-                json.WriteString("detail", library.Detail);
-                json.WriteEndObject();
-            }
             if (rav1gTrouble is not null) json.WriteString("rav1g_trouble", rav1gTrouble);
             json.WriteEndObject();
         }

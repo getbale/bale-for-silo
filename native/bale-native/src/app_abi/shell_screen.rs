@@ -56,28 +56,3 @@ impl View for ShellView {
         Ok(())
     }
 }
-
-/// The debug server's `rust-shell`: whether there is a bar, what it and its menus show, and what they take. `app`: the shell.
-/// Give the text back to `bale_ui_free`.
-///
-/// # Safety
-/// `stats` and `length` are writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_shell_stats(
-    app: u64,
-    stats: *mut *mut u8,
-    length: *mut usize,
-) -> i32 {
-    let keys = super::run::with(app, |page| page.description()).unwrap_or_default();
-    let keys = keys.lines().next().unwrap_or_default();
-    // SAFETY: the caller's promise.
-    unsafe { super::give(stats, length, || Some(ui::win::shell_stats::stats(keys))) }
-}
-
-/// `rust-shell?fail=on`: the bar ends and no other opens until this is off again.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_app_shell_fail(is_on: i32) {
-    ui::win::shell_stats::set_failing(is_on != 0);
-}

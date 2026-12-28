@@ -129,17 +129,8 @@ public sealed class DebugFrameLogTests
     }
 
     [Fact]
-    public void DebugLogsMoveToBale1InsteadOfDroppingLinesAndXboxLogsReadsIt()
+    public void XboxLogsReadsBothFiles()
     {
-        var log = Read("Log.cs.txt");
-        Assert.Contains("public static void Lines(IReadOnlyList<string> messages)", log);
-        var rotate = log.IndexOf("File.Move(FilePath, PreviousPath, overwrite: true);", StringComparison.Ordinal);
-        var delete = log.IndexOf("File.Delete(FilePath);", StringComparison.Ordinal);
-        Assert.True(rotate >= 0 && delete > rotate);
-        Assert.True(log.LastIndexOf("#if DEBUG_SERVER", rotate, StringComparison.Ordinal) > log.LastIndexOf("#endif", rotate, StringComparison.Ordinal));
-        Assert.True(log.LastIndexOf("#else", delete, StringComparison.Ordinal) > rotate);
-        Assert.Contains("log: bale.log passed {MaxBytes / 1024} KiB; earlier lines are in bale.1.log", log);
-        Assert.Contains("A file in use (Device Portal reading it): append past the limit", log);
         var script = Read("xbox-logs.sh");
         Assert.Contains("[[ \"$FILE\" == bale.log || \"$FILE\" == bale.1.log ]]", script);
         Assert.Contains("--data-urlencode \"filename=$FILE\"", script);
@@ -149,20 +140,18 @@ public sealed class DebugFrameLogTests
     public void RoutesAndScriptExposeTheSwitch()
     {
         var routes = Read("DebugServer.cs.txt");
-        var duplicateGuard = routes.Split('\n').Single(line => line.Contains("duplicateQueryKeys && path is", StringComparison.Ordinal));
-        Assert.Contains("\"/frame-log\"", duplicateGuard);
+        Assert.Contains("/frame-log", DebugRoutes.KeysOnce);
         var get = Slice(routes, "case (\"GET\", \"/frame-log\")", "case (\"POST\", \"/frame-log\")");
         Assert.Contains("if (query.Count != 0)", get);
         Assert.Contains("frame-log={DebugFrameLogSwitch.Mode}\\n", get);
         Assert.DoesNotContain("TrySet", get);
-        var post = Slice(routes, "case (\"POST\", \"/frame-log\")", "case (\"GET\", \"/start-budget\")");
+        var post = Slice(routes, "case (\"POST\", \"/frame-log\")", "case (\"GET\", \"/language-names\")");
         Assert.Contains("query.Count != 1 || !DebugFrameLogSwitch.TrySet(query.GetValueOrDefault(\"mode\"))", post);
         Assert.Contains("\"400 Bad Request\"", post);
         Assert.Contains("applies to the next playback attempt", post);
         Assert.Contains("///   GET  /frame-log", routes);
         Assert.Contains("///   POST /frame-log?mode=on", routes);
-        var notFound = routes.Split('\n').Single(line => line.Contains("\"routes: ", StringComparison.Ordinal));
-        Assert.Contains("GET /frame-log, POST /frame-log?mode={on|off}", notFound);
+        Assert.Contains("GET /frame-log, POST /frame-log?mode={on|off}", DebugRoutes.All);
         var script = Read("bale-debug.sh");
         Assert.Contains("#   scripts/bale-debug.sh frame-log [on|off]", script);
         var handler = Slice(script, "  frame-log)\n", "  start-budget)\n");

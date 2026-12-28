@@ -17,6 +17,8 @@ use windows_core::Result;
 use super::super::{E_HANDLE, E_UNEXPECTED, Kind, OK, bale_ui_focus, bale_ui_key, page};
 use super::host::Host;
 use crate::Reply;
+#[cfg(feature = "debug-probes")]
+use crate::abi::debug_server;
 
 /// The layer that is open, for as long as the player is.
 #[derive(Default)]
@@ -96,6 +98,10 @@ impl Drawing for Drawn {
             return Layer::Open;
         }
         self.state.handle.set(0);
+        #[cfg(feature = "debug-probes")]
+        if debug_server::stage::fails_player() {
+            return Layer::Failed;
+        }
         match PageLayer::from(self.host.ask(&Ask::OpenLayer)) {
             PageLayer::Open if self.is_open() => Layer::New,
             PageLayer::NoRoom => Layer::NoRoom,

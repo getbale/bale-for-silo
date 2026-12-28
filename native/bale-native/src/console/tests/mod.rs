@@ -593,19 +593,32 @@ fn the_answers_are_those_of_the_samples() {
         if name == "display_match" || (name == "decoders_text" && !cfg!(feature = "debug-probes")) {
             continue;
         }
-        let mut answer = console.answer(&json!({ "ask": name })).unwrap();
-        if name == "identity" {
-            let channel = if cfg!(feature = "debug-probes") {
-                "sideload"
-            } else {
-                "release"
-            };
-            assert_eq!(answer["client_channel"].take(), channel);
-            answer["client_channel"] = json!("sideload");
-        }
+        let answer = console.answer(&json!({ "ask": name })).unwrap();
         assert_eq!(&answer, sample, "{name}");
     }
-    assert_eq!(samples.len(), 9);
+    assert_eq!(samples.len(), 8);
+}
+
+#[test]
+fn a_server_gets_to_know_the_console_and_the_app() {
+    let (console, _, _) = known(series_x());
+    let channel = if cfg!(feature = "debug-probes") {
+        "sideload"
+    } else {
+        "release"
+    };
+    let identity = json!({
+        "device_id": "0123456789abcdef0123456789abcdef",
+        "device_name": "Den",
+        "device_model": "Xbox Series X",
+        "platform": "xbox",
+        "client_name": "Bale",
+        "client_version": "0.2.9058",
+        "client_build": "9058",
+        "client_channel": channel,
+        "client_family": "tv",
+    });
+    assert_eq!(json!(console.identity().unwrap()), identity);
 }
 
 /// What a start tells the server of a console, whole.
@@ -642,7 +655,7 @@ fn a_question_nobody_knows_and_a_device_that_cant_be_read_fail_with_a_code() {
         ..series_x()
     });
     let ask = |name: &str| console.answer(&json!({ "ask": name }));
-    assert_eq!(ask("identity"), Err(store));
+    assert!(matches!(console.identity(), Err(code) if code == store));
     assert_eq!(ask("weather"), Err(0x8007_0057_u32 as i32));
     assert_eq!(console.answer(&json!({})), Err(0x8007_0057_u32 as i32));
 }

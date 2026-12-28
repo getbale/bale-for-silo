@@ -18,6 +18,8 @@ pub fn element_changed(has_focus: bool) {
         window.focus.element_changed(has_focus);
         window.focus.is_layer_open()
     });
+    #[cfg(feature = "debug-probes")]
+    crate::abi::debug_server::notes::element_changed(has_focus);
     if is_layer_open == Some(true) {
         // It may be in the middle of opening or closing.
         later(false, "the layer's focus", settle);

@@ -31,6 +31,8 @@ fn change(work: impl FnOnce(&mut Reading)) {
 
 pub fn window_asks(ask: &Ask) {
     change(|reading| reading.window_asks(ask));
+    #[cfg(feature = "debug-probes")]
+    crate::abi::debug_server::notes::window_asks(ask);
 }
 
 pub fn layer_tells(tell: &Tell) {

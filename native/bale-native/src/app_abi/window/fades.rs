@@ -8,14 +8,10 @@ use bale_app::host::Told;
 use bale_app::navigation::Event;
 use bale_app::navigation::target::Target;
 use bale_app::shell::root::Entry;
-#[cfg(feature = "debug-probes")]
-use bale_app::window::host::Ask;
 use bale_app::window::host::Holder;
 use ui::win::page_fade;
 use windows::UI::Composition::CompositionScopedBatch;
 
-#[cfg(feature = "debug-probes")]
-use super::ask;
 use super::{focus, ground, happen, is_failure, later, now, screens, way, with};
 use crate::abi::app_abi::{tell, timers::Waiting};
 use crate::abi::{is_artwork_pending, player};
@@ -216,7 +212,7 @@ pub fn end(is_under_bar: bool) {
     if was_on == Some(true) && is_settled == Some(true) {
         player::settled();
         #[cfg(feature = "debug-probes")]
-        ask(&Ask::Settled);
+        crate::abi::debug_server::notes::settled();
     }
 }
 

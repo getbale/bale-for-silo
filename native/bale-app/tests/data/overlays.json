@@ -1,10 +1,6 @@
 {
   "asks": [
-    { "ask": "window", "width": 960, "height": 540, "scale": 2 },
-    { "ask": "toast", "title": "Request sent", "detail": "Soon", "kind": "done" },
-    { "ask": "toast", "title": "Playback ended", "detail": null, "kind": "info" },
-    { "ask": "fail_dialogs", "is_on": true },
-    { "ask": "card_status", "text": "Couldn't update that." }
+    { "ask": "window", "width": 960, "height": 540, "scale": 2 }
   ],
   "tells": [
     { "tell": "look" },

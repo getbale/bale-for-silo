@@ -18,10 +18,11 @@ $ErrorActionPreference = 'Stop'
 $StoreCapabilities = @('internetClient', 'privateNetworkClientServer', 'hevcPlayback')
 $DebugCapability = 'inputInjectionBrokered'
 # Strings only debug-server code holds: debug server routes (UTF-16 string literals in the Native AOT image,
-# Services/DebugServer.cs), report text of bale_gpu's debug probes and frame/probe export names in the native
+# Services/DebugServer.cs), a refusal of its Rust part (native/bale-app/src/debug_server), report text of bale_gpu's
+# debug probes and frame/probe export names in the native
 # DLL export tables (UTF-8, Cargo feature debug-probes). ci.yml checks every required/absent export too.
 $DebugMarkers = @(
-    @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/media-fault' }
+    @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/ffmpeg-tune' }
     @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/audio-out-test' }
     @{ File = 'Bale.exe'; Encoding = 'utf-16'; Text = '/playtest-ffmpeg' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'Audio passthrough probe: default render endpoint' }
@@ -29,10 +30,11 @@ $DebugMarkers = @(
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_debug_heap_bytes' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_frame_observer_create' }
     @{ File = 'bale_gpu.dll'; Encoding = 'utf-8'; Text = 'bale_gpu_engine_present' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'query keys must appear at most once' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_debug_heap_bytes' }
     @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_frames_create' }
-    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_pictures_stats' }
-    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'bale_core_pictures_clear' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'artwork-loads: no page loads' }
+    @{ File = 'bale_native.dll'; Encoding = 'utf-8'; Text = 'artwork-loads: cache cleared' }
 )
 
 function Read-Entry([System.IO.Compression.ZipArchive]$Zip, [string]$Name) {

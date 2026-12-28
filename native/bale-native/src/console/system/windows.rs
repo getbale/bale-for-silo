@@ -25,6 +25,7 @@ use windows::Win32::System::Threading::{
 use windows_core::HSTRING;
 use windows_future::{AsyncOperationCompletedHandler, IAsyncOperation};
 
+use crate::app_log;
 use crate::film::holders;
 
 use super::region::WindowsRegion;
@@ -37,8 +38,6 @@ use super::{
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct HostCalls {
-    /// A line for the log. From any thread.
-    pub log: Option<extern "C" fn(*const u8, usize)>,
     /// The debug server's switches: bit 0 when rav1g is the AV1 decoder, bit 1 when the claims have its entry. From any thread;
     /// null in a build without the server, where both are on.
     pub av1: Option<extern "C" fn() -> i32>,
@@ -46,11 +45,10 @@ pub struct HostCalls {
     pub display_match: Option<extern "C" fn(*const u8, usize)>,
 }
 
-const _: () = assert!(size_of::<HostCalls>() == 24);
+const _: () = assert!(size_of::<HostCalls>() == 16);
 
 pub struct Windows {
     ui: UiThread,
-    log: extern "C" fn(*const u8, usize),
     av1: Option<extern "C" fn() -> i32>,
     display_match: extern "C" fn(*const u8, usize),
     region: WindowsRegion,
@@ -61,7 +59,6 @@ impl Windows {
     pub fn new(ui: UiThread, calls: HostCalls) -> Option<Self> {
         Some(Self {
             ui,
-            log: calls.log?,
             av1: calls.av1,
             display_match: calls.display_match?,
             region: WindowsRegion::default(),
@@ -71,7 +68,7 @@ impl Windows {
 
 impl System for Windows {
     fn log(&self, line: &str) {
-        (self.log)(line.as_ptr(), line.len());
+        app_log::info(line);
     }
 
     fn now_ms(&self) -> u64 {

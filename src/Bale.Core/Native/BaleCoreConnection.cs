@@ -61,10 +61,6 @@ internal static class BaleCoreConnection
     public static (ulong Version, SavedServerState State)? KnownList(ulong version) =>
         BaleCoreNative.Call("saved_list.known", writer => writer.WriteNumber("version", version), BaleCoreJson.Default.KnownListDto) is { } known ? (known.Version, FromDto(known.State)) : null;
 
-    /// <returns>Null before the session is open.</returns>
-    public static KnownSessionDto? KnownSession() =>
-        BaleCoreNative.Call("app.known", static _ => { }, BaleCoreJson.Default.KnownSessionDto);
-
     /// <summary>The server whose login the command-line tool's file holds (sign_in/in_a_file.rs).</summary>
     public static string? ServerOfFile(string path) =>
         BaleCoreNative.Call("sign_in.server_of_file", path, BaleCoreJson.Default.String, BaleCoreJson.Default.String);
@@ -180,5 +176,3 @@ internal sealed record SavedServerStateDto(
     string[] ApprovedHttpOrigins);
 
 internal sealed record KnownListDto(ulong Version, SavedServerStateDto State);
-
-internal sealed record KnownSessionDto(bool IsUnreachable, string? ServerVersion, string? Server);

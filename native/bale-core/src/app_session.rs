@@ -8,8 +8,6 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use serde::Serialize;
-
 use crate::api_session::ApiSession;
 use crate::app_storage::{StoreError, Stores};
 use crate::saved_servers::{SavedAccount, SavedServerState, to_base_url};
@@ -131,7 +129,6 @@ impl Default for Open {
 }
 
 /// What everybody may know of the open server.
-#[derive(Serialize)]
 pub struct Known {
     /// The server doesn't answer.
     pub is_unreachable: bool,

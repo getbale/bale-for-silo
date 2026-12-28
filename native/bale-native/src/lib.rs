@@ -124,10 +124,7 @@
 //!
 //! ## The Detail page (ABI 8)
 //!
-//! What a title's page and that of a requested title are drawn with (ui-pages.md B.1 Detail). Both are pages of ABI 63; of
-//! their own they need only focus on a button:
-//!
-//! - `bale_ui_detail_focus_action(handle, index)`: focus on a button, without a slide.
+//! What a title's page and that of a requested title are drawn with: ui-pages.md B.1 Detail. Both are pages of ABI 63.
 //!
 //! ABI 83: what stands over a page is drawn here too: Bale's start screen, an error or a warning with Retry, a notice, and that
 //! the page couldn't be drawn at all. `bale_app_open` answers S_FALSE for that, and the page's bar is there; `open_again` asks
@@ -164,6 +161,25 @@
 //! `match_xbox_captions`, `connection` and `read_playback_settings` are gone from what it asks. The debug server gets what is known of
 //! the connection as text (`bale_app_window_describe_connection`). bale-core's calls `storage.read_setting`, `storage.write_setting` and
 //! `storage.journal_path` are gone.
+//! ABI 118: `bale.log` is written here (`app_log.rs`), and C# writes to it with `bale_app_log_write`. So neither `bale_console_begin`
+//! nor `bale_player_open` is given a function for lines any more, and bale-core's `bale_core_log_*` are gone.
+//! ABI 119: the debug server listens, reads and answers here (`debug_server/`, `bale_debug_server_start`). What isn't answered in Rust goes
+//! to the host, which answers by number (`bale_debug_server_answer`).
+//! ABI 120: the debug server presses keys and says what is on screen itself. It hears of the pages, the player and the keys here, and only
+//! of Back from the host (`bale_debug_server_note_back`); the host completes the player's figures (`bale_player_debug_rows`).
+//! ABI 121: the debug server goes home, to a title and into a film itself, and has `network-limits`: `bale_player_debug_settings` leaves
+//! it out. The host only says what a file is that plays without a server (`bale_player_debug_probed` takes its facts);
+//! `bale_player_debug_prepare` and `bale_ui_detail_focus_action` are gone.
+//! `bale_core_pictures_stats` and `_clear` are gone.
+//! ABI 122: the debug server has the player do things itself, and has the switches `delivery`, `packet-source`, `start-budget` and
+//! `seek-watchdog`: `bale_player_debug_settings` leaves them out, `bale_player_debug_command` is gone, and the page isn't asked for a
+//! hang any more nor told what a command came to.
+//! ABI 123: the debug server reads what is drawn, and shows, fails and measures things itself (`debug_server/stage.rs`), so these are
+//! gone: `bale_ui_stats`, `bale_ui_trueline`, `bale_app_describe`, `_overlays_describe`, `_shell_stats`, `_shell_fail`, `_fail_opens`,
+//! `_fail_next_call`, `bale_app_window_describe`, `_test_connection` and `_describe_connection`. `bale_debug_server_measure` is for the
+//! host's sample of Home, and `bale_player_debug_read` only has the subtitles left: `bale_player_debug_read_subtitles`.
+//! ABI 124: the host has no session any more, not even for the debug server: `bale_core_app_client`, the window's `session`, the
+//! console's `identity` and the calls `app.known` and `look.known` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -172,6 +188,8 @@ use bale_core as _;
 
 #[cfg(windows)]
 mod abi;
+#[cfg(windows)]
+mod app_log;
 #[cfg(any(windows, test))]
 mod busy;
 #[cfg(any(windows, test))]

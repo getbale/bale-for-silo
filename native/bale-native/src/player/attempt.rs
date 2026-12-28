@@ -19,6 +19,8 @@ use bale_core::smoothness::SmoothnessMeter;
 use bale_core::viewer_settings::AskMode;
 
 use super::visit::Visit;
+#[cfg(feature = "debug-probes")]
+use crate::abi::debug_server;
 
 pub struct Attempt {
     /// Settings › Playback › SDR Brightness.
@@ -82,14 +84,7 @@ impl Attempt {
     }
 
     pub fn delivery(&self) -> DeliveryChoice {
-        let choice = self
-            .settings
-            .delivery
-            .clone()
-            .map(serde_json::Value::String);
-        choice
-            .and_then(|choice| serde_json::from_value(choice).ok())
-            .unwrap_or_default()
+        self.settings.delivery
     }
 
     pub fn ignores_limits(&self) -> bool {
@@ -153,7 +148,9 @@ impl Visit {
     pub fn debug_settings(&self) -> Settings {
         // The page answers from inside the call (`bale_player_debug_settings`).
         self.host.ask(&Ask::DebugSettings);
-        self.attempts.settings.borrow().clone()
+        let mut settings = self.attempts.settings.borrow().clone();
+        debug_server::complete(&mut settings);
+        settings
     }
 
     /// Whether the quality may be lowered, as the viewer has set it. A film may start before the server has said so.

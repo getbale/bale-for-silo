@@ -17,11 +17,4 @@ public sealed partial class SiloClient
         scope?.CheckCurrent();
         return CardOverlayPreferences.Of(read);
     }
-
-#if DEBUG_SERVER
-    /// <summary>The choices that the pages draw their cards with; null: not read yet.</summary>
-    public async Task<CardOverlayPreferences?> ShownCardOverlaysAsync() =>
-        await _native.CallAsync("look.known", BaleCoreJson.Default.CardOverlayPreferencesDto, CancellationToken.None).ConfigureAwait(false) is { } shown
-            ? CardOverlayPreferences.Of(shown) : null;
-#endif
 }

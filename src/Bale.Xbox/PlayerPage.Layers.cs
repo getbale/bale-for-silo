@@ -22,17 +22,10 @@ public sealed partial class PlayerPage
     /// <summary>With which it was drawn last.</summary>
     private (double Width, double Height, float Scale) _errorSize;
 
-#if DEBUG_SERVER
-    internal static bool ForcePlayerFailure { get; set; }
-#endif
-
     // ---- The controls
 
     private PlayerLayer OpenLayer()
     {
-#if DEBUG_SERVER
-        if (ForcePlayerFailure) return PlayerLayer.Failed;
-#endif
         // Another page's drawing took the place of one that was open.
         TakeLayerDown();
         if (_player is not { } player) return PlayerLayer.Failed;
@@ -90,11 +83,6 @@ public sealed partial class PlayerPage
     {
         var isFirst = isDown && !e.KeyStatus.WasKeyDown;
         var isTaken = _player?.KeyInLayer((int)e.Key, (int)e.OriginalKey, isDown, isFirst) == true;
-#if DEBUG_SERVER
-        // navlog "key": what reached the controls, and whether they took it.
-        if (isFirst || !isDown)
-            DebugNavigationHistory.Shared.Add("key", $"player controls {e.OriginalKey} {(isDown ? "down" : "up")} taken={isTaken}");
-#endif
         if (isTaken) e.Handled = true;
     }
 
