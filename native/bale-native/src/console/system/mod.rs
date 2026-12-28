@@ -66,8 +66,7 @@ pub trait System: Send + Sync {
 
     // bale_gpu.dll
 
-    /// `trace` hears how far it is.
-    fn decoders(&self, trace: Option<&dyn Fn(u32, u32)>) -> Report;
+    fn decoders(&self) -> Report;
     /// What `bale_tonemap_output_formats` says, 0 from a library without it. None: there is no stage that Bale knows.
     fn stage_formats(&self) -> Option<u32>;
     /// `bale_tonemap_prepare`: 0 did program number `step`, 1 there are no more, negative failed.

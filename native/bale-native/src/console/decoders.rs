@@ -27,7 +27,7 @@ impl Console {
 
     pub(super) fn begin_decoders(&'static self) {
         let find = || {
-            let (limits, lines) = self.system.decoders(None).limits();
+            let (limits, lines) = self.system.decoders().limits();
             for line in lines {
                 self.log(&line);
             }
@@ -44,14 +44,9 @@ impl Console {
         self.decoders.known()?.as_ref()
     }
 
-    /// Asks the hardware anew, for the debug server's `caps gpu`.
+    /// As Windows calls it, "Xbox Series X".
     #[cfg(feature = "debug-probes")]
-    pub fn decoders_text(&self) -> String {
-        let trace = |stage, value| {
-            if let Some(step) = bale_core::hardware::step_name(stage, value) {
-                self.log(&format!("Debug caps: gpu {step}"));
-            }
-        };
-        self.system.decoders(Some(&trace)).text()
+    pub fn device_form(&self) -> Option<String> {
+        self.system.device_form()
     }
 }

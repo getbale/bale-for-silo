@@ -452,12 +452,12 @@ Fresh launch each run, Bale Test profile, one Detail round trip from Home's seco
 The first return to the cached Home leaves ~170 MiB that none of Bale's own pages, cards, images or shadows hold (bisect
 above): it sits with the XAML framework, the compositor or the graphics stack inside the process. Memory like that may be
 a cache the platform trims when the app runs short, or it may be held for good. `mem pressure` creates the shortage on
-purpose so a console run can tell which. DEBUG_SERVER builds only (`Services/DebugMemoryPressure.cs`; the request forms
-and limit arithmetic are in `DebugMemoryPressurePlan.cs`, tested on Linux). Memory only: nothing is held after a restart.
+purpose so a console run can tell which. DEBUG_SERVER builds only (`native/bale-app/src/debug_server/memory_pressure.rs`;
+the request forms and limit arithmetic are in `memory_pressure/plan.rs`, tested on Linux). Memory only: nothing is held after a restart.
 
 | Command | Effect |
 |---|---|
-| `scripts/bale-debug.sh mem pressure <MiB>` | Holds that much more native memory, 1–4096 MiB per request; requests add up. 64 MiB blocks from `NativeMemory.AllocZeroed` with one byte written per 4 KiB page, so every page is committed, private and resident. |
+| `scripts/bale-debug.sh mem pressure <MiB>` | Holds that much more native memory, 1–4096 MiB per request; requests add up. 64 MiB zeroed blocks from the system's allocator (not Bale's, whose count they would swell) with one byte written per 4 KiB page, so every page is committed, private and resident. |
 | `scripts/bale-debug.sh mem pressure gpu <MiB>` | The same as D3D11 textures on a Bale-owned device: RGBA8, 4096 wide, at most 64 MiB each, each cleared on the GPU and waited for. It reuses bale_gpu's debug memprobe ABI (`bale_memprobe_*`, docs/gpu-tone-map.md), so no native code was added. The device starts with memprobe's two 64 MiB copy-timing textures, which count toward the first GPU request, so that request must be at least 128 MiB. Each step also times one 64 MiB copy (the reply's `gpu:` line, with the DXGI budget). A failed step frees all GPU pressure. |
 | `scripts/bale-debug.sh mem pressure release` | Frees all of it, blocks and device. |
 | `scripts/bale-debug.sh mem pressure` | What is held, App memory and its level, and the platform's memory events. |
@@ -501,7 +501,7 @@ Memory events: increased=… decreased=… limit-changing=… · last: <event>, 
   `Memory event: limit changing … -> … at …, level … (pressure …)`. Requests log `Memory pressure: …` lines.
 - memprobe saw the level go from Low to Medium at ~1.7 GB and to High only at ~3.2 GB (docs/gpu-tone-map.md), which may be
   above this ceiling. If `level` never reaches High at the ceiling, that is why; a smaller headroom is one constant
-  (`DebugMemoryPressurePlan.HeadroomBytes`) and the owner's call.
+  (`HEADROOM` in `memory_pressure/plan.rs`) and the owner's call.
 
 ### Console procedure (parent)
 
@@ -1000,8 +1000,8 @@ subheaps can differ from that sum by rounding. Other subtracts the displayed top
 adds up within that precision unless excess is flagged; `<0.1` means a positive rounded-down component.
 Samples are independent, not an atomic process snapshot. The detailed ledger's residual also clamps/flags excess.
 
-The read-outs `bale_core_debug_heap_bytes` / `bale_gpu_debug_heap_bytes` are Cargo `debug-probes` exports only,
-called exclusively by DEBUG_SERVER C#. CI's required/absent export lists, the source gate tests and the package
+The read-outs `bale_core::heap_bytes` and the export `bale_gpu_debug_heap_bytes` need Cargo's `debug-probes`,
+and only the debug server calls them. CI's required/absent export lists, the source gate tests and the package
 marker checker cover both. Production has the cheap counters but no read-out or memory-split code; no production
 build was dispatched for this change. Tests cover allocator success/failure/realloc/alignment/concurrency, split
 arithmetic/precision/missing counters, weak artwork ownership and release/restore, plus Windows source wiring.

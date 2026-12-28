@@ -14,7 +14,13 @@ mod device;
 #[cfg(windows)]
 mod engine;
 #[cfg(windows)]
+pub mod ffmpeg_log;
+#[cfg(test)]
+mod ffmpeg_log_tests;
+#[cfg(windows)]
 mod figures;
+#[cfg(all(windows, feature = "debug-probes"))]
+mod frame_reader;
 #[cfg(windows)]
 mod helper;
 #[cfg(all(windows, feature = "debug-probes"))]
@@ -48,5 +54,7 @@ pub use films::{Film, OpenRequest, Screen, close, create, film};
 pub use parts::Reads;
 #[cfg(all(windows, feature = "debug-probes"))]
 pub use probes::Tuning;
+#[cfg(all(windows, feature = "debug-probes"))]
+pub use shared::performance_counter;
 #[cfg(windows)]
 pub use shared::{Closed, Listener, Moment, Pointer, seconds};

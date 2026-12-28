@@ -23,6 +23,10 @@ internal sealed class DebugStatsRowFilter
     private readonly HashSet<string> _labels = new(DefaultHidden, StringComparer.OrdinalIgnoreCase);
     private bool _only;
 
+    /// <summary>What Rust hides: these rows, or with <see cref="IsOnly"/> all but these.</summary>
+    internal string[] Labels => [.. _labels];
+    internal bool IsOnly => _only;
+
     internal bool IsHidden(string label) => _only ? !_labels.Contains(label) : _labels.Contains(label);
 
     internal bool TryApply(string? action, string? labels, IEnumerable<string> knownLabels, out IReadOnlyList<string> unknownLabels)
@@ -64,22 +68,12 @@ internal sealed class DebugStatsRowFilter
         return true;
     }
 
-    internal string DescribeLabels(IReadOnlyList<(string Label, string Value)> rows)
+    internal string DescribeLabels(IReadOnlyList<string> rows)
     {
         if (rows.Count == 0) return "no current stat rows\n";
         var builder = new StringBuilder();
-        foreach (var (label, _) in rows)
+        foreach (var label in rows)
             builder.Append(label).Append(": ").Append(IsHidden(label) ? "off" : "on").Append('\n');
-        return builder.ToString();
-    }
-
-    internal string DescribeStats(IReadOnlyList<(string Label, string Value)> rows)
-    {
-        var builder = new StringBuilder();
-        // Consume only the player's sanitized snapshot, never plans, stream URLs or exception messages.
-        foreach (var (label, value) in rows)
-            builder.Append(label).Append(": ").Append(value.Replace("\r", "\\r").Replace("\n", "\\n"))
-                .Append(IsHidden(label) ? " [hidden]" : string.Empty).Append('\n');
         return builder.ToString();
     }
 }

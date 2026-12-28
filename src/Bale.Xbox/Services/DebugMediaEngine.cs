@@ -11,7 +11,7 @@ namespace Bale.Xbox.Services;
 /// Debug-only IMFMediaEngine spike: plays a public URL muted in frame-server mode (TransferVideoFrame into
 /// our own BGRA texture on our own D3D11 device), then reports the engine's own render/drop statistics.
 /// Follows Xbox-ATG-Samples UWPSamples/Graphics/VideoTextureUWP (MediaEnginePlayer.cpp). Raw vtable calls,
-/// as in DebugServer.Capabilities.cs, because the app disables runtime marshalling. Slot numbers come from
+/// because the app disables runtime marshalling. Slot numbers come from
 /// the windows-rs metadata (IUnknown occupies 0–2). Never prints the URL or media exception text.
 /// </summary>
 internal static unsafe class DebugMediaEngine

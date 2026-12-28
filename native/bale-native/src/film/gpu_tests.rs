@@ -37,12 +37,13 @@ fn arguments(declared: &str) -> (Vec<&str>, &str) {
 fn kind(rust: &str) -> &str {
     match rust.trim() {
         pointer if pointer.starts_with('*') || pointer == "Pointer" => "pointer",
+        "HMODULE" => "pointer",
         callback if callback.starts_with("Option<") => "callback",
         number => number,
     }
 }
 
-fn compare(source: &str, functions: &[(&str, &[&str], &str)]) {
+pub fn compare(source: &str, functions: &[(&str, &[&str], &str)]) {
     for (name, takes, answers) in functions {
         let start = format!("extern \"C\" fn {name}(");
         let (_, declared) = source
@@ -78,7 +79,7 @@ fn the_debug_functions_are_those_of_bale_gpu() {
     compare(GPU, &session.into_iter().copied().collect::<Vec<_>>());
 }
 
-fn fields<'a>(source: &'a str, name: &str) -> Vec<&'a str> {
+pub fn fields<'a>(source: &'a str, name: &str) -> Vec<&'a str> {
     let (_, rest) = source
         .split_once(&format!("pub struct {name} {{"))
         .unwrap_or_else(|| panic!("{name}"));
@@ -101,4 +102,18 @@ fn what_is_read_has_the_same_fields_in_the_same_order() {
         assert_eq!(types(fields(source, ours)), theirs, "{ours}");
     }
     assert_eq!(size_of::<EngineStream>(), 348);
+}
+
+#[cfg(feature = "debug-probes")]
+#[test]
+fn a_frames_record_has_the_same_fields_in_the_same_order() {
+    const FRAMES: &str = include_str!("../../../bale-core/src/frames.rs");
+    let named = |source| -> Vec<String> {
+        let fields = fields(source, "FrameRecord").into_iter();
+        fields
+            .map(|field| field.replace("now_milliseconds", "now_ms"))
+            .collect()
+    };
+    assert_eq!(named(FRAMES), named(OBSERVER));
+    assert_eq!(size_of::<FrameRecord>(), 40);
 }

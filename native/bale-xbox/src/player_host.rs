@@ -1,12 +1,9 @@
 //! What a player asks of its place (`bale_app::player_host::Ask`). It asks from inside a step, and may be called in turn.
 
-use std::sync::Once;
-
 use bale_app::player_host::Ask;
 use bale_app::program::focus::{Focus, Place as FocusPlace};
 use bale_app::program::narrator::Said;
 use bale_app::program::player_place::Part;
-use bale_core::ffmpeginteropx_bindings::{FFmpegInteropLogging, ILogProvider};
 use bale_native::program::{PlaceFacts, PlayerHost, player as visits};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 
@@ -105,7 +102,6 @@ impl Player {
     // ---- The film
 
     fn show_picture(&self, film: u64) {
-        no_raw_log();
         let Some(window) = window() else {
             return;
         };
@@ -171,13 +167,4 @@ impl Player {
         let waits = self.waits.take();
         drop(waits);
     }
-}
-
-/// FFmpeg's own lines can hold the film's address. Once, before the first film opens.
-fn no_raw_log() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        let off = FFmpegInteropLogging::SetLogProvider(None::<&ILogProvider>);
-        log::or_say("FFmpeg's log off", off);
-    });
 }

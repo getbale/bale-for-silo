@@ -45,7 +45,7 @@ internal sealed partial class DebugServer
             return ("400 Bad Request", "index needs a sidecar on the native route (VobSub .sub + .idx)\n");
         if (index is not null && !DebugPlaytest.TryParse(index, null, out indexUri, out _, out error))
             return ("400 Bad Request", "index: " + error + "\n");
-        if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)
+        if (!DebugProbeGate.TryBegin())
             return ("409 Conflict", "a playtest is already running\n");
 
         var report = new StringBuilder($"Route: {route}\n");
@@ -229,7 +229,7 @@ internal sealed partial class DebugServer
         {
             Attempt("dispose ffmpeg source", () => ffmpeg?.Dispose());
             Attempt("dispose native source", () => native?.Dispose());
-            if (releaseGate) Interlocked.Exchange(ref _playtestBusy, 0);
+            if (releaseGate) DebugProbeGate.End();
         }
 
         report.Insert(0, $"Opened: {(didOpen ? "yes" : "no")}\n");

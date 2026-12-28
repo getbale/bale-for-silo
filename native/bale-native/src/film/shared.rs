@@ -4,6 +4,8 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+#[cfg(feature = "debug-probes")]
+use bale_app::film_measures::picture_memory::{Change, PictureMemory};
 use bale_core::film_media::MediaReader;
 use bale_core::film_order::watch::{EngineState, Now, Runs};
 use bale_core::film_order::{Asked, Cancel, Shown};
@@ -14,8 +16,12 @@ use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerforma
 use super::controls;
 use super::engine::Session;
 use super::figures::Found;
+#[cfg(feature = "debug-probes")]
+use super::frame_reader::FrameReader;
 use super::helper::Helper;
 use super::notice::News;
+#[cfg(feature = "debug-probes")]
+use crate::abi::debug_server::memory::count_picture;
 
 /// Who hears of a film.
 pub trait Listener: Send + Sync {
@@ -88,24 +94,32 @@ pub struct Shared {
     pub reader: Mutex<Option<Arc<MediaReader>>>,
     pub found: Mutex<Found>,
     guard: Mutex<Option<OutputGuard>>,
+    /// With `frame-log` on, while the film has a source of its own pictures.
+    #[cfg(feature = "debug-probes")]
+    pub frames: Mutex<Option<Arc<FrameReader>>>,
+    #[cfg(feature = "debug-probes")]
+    picture_memory: Mutex<PictureMemory>,
 }
 
 pub fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The performance counter, and its counts in a second.
+pub fn performance_counter() -> (i64, i64) {
+    let (mut count, mut frequency) = (0, 0);
+    // SAFETY: two places to write a number to. Neither fails since Windows XP.
+    unsafe {
+        _ = QueryPerformanceCounter(&mut count);
+        _ = QueryPerformanceFrequency(&mut frequency);
+    }
+    (count, frequency.max(1))
+}
+
 /// The performance counter in seconds, which is the clock of the host's own measurements as well.
 pub fn seconds() -> f64 {
-    let (mut count, mut frequency) = (0, 0);
-    // SAFETY: two places to write a number to.
-    let read = unsafe {
-        QueryPerformanceCounter(&mut count).and_then(|()| QueryPerformanceFrequency(&mut frequency))
-    };
-    // Neither fails since Windows XP.
-    match read {
-        Ok(()) => count as f64 / frequency.max(1) as f64,
-        Err(_) => 0.0,
-    }
+    let (count, frequency) = performance_counter();
+    count as f64 / frequency as f64
 }
 
 pub fn now() -> Now {
@@ -135,6 +149,10 @@ impl Shared {
             reader: Mutex::default(),
             found: Mutex::default(),
             guard: Mutex::default(),
+            #[cfg(feature = "debug-probes")]
+            frames: Mutex::default(),
+            #[cfg(feature = "debug-probes")]
+            picture_memory: Mutex::default(),
         }
     }
 
@@ -202,6 +220,17 @@ impl Shared {
     pub fn set_size(&self, width: u32, height: u32) {
         let size = u64::from(width) << 32 | u64::from(height);
         self.size.store(size, Ordering::Release);
+        #[cfg(feature = "debug-probes")]
+        self.count_memory(|memory| memory.resized((width, height)));
+    }
+
+    /// The memory of the film's picture, whenever something of it changes.
+    #[cfg(feature = "debug-probes")]
+    pub fn count_memory(&self, change: impl FnOnce(&mut PictureMemory) -> Option<Change>) {
+        let mut memory = lock(&self.picture_memory);
+        if let Some(change) = change(&mut memory) {
+            count_picture(change);
+        }
     }
 
     pub fn size(&self) -> (u32, u32) {

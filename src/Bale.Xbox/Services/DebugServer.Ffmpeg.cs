@@ -28,7 +28,7 @@ internal sealed partial class DebugServer
             return ("400 Bad Request", error + "\n");
         tuning = tuning with { HdrSupport = hdrSupport, FilmGrain = filmGrain };
         // Share the built-in probe's gate: never run two isolated players at once.
-        if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)
+        if (!DebugProbeGate.TryBegin())
             return ("409 Conflict", "a playtest is already running\n");
 
         var builder = new StringBuilder($"Mode: {decoderMode}\nCPU source: GetProcessTimes (100 ns ticks)\n");
@@ -250,7 +250,7 @@ internal sealed partial class DebugServer
         finally
         {
             Log.Info("Debug FFmpeg: done");
-            if (releaseGate) Interlocked.Exchange(ref _playtestBusy, 0);
+            if (releaseGate) DebugProbeGate.End();
         }
 
         var reasons = failures.ToArray();
@@ -337,7 +337,7 @@ internal sealed partial class DebugServer
         finally
         {
             Log.Info("Debug FFmpeg: late source done");
-            Interlocked.Exchange(ref _playtestBusy, 0);
+            DebugProbeGate.End();
         }
     }
 }

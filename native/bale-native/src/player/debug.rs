@@ -8,12 +8,12 @@ use bale_app::debug_server::going::Player;
 use bale_app::debug_server::playing::{Reads, Said};
 use bale_app::debug_server::screen;
 use bale_app::debug_server::stage::Notice;
+use bale_app::debug_server::suboverlay::{Drawn, Subtitles};
 use bale_app::player_face::PlayerFace;
 use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
 use bale_app::player_flow::described::Comes;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number};
-use bale_app::player_host::Ask;
 use bale_app::player_host::debug_file::{self, FileFacts};
 use bale_core::catalog::title::Title;
 use bale_core::player_subtitles::Moment;
@@ -21,7 +21,8 @@ use bale_core::player_subtitles::Moment;
 use super::controls::FaceWork;
 use super::visit::Visit;
 use super::{on_screen, visit};
-use crate::abi::debug_server;
+use crate::abi::{E_HANDLE, debug_server};
+use crate::film;
 
 /// `ERROR_INVALID_STATE`: no film plays that a subtitle could be drawn over.
 const NO_FILM: i32 = 0x8007_139F_u32.cast_signed();
@@ -43,6 +44,8 @@ pub enum Text {
     SeekWatchdog,
     Buffering,
     HdrOutput,
+    /// What the subtitles' layer counts.
+    Subtitles,
 }
 
 /// Whether there is a player on screen, and not only its place.
@@ -69,9 +72,55 @@ pub fn says(what: Reads) -> Said {
         Reads::StartBudget => Text::StartBudget,
         Reads::SeekWatchdog => Text::SeekWatchdog,
         Reads::Buffering => Text::Buffering,
+        Reads::Subtitles => Text::Subtitles,
     };
     let read = visit.at_once(|visit| visit.read_text(text)).flatten();
     read.map_or(Said::Nothing, Said::This)
+}
+
+/// The statistics of the player on screen, read anew. One that is at work has its last ones.
+pub fn rows() -> Option<Vec<(String, String)>> {
+    let visit = visit(on_screen()?)?;
+    visit.at_once(|visit| visit.read_figures(true, false));
+    Some(visit.rows())
+}
+
+/// The host hides other rows of the pane than before.
+pub fn show_other_rows() {
+    if let Some(visit) = on_screen().and_then(visit) {
+        visit.show_other_rows();
+    }
+}
+
+/// The trace of the pictures that came late in the film that plays, which begins anew with `resets`. None: there is no player.
+pub fn frame_trace(resets: bool) -> Option<String> {
+    let visit = visit(on_screen()?)?;
+    let film = visit.statistics.film().and_then(film::film);
+    let frames = film.and_then(|film| film.frames());
+    Some(frames.map_or_else(
+        || "frame trace unavailable (no software video observer)\n".to_owned(),
+        |frames| frames.trace(resets),
+    ))
+}
+
+/// Draws a subtitle file over the film that plays, or takes all of them away. None: there is no player.
+pub fn draw_subtitles(given: Option<&Subtitles>) -> Option<Drawn> {
+    let visit = visit(on_screen()?)?;
+    let hresult = visit.at_once(|visit| {
+        given.map_or_else(
+            || {
+                visit.subtitles.clear();
+                0
+            },
+            |given| visit.load_subtitles(given),
+        )
+    });
+    let report = visit.at_once(|visit| visit.subtitles.report());
+    Some(Drawn {
+        // At work: it takes nothing now.
+        hresult: hresult.unwrap_or(E_HANDLE),
+        report: report.unwrap_or_default(),
+    })
 }
 
 /// The player on screen, for a command that goes somewhere.
@@ -139,11 +188,7 @@ impl Visit {
             playback: read(Text::Playback),
             hdr_output: read(Text::HdrOutput),
             is_pane_up: self.controls.read(PlayerFace::is_stats_pane_up) == Some(true),
-            rows: if with_rows {
-                self.statistics.rows()
-            } else {
-                Vec::new()
-            },
+            rows: if with_rows { self.rows() } else { Vec::new() },
             error: self.error.read().0,
             skip_markers: self
                 .read_text(Text::SkipMarkers)
@@ -159,6 +204,7 @@ impl Visit {
         match text {
             Text::SkipMarkers => self.controls.read(PlayerFace::describe_skip_markers),
             Text::HdrOutput => Some(self.hdr_output()),
+            Text::Subtitles => Some(self.subtitles.report()),
             text => self.read_flow_text(text),
         }
     }
@@ -181,37 +227,34 @@ impl Visit {
 
     /// Puts the pane of figures up or away. True: it is up.
     pub fn toggle_pane(self: &Rc<Self>) -> Option<bool> {
-        self.enter_controls(|face, now| {
+        let is_up = self.enter_controls(|face, now| {
             face.wake();
             face.enter(now, false, PlayerFace::toggle_stats_pane)
-        })
-    }
-
-    /// The pane's rows, a label and a value each.
-    pub fn fill_pane(self: &Rc<Self>, rows: Vec<(String, String)>) {
-        let fill: FaceWork =
-            Box::new(|face, now| face.tell(now, |face, now| face.fill_stats_pane(rows, now)));
-        // The figures come from inside a step, which goes on first.
-        self.tell_controls(fill);
+        });
+        self.is_pane_put_up(is_up == Some(true));
+        is_up
     }
 
     // ---- The subtitles
 
-    pub fn load_subtitles(
-        self: &Rc<Self>,
-        format: u32,
-        script: &[u8],
-        fonts: &[(&str, &[u8])],
-    ) -> i32 {
+    fn load_subtitles(self: &Rc<Self>, given: &Subtitles) -> i32 {
         let now: Moment = self.flow(|flow, turn| flow.moment(turn));
-        let loaded = self.subtitles.load_by_hand(format, script, fonts, &now);
+        let fonts = given.fonts.iter();
+        let fonts: Vec<_> = fonts
+            .map(|(name, data)| (name.as_str(), data.as_slice()))
+            .collect();
+        let script = given.script.as_bytes();
+        let loaded = self
+            .subtitles
+            .load_by_hand(given.format, script, &fonts, &now);
         loaded.unwrap_or(NO_FILM)
     }
 
     // ---- What the flows ask in a test build
 
     pub(super) fn film_comes(&self) {
-        self.host.ask(&Ask::FilmComes);
+        debug_server::media::decoder_log().film_comes();
+        self.measures_of_a_new_film();
     }
 
     /// As the attempt under way has them. The two limits count from the next mount and the next seek on.
@@ -245,7 +288,7 @@ impl Visit {
         if asks != Some(true) || !self.plays_av1() {
             return None;
         }
-        let trouble = self.debug_settings().rav1g_trouble?;
+        let trouble = debug_server::media::decoder_log().rav1g().trouble()?;
         Some(format!("; rav1g={trouble}"))
     }
 

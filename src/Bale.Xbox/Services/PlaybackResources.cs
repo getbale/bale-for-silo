@@ -50,10 +50,6 @@ internal static unsafe class PlaybackResources
 
 #if DEBUG_SERVER
     private static int _releases;
-    internal static string Describe()
-    {
-        try { return $"idle releases={Volatile.Read(ref _releases)} trimmed={bale_gpu_trimmed_count()} owned D3D11={bale_gpu_device_count()}"; }
-        catch { return "unavailable"; }
-    }
+    internal static int IdleReleases => Volatile.Read(ref _releases);
 #endif
 }

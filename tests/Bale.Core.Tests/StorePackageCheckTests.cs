@@ -70,7 +70,7 @@ public sealed partial class StorePackageCheckTests
         var script = Read("check-production-package.ps1.txt");
         var markers = MarkerPattern().Matches(script).Select(match => (File: match.Groups[1].Value, Encoding: match.Groups[2].Value,
             Text: match.Groups[3].Value)).ToArray();
-        Assert.Equal(13, markers.Length);
+        Assert.Equal(12, markers.Length);
         foreach (var (file, encoding, text) in markers)
         {
             if (file == "Bale.exe")
@@ -83,8 +83,10 @@ public sealed partial class StorePackageCheckTests
             {
                 // A text of the debug server's, which only the feature debug-probes compiles (native/bale-app/src/lib.rs).
                 Assert.Equal("utf-8", encoding);
+                // A command stands in a list of theirs, which keeps its text whole in the library.
+                var literal = text.StartsWith('/') ? $"    \"{text}\",\n" : $"\"{text}\\n\"";
                 Assert.Contains(Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "debug-server-src"), "*.rs"),
-                    source => File.ReadAllText(source).Contains($"\"{text}\\n\"", StringComparison.Ordinal));
+                    source => File.ReadAllText(source).ReplaceLineEndings("\n").Contains(literal, StringComparison.Ordinal));
             }
             else if (text.StartsWith("bale_", StringComparison.Ordinal))
             {

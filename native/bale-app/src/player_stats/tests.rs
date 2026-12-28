@@ -3,9 +3,11 @@ use bale_core::range_stream::RangeStats;
 use serde_json::json;
 
 use super::debug_rows::{
-    DebugReadings, DebugRow, EngineFrames, debug_rows, hdr_output, reads_line,
+    Av1, DebugReadings, DebugRow, EngineFrames, debug_rows, hdr_output, reads_line,
 };
 use super::*;
+use crate::debug_server::decoder_log::{DecoderLog, Rav1gSaid};
+use crate::film_measures::Rows;
 
 fn plan(delivery: &str, range: &str) -> PlaybackPlan {
     serde_json::from_value(json!({
@@ -271,14 +273,16 @@ fn reads() -> RangeStats {
     }
 }
 
-fn value<'a>(rows: &'a [DebugRow], label: &str) -> Option<&'a str> {
+fn value<'a>(rows: &'a [DebugRow], label: &str) -> &'a str {
     let row = rows.iter().find(|row| row.0 == label).unwrap();
-    row.1.as_deref()
+    &row.1
 }
 
 #[test]
 fn a_debug_build_adds_its_rows_in_their_order() {
     let film = film();
+    let decoder = DecoderLog::new();
+    decoder.hears("Bale decode-ahead timing: starved=6");
     let readings = DebugReadings {
         frames: Some(EngineFrames {
             rendered: 240,
@@ -295,6 +299,18 @@ fn a_debug_build_adds_its_rows_in_their_order() {
         overrides: ["default", "off", "default"].map(str::to_owned),
         hdr_output: "HDR10 HDMI".to_owned(),
         display_mode: "1080p".to_owned(),
+        decoder: decoder.counts(),
+        av1: Av1::default(),
+        measured: Rows {
+            stage_gpu: "0.1 ms".to_owned(),
+            tone_map_peak: "600 nits".to_owned(),
+            late_frames: "1".to_owned(),
+            delivered_ahead: "0.5 s".to_owned(),
+            track: "HEVC".to_owned(),
+            sample: "P010".to_owned(),
+            cpu: "1 core".to_owned(),
+        },
+        xbox_memory: "app 900 MiB".to_owned(),
     };
     let rows = debug_rows(&StatsArgs::default(), Some(&film), readings);
     let labels: Vec<&str> = rows.iter().map(|row| row.0).collect();
@@ -328,7 +344,7 @@ fn a_debug_build_adds_its_rows_in_their_order() {
         "CPU",
     ];
     assert_eq!(labels, expected);
-    let says = |label: &str, text: &str| assert_eq!(value(&rows, label), Some(text), "{label}");
+    let says = |label: &str, text: &str| assert_eq!(value(&rows, label), text, "{label}");
     says("Player", "IMFMediaEngine");
     says(
         "Engine frames",
@@ -349,8 +365,18 @@ fn a_debug_build_adds_its_rows_in_their_order() {
     );
     says("Stream reads", "unavailable");
     says("FFmpeg tone map override", "off");
-    assert_eq!(value(&rows, "Decode rate"), None);
-    assert_eq!(value(&rows, "CPU"), None);
+    says("Decode rate", "unavailable / ? fps");
+    says("Decoder discarded", "unavailable (on decoder close)");
+    says("Starved", "6");
+    says("AV1 decoder", "not software AV1 · switch dav1d");
+    says("Stage GPU", "0.1 ms");
+    says("Tone-map peak", "600 nits");
+    says("Late frames", "1");
+    says("Video media type (track)", "HEVC");
+    says("Video media type (mss)", "P010");
+    says("Xbox memory", "app 900 MiB");
+    says("Delivered ahead", "0.5 s");
+    says("CPU", "1 core");
 }
 
 #[test]
@@ -358,6 +384,8 @@ fn without_a_film_the_debug_rows_know_nothing() {
     let rows = debug_rows(&StatsArgs::default(), None, DebugReadings::default());
     assert_eq!(rows.last().unwrap().0, "Delivered ahead");
     for label in [
+        "AV1 decoder",
+        "Starved",
         "Player",
         "Engine frames",
         "Stalls",
@@ -365,8 +393,51 @@ fn without_a_film_the_debug_rows_know_nothing() {
         "FFmpeg HDR",
         "FFmpeg decoder override",
     ] {
-        assert_eq!(value(&rows, label), Some("unavailable"), "{label}");
+        assert_eq!(value(&rows, label), "unavailable", "{label}");
     }
+}
+
+#[test]
+fn which_decoder_has_av1_is_said_with_what_rav1g_said() {
+    let film = film();
+    let row = |film: Option<&MountedFilm>, av1: Av1| {
+        let readings = DebugReadings {
+            av1,
+            ..DebugReadings::default()
+        };
+        let rows = debug_rows(&StatsArgs::default(), film, readings);
+        value(&rows, "AV1 decoder").to_owned()
+    };
+    let playing = Av1 {
+        wants_rav1g: true,
+        is_software: true,
+        is_rav1g: true,
+        said: Rav1gSaid {
+            fallback: Some("fallback to dav1d (device)".to_owned()),
+            ..Rav1gSaid::default()
+        },
+        ..Av1::default()
+    };
+    let fell_back = "dav1d (rav1g fallback to dav1d (device))";
+    assert_eq!(row(Some(&film), playing.clone()), fell_back);
+    // What rav1g said is of a film that it was to have.
+    let other = Av1 {
+        is_rav1g: false,
+        ..playing.clone()
+    };
+    assert_eq!(
+        row(Some(&film), other),
+        "dav1d (not a software AV1 route) · switch rav1g"
+    );
+    let of_hardware = Av1 {
+        is_software: false,
+        ..playing.clone()
+    };
+    assert_eq!(
+        row(Some(&film), of_hardware),
+        "not software AV1 · switch rav1g"
+    );
+    assert_eq!(row(None, playing), "unavailable");
 }
 
 #[test]
@@ -381,7 +452,7 @@ fn a_frame_delay_has_no_empty_decimals() {
             ..DebugReadings::default()
         };
         let rows = debug_rows(&StatsArgs::default(), Some(&film), readings);
-        value(&rows, "Engine frames").unwrap().to_owned()
+        value(&rows, "Engine frames").to_owned()
     };
     assert!(row(2.0).ends_with("0.00 fps · frame delay 2"));
     assert!(row(0.0416).ends_with("frame delay 0.042"));

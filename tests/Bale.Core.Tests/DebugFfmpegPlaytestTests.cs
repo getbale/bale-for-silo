@@ -213,7 +213,7 @@ public class DebugFfmpegPlaytestTests
         var source = Read("DebugFfmpegSource.cs.txt");
         Assert.Contains("if (DebugFfmpegPlaytest.GrainOption(tuning.FilmGrain) is { } grain) config.FFmpegOptions[grain.Key] = grain.Value;", source);
         Assert.Contains("query.GetValueOrDefault(\"grain\")", Read("DebugServer.cs.txt"));
-        // The real player sets it only from the debug ffmpeg-tune override (DebugFfmpegInputTuningTests).
+        // The real player sets it only from the debug ffmpeg-tune override (native/bale-app/src/debug_server/ffmpeg_tune.rs).
     }
 
     [Theory]
@@ -278,7 +278,6 @@ public class DebugFfmpegPlaytestTests
         Assert.Contains("/playtest-ffmpeg", DebugRoutes.KeysOnce);
         Assert.Contains("/ffmpeg-tune", DebugRoutes.KeysOnce);
         Assert.Contains("TryParseTuning(threads, output10bit, rate, ahead, delay, prio, maxres, dpb", Read("DebugServer.Ffmpeg.cs.txt"));
-        Assert.DoesNotContain("DebugFfmpegInputTuning.Current", source);
     }
 
     [Theory]
@@ -489,8 +488,8 @@ public class DebugFfmpegPlaytestTests
         Assert.StartsWith("#if DEBUG_SERVER", source);
         string[] required =
         [
-            "Interlocked.CompareExchange(ref _playtestBusy, 1, 0)", "409 Conflict",
-            "FfmpegLogging.Configure()", "FFmpegMediaSource.CreateFromUriAsync(uri.AbsoluteUri, config).AsTask()",
+            "!DebugProbeGate.TryBegin()", "409 Conflict",
+            "FFmpegMediaSource.CreateFromUriAsync(uri.AbsoluteUri, config).AsTask()",
             "using var source = await creation", "var player = await OnFfmpegUiAsync(() => new MediaPlayer { IsMuted = true, AutoPlay = false })",
             "Attempt(\"dispose player\", player.Dispose)",
             "source.CreateMediaPlaybackItem()", "VideoDecoderMode.Automatic", "VideoDecoderMode.ForceFFmpegSoftwareDecoder",

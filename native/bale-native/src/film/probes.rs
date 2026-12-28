@@ -1,19 +1,21 @@
 //! What only the debug server's builds look at. Scripts and another project read these lines, so their words are fixed.
 
 use std::ffi::c_void;
-use std::fmt::Write;
 use std::sync::{Arc, OnceLock};
 
+use bale_app::film_measures::frame_log::event_line;
+use bale_app::film_measures::frame_reading::Observer;
+use bale_app::film_measures::media_type::Format;
 use bale_core::ffmpeginteropx_bindings::{HdrSupport, MediaSourceConfig, VideoDecoderMode};
 use bale_core::film_media::{OlderReader, ReaderFigures};
 use bale_core::film_order::watch::{EngineState, Goes};
+use bale_core::frames::FrameRecord;
 use bale_core::smoothness::PlaybackStall;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::engine::Events;
+use super::frame_reader::FrameReader;
 use super::gpu::{ENGINE_ABI, EngineProbes};
-use super::media_type::Format;
-use super::notice::News;
 use super::parts::{FilmParts, Wants, address};
 use super::shared::{Shared, lock};
 use crate::gpu_library::{export, library};
@@ -36,7 +38,7 @@ pub struct Tuning {
 }
 
 /// For the statistics.
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default)]
 pub struct Probes {
     pub read_ahead: Option<String>,
     pub stream_reads: Option<String>,
@@ -124,51 +126,12 @@ pub fn log_events(film: &Shared, events: Option<&Events>, state: &EngineState, e
             ));
         }
         if each {
-            let _ = writeln!(
-                lines,
-                "frame-event: t={} kind={} pos={}",
-                milliseconds(event.qpc_ms),
-                event_name(event.kind),
-                ticks(event.position)
-            );
+            lines += &event_line(event.qpc_ms, event.kind, event.position);
+            lines.push('\n');
         }
     }
     if !lines.is_empty() {
         film.log(lines.trim_end());
-    }
-}
-
-fn event_name(kind: u32) -> String {
-    let name = match kind {
-        8 => "play",
-        9 => "pause",
-        12 => "waiting",
-        13 => "playing",
-        16 => "seeking",
-        17 => "seeked",
-        19 => "ended",
-        1005 => "bufferingstarted",
-        1006 => "bufferingended",
-        _ => return kind.to_string(),
-    };
-    name.to_owned()
-}
-
-fn milliseconds(value: f64) -> String {
-    if value.is_finite() {
-        format!("{value:.3}")
-    } else {
-        "-".to_owned()
-    }
-}
-
-/// Seconds as bale_gpu rounds them for its frames.
-fn ticks(seconds: f64) -> String {
-    let ticks = (seconds * 10_000_000.0).round();
-    if ticks.is_finite() && ticks.abs() < 9e18 {
-        (ticks as i64).to_string()
-    } else {
-        "-".to_owned()
     }
 }
 
@@ -212,10 +175,27 @@ pub struct FrameObserver {
 // SAFETY: bale_gpu.dll takes an observer's calls from any thread, and this is its only owner.
 unsafe impl Send for FrameObserver {}
 
-impl FrameObserver {
-    /// The host has to destroy it.
-    pub fn into_raw(self) -> *mut c_void {
-        std::mem::ManuallyDrop::new(self).observer
+impl Observer for FrameObserver {
+    fn status(&self) -> i32 {
+        // SAFETY: the observer is live until this is dropped.
+        unsafe { (self.functions.bale_frame_observer_status)(self.observer) }
+    }
+
+    fn drain(&self, records: &mut [FrameRecord]) -> (usize, u64) {
+        let mut dropped = 0;
+        // SAFETY: as above, and there is room for as many records as are said.
+        let count = unsafe {
+            let room = records.len() as u32;
+            let first = records.as_mut_ptr();
+            (self.functions.bale_frame_observer_drain)(self.observer, first, room, &mut dropped)
+        };
+        (count as usize, dropped)
+    }
+
+    fn mark_seek(&self, runs: bool) -> i32 {
+        let kind = if runs { 3 } else { 4 };
+        // SAFETY: as above.
+        unsafe { (self.functions.bale_frame_observer_mark)(self.observer, kind) }
     }
 }
 
@@ -257,7 +237,7 @@ impl FilmParts {
         ));
     }
 
-    /// The engine is open and has a clock. The host reads the frames from here on.
+    /// The engine is open and has a clock. The frames are read from here on.
     pub fn log_frames(&mut self, wants: &Wants) {
         let Some(functions) = functions().filter(|_| wants.tuning.frame_log) else {
             return;
@@ -282,7 +262,7 @@ impl FilmParts {
             }
         });
         if let Some(observer) = observer {
-            self.film.tell(News::Observes(observer));
+            FrameReader::start(&self.film, observer);
         }
     }
 
@@ -366,7 +346,7 @@ fn observe(film: &Shared, samples: *mut c_void) -> Option<FrameObserver> {
     })
 }
 
-fn unavailable(film: &Shared, answer: i32) {
+pub fn unavailable(film: &Shared, answer: i32) {
     film.log(&format!(
         "player: native frame delivery unavailable hr=0x{answer:08X}"
     ));

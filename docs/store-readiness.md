@@ -25,8 +25,8 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 `check-production-package.ps1` fails a production package that declares any capability besides internetClient,
 privateNetworkClientServer and hevcPlayback (it names inputInjectionBrokered), targets anything but Windows.Xbox alone,
 has a non-zero revision, carries a `Microsoft.UI.Xaml*.dll` or a Microsoft.UI.Xaml dependency (WinUI 2 is the debug
-server's WebView2 test), a `.pdb`, or any of thirteen debug markers (the debug server routes `/ffmpeg-tune`,
-`/audio-out-test` and `/playtest-ffmpeg` as UTF-16 literals in `Bale.exe`; two bale_gpu debug-probe report strings as
+server's WebView2 test), a `.pdb`, or any of twelve debug markers (the debug server route `/playtest-ffmpeg`
+as a UTF-16 literal in `Bale.exe`, `/ffmpeg-tune` and `/audio-out-test` as UTF-8 in `bale_native.dll`; two bale_gpu debug-probe report strings as
 UTF-8 in `bale_gpu.dll`; the frame observer and engine probe/open export names in `bale_gpu.dll`, and the three
 frame-meter create export names in `bale_native.dll`, as NUL-terminated UTF-8), or lacks `rav1g.dll` or one of its
 licence files. On a debug-server package it requires the capability and every marker instead, so each push proves the scan still sees them. It prints a note while a production

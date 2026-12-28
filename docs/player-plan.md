@@ -21,7 +21,7 @@ Server behavior: any video transcode re-encodes audio to AAC (max 6 ch); silo-se
 stay direct. When that fallback is disabled, fails, or exceeds the measured bounds, server video
 transcode produces HEVC + AAC 5.1 instead.
 
-Evidence so far (console, `bale-debug.sh caps`, build 0.1.200):
+Evidence so far (console, build 0.1.200):
 
 | | |
 |---|---|
@@ -41,17 +41,15 @@ Evidence so far (console, `bale-debug.sh caps`, build 0.1.200):
 | WebM VP8+Vorbis, VP9, VP9+Opus | opens, decoders report FullySupported, but never leaves Paused at 0 s. Unexplained. This is Windows' own WebM source, so Bale never uses it: VP9 goes through the FFmpeg demuxer (see the claims below). |
 | MP4 FLAC, MP4 Opus | `UnsupportedSubtype`: MP4's `fLaC`/`Opus` sample entries aren't mapped, though the FLAC/Opus decoders exist. Retest inside MKV with real files. |
 
-### GPU decode (`caps gpu`, D3D11 video device, build 0.1.223)
+### GPU decode (D3D11 video device, build 0.1.223)
+
+`caps` had lists of the decoders then, which are this section and the table above: it no longer has them.
 
 Series X: feature level 11_0 (0xB000), 11 profiles. H.264 (VLD_NOFGT, multiview), MPEG-2,
 VC-1 and MPEG-4 Part 2 simple at 1080p; HEVC Main and Main10 (P010) up to 8K; VP9 profile 0
 and profile 2 10-bit (P010) up to 4K. **No AV1 profile**: the GPU path doesn't help AV1 on this
 console. AV1 needs software decode (dav1d).
 
-`caps gpu` also reports expanded-resource (game-mode) status, console model, DXGI adapter memory
-and software flags, and D3D12 app-mode availability: default-adapter LUID matching, maximum feature
-level/shader model, compute-queue creation, and explicit non-software adapter device creation.
-This probes hardware access, not video decode support or a new playback route.
 Results (Series X, Bale 0.1.257.0, app mode, 2026-11-07): `HasExpandedResources` = no (not game
 mode). DXGI lists the hardware adapter `SraKmd_arden` (VendorId 0x1414, 512 MiB dedicated, ~2.6 GiB
 shared) and the software Basic Render Driver. Default `D3D12CreateDevice` at FL 11_0 succeeds on
@@ -76,7 +74,7 @@ Still to test with real library files: TrueHD/DTS passthrough to a receiver.
 
 The capability claims Bale sends the server must come from this kind of evidence, never from
 guesses. For hardware video, the hardware decoder's own report is that evidence: at launch Bale
-asks the D3D11 video device (`native/bale-native/src/console/decoders.rs`, the same walk `caps gpu` prints) for the
+asks the D3D11 video device (`native/bale-native/src/console/decoders.rs`) for the
 largest of 1080p, 4K and 8K each decoder profile accepts, and claims exactly that. Software
 decode and audio still need measured playback. `playtest` (debug only) checks actual playback,
 not just installed decoders.
@@ -419,8 +417,8 @@ delivery; neither counter is evidence of renderer drops or decoder CPU saturatio
   plus process-lifetime managed allocations (`allocated=... MiB`, approximate; compare deltas over equal intervals).
   `gc latency batch|interactive|sustained|default` changes the app-wide mode immediately, in memory only;
   `default` restores the helper's saved pre-playback mode even if the first `/gc` request is during playback.
-- Late frames, delivered ahead and `frame-trace` come from one observer (`NativeFrameDelivery`): Rust observes and
-  releases samples without managed wrappers or forced GC; a background C# thread samples GC/stream counters every
+- Late frames, delivered ahead and `frame-trace` come from one observer (bale_gpu's; `native/bale-native/src/film/frame_reader.rs` reads it): it observes and
+  releases samples without managed wrappers or forced GC; a thread of its own samples GC/stream counters every
   25 ms and drains ordered records every 250 ms into the delivery meter/trace. Counter lookup allows a 50 ms
   post-delivery sampling race; classifications remain concurrent evidence, not proven causes. The bounded native ring
   drops oldest on overflow; diagnostics then fail closed rather than silently lose seek markers or samples. The player
@@ -1199,7 +1197,7 @@ Results (0.1.446, Xbox Series X, 1080p SDR display, Jellyfin 4K HEVC HDR10 40 Mb
 Conclusion: the IMFMediaEngine frame server can't feed a Bale tone-map pass. The documented controls
 (output format and texture) give no way to get PQ or linear values out. The route that could:
 the console exposes D3D11 and D3D12 hardware decode profiles `HEVC_VLD_MAIN10` (P010, up to 8K)
-and `VP9_VLD_10BIT_PROFILE2` (P010, 4K) in app mode (`caps gpu`). An FFmpeg hwaccel decode
+and `VP9_VLD_10BIT_PROFILE2` (P010, 4K) in app mode. An FFmpeg hwaccel decode
 (d3d11va/d3d12va) into P010 textures Bale owns would keep the PQ values untouched, like the zero-copy
 AV1 path. Bale's FFmpeg build has no hwaccel today, so that would be a new native build, not a
 probe. Parked.
@@ -1881,7 +1879,7 @@ The lifecycle audit found these ownership paths (code evidence, not a console he
 | XAML video presenter | `SetMediaPlayer(null)` detached the explicit player, but its MediaPlayerElement remained in the page. PageFrame keeps an outgoing page during its 500 ms fade. | Remove the presenter on teardown; recreate on mount. Player navigation cache is explicitly disabled. |
 | FFmpeg / MF | Wrapper Close stops decode-ahead, clears sample providers/upload pools and drops its device-manager references. Driver allocations had no Trim call. | Borrow the MSS renderer device at Starting (also for system-decoder HEVC, before end-of-media can close the source); detach that observer, then ClearState / Flush / IDXGIDevice3::Trim after middleware Close, and release the borrowed device. Native/HLS renderer devices are OS-owned and not exposed by MediaPlayer; their source, player and XAML presenter are closed/detached. |
 | Subtitle overlay / PGS | Overlay destruction already joined its worker and detached the swap chain. PGS windows are scoped CPU data; the overlay owns bitmap textures/queues. | Keep that destruction, detach the panel before worker GPU teardown, unbind resources and trim the private D3D11 device after its textures/views drop. |
-| NativeFrameDelivery | Debug-only: Dispose requests stop and joins up to 1 s; the worker destroys the native observer even if the join times out (with the frame log on, after a last drain and write). No sample survives its callback. An engine observer's clock is emptied when the engine session closes. | Unsubscribe/dispose before source Close and clear the mount's observer fields; a late worker owns its remaining cleanup. |
+| The film's frame reader (`film/frame_reader.rs`) and the probes' NativeFrameDelivery | Debug-only: the end requests a stop and joins up to 1 s; the worker destroys the native observer even if the join times out (a film's: after a last drain and write). No sample survives its callback. An engine observer's clock is emptied when the engine session closes. | Unsubscribe/dispose before source Close and clear the mount's observer fields; a late worker owns its remaining cleanup. |
 | Grain | Each wrapper provider owns its `bale_grain_gpu` handle and frame textures. The zero-copy handles, heaps, landing textures and `ZeroCopyRuntime` were removed on 2026-11-27. | Normal wrapper Close destroys the grain handle; the trim after Close releases the driver's idle memory. Registries hold only Weak references. |
 | Other caches/devices | PlaybackSessions caches client/reporting services, not GPU objects. The console's answers (`native/bale-native/src/console`) cache only reports. Rust engine devices exist only during debug probes. Artwork keeps up to 48 decoded logos. | Trim short-lived probe devices before final release; drop the logo cache on background/suspend and player entry, including ignoring late cache insertions. Keep disk artwork and the OS-owned XAML compositor; `UiResidency` now clears decoded model/visible sources and Composition art/shadows on background and underneath the player (see `docs/ui-memory.md`). Release DisplayRequest and restore HDMI as before. |
 
@@ -2765,7 +2763,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   are the release behaviour (rav1g, 2160); `av1-decoder dav1d` and `av1-claim 1080` keep dav1d's 1080p60 until restart,
   and `2160-dav1d` adds rav1g's entry with dav1d too (memory/stress tests). Neither can take rav1g without a usable
   library. No argument prints the switch, whether the package carries rav1g.dll, the library check's verdict and rav1g's
-  `loaded <version> (interface N)` line once an open tried the library. Decisions: `Rav1gPolicy` (Rust `av1_decoder.rs`).
+  `loaded <version> (interface N)` line once an open tried the library. Decisions: Rust `av1_decoder.rs`.
 - **Keys** (`film_opening/settings.rs`, software AV1 only): `bale_av1_decoder=1` and
   `bale_av1_fallback_max_height=1080` (bale.59). dav1d's D3D11 output and captured grain setting (mode 0
   by default, mode 3 when enabled) are configured for the fork's in-open fallback (missing library, interface mismatch, unsupported
@@ -2778,7 +2776,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 - **BufferTime, decode-ahead and the texture cap (owner, 2026-11-18):** 250 ms at every resolution, 8 decode-ahead
   frames, and `bale_gpu_output_textures` (fork bale.56) = frames in 250 ms at the source frame rate + 4 in flight + 2
   (12 at 24 fps, 14 at 30, 21 at 60; no cap when the rate is unknown, since a cap below the buffer makes frames wait
-  150 ms each) — `Rav1gPolicy.Route`, Rust `av1_decoder::output_textures`. `ffmpeg-tune buffer=`/`ahead=` and
+  150 ms each) — Rust `av1_decoder::output_textures`. `ffmpeg-tune buffer=`/`ahead=` and
   `rav1g-tune outtex=` override them. History: the first 200 ms / 5-frame cap starved the renderer (engine fps 21-38,
   bursts over 100); bale.46 decoupled the pools and bale.52/54 added the feeder (4 in flight), after which 4K AV1 on
   the console measured app memory 1225 MiB uncapped at 500 ms, 1179-1205 with cap 16 at 500 ms, and 1157-1182 with
@@ -2854,7 +2852,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 
   | Call | Where | Thread / when |
   |---|---|---|
-  | `CurrentVideoStream`, `CurrentAudioStream` (HUD Stats tab, debug stats, `where`/`stats`, `DebugVideoMediaType.Refresh`) | `native/bale-native/src/player/stats.rs`, `debug.rs` | Was the UI tick during playback; now read on the film's own helper thread (`film/helper.rs`, `film/figures.rs`): once at open, then on opening, an audio switch and each HUD/stats refresh, one read at a time; the UI shows the last completed read and never waits |
+  | `CurrentVideoStream`, `CurrentAudioStream` (HUD Stats tab, debug stats, `where`/`stats`, the row Video media type) | `native/bale-native/src/player/stats.rs`, `stats/debug.rs` | Was the UI tick during playback; now read on the film's own helper thread (`film/helper.rs`, `film/figures.rs`): once at open, then on opening, an audio switch and each HUD/stats refresh, one read at a time; the UI shows the last completed read and never waits |
   | `CurrentVideoStream` for whether rav1g runs | `film/source.rs` | Open time, after creation and before `CreateMediaPlaybackItem` |
   | `CurrentVideoStream` in the check of the decoders (DV7; `film_streams/decoders.rs`) | `film/source.rs` | Open time, before the item exists |
   | `CurrentVideoStream` | the output guard (`winrt_video_output_guard.rs`) | Sample thread (MSS `SampleRequested`, after the wrapper's own handler returned): fine |

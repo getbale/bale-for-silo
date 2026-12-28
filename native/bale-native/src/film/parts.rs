@@ -289,6 +289,10 @@ impl Parts for FilmParts {
                 {
                     self.format_watch = None;
                     self.observer = None;
+                    let frames = lock(&self.film.frames).take();
+                    if let Some(frames) = frames {
+                        frames.end();
+                    }
                 }
             }
             Closes::Engine => self.close_engine(),

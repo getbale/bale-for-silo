@@ -10,27 +10,20 @@ namespace Bale.Xbox.Services;
 
 /// <summary>
 /// Rust releases every sample in its native callback. This thread only sees blittable records and
-/// samples GC/stream counters independently of delivery, without forced collections or managed events.
-/// The player clock at each delivery is IMFMediaEngine's current time, or a debug probe's MediaPlaybackSession. With the frame log on (<see cref="DebugFrameLog"/>), this thread also writes every
-/// record as one bale.log line, in batches, never on the sample thread.
+/// reads them four times a second, without forced collections or managed events.
+/// The clock at each delivery is a debug probe's MediaPlaybackSession. A film's own pictures are read in Rust
+/// (native/bale-native/src/film/frame_reader.rs).
 /// </summary>
 internal sealed unsafe partial class NativeFrameDelivery : IDisposable
 {
     private const uint ExpectedAbi = 18;
     private const int DrainCapacity = 512;
-    /// <summary>Frame-log records drained but not yet written; beyond it records are counted and the count logged.</summary>
-    private const int FrameLogBacklog = 16384;
     private const int FailureHResult = unchecked((int)0x80004005);
-    // Kept alive for the observer. A film keeps its own.
-    private readonly MediaStreamSource? _source;
-    private readonly MediaPlaybackSession? _session;
-    private readonly Func<TimeSpan> _position;
-    private readonly Func<(long Waits, TimeSpan Time)?>? _networkWaits;
+    // Kept alive for the observer.
+    private readonly MediaStreamSource _source;
+    private readonly MediaPlaybackSession _session;
     private readonly PlaybackFrameRecordProcessor _processor;
     private readonly FrameRecord[] _records = new FrameRecord[DrainCapacity];
-    // Frame log: filled under _gate by every drain, written by the drain thread outside it (WriteFrameLog).
-    private readonly List<PlaybackFrameRecord>? _frameLog;
-    private long _frameLogDropped;
     private readonly object _gate = new();
     private readonly ManualResetEvent _stop = new(false);
     private readonly Thread _thread;
@@ -71,29 +64,14 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
         : this(source.GetMediaStreamSource(), session, collectAheadStatistics) { }
 
     private NativeFrameDelivery(MediaStreamSource source, MediaPlaybackSession session, bool collectAheadStatistics)
-        : this(Observe(source, session), () => session.Position, null, frameLog: false, collectAheadStatistics)
     {
+        _observer = Observe(source, session);
         _source = source;
         _session = session;
-    }
-
-    /// <summary>A film's own observer (native/bale-native/src/film/probes.rs), which knows the engine's clock and is ours from here on.</summary>
-    /// <param name="networkWaits">How often the film's reader had to wait for the network, and how long.</param>
-    internal NativeFrameDelivery(nint observer, Func<TimeSpan> position, Func<(long Waits, TimeSpan Time)?> networkWaits)
-        : this(observer, position, networkWaits, frameLog: true, collectAheadStatistics: false) { }
-
-    private NativeFrameDelivery(nint observer, Func<TimeSpan> position, Func<(long Waits, TimeSpan Time)?>? networkWaits,
-        bool frameLog, bool collectAheadStatistics)
-    {
-        _observer = observer;
-        _position = position;
-        _networkWaits = networkWaits;
         _processor = new(collectAheadStatistics: collectAheadStatistics);
-        if (frameLog) _frameLog = new List<PlaybackFrameRecord>(DrainCapacity);
         _thread = new Thread(DrainLoop) { IsBackground = true, Name = "bale-frame-drain" };
         try
         {
-            _processor.AddSnapshot(CaptureSnapshot());
             _thread.Start();
         }
         catch
@@ -142,67 +120,26 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
             try
             {
                 DrainCore();
-                return Available ? _processor.Read(_position(), (long)NowMilliseconds) : null;
+                return Available ? _processor.Read(_session.Position, (long)NowMilliseconds) : null;
             }
             catch (Exception ex) { Unavailable(ex.HResult); return null; }
-        }
-    }
-
-    public string DescribeLateFrameTrace()
-    {
-        lock (_gate)
-        {
-            if (Available)
-            {
-                try { DrainCore(); }
-                catch (Exception ex) { Unavailable(ex.HResult); }
-            }
-            return Available ? _processor.DescribeLateFrameTrace() : "frame delivery unavailable\n";
-        }
-    }
-
-    public void ResetLateFrameTrace()
-    {
-        lock (_gate)
-        {
-            if (!Available) return;
-            try
-            {
-                // Buffered pre-reset deliveries must not reappear in the freshly cleared trace.
-                DrainCore();
-                _processor.ResetLateFrameTrace();
-            }
-            catch (Exception ex) { Unavailable(ex.HResult); }
         }
     }
 
     private static double NowMilliseconds => Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency);
     private bool Available => Volatile.Read(ref _disposed) == 0 && Volatile.Read(ref _unavailable) == 0 && _observer != 0;
 
-    private PlaybackFrameEnvironmentSnapshot CaptureSnapshot()
-    {
-        var waits = _networkWaits?.Invoke();
-        return new(NowMilliseconds, GC.GetTotalPauseDuration(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
-            waits?.Waits, waits?.Time);
-    }
-
     private void DrainLoop()
     {
         try
         {
-            var lastDrain = NowMilliseconds;
-            while (!_stop.WaitOne(25))
+            while (!_stop.WaitOne(250))
             {
                 lock (_gate)
                 {
                     if (!Available) break;
-                    var snapshot = CaptureSnapshot();
-                    _processor.AddSnapshot(snapshot);
-                    if (snapshot.NowMilliseconds - lastDrain < 250) continue;
                     DrainCore();
-                    lastDrain = snapshot.NowMilliseconds;
                 }
-                WriteFrameLog();
             }
         }
         catch (Exception ex) { Unavailable(ex.HResult); }
@@ -214,20 +151,12 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
             {
                 if (_observer != 0)
                 {
-                    // The frame log keeps the deliveries since the last drain (up to 250 ms).
-                    if (_frameLog is not null && Volatile.Read(ref _unavailable) == 0)
-                    {
-                        try { DrainCore(); }
-                        catch (Exception ex) { Unavailable(ex.HResult); }
-                    }
                     bale_frame_observer_destroy(_observer);
                     _observer = 0;
                 }
                 GC.KeepAlive(_source);
                 GC.KeepAlive(_session);
             }
-            try { WriteFrameLog(); }
-            catch (Exception) { }
             _stop.Dispose();
         }
     }
@@ -249,42 +178,13 @@ internal sealed unsafe partial class NativeFrameDelivery : IDisposable
             for (var i = 0; i < count; i++)
             {
                 ref readonly var record = ref _records[i];
-                var processed = new PlaybackFrameRecord(record.Kind, record.Flags, record.NowMilliseconds,
-                    record.Timestamp, record.Duration, record.Position);
-                _processor.Process(processed);
-                if (_frameLog is not null)
-                {
-                    if (_frameLog.Count < FrameLogBacklog) _frameLog.Add(processed);
-                    else _frameLogDropped++;
-                }
+                _processor.Process(new PlaybackFrameRecord(record.Kind, record.Flags, record.NowMilliseconds,
+                    record.Timestamp, record.Duration, record.Position));
                 if (record.Kind == 1 && !_descriptorRead) ReadOutputDescriptor();
             }
         } while (count == DrainCapacity);
         status = bale_frame_observer_status(_observer);
         if (status != 0) Unavailable(status);
-    }
-
-    /// <summary>
-    /// The frame log's lines for every record drained so far (by this thread, or by a stats read on another), written as
-    /// one batch on the drain thread, outside the gate. A backlog past <see cref="FrameLogBacklog"/> is logged as a count.
-    /// </summary>
-    private void WriteFrameLog()
-    {
-        if (_frameLog is null) return;
-        List<string> lines;
-        lock (_gate)
-        {
-            if (_frameLog.Count == 0 && _frameLogDropped == 0) return;
-            lines = new List<string>(_frameLog.Count + 1);
-            foreach (var record in _frameLog) lines.Add(DebugFrameLog.Frame(record));
-            _frameLog.Clear();
-            if (_frameLogDropped != 0)
-            {
-                lines.Add($"frame-log: {_frameLogDropped} records dropped (the log writer fell behind)");
-                _frameLogDropped = 0;
-            }
-        }
-        Log.Lines(lines);
     }
 
     private void ReadOutputDescriptor()

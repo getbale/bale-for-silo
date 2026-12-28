@@ -12,10 +12,9 @@ use bale_app::overlays::host::Ask;
 use serde_json::Value;
 use ui::win::shell_stats;
 use windows::System::MemoryManager;
-use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
 
 use super::ui_thread::ask;
-use super::{Server, screen};
+use super::{Server, memory, screen};
 use crate::abi::app_abi::window::shown::{self, Shown};
 use crate::abi::app_abi::window::{self, session};
 use crate::abi::app_abi::{fails_opens, overlays, run, set_fails_opens, tell};
@@ -103,15 +102,12 @@ impl Stage for OnScreen {
 
     fn drawn(&self) -> Drawn {
         let (error, pane) = player::drawn_texts();
-        let mut handles = 0;
-        // SAFETY: the pseudo handle needs no closing, and the count is written before the call returns.
-        let counted = unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut handles) };
         Drawn {
             stats: stats_of_open(),
             error,
             pane,
             app_memory: MemoryManager::AppMemoryUsage().ok(),
-            handles: counted.is_ok().then_some(handles),
+            handles: memory::handles(),
         }
     }
 

@@ -114,17 +114,12 @@ public sealed partial class PlayerPage : IPlayerPage
 
     private void ShowPicture(ulong film)
     {
-        // Debug captures only our safe Bale diagnostics; production keeps the native logger off.
-        FfmpegLogging.Configure();
         var picture = _picture = new FilmPicture(film, VideoHost);
         picture.Show((place, size) => _player!.ShowFilm(film, place, size));
     }
 
     private void HidePicture(ulong film)
     {
-#if DEBUG_SERVER
-        _figures.PictureGoes(film);
-#endif
         if (_picture is not { } picture || picture.Film != film) return;
         _picture = null;
         picture.Dispose();

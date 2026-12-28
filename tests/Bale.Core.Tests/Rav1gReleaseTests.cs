@@ -1,7 +1,6 @@
 using Bale.Core.Api.Models;
 using Bale.Core.Detail;
 using Bale.Core.Playback;
-using Bale.Xbox.Services;
 using System.Text.Json;
 using System.Xml.Linq;
 using static Bale.Core.Tests.TitleTestSupport;
@@ -60,28 +59,6 @@ public sealed class Rav1gReleaseTests
         Assert.Equal(40_000, rav1g.GetProperty("max_bitrate_kbps").GetInt32());
         Assert.Equal(60, rav1g.GetProperty("max_frame_rate").GetDouble());
         Assert.False(rav1g.GetProperty("hardware").GetBoolean());
-    }
-
-    [Fact]
-    public void TheDebugSwitchesStayDebugOnlyWithTheReleaseDefaults()
-    {
-        foreach (var file in new[] { "DebugAv1DecoderSwitch.cs.txt", "DebugAv1ClaimSwitch.cs.txt" })
-        {
-            var text = Read(file);
-            Assert.StartsWith("#if DEBUG_SERVER", text);
-            Assert.Equal("", Release(file).Trim());
-        }
-        Assert.Contains("private static string _mode = \"rav1g\";", Read("DebugAv1DecoderSwitch.cs.txt"));
-        Assert.Contains("private static int _maxHeight = 2160;", Read("DebugAv1ClaimSwitch.cs.txt"));
-        Assert.Equal("rav1g", DebugAv1DecoderSwitch.Mode);
-        Assert.Equal(2160, DebugAv1ClaimSwitch.MaxHeight);
-        // The switches don't reach the release player or its claims.
-        foreach (var file in new[] { "xbox-src/PlayerPage.xaml.cs", "xbox-src/PlayerPage.Host.cs", "xbox-src/PlayerPage.Layers.cs", "xbox-src/Services/ConsoleFacts.cs" })
-        {
-            var release = Release(file);
-            Assert.DoesNotContain("DebugAv1DecoderSwitch", release);
-            Assert.DoesNotContain("DebugAv1ClaimSwitch", release);
-        }
     }
 
     [Fact]

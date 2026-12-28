@@ -151,26 +151,6 @@ fn a_decoder_probe_that_fails_leaves_the_baseline() {
     );
 }
 
-#[cfg(feature = "debug-probes")]
-#[test]
-fn the_debug_server_asks_the_hardware_anew() {
-    let (console, fake, _) = known(series_x());
-    let before = fake.lines().len();
-    assert!(
-        console
-            .decoders_text()
-            .contains("H264_VLD_NOFGT: NV12 1080p 4K\n")
-    );
-    assert_eq!(
-        fake.lines()[before..],
-        [
-            "Debug caps: gpu before device creation",
-            "Debug caps: gpu before profile loop (2 profiles)",
-            "Debug caps: gpu before COM release"
-        ]
-    );
-}
-
 // ---- The tone-map stage
 
 #[test]
@@ -590,13 +570,13 @@ fn the_answers_are_those_of_the_samples() {
     let samples = samples.as_object().unwrap();
     for (name, sample) in samples {
         // Auto's isn't a question: it is told ([`auto_is_told_in_the_words_of_the_samples`]).
-        if name == "display_match" || (name == "decoders_text" && !cfg!(feature = "debug-probes")) {
+        if name == "display_match" {
             continue;
         }
         let answer = console.answer(&json!({ "ask": name })).unwrap();
         assert_eq!(&answer, sample, "{name}");
     }
-    assert_eq!(samples.len(), 8);
+    assert_eq!(samples.len(), 2);
 }
 
 #[test]

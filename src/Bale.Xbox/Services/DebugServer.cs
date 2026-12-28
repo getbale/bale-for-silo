@@ -13,31 +13,13 @@ namespace Bale.Xbox.Services;
 /// (scripts/bale-debug.sh) instead of a controller. Rust has the server and answers what it can (native/bale-app/src/debug_server);
 /// these commands are still answered here:
 ///
-///   GET  /stats           all active player stat rows, with [hidden] on overlay-hidden rows
 ///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
 ///   POST /frame-trace?action=reset  clear the active player's trace and totals
 ///   GET  /stats-rows      current row labels with on/off overlay state
 ///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
-///   GET  /caps            installed decoders, GPU decode profiles, HDMI/advanced color, platform, default audio mix and baseline
-///                         only=video|gpu|audio|display|platform|device|graph runs one section
-///   GET  /audio-probe     audio passthrough probe (docs/audio-passthrough.md): the default endpoint's mix format and
-///                         exclusive-mode IsFormatSupported per IEC 61937 bitstream / PCM format (never Initialize), spatial audio
 ///   GET  /dts-probe?core=<url>&clips=<url1>,<url2>  one-off DTS check: bale_gpu lists Media Foundation audio decoder MFTs
 ///                         (per DTS subtype, then all with input subtypes) and decodes the raw DTS core file at core through any
 ///                         DTS MFT; each clip opens through the system MediaSource/MediaPlayer (track encodings, ~3 s muted play)
-///   GET  /audio-tap       debug audio tap (DebugServer.AudioTap.cs, native/bale-gpu/include/bale_audio_tap.h): both points'
-///                         state (JSON lines) and the POST effect. point=pre: the PCM the FFmpegInteropX wrapper hands to
-///                         Media Foundation; point=post: bale_gpu's effect inside the media engine, after Media Foundation's
-///                         own decoders (Dolby), right before the audio renderer
-///   GET  /audio-tap?point=pre|post&action=arm&seconds=1..30  record the first N s from now (stops when full; ~1.5 MB per
-///                         second, preallocated); action=state|stop|disarm; action=take&part=wav|log stops it and returns
-///                         the WAV (audio/wav, WAVE_FORMAT_EXTENSIBLE float32, the stream's channel mask) or the JSON event log
-///   POST /audio-tap?effect=on|off  insert the POST effect in every following engine open (memory only; off by default)
-///   GET  /audio-out-test?seconds=5&tone=440  bale_gpu exclusive-mode output (docs/audio-passthrough.md, "Exclusive output"):
-///                         a tone on front L/R, channels=2|6|8 (default 8, the console's 7.1) of 24 bits in 32, for 1-30 s, synced
-///                         to a wall-clock video position, with the offload fallbacks; create/device details and path, clock
-///                         drift, underruns, sync. 409 while a film plays. variants=1: Initialize variants (offload first), a fresh
-///                         client per row, released without Start (nothing plays). uisounds=off: XAML UI sounds off for the run
 ///   GET  /playtest?url=...  muted public http(s) stream probe; seconds=3 (1–10), open timeout 8 s
 ///   GET  /playtest-ffmpeg?url=...  muted FFmpegInteropX probe; seconds=3 (1–60), mode=auto|software|system
 ///                         optional threads=0–16, 10bit=on|off, rate=0.5–2.0 (default 1), ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only),
@@ -47,84 +29,23 @@ namespace Bale.Xbox.Services;
 ///   GET  /playtest-engine?url=...  muted IMFMediaEngine frame-server probe; seconds=3 (1–60), mode=cs|rust|rust-ffmpeg (Rust port in bale_gpu.dll; rust-ffmpeg = FFmpeg software source via engine extension),
 ///                                  target=bgra|fp16|rgb10 (mode=rust only, default bgra: engine output format and texture; fp16/rgb10 add the HDR readback and an hdr-range= verdict)
 ///   POST /ffmpeg?mode=...  next real-player attempt: policy (default)|direct (FFmpeg demux, system video, every direct mount)|off; memory only
-///   GET  /ffmpeg-tune     current memory-only FFmpeg overrides
-///   POST /ffmpeg-tune?decoder=auto&readahead=on&readsize=65536&prefetch=8  next player attempt (prefetch = Bale's older film reader); each key accepts default
-///                         optional buffer=0–5000, ahead=0–64, delay=0–64, prio=0–2, maxres=0|1|default, dpb=0–16|default (system video only)
-///                         threads=0..16|default (software video decoder threads; 0/default = logical CPU count)
-///                         switchinplace=on|off|default (release sets bale_audio_switch_in_place=1 on direct plays of the original and feeds same-format audio picks; off leaves it unset, no feed; on/default = release)
-///                         opus=on|off|default (wrapper bale.112 bale_opus_decoder=1: Opus decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         vorbis=on|off|default (wrapper bale.113 bale_vorbis_decoder=1: Vorbis decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         dvdsub=on|off|default (wrapper bale.118 bale_sub_dvd_decoder=1: DVD subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         startstack=0..64|default (wrapper bale.126 bale_debug_start_stack=N: caller stacks of the first N source Starts and stream switches; 0/default = unset)
-///                         demux=play|shadow|packets|off|default (play: wrapper bale.135 bale_demux=2, Matroska from the Rust demuxer; packets: bale.130 packet shadow, 2000 after open, 200 after each seek; shadow: wrapper bale.128 bale_demux=1, bale.129 bale_demux_formats=9 for Matroska + MPEG-TS: Rust demuxer shadow comparison with FFmpeg at open, logs "Bale demux:" lines; default = play in debug builds; off = release, unset)
-///                         dolbysys=on|off|auto|default (Windows, FFmpeg, Windows only for Atmos files, release endpoint policy)
-///                         dolbylevel=off|on|default (controls bale_dolby_level_match; default with FFmpeg or auto)
-///                         dolbyreopen=on|off|default (off: an unfed audio pick into Dolby on the system decoder runs the MF switch instead of the reopen; on/default = release)
-///                         codecpar=on|off|default (wrapper bale.125 bale_codecpar=1: video codec parameter shadow comparison; off/default = release, unset)
-///                         dvbsub=on|off|default (wrapper bale.124 bale_sub_dvb_decoder=1: DVB subtitles decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         alac=on|off|default (wrapper bale.117 bale_alac_decoder=1: ALAC decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         pcm=on|off|default (wrapper bale.122 bale_pcm_decoder=1: PCM, Blu-ray and DVD LPCM decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         mp2=on|off|default (wrapper bale.121 bale_mp2_decoder=1: MPEG audio Layer I/II decoded by bale_gpu instead of FFmpeg; off/default = release, unset)
-///                         swr=on|off|default (wrapper bale.111 bale_swr=1: decoded audio converted by bale_gpu instead of swresample; off/default = release, unset)
-///                         flac=on|off|default (release sets wrapper bale.110 bale_flac_decoder=1: FLAC decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
-///                         truehd=on|off|default (release sets wrapper bale.108 bale_truehd_decoder=1: TrueHD decoded by bale_gpu; off leaves it unset = FFmpeg's decoder; on/default = release)
-///                         pcmtype=on|off|default (release sets wrapper bale.104 bale_pcm_uniform_type=1 on direct plays of the original: decoded audio as float 48 kHz 7.1; off leaves it unset; on/default = release)
-///                         dolbytype=1|2|3|off|default (wrapper bale.103 bale_dolby_uniform_type on direct plays of the original: 1 = AC-3 as E-AC-3, 2 = also at the largest Dolby channel count, 3 = as 2 but AC-3 without an E-AC-3 track; off leaves it unset; default = release, 3)
-///                         swfallback=on|off|default (H.264/HEVC/VP9 past the hardware decoder decode in FFmpeg software even outside
-///                         the release envelope, through the route's console stage; decoder=software implies it without the stage;
-///                         docs/software-decode.md)
-///                         colorinfo=on|off|default (compressed system-video colour/HDR metadata; wrapper 2.1.0-bale.26+; no decoder override required)
-///                         hdr=on|off|default (HdrSupport Enabled/Disabled/Automatic)
-///                         white=80..400|default (tone-map SDR white in nits for the stage and rav1g's display pass, wrapper 2.1.0-bale.77+;
-///                         wins over Settings › SDR Brightness; default returns to the setting)
-///                         grain=dav1d|d3d11|off|on|default (production default=GPU, on/dav1d=dav1d; off=export-only; wrapper 2.1.0-bale.10+)
 ///   GET  /layout          active and saved layout previews
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
-///   GET  /mem?gc=1        managed GC heap vs app memory (with its level), held pressure, memory events; gc=1 first forces a full collection + finalizers
-///   POST /mem?action=peaks-reset  reset GPU ledger peaks to current residency
-///   GET  /mem-pressure    what the pressure tool holds, App memory and its level, MemoryManager events (docs/ui-memory.md, "Memory pressure")
-///   POST /mem-pressure?cpu=512  hold that much more native memory (MiB 1-4096; 64 MiB blocks, committed and touched) until released;
-///                         gpu=512: D3D11 textures (bale_gpu memprobe device; the first request includes its 128 MiB timing pair);
-///                         action=release frees it all. Refused (409) past AppMemoryUsageLimit - 200 MiB; memory only
 ///   GET  /memprobe?mode=cpu|d3d11|d3d12|mixed&step=100&max=3400&cpu=1000  idle-only memory limit probe (MiB; cpu=mixed only)
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
 ///   POST /gc?latency=...  batch|interactive|sustained|default; default restores the saved pre-playback mode; memory only
-///   GET  /frame-log       memory-only per-sample frame log; default off
-///   POST /frame-log?mode=on  on|off; next playback attempt: frame:/frame-event: bale.log lines (QPC ms clock)
 ///   GET  /language-names  the languages, scripts and regions .NET names otherwise here than Bale's own table
 ///                         (native/bale-core/src/language_names_table.rs)
-///   GET  /engine-target  memory-only engine swap-chain format override; default auto (follow output-depth policy)
-///   POST /engine-target?mode=rgb10  auto|bgra|rgb10|fp16 (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT); next engine playback attempt
-///   GET  /output-depth   memory-only engine output-depth ceiling; default display (as in release builds)
-///   POST /output-depth?mode=source  display|source (P010 always rgb10); next engine mount; engine-target wins
-///   GET  /gpu-timing      stage GPU timing switch (off by default)
-///   POST /gpu-timing?mode=on  stage GPU time (event queries, total upper bound) for the next playback; on|off
-///   GET  /av1-decoder     memory-only software AV1 decoder; default rav1g, as in release; rav1g.dll packaged and usable?
-///   GET  /rav1g-tune      memory-only rav1g provider knobs (fork bale.52): inflight, perf, parse; rav1g route only
-///   POST /rav1g-tune?inflight=3&perf=on&parse=2&display=off  1-8 | on/frames/off | 1-2 | on/off, each also "default"; next rav1g playback attempt
-///   POST /av1-decoder?mode=rav1g  dav1d|rav1g (fork GpuDecoderSampleProvider, bale_av1_decoder=1, only with a usable
-///                                 rav1g.dll); next playback attempt; rav1g also starts bale_rav1g_prewarm (device +
-///                                 pipeline compiles) off the UI thread
-///   GET  /av1-claim       memory-only AV1 claim; default 2160 (the release claim: rav1g's 2160p60 40 Mbps entry with a usable rav1g.dll), dav1d capped at 1080p60
-///   POST /av1-claim?height=2160  1080|2160|2160-dav1d; next playback attempt; 2160 adds rav1g's 2160p60 entry only with rav1g, 2160-dav1d with dav1d too (memory tests); 1080 forces 1080p60
-///   GET  /display-match   memory-only content frame-rate matching; default off
-///   POST /display-match?mode=on  on|off; applies to the next playback attempt
-///   GET  /hdr             memory-only HDR comparison mode; default off
-///   POST /hdr?mode=...    pretend|off; pretend HDR10 and keep SDR output for console tone mapping
 ///   GET  /webview-test    the WebView2 comparison popup's state and video position
 ///   POST /webview-test?action=...  open-video|open-blank|close (DebugServer.WebViewTest.cs)
-///   GET  /engine-events   bale_gpu engine notify log; ?on=1|0 logs every IMFMediaEngine event but TIMEUPDATE/PROGRESS
-///                         as engine: notify / engine: error lines (memory only, default off; open and later sessions)
 /// </summary>
 internal sealed partial class DebugServer
 {
     internal void Start()
     {
-        // MemoryManager's level and limit events in the log from launch (docs/ui-memory.md, "Memory pressure").
-        DebugMemoryPressure.WatchPlatform();
         Listen();
     }
 
@@ -138,9 +59,6 @@ internal sealed partial class DebugServer
     {
         switch (method, path)
         {
-            case ("GET", "/stats"):
-                return await StatsAsync();
-
             case ("GET", "/frame-trace"):
                 if (query.Count != 0)
                     return ("400 Bad Request", "usage: GET /frame-trace or POST /frame-trace?action=reset\n");
@@ -159,22 +77,9 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", DebugStatsRowFilter.Usage + "\n");
                 return await StatsRowsAsync(query.GetValueOrDefault("action"), query.GetValueOrDefault("labels"));
 
-            case ("GET", "/caps"):
-                return ("200 OK", await DescribeCapabilitiesAsync(query.GetValueOrDefault("only")));
-
-            case ("GET", "/audio-probe"):
-                if (query.Count != 0) return ("400 Bad Request", DebugAudioProbe.Usage);
-                return await DebugAudioProbe.RunAsync();
-
             case ("GET", "/dts-probe"):
                 if (query.Keys.Any(key => key is not ("core" or "clips"))) return ("400 Bad Request", DebugDtsProbe.Usage);
                 return await DebugDtsProbe.RunAsync(query.GetValueOrDefault("core"), query.GetValueOrDefault("clips"));
-
-            case ("GET", "/audio-out-test"):
-                return await AudioOutTestAsync(query);
-
-            case ("GET" or "POST", "/audio-tap"):
-                return AudioTap(method, query);
 
             case ("GET", "/playtest"):
                 return await PlaytestAsync(query.GetValueOrDefault("url"), query.GetValueOrDefault("seconds"));
@@ -196,42 +101,12 @@ internal sealed partial class DebugServer
                 return await SubtitleProbeAsync(query.GetValueOrDefault("url"), query.GetValueOrDefault("route"), query.GetValueOrDefault("seconds"),
                     query.GetValueOrDefault("sidecar"), query.GetValueOrDefault("index"), query.GetValueOrDefault("show"));
 
-            case ("GET", "/suboverlay"):
-                if (query.Count == 1 && query.TryGetValue("events", out var eventCount))
-                    return DebugSubtitleEvents.TryParseCount(eventCount, out var events)
-                        ? DebugSubtitleEvents.Read(events) : ("400 Bad Request", SubtitleOverlayUsage);
-                if (query.Count != 0) return ("400 Bad Request", SubtitleOverlayUsage);
-                return await SubtitleOverlayStatsAsync();
-
-            case ("POST", "/suboverlay"):
-                // The raw query: font= may repeat, which the dictionary above cannot hold.
-                return await SubtitleOverlayAsync(raw);
-
-            case ("GET", "/engine-events"):
-                if (query.Count > 1 || query.Count == 1 && query.GetValueOrDefault("on") is not ("1" or "0"))
-                    return ("400 Bad Request", "usage: GET /engine-events[?on=1|0]\n");
-                if (query.Count == 1)
-                {
-                    var notifyHr = DebugEngineEventsSwitch.Set(query["on"] == "1");
-                    if (notifyHr < 0) return ("500 Internal Server Error", $"engine-events failed hr=0x{unchecked((uint)notifyHr):X8}\n");
-                    Log.Info($"Debug engine-events: {(DebugEngineEventsSwitch.Enabled ? "on" : "off")}");
-                }
-                return ("200 OK", $"engine-events={(DebugEngineEventsSwitch.Enabled ? "on" : "off")}\n");
-
             case ("POST", "/ffmpeg"):
                 var ffmpegMode = query.GetValueOrDefault("mode");
                 if (!DebugFfmpegPlayback.TrySet(ffmpegMode))
                     return ("400 Bad Request", "mode must be policy, direct or off\n");
                 Log.Info($"Debug FFmpeg mode: {ffmpegMode}; applies to the next playback attempt");
                 return ("200 OK", $"FFmpeg mode: {ffmpegMode}; applies to the next playback attempt\n");
-
-            case ("GET", "/ffmpeg-tune"):
-                return ("200 OK", $"FFmpeg tuning: {DebugFfmpegInputTuning.Current.Description}; applies to the next FFmpeg player attempt\n");
-
-            case ("POST", "/ffmpeg-tune"):
-                if (!DebugFfmpegInputTuning.TrySet(query, out var tuning, out var tuningError))
-                    return ("400 Bad Request", tuningError + "\n");
-                return ("200 OK", $"FFmpeg tuning: {tuning.Description}; applies to the next FFmpeg player attempt\n");
 
             case ("GET", "/rust"):
                 return ("200 OK", await Task.Run(DebugRustProbe.Run));
@@ -255,32 +130,17 @@ internal sealed partial class DebugServer
             case ("POST", "/layout"):
                 return ("200 OK", $"layout: {NoXamlMenus}\n");
 
+            // Not a command: the debug server in Rust asks it for its `mem`.
+            case ("GET", "/managed-memory"):
+                return await ManagedMemoryAsync(query.ContainsKey("gc"));
+
+            // Nor this: its `audio-out-test` asks what XAML's own sounds are, and what they shall be from now on.
+            case ("GET", "/ui-sounds"):
+                return ("200 OK", await OnUiAsync(() => SwitchUiSounds(query.GetValueOrDefault("state"))));
+
             case ("GET", "/reentry"):
             case ("POST", "/reentry"):
                 return ("200 OK", NoReentry + "\n");
-
-            case ("GET", "/mem"):
-                if (query.Count > 1 || (query.Count == 1 && query.GetValueOrDefault("gc") is not "1"))
-                    return ("400 Bad Request", "only gc=1 is accepted\n");
-                return await MemoryAsync(query.Count == 1);
-
-            case ("POST", "/mem"):
-                if (query.Count != 1 || query.GetValueOrDefault("action") is not "peaks-reset")
-                    return ("400 Bad Request", "usage: POST /mem?action=peaks-reset\n");
-                return ("200 OK", DebugGpuMemory.ResetPeaks() ? "GPU ledger: peaks reset to current bytes\n" : "GPU ledger: unavailable\n");
-
-            case ("GET" or "POST", "/mem-pressure"):
-                return await MemoryPressureAsync(method, query);
-
-            case ("GET", "/threads"):
-                if (query.Count > 1 || (query.Count == 1 && !query.ContainsKey("seconds")))
-                    return ("400 Bad Request", DebugThreadCpu.Usage);
-                return await DebugThreadCpu.MeasureAsync(query.GetValueOrDefault("seconds"));
-
-            case ("GET", "/ui-delay"):
-                if (query.Count > 1 || (query.Count == 1 && !query.ContainsKey("seconds")))
-                    return ("400 Bad Request", DebugUiDelay.Usage);
-                return await DebugUiDelay.MeasureAsync(query.GetValueOrDefault("seconds"));
 
             case ("GET", "/rust-home"):
                 if (query.Count != 0) return ("400 Bad Request", RustHomeUsage);
@@ -301,100 +161,9 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", GcUsage);
                 return GcStatus(query["latency"]);
 
-            case ("GET", "/frame-log"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /frame-log or POST /frame-log?mode={on|off}\n");
-                return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
-
-            case ("POST", "/frame-log"):
-                // DebugFrameLog: one bale.log line per sample record and engine event, t on the QPC millisecond clock.
-                if (query.Count != 1 || !DebugFrameLogSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be on or off\n");
-                Log.Info($"Debug frame log: {DebugFrameLogSwitch.Mode}; applies to the next playback attempt");
-                return ("200 OK", $"frame-log={DebugFrameLogSwitch.Mode}\n");
-
             case ("GET", "/language-names"):
                 if (query.Count != 0) return ("400 Bad Request", Bale.Core.Native.DebugLanguageNames.Usage);
                 return ("200 OK", await Task.Run(Bale.Core.Native.DebugLanguageNames.Differences));
-
-            case ("GET", "/engine-target"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /engine-target or POST /engine-target?mode={auto|bgra|rgb10|fp16}\n");
-                return ("200 OK", $"engine-target={DebugEngineTargetSwitch.Mode}\n");
-
-            case ("POST", "/engine-target"):
-                if (query.Count != 1 || !DebugEngineTargetSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be bgra, rgb10 or fp16\n");
-                Log.Info($"Debug engine target: {DebugEngineTargetSwitch.Mode}; applies to the next engine playback attempt");
-                return ("200 OK", $"engine-target={DebugEngineTargetSwitch.Mode}\n");
-
-            case ("GET", "/output-depth"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /output-depth or POST /output-depth?mode={display|source}\n");
-                return ("200 OK", $"output-depth={DebugOutputDepthSwitch.Mode}\n");
-
-            case ("POST", "/output-depth"):
-                if (query.Count != 1 || !DebugOutputDepthSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be display or source\n");
-                Log.Info($"Debug output depth: {DebugOutputDepthSwitch.Mode}; applies to the next engine mount");
-                return ("200 OK", $"output-depth={DebugOutputDepthSwitch.Mode}\n");
-
-            case ("GET", "/av1-decoder"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /av1-decoder or POST /av1-decoder?mode={dav1d|rav1g}\n");
-                return ("200 OK", Av1DecoderStatus());
-
-            case ("POST", "/av1-decoder"):
-                if (query.Count != 1 || !DebugAv1DecoderSwitch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be dav1d or rav1g\n");
-                Log.Info($"Debug AV1 decoder: {DebugAv1DecoderSwitch.Mode}; applies to the next playback attempt");
-                // rav1g's device and pipeline compiles start now, on the thread pool, not in the first open.
-                if (DebugAv1DecoderSwitch.Mode == "rav1g") _ = ConsoleFacts.Read("warm_rav1g", ConsoleAnswer.Text);
-                return ("200 OK", Av1DecoderStatus());
-
-            case ("GET", "/rav1g-tune"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /rav1g-tune or POST /rav1g-tune?inflight={1-8|default}&perf={on|off|default}&parse={1|2|default}&outtex={0-64|default}&images={0-16|default}&display={on|off|default}&flush={on|off|default}\n");
-                return ("200 OK", DebugRav1gTuning.Describe() + "\n");
-
-            case ("POST", "/rav1g-tune"):
-                if (query.Count == 0 || query.Keys.Any(key => key is not ("inflight" or "perf" or "parse" or "outtex" or "images" or "display" or "flush")))
-                    return ("400 Bad Request", "keys: inflight=1-8, perf=on|frames|off, parse=1|2, outtex=0-64, images=0-16, display=on|off, flush=on|off (each also default)\n");
-                foreach (var (key, value) in query)
-                    if (!DebugRav1gTuning.TrySet(key, value))
-                        return ("400 Bad Request", $"bad value for {key}; inflight=1-8, perf=on|frames|off, parse=1|2, outtex=0-64, images=0-16, display=on|off, flush=on|off (each also default)\n");
-                Log.Info($"Debug {DebugRav1gTuning.Describe()}; applies to the next rav1g playback attempt");
-                return ("200 OK", DebugRav1gTuning.Describe() + "\n");
-
-            case ("GET", "/av1-claim"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /av1-claim or POST /av1-claim?height={1080|2160|2160-dav1d}\n");
-                return ("200 OK", $"av1-claim={DebugAv1ClaimSwitch.Status}\n");
-
-            case ("POST", "/av1-claim"):
-                if (query.Count != 1 || !DebugAv1ClaimSwitch.TrySet(query.GetValueOrDefault("height")))
-                    return ("400 Bad Request", "height must be 1080, 2160 or 2160-dav1d\n");
-                Log.Info($"Debug AV1 claim: {DebugAv1ClaimSwitch.Status}; applies to the next playback attempt");
-                return ("200 OK", $"av1-claim={DebugAv1ClaimSwitch.Status}\n");
-
-            case ("GET", "/display-match"):
-                return ("200 OK", $"Display match: {DebugDisplayMatch.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/display-match"):
-                if (query.Count != 1 || !DebugDisplayMatch.TrySet(query.GetValueOrDefault("mode")))
-                    return ("400 Bad Request", "mode must be on or off\n");
-                Log.Info($"Debug display match: {DebugDisplayMatch.Mode}; applies to the next playback attempt");
-                return ("200 OK", $"Display match: {DebugDisplayMatch.Mode}; applies to the next playback attempt\n");
-
-            case ("GET", "/hdr"):
-                return ("200 OK", $"HDR mode: {DebugHdrPlayback.Mode}; applies to the next playback attempt\n");
-
-            case ("POST", "/hdr"):
-                var hdrMode = query.GetValueOrDefault("mode");
-                if (!DebugHdrPlayback.TrySet(hdrMode))
-                    return ("400 Bad Request", "mode must be pretend or off\n");
-                Log.Info($"Debug HDR mode: {hdrMode}; applies to the next playback attempt");
-                return ("200 OK", $"HDR mode: {hdrMode}; applies to the next playback attempt\n");
 
             case ("GET", "/webview-test"):
                 if (query.Count != 0)
@@ -407,18 +176,6 @@ internal sealed partial class DebugServer
                     return ("400 Bad Request", WebViewTestUsage);
                 Log.Info($"Debug webview test: {webViewAction}");
                 return ("200 OK", await OnUiTaskAsync(() => RunWebViewTestAsync(webViewAction!)));
-
-            case ("GET", "/gpu-timing"):
-                if (query.Count != 0) return ("400 Bad Request", "usage: GET /gpu-timing\n");
-                return ("200 OK", $"gpu-timing={(DebugStageGpuTiming.Enabled ? "on" : "off")} (next playback; Stage GPU row)\n");
-
-            case ("POST", "/gpu-timing"):
-                if (query.Count != 1 || !DebugStageGpuTiming.TryParse(query.GetValueOrDefault("mode"), out _))
-                    return ("400 Bad Request", "usage: POST /gpu-timing?mode=on|off\n");
-                var timingFailure = DebugStageGpuTiming.Set(query.GetValueOrDefault("mode"));
-                if (timingFailure is not null) return ("503 Service Unavailable", timingFailure + "\n");
-                Log.Info($"debug: stage GPU timing {(DebugStageGpuTiming.Enabled ? "on" : "off")} for next playback");
-                return ("200 OK", $"gpu-timing={(DebugStageGpuTiming.Enabled ? "on" : "off")} (applies to the next playback; active stage unchanged)\n");
 
             case ("POST", "/tonemap-debug"):
                 {
@@ -468,51 +225,22 @@ internal sealed partial class DebugServer
                     return ("200 OK", report);
                 }
 
-            case ("POST", "/tonemap-bench"):
-                {
-                    // bale_gpu-only stage GPU time, pixel passes against compute pass, on a private device.
-                    // Never during playback, and not with stage timing on: its event queries would time the bench too.
-                    var framesText = query.GetValueOrDefault("frames") ?? "60";
-                    if (query.Keys.Any(key => key is not "frames")
-                        || !uint.TryParse(framesText, System.Globalization.NumberStyles.None,
-                            System.Globalization.CultureInfo.InvariantCulture, out var benchFrames)
-                        || !DebugToneMapBench.ValidFrames(benchFrames))
-                        return ("400 Bad Request", "frames: 1-240 timed applies per arm (default 60)\n");
-                    var inPlayer = false;
-                    await OnUiAsync(() =>
-                    {
-                        inPlayer = PagesWindow.Player is not null;
-                        return string.Empty;
-                    });
-                    if (inPlayer) return ("409 Conflict", "leave the player first\n");
-                    if (DebugStageGpuTiming.Enabled) return ("409 Conflict", "turn gpu-timing off first\n");
-                    var benchReport = await Task.Run(() => DebugToneMapBench.Run(benchFrames));
-                    foreach (var line in benchReport.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                        Log.Info("debug: " + line.Trim());
-                    return ("200 OK", benchReport);
-                }
-
             default:
                 // Rust says which commands there are (native/bale-app/src/debug_server/routes.rs).
                 return ("404 Not Found", string.Empty);
         }
     }
 
-    /// <summary>
-    /// The switch, Bale's check of rav1g.dll (Rav1gLibrary: without a usable library AV1 stays on dav1d at 1080p60, as in
-    /// release), and the library's load line once a rav1g open tried it.
-    /// </summary>
-    private static string Av1DecoderStatus()
-    {
-        var loaded = DebugRav1gLog.Snapshot().Loaded;
-        return $"av1-decoder={DebugAv1DecoderSwitch.Mode}\n"
-            + $"rav1g.dll={(Rav1gLibrary.Present ? "packaged" : "missing (no release pinned in scripts/rav1g.json)")}\n"
-            + $"rav1g check={Rav1gLibrary.Detail}{(Rav1gLibrary.Usable ? "" : ": AV1 stays on dav1d at 1080p60")}\n"
-            + $"rav1g={loaded ?? "not loaded yet"}\n";
-    }
-
     private const string NoXamlMenus = "gone: Rust draws every page, and no menu is XAML's any more";
     private const string NoReentry = "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
+
+    /// <summary>The state of XAML's own sounds, which is <paramref name="next"/> after that. UI thread.</summary>
+    private static string SwitchUiSounds(string? next)
+    {
+        var state = ElementSoundPlayer.State;
+        if (next is not null) ElementSoundPlayer.State = Enum.Parse<ElementSoundPlayerState>(next);
+        return state.ToString();
+    }
 
     private static List<(Popup Popup, FrameworkElement Root)> OpenPopups() =>
         VisualTreeHelper.GetOpenPopups(Window.Current).Reverse()

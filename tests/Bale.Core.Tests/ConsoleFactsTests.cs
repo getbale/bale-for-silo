@@ -23,21 +23,8 @@ public sealed class ConsoleFactsTests
     private static T? Answer<T>(string ask, JsonTypeInfo<T> type) => Samples[ask] is { } sample ? sample.Deserialize(type) : default;
 
     [Fact]
-    public void WhatTheConsoleIsAndDoesIsRead()
-    {
-        Assert.True(Answer("software_video", ConsoleAnswer.YesOrNo));
-        Assert.False(Answer("is_rav1g_warm", ConsoleAnswer.YesOrNo));
-        Assert.Null(Answer("warm_rav1g", ConsoleAnswer.Text));
-        Assert.StartsWith("GPU (D3D11", Answer("decoders_text", ConsoleAnswer.Text));
-        Assert.Equal(new ConsoleRav1g(true, true, "rav1g.dll usable (interface 4)"), Answer("rav1g", ConsoleAnswer.Rav1g));
-    }
-
-    [Fact]
     public void WhatTheDisplayIsNowIsRead()
     {
-        var hdr = Answer("display_hdr", ConsoleAnswer.DisplayHdr)!;
-        Assert.Equal("exact", hdr.Evidence);
-        Assert.False(hdr.Hdr.Hdr10 || hdr.Hdr.Hdr10Plus || hdr.Hdr.Hlg || hdr.Hdr.DolbyVisionProfiles.Count > 0);
         Assert.Equal("1920x1080@59.94Hz · SDR", Answer("display_mode_text", ConsoleAnswer.Text));
         var match = Answer("display_match", ConsoleAnswer.DisplayMatch)!;
         Assert.Equal(1080, match.DisplayMaxHeight);
@@ -47,9 +34,7 @@ public sealed class ConsoleFactsTests
     [Fact]
     public void EverySampleIsReadHere()
     {
-        var source = Read("Services/DebugServer.Memory.cs") + Read("Services/DebugServer.cs") + Read("Services/DebugServer.Capabilities.cs")
-            + string.Concat(new[] { "DeviceIdentity", "Rav1gLibrary", "DisplayHdrOutput.Reading" }
-                .Select(name => Read($"Services/{name}.cs")));
+        var source = Read("Services/DisplayHdrOutput.Reading.cs");
         foreach (var (name, _) in Samples)
             if (name is not "display_match") Assert.Contains($"ConsoleFacts.Read(\"{name}\", ConsoleAnswer.", source);
         Assert.Contains("ConsoleAnswer.DisplayMatch", Method(Read("Services/ConsoleFacts.cs"), "private static void OnDisplayMatch("));
@@ -58,7 +43,7 @@ public sealed class ConsoleFactsTests
     [Fact]
     public void AQuestionSaysWhatItIsAbout()
     {
-        Assert.Equal("""{"ask":"rav1g"}""", Encoding.UTF8.GetString(ConsoleAnswer.Question("rav1g")));
+        Assert.Equal("""{"ask":"display_mode_text"}""", Encoding.UTF8.GetString(ConsoleAnswer.Question("display_mode_text")));
     }
 
     // ---- When the app asks
@@ -83,20 +68,9 @@ public sealed class ConsoleFactsTests
         Assert.Contains("if (_hasBegun) bale_console_launched();", facts);
     }
 
-    /// <summary>The order that console/system/windows.rs's <c>HostCalls</c> has.</summary>
     [Fact]
-    public void TheCallsAreInRustsOrder() => InOrder(Read("Services/ConsoleFacts.cs"), "[StructLayout(LayoutKind.Sequential)]", " Av1;", " DisplayMatch;");
-
-    [Fact]
-    public void OnlyTheDebugServersSwitchesAreItsOwn()
-    {
-        var release = Rav1gReleaseTests.Release("xbox-src/Services/ConsoleFacts.cs");
-        Assert.DoesNotContain("OnAv1", release);
-        Assert.DoesNotContain("Debug", release);
-        Assert.Contains("calls.Av1 = &OnAv1;", Read("Services/ConsoleFacts.cs"));
-        // av1-decoder rav1g warms it at once.
-        Assert.Contains("if (DebugAv1DecoderSwitch.Mode == \"rav1g\") _ = ConsoleFacts.Read(\"warm_rav1g\", ConsoleAnswer.Text);", Read("Services/DebugServer.cs"));
-    }
+    public void AReleaseKnowsNothingOfTheDebugServer() =>
+        Assert.DoesNotContain("Debug", Rav1gReleaseTests.Release("xbox-src/Services/ConsoleFacts.cs"));
 
     [Fact]
     public void AFailureIsACodeAndNoText()

@@ -2,9 +2,6 @@
 
 use bale_core::film_order::Failure;
 
-#[cfg(all(windows, feature = "debug-probes"))]
-use super::probes::FrameObserver;
-
 /// Something happened to the film.
 pub enum News {
     /// Its bytes can be read, and its clock begins at `starts_at` player seconds.
@@ -35,8 +32,6 @@ pub enum News {
     Ended,
     Button(Button),
     Audio(Picked),
-    #[cfg(all(windows, feature = "debug-probes"))]
-    Observes(FrameObserver),
 }
 
 /// A button of the system's media controls.

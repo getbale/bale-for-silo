@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use bale_core::ffmpeginteropx_bindings::{DecoderEngine, FFmpegMediaSource};
 use bale_core::film_opening::OwnDecoders;
 use bale_core::film_streams::DecodedBy;
-use serde::Serialize;
 
 use super::shared::{Shared, lock};
 
@@ -25,46 +24,46 @@ pub struct Found {
 }
 
 /// The streams that play.
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Streams {
     pub video: Option<Video>,
     pub audio: Option<Audio>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 pub struct Video {
     pub codec: String,
     /// For people.
     pub decoder: &'static str,
     /// The wrapper's number for it, and for whether the console has a hardware decoder.
+    #[cfg(feature = "debug-probes")]
     pub engine: i32,
+    #[cfg(feature = "debug-probes")]
     pub hardware: i32,
     pub width: i32,
     pub height: i32,
     pub frames_per_second: f64,
-    #[serde(skip)]
     pub by: DecodedBy,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 pub struct Audio {
     pub codec: String,
     pub decoder: &'static str,
     pub channels: i32,
 }
 
-/// For the host, at most once a second.
-#[derive(Serialize)]
+/// For the statistics, at most once a second.
 pub struct Figures {
-    #[serde(flatten)]
     pub streams: Streams,
     /// The library with packets, if it reads the film.
     pub packets: Option<String>,
     /// The last verdict on rav1g's pictures, and whether the graphics processor decodes them.
+    #[cfg(feature = "debug-probes")]
     pub verdict: Option<&'static str>,
+    #[cfg(feature = "debug-probes")]
     pub gpu_engine: Option<bool>,
     #[cfg(feature = "debug-probes")]
-    #[serde(flatten)]
     pub probes: super::probes::Probes,
 }
 
@@ -91,7 +90,9 @@ impl Streams {
                 Some(Video {
                     codec: stream.CodecName()?.to_string_lossy(),
                     decoder: by.name(rav1g),
+                    #[cfg(feature = "debug-probes")]
                     engine: engine.0,
+                    #[cfg(feature = "debug-probes")]
                     hardware: stream.HardwareDecoderStatus()?.0,
                     width: stream.PixelWidth()?,
                     height: stream.PixelHeight()?,
@@ -174,6 +175,7 @@ impl Shared {
     pub fn figures(self: &Arc<Self>) -> Figures {
         self.refresh();
         let reader = lock(&self.reader).clone();
+        #[cfg(feature = "debug-probes")]
         let (verdict, gpu_engine) = self
             .with_guard(|guard| guard.rav1g())
             .unwrap_or((None, None));
@@ -181,7 +183,9 @@ impl Shared {
         Figures {
             streams: found.streams.clone(),
             packets: reader.and_then(|reader| reader.packets_state()),
+            #[cfg(feature = "debug-probes")]
             verdict,
+            #[cfg(feature = "debug-probes")]
             gpu_engine,
             #[cfg(feature = "debug-probes")]
             probes: found.probes.clone(),

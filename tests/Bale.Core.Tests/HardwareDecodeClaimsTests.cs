@@ -7,7 +7,7 @@ namespace Bale.Core.Tests;
 
 public class HardwareDecodeClaimsTests
 {
-    // What a Series console's D3D11 video device reported (docs/player-plan.md, caps gpu).
+    // What a Series console's D3D11 video device reported (docs/player-plan.md).
     private static readonly HardwareDecodeLimits Series = new(
         H264: new(1920, 1080),
         HevcMain: new(7680, 4320), HevcMain10: new(7680, 4320),

@@ -31,8 +31,8 @@ python3 -I scripts/serve-media.py ./test-clips --port 8765  # read-only HTTP ran
 ./scripts/bale-debug.sh wait page Detail      # wait up to 8 s, then print where (also loaded / text / focus)
 ./scripts/bale-debug.sh wait --timeout 12000 text "Clear filters"  # 0–15000 ms; HTTP 408 keeps the where body
 ./scripts/bale-debug.sh storage               # what is stored on this device: names or name patterns, types, lengths, vault entries per resource, files; never a value
-./scripts/bale-debug.sh caps                  # installed decoders, display modes, audio mix and baseline
-./scripts/bale-debug.sh caps gpu              # D3D11 decode; D3D12 app-mode adapters/compute, game mode and console model
+./scripts/bale-debug.sh caps                  # display and its modes, console model, system version, memory, sound output and mix; what it decodes: docs/player-plan.md
+./scripts/bale-debug.sh caps platform         # one section: display, platform, device or graph
 ./scripts/bale-debug.sh audio-probe           # IEC 61937 bitstream/PCM formats the audio endpoint takes in exclusive mode now (IsFormatSupported only; docs/audio-passthrough.md)
 ./scripts/bale-debug.sh audio-tap effect on    # POST tap point: every following engine open inserts bale_gpu's pass-through audio effect (start playback after this)
 ./scripts/bale-debug.sh audio-tap post 10 out/tap  # record 10 s (1-30) of decoded PCM at pre (wrapper -> Media Foundation) or post (before the renderer): out/tap.wav + out/tap.json event log
@@ -96,3 +96,19 @@ Card badges have no layout previews: they follow the server's card-overlays sett
 `server-default` or `built-in` Classic), whether badges are enabled, the preset, the document itself, the computed
 badge sizes for a poster and a wide card (scale, font, padding, border, gap, inset, radius in epx). The Rust pages draw
 the badges with these sizes.
+
+## What the next film does differently
+
+These hold in memory only, until the app ends. An attempt reads them once, as it begins; without a value each says what holds
+now. They live in `native/bale-app/src/debug_server/`, so the C# app and the Rust program answer alike.
+
+- `ffmpeg-tune`: how FFmpeg and its wrapper open a film. `default` takes a word back; a wrong word changes nothing.
+  `ffmpeg_tune_usage.txt` there explains every word, and the server says it to a wrong one.
+- `rav1g-tune`: the same for rav1g, on films it decodes. `av1-decoder dav1d|rav1g` picks the AV1 decoder (release: rav1g).
+- `av1-claim`: the AV1 height the server is told. 2160 (release) needs a usable rav1g; `2160-dav1d` claims it for dav1d too, for
+  memory tests; 1080 forces 1080p60.
+- `frame-log on`: `frame:` and `frame-event:` lines for each picture, times in ms of the system's fine clock.
+- `output-depth display|source`: whether the engine's pictures go by the display (release) or the film; P010 is always `rgb10`.
+  `engine-target auto|bgra|rgb10|fp16` wins over it.
+- `display-match on`: HDMI follows the film's rate.
+- `hdr pretend`: an HDR10 display is claimed and still gets an SDR picture, to compare the console's tone map.

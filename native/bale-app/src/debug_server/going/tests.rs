@@ -10,6 +10,7 @@ use crate::debug_server::player_switches::PlayerSwitches;
 use crate::debug_server::playing::{Playing, Reads, Said};
 use crate::debug_server::screen::{self, Focus, Open, Place};
 use crate::debug_server::stage::Staged;
+use crate::debug_server::suboverlay::{Drawn, Subtitles};
 
 const FILM: &str = "movie-1";
 const PAGE: u64 = 7;
@@ -273,6 +274,14 @@ impl Playing for Fake {
     fn order_player(&self, _: Command) -> Result<Option<Answer>, Answer> {
         panic!("going somewhere knows which player it is")
     }
+
+    fn player_rows(&self) -> Result<Option<Vec<(String, String)>>, Answer> {
+        panic!("going somewhere reads the scene")
+    }
+
+    fn draw_subtitles(&self, _: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
+        panic!("going somewhere draws nothing")
+    }
 }
 
 impl Staged for Fake {
@@ -316,6 +325,10 @@ impl Around for Fake {
 
     fn switches(&self) -> &PlayerSwitches {
         panic!("going somewhere sets nothing")
+    }
+
+    fn media(&self) -> &dyn debug_server::media::Media {
+        panic!("going somewhere uses no tool")
     }
 
     fn packet_library(&self) -> String {

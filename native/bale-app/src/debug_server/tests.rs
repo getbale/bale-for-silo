@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use bale_core::app_log::Moment;
 use bale_core::catalog::title::Title;
 
+use self::media::FakeMedia;
 use self::stage::FakeStage;
 use super::answer::{BAD_REQUEST, FAILED, OK, TIMEOUT};
 use super::going::{Act, NoTitle, Scene};
@@ -11,13 +12,20 @@ use super::keys::{Button, Key};
 use super::playing::{Reads, Said};
 use super::screen::{Focus, Place};
 use super::stage::Stage;
+use super::suboverlay::{Drawn, Subtitles};
 use super::*;
 use crate::player_flow::debug::Command;
 
 mod badges;
+mod caps;
 mod drawn;
+mod film_switches;
+mod film_tools;
+mod media;
+mod memory;
 mod player;
 mod samples;
+mod sound;
 mod stage;
 
 const NOW: Moment = Moment {
@@ -45,11 +53,15 @@ struct Fake {
     rows_read: Cell<u32>,
     log: RefCell<Vec<String>>,
     switches: PlayerSwitches,
+    media: FakeMedia,
     /// What the player on screen says of itself. None: there is no player.
     player: Option<Said>,
     /// What it answers to a command.
     obeys: Option<Answer>,
     ordered: RefCell<Vec<Command>>,
+    /// What was drawn over the film, and what the layer says of it.
+    drawn: RefCell<Vec<Option<Subtitles>>>,
+    draws: i32,
     /// What was done with the connection and with the pages' calls.
     done: RefCell<Vec<String>>,
     cannot_test: bool,
@@ -76,6 +88,32 @@ impl Playing for Fake {
         }
         self.ordered.borrow_mut().push(command);
         Ok(self.obeys.clone())
+    }
+
+    fn player_rows(&self) -> Result<Option<Vec<(String, String)>>, Answer> {
+        let said = self.read_player(Reads::Buffering)?;
+        let row = |value| {
+            vec![
+                ("Video".to_owned(), value),
+                ("CPU".to_owned(), "1".to_owned()),
+            ]
+        };
+        Ok(match said {
+            Said::NoPlayer => None,
+            said => Some(row(said.or(""))),
+        })
+    }
+
+    fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
+        if self.is_busy {
+            return Err(Answer::text(UNAVAILABLE, "busy\n"));
+        }
+        self.drawn.borrow_mut().push(subtitles);
+        let report = self.player.clone().map(|said| said.or(""));
+        Ok(report.map(|report| Drawn {
+            hresult: self.draws,
+            report,
+        }))
     }
 }
 
@@ -193,6 +231,10 @@ impl Around for Fake {
         self.clock.set(self.clock.get() + ms);
     }
 
+    fn media(&self) -> &dyn Media {
+        &self.media
+    }
+
     fn ask_host(&self, request: &Request) -> Option<Answer> {
         if self.has_no_host {
             return None;
@@ -276,14 +318,14 @@ fn the_history_is_read_by_count() {
 #[test]
 fn what_is_not_answered_here_goes_to_the_host() {
     let around = Fake::default();
-    assert_eq!(ask(&around, "GET /caps?only=gpu"), said(OK, "host\n"));
+    assert_eq!(ask(&around, "GET /layout?only=gpu"), said(OK, "host\n"));
     assert_eq!(
         *around.asked.borrow(),
-        [r#"{"method":"GET","path":"/caps","query":{"only":"gpu"},"raw":"only=gpu"}"#]
+        [r#"{"method":"GET","path":"/layout","query":{"only":"gpu"},"raw":"only=gpu"}"#]
     );
     let routes = said(NOT_FOUND, &routes::unknown());
     // The host doesn't know it either.
-    assert_eq!(ask(&around, "PUT /caps"), routes);
+    assert_eq!(ask(&around, "PUT /layout"), routes);
     assert_eq!(ask(&around, "GET /nothing"), routes);
     assert_eq!(ask(&around, "GET /"), routes);
     assert_eq!(around.asked.borrow().len(), 2);
@@ -295,8 +337,8 @@ fn a_program_without_a_host_says_what_it_lacks() {
         has_no_host: true,
         ..Fake::default()
     };
-    let lacks = said(NOT_FOUND, "this build doesn't have /caps\n");
-    assert_eq!(ask(&around, "GET /caps"), lacks);
+    let lacks = said(NOT_FOUND, "this build doesn't have /layout\n");
+    assert_eq!(ask(&around, "GET /layout"), lacks);
     let routes = said(NOT_FOUND, &routes::unknown());
     assert_eq!(ask(&around, "GET /nothing"), routes);
 }
@@ -309,13 +351,13 @@ fn a_key_that_comes_twice_does_nothing() {
     assert_eq!(ask(&around, "GET /navlog?n=1&n=2"), refused);
     assert!(around.asked.borrow().is_empty());
     // Where it did no harm it does none now.
-    assert_eq!(ask(&around, "GET /caps?a=1&a=2"), said(OK, "host\n"));
+    assert_eq!(ask(&around, "GET /playtest?a=1&a=2"), said(OK, "host\n"));
 }
 
 #[test]
 fn a_panic_is_a_failed_command() {
     let failed = said(FAILED, "debug command failed hr=0x8000FFFF\n");
-    assert_eq!(ask(&Fake::default(), "PANIC /caps"), failed);
+    assert_eq!(ask(&Fake::default(), "PANIC /layout"), failed);
 }
 
 const ELEMENT: &str = "RustGridHost#Host (focused) text=\"\"";

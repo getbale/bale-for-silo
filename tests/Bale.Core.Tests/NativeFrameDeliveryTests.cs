@@ -14,11 +14,8 @@ public class NativeFrameDeliveryTests
         Assert.Contains("[StructLayout(LayoutKind.Sequential)]", source);
         foreach (var field in new[] { "uint Kind", "uint Flags", "double NowMilliseconds", "long Timestamp", "long Duration", "long Position" })
             Assert.Contains("public " + field + ";", source);
-        // A debug probe passes its source and session; a film hands over an observer that knows the engine's clock.
         Assert.Contains("((WinRT.IWinRTObject)source).NativeObject.ThisPtr", source);
         Assert.Contains("((WinRT.IWinRTObject)session).NativeObject.ThisPtr", source);
-        Assert.Contains(": this(Observe(source, session), () => session.Position, null, frameLog: false, collectAheadStatistics)", source);
-        Assert.Contains(": this(observer, position, networkWaits, frameLog: true, collectAheadStatistics: false) { }", source);
         Assert.DoesNotContain(".SampleRequested", source);
         Assert.DoesNotContain("GC.Collect(", source);
         Assert.DoesNotContain("Environment.TickCount", source);
@@ -31,11 +28,10 @@ public class NativeFrameDeliveryTests
         var source = Read("NativeFrameDelivery.cs.txt");
         Assert.Contains("FrameRecord[] _records = new FrameRecord[DrainCapacity]", source);
         Assert.Contains("IsBackground = true, Name = \"bale-frame-drain\"", source);
-        Assert.Contains("_stop.WaitOne(25)", source);
-        Assert.Contains("snapshot.NowMilliseconds - lastDrain < 250", source);
+        Assert.Contains("_stop.WaitOne(250)", source);
         Assert.Contains("fixed (FrameRecord* records = _records)", source);
         Assert.Contains("while (count == DrainCapacity)", source);
-        Assert.Contains("_processor.Read(_position(), (long)NowMilliseconds)", source);
+        Assert.Contains("_processor.Read(_session.Position, (long)NowMilliseconds)", source);
         Assert.Contains("Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency)", source);
         Assert.Contains("seeking ? 3u : 4u", source);
         Assert.Contains("bale_frame_observer_status(_observer)", source);
@@ -64,7 +60,7 @@ public class NativeFrameDeliveryTests
     private static string Read(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
 
     [Fact]
-    public void SoftwareObserverIsPassiveDebugOnlyAndDetachedBeforePlayerDisposal()
+    public void SoftwareObserverIsPassiveAndDebugOnly()
     {
         var observer = Read("NativeFrameDelivery.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", observer);
@@ -79,38 +75,17 @@ public class NativeFrameDeliveryTests
         Assert.DoesNotContain("args.Request.Sample =", observer);
         Assert.DoesNotContain("sample.Buffer", observer);
         Assert.DoesNotContain("ex.Message", observer);
-        // The page is told before the film closes (native/bale-app/src/player_flow/closing.rs).
-        XboxSource.InOrder(XboxSource.Method(Read("xbox-src/PlayerPage.Host.cs"), "private void HidePicture("), "_figures.PictureGoes(film);", "picture.Dispose();");
-        var figures = Read("xbox-src/Services/DebugPlayerFigures.cs");
-        Assert.Contains("frames.RecentLateFramesPerSecond", figures);
-        Assert.Contains("frames?.DeliveredAheadSeconds", figures);
-        Assert.Contains("player.DebugStatsRows", Read("DebugServer.Stats.cs.txt"));
     }
 
+    /// <summary>The trace itself: native/bale-app/src/film_measures/frame_reading.rs and native/bale-core/src/frames/tests.rs.</summary>
     [Fact]
-    public void RealPlayerWiringIsDebugOnlyResetsWithTheTimelineAndUsesSafeStatsDispatch()
+    public void TheFrameTraceIsRustsAndDispatchedSafely()
     {
-        var observer = Read("NativeFrameDelivery.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER", observer);
-        foreach (var required in new[] { "Stopwatch.GetTimestamp()", "_networkWaits?.Invoke()",
-            "GC.GetTotalPauseDuration()", "GC.CollectionCount(0)", "GC.CollectionCount(1)", "GC.CollectionCount(2)",
-            "_processor.Process(processed)", "_processor.DescribeLateFrameTrace()", "_processor.ResetLateFrameTrace()",
-            "public string DescribeLateFrameTrace()", "public void ResetLateFrameTrace()" })
-            Assert.Contains(required, observer);
-        // The trace's own reset at a seek and at a source's start: PlaybackFrameRecordProcessorTests.
-        Assert.Contains("bale_frame_observer_mark(_observer, seeking ? 3u : 4u)", observer);
-        var figures = Read("xbox-src/Services/DebugPlayerFigures.cs");
-        Assert.StartsWith("#if DEBUG_SERVER", figures);
-        Assert.Contains("() => DebugFilm.Now(film)?.Network);", figures);
-        Assert.Contains("_frames?.DescribeLateFrameTrace() ?? \"frame trace unavailable (no software video observer)\\n\"", figures);
-        Assert.Contains("_frames?.ResetLateFrameTrace();", figures);
         var endpoint = Read("DebugServer.Stats.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", endpoint);
         Assert.Contains("FrameTraceAsync(bool reset = false) => OnStatsUiAsync", endpoint);
-        Assert.Contains("PagesWindow.Player is not { } player", endpoint);
-        Assert.Contains("\"409 Conflict\", \"no active player page\\n\"", endpoint);
-        Assert.Contains("if (reset) player.ResetDebugLateFrameTrace()", endpoint);
-        Assert.Contains("\"200 OK\", player.DebugLateFrameTrace", endpoint);
+        Assert.Contains("ReadFrameTrace(reset) is { } trace ? (\"200 OK\", trace) : (\"409 Conflict\", \"no active player page\\n\")", endpoint);
+        Assert.Contains("bale_debug_server_frame_trace(reset ? 1u : 0u,", endpoint);
         Assert.DoesNotContain("ex.Message", endpoint);
         var routes = Read("DebugServer.cs.txt");
         Assert.Contains("/frame-trace", DebugRoutes.KeysOnce);

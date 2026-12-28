@@ -117,72 +117,6 @@ impl Report {
     }
 }
 
-/// The debug server's `caps gpu`.
-#[cfg(any(test, feature = "debug-probes"))]
-impl Report {
-    pub fn text(&self) -> String {
-        let mut text =
-            "GPU (D3D11 hardware video decode; independent of installed decoders):\n".to_owned();
-        if let Some(level) = self.feature_level {
-            _ = writeln!(text, "  Feature level: 0x{level:04X}");
-        }
-        if let Some(count) = self.profile_count {
-            _ = writeln!(text, "  Decoder profiles: {count}");
-        }
-        for profile in &self.profiles {
-            let named = |(name, _, sizes): (&'static str, _, u8)| {
-                let taken = SIZES.iter().filter(|size| sizes & size.0 != 0);
-                let names: Vec<_> = [name].into_iter().chain(taken.map(|size| size.1)).collect();
-                names.join(" ")
-            };
-            let formats: Vec<_> = profile.formats().map(named).collect();
-            let formats = match formats.is_empty() {
-                true => "(no output formats)".to_owned(),
-                false => formats.join("; "),
-            };
-            let name = PROFILE_NAMES.iter().find(|name| name.0 == profile.id);
-            let name = name.map_or(profile.id.as_str(), |name| name.1);
-            _ = writeln!(text, "  {name}: {formats}");
-        }
-        if let Some(error) = self.error {
-            _ = writeln!(text, "gpu error: 0x{error:08X}");
-        }
-        text
-    }
-}
-
-/// How far bale_gpu.dll is, for the debug server's log: the console has ended the app in one of these before.
-#[cfg(any(test, feature = "debug-probes"))]
-pub fn step_name(stage: u32, value: u32) -> Option<String> {
-    Some(match stage {
-        1 => "before device creation".to_owned(),
-        2 => format!("before profile loop ({value} profiles)"),
-        3 => "before COM release".to_owned(),
-        _ => return None,
-    })
-}
-
-/// `D3D11_DECODER_PROFILE_*` of the Windows SDK's d3d11.h.
-#[cfg(any(test, feature = "debug-probes"))]
-#[rustfmt::skip]
-const PROFILE_NAMES: [(&str, &str); 15] = [
-    ("1b81be68-a0c7-11d3-b984-00c04f2e73c5", "H264_VLD_NOFGT"),
-    ("705b9d82-76cf-49d6-b7e6-ac8872db013c", "H264_VLD_MULTIVIEW_NOFGT"),
-    ("efd64d74-c9e8-41d7-a5e9-e9b0e39fa319", "MPEG4PT2_VLD_SIMPLE"),
-    ("1b81bea3-a0c7-11d3-b984-00c04f2e73c5", "VC1_VLD"),
-    ("5b11d51b-2f4c-4452-bcc3-09f2a1160cc0", "HEVC_VLD_MAIN"),
-    ("107af0e0-ef1a-4d19-aba8-67a163073d13", "HEVC_VLD_MAIN10"),
-    ("463707f8-a1d0-4585-876d-83aa6d60b89e", "VP9_VLD_PROFILE0"),
-    ("a4c749ef-6ecf-48aa-8448-50a7a1165ff7", "VP9_VLD_10BIT_PROFILE2"),
-    ("b8be4ccb-cf53-46ba-8d59-d6b8a6da5d2a", "AV1_VLD_PROFILE0"),
-    ("6936ff0f-45b1-4163-9cc1-646ef6946108", "AV1_VLD_PROFILE1"),
-    ("0c5f2aa1-e541-4089-bb7b-98110a19d7c8", "AV1_VLD_PROFILE2"),
-    ("90b899ea-3a62-4705-88b3-8df04b2744e7", "VP8_VLD"),
-    ("ee27417f-5e28-4e65-beea-1d26b508adc9", "MPEG2_VLD"),
-    ("86695f12-340e-4f04-9fd3-9253dd327460", "MPEG2and1_VLD"),
-    ("1b81bea4-a0c7-11d3-b984-00c04f2e73c5", "VC1_D2010"),
-];
-
 #[cfg(test)]
 mod tests {
     use super::super::{H264, HEVC_MAIN, HEVC_MAIN10, MPEG2, VC1, VP9_PROFILE0, VP9_PROFILE2};
@@ -270,32 +204,6 @@ mod tests {
             profile(HEVC_MAIN10, Some(7), None),
         ];
         assert_eq!(report.limits().0, None);
-    }
-
-    #[test]
-    fn the_debug_server_lists_every_profile() {
-        let mut report = series_x();
-        report.error = Some(0x8000_4005_u32 as i32);
-        assert_eq!(
-            report.text(),
-            "GPU (D3D11 hardware video decode; independent of installed decoders):\n  \
-             Feature level: 0xB000\n  Decoder profiles: 9\n  H264_VLD_NOFGT: NV12 1080p 4K\n  \
-             HEVC_VLD_MAIN: NV12 1080p 4K 8K; P010\n  HEVC_VLD_MAIN10: P010 1080p 4K 8K\n  \
-             VP9_VLD_PROFILE0: NV12 1080p 4K\n  VP9_VLD_10BIT_PROFILE2: P010 1080p 4K\n  \
-             VC1_VLD: NV12 1080p\n  VC1_D2010: (no output formats)\n  \
-             00000000-0000-0000-0000-000000000001: NV12 1080p\ngpu error: 0x80004005\n"
-        );
-        let steps = [step_name(1, 0), step_name(2, 15), step_name(3, 0)];
-        let steps = steps.map(Option::unwrap);
-        assert_eq!(
-            steps,
-            [
-                "before device creation",
-                "before profile loop (15 profiles)",
-                "before COM release"
-            ]
-        );
-        assert_eq!(step_name(4, 0), None);
     }
 
     #[test]

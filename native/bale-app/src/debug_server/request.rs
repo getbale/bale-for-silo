@@ -98,6 +98,12 @@ impl Query {
         }
     }
 
+    /// In the order they came.
+    pub fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
+        let pairs = self.values.iter();
+        pairs.map(|(key, value)| (key.as_str(), value.as_str()))
+    }
+
     pub fn get(&self, key: &str) -> Option<&str> {
         let found = self.values.iter().find(|(known, _)| known == key);
         found.map(|(_, value)| value.as_str())
@@ -149,7 +155,7 @@ pub fn time(text: &str) -> Option<f64> {
 }
 
 /// `%XX` as the UTF-8 it stands for. What isn't one stays as it is.
-fn unescaped(text: &str) -> String {
+pub fn unescaped(text: &str) -> String {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();
     while let [first, after @ ..] = rest {

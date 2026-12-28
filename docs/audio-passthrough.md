@@ -34,8 +34,8 @@ current TV or receiver, HDMI audio settings and passthrough setting? Run it on a
 
 ### What it does
 
-bale_gpu does the work (`native/bale-gpu/src/audio_probe.rs`, export `bale_gpu_audio_probe`); the C# side
-(`Services/DebugAudioProbe.cs`) calls it from a thread-pool thread and adds the spatial sound configuration.
+bale_gpu does the work (`native/bale-gpu/src/audio_probe.rs`, export `bale_gpu_audio_probe`); the debug server
+(`native/bale-app/src/debug_server/audio_probe.rs`) calls it from a thread of its own and adds the spatial sound configuration.
 
 1. Gets an `IAudioClient` the UWP way: `MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)`, then
    `ActivateAudioInterfaceAsync` with `IID_IAudioClient`. Microsoft lists a render endpoint with `IAudioClient` as an

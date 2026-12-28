@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[cfg(feature = "debug-probes")]
-use crate::frames::{DeliverySnapshot, Environment, FrameProcessor, FrameRecord};
+use crate::frames::{DeliverySnapshot, FrameProcessor, FrameRecord};
 use crate::meters::{SpeedMeter, SpeedResult};
 
 pub const NONE: i64 = i64::MIN;
@@ -83,11 +83,8 @@ fn write<T>(out: *mut T, value: Option<T>) -> u8 {
 
 #[cfg(feature = "debug-probes")]
 #[unsafe(no_mangle)]
-pub extern "C" fn bale_core_frames_create(
-    capacity: u32,
-    collect_ahead: u8,
-) -> *mut Mutex<FrameProcessor> {
-    create(FrameProcessor::new(capacity as usize, collect_ahead != 0))
+pub extern "C" fn bale_core_frames_create(collect_ahead: u8) -> *mut Mutex<FrameProcessor> {
+    create(FrameProcessor::new(1, collect_ahead != 0))
 }
 
 /// # Safety
@@ -98,39 +95,6 @@ pub unsafe extern "C" fn bale_core_frames_destroy(handle: *mut Mutex<FrameProces
     // SAFETY: the caller passes a handle from the matching create call and releases it exactly once (# Safety above);
     // destroy() ignores null.
     unsafe { destroy(handle) }
-}
-
-/// # Safety
-/// A live handle; `snapshot` points to one readable `Environment`.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_frames_add_snapshot(
-    handle: *mut Mutex<FrameProcessor>,
-    snapshot: *const Environment,
-) {
-    // SAFETY: the caller passes `snapshot` null or pointing to a readable value for the length of this call (# Safety);
-    // as_ref() turns null into None.
-    let Some(&snapshot) = (unsafe { snapshot.as_ref() }) else {
-        return;
-    };
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, (), |p| p.add_snapshot(snapshot)) }
-}
-
-/// # Safety
-/// A live handle; `out` writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_frames_snapshot_for(
-    handle: *mut Mutex<FrameProcessor>,
-    now_ms: f64,
-    out: *mut Environment,
-) {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    let snapshot = unsafe { with(handle, None, |p| Some(p.snapshot_for(now_ms))) };
-    write(out, snapshot);
 }
 
 /// Processes `count` records in order.
@@ -171,33 +135,6 @@ pub unsafe extern "C" fn bale_core_frames_read(
     write(out, unsafe {
         with(handle, None, |p| p.read(position, now_ms))
     })
-}
-
-/// # Safety
-/// A live handle; `output`/`output_len` writable; release the buffer with `bale_core_free`.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_frames_describe(
-    handle: *mut Mutex<FrameProcessor>,
-    output: *mut *mut u8,
-    output_len: *mut usize,
-) {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    let text = unsafe { with(handle, String::new(), |p| p.describe_trace()) };
-    // SAFETY: the caller guarantees `output` and `output_len` are writable when non-null (# Safety); give() checks both
-    // for null.
-    unsafe { give(text, output, output_len) }
-}
-
-/// # Safety
-/// A live handle.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_core_frames_reset_trace(handle: *mut Mutex<FrameProcessor>) {
-    // SAFETY: `handle` is null or a live handle from the matching create call, per this function's # Safety contract;
-    // with() turns null into the fallback and locks the handle's Mutex.
-    unsafe { with(handle, (), FrameProcessor::reset_trace) }
 }
 
 // ---- Connection speed meter ----

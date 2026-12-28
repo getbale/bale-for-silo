@@ -24,7 +24,7 @@ internal sealed partial class DebugServer
         if (target is not (null or "bgra" or "fp16" or "rgb10")) return ("400 Bad Request", PresentUsage);
         var hdr = query.GetValueOrDefault("hdr");
         if (hdr is not (null or "on" or "off")) return ("400 Bad Request", PresentUsage);
-        if (Interlocked.CompareExchange(ref _playtestBusy, 1, 0) != 0)
+        if (!DebugProbeGate.TryBegin())
             return ("409 Conflict", "a playtest is already running\n");
         var host = new DebugEnginePresent();
         try
@@ -48,7 +48,7 @@ internal sealed partial class DebugServer
         finally
         {
             if (host.IsOpen) await OnUiTaskAsync(host.CloseAsync);
-            Interlocked.Exchange(ref _playtestBusy, 0);
+            DebugProbeGate.End();
         }
     }
 }

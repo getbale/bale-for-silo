@@ -87,47 +87,25 @@ const ROUTES: &[&str] = &[
 /// What the host answers so far, by path.
 const HOSTS: &[&str] = &[
     "/asstest",
-    "/audio-out-test",
-    "/audio-probe",
-    "/audio-tap",
-    "/av1-claim",
-    "/av1-decoder",
-    "/caps",
-    "/display-match",
     "/dts-probe",
-    "/engine-events",
-    "/engine-target",
     "/ffmpeg",
-    "/ffmpeg-tune",
-    "/frame-log",
     "/frame-trace",
     "/gc",
-    "/gpu-timing",
-    "/hdr",
     "/language-names",
     "/layout",
-    "/mem",
-    "/mem-pressure",
     "/memprobe",
-    "/output-depth",
     "/playtest",
     "/playtest-engine",
     "/playtest-ffmpeg",
     "/playtest-present",
-    "/rav1g-tune",
     "/reentry",
     "/rust",
     "/rust-home",
-    "/stats",
     "/stats-rows",
-    "/suboverlay",
     "/subtest",
-    "/threads",
-    "/tonemap-bench",
     "/tonemap-churn",
     "/tonemap-debug",
     "/tonemap-size",
-    "/ui-delay",
     "/webview-test",
 ];
 
@@ -217,8 +195,8 @@ mod tests {
 
     #[test]
     fn the_host_has_only_what_is_not_answered_here() {
-        assert!(is_hosts("/caps"));
-        assert!(!is_hosts("/where") && !is_hosts("/caps/x") && !is_hosts("/nothing"));
+        assert!(is_hosts("/playtest"));
+        assert!(!is_hosts("/where") && !is_hosts("/playtest/x") && !is_hosts("/nothing"));
     }
 
     #[test]

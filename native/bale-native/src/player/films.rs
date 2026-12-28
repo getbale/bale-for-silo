@@ -22,6 +22,8 @@ use windows::UI::Composition::ContainerVisual;
 
 use super::visit::{Happened, Visit};
 use super::{happen, with};
+#[cfg(feature = "debug-probes")]
+use crate::abi::debug_server::media::decoder_log;
 use crate::app_log;
 use crate::film::notice::{self, News, Picked};
 use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Pointer, Screen};
@@ -65,7 +67,7 @@ struct Mounted {
     has_player: bool,
     /// It has a picture and a size.
     is_open: bool,
-    /// The page knows the format of its pictures.
+    /// The memory of its pictures counts.
     #[cfg(feature = "debug-probes")]
     is_counted: bool,
     #[cfg(feature = "debug-probes")]
@@ -296,8 +298,9 @@ impl Visit {
         self.films.shown.set(Some(number));
         #[cfg(feature = "debug-probes")]
         if self.films.decided(number).is_some_and(|film| film.is_rav1g) {
-            self.host.ask(&Ask::Rav1gComes);
+            decoder_log().rav1g_comes();
         }
+        film::ffmpeg_log::begin();
         self.host.ask(&Ask::ShowPicture { film: number });
         let is_left = self
             .films
@@ -485,14 +488,6 @@ impl Hears {
                 self.note_wait(film, at, false);
                 return None;
             }
-            #[cfg(feature = "debug-probes")]
-            News::Observes(observer) => {
-                let observer = observer.into_raw() as usize as u64;
-                with(self.visit, |visit| {
-                    visit.host.ask(&Ask::ObserveFrames { film, observer });
-                });
-                return None;
-            }
         })
     }
 
@@ -601,25 +596,25 @@ mod debug {
             tuning.unwrap_or_default()
         }
 
-        /// The page counts the memory of the pictures from the first one on.
+        /// The memory of the pictures counts from the first one on.
         pub(super) fn note_picture(&self, film: u64) {
             let is_new = self.films.with(film, |mounted| {
                 mounted.is_open && !std::mem::replace(&mut mounted.is_counted, true)
             });
-            if let Some(decided) = self.films.decided(film).filter(|_| is_new == Some(true)) {
-                let format = decided.format;
-                self.host.ask(&Ask::PictureThere { film, format });
+            if is_new == Some(true)
+                && let Some(decided) = self.films.decided(film)
+                && let Some(film) = film::film(film)
+            {
+                film.has_picture(decided.format);
             }
         }
 
         pub(super) fn log_end(&self, end: &End, held_device: bool) {
             if let Some(smooth) = &end.smooth {
                 let (begins, ends) = smoothness_summary(smooth);
-                self.host.ask(&Ask::Smoothness {
-                    begins: &begins,
-                    ends: &ends,
-                    frame_rate: end.frame_rate,
-                });
+                let counts = decoder_log().counts();
+                let line = counts.smoothness_line(&begins, &ends, end.frame_rate);
+                self.host.write(&line);
             }
             let device = if held_device {
                 "released"

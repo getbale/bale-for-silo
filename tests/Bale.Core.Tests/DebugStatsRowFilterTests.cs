@@ -1,21 +1,16 @@
-using Bale.Core.Api.Models;
-using Bale.Core.Playback;
 using Bale.Xbox.Services;
 
 namespace Bale.Core.Tests;
 
 public class DebugStatsRowFilterTests
 {
-    private static readonly (string Label, string Value)[] Rows =
-    [
-        ("Read-ahead", "on"), ("Stream reads", "65536 B"), ("Dropped (engine)", "0"), ("CPU", "1.2 cores"),
-    ];
+    private static readonly string[] Rows = ["Read-ahead", "Stream reads", "Dropped (engine)", "CPU"];
 
     [Fact]
     public void AllRowsStartVisibleAndListKeepsSnapshotOrder()
     {
         var filter = new DebugStatsRowFilter();
-        Assert.All(Rows.Where(row => row.Label != "Dropped (engine)"), row => Assert.False(filter.IsHidden(row.Label)));
+        Assert.All(Rows.Where(row => row != "Dropped (engine)"), row => Assert.False(filter.IsHidden(row)));
         Assert.False(filter.IsHidden("dropped (engine)"));
         Assert.False(filter.IsHidden("Future row"));
         Assert.Equal("Read-ahead: on\nStream reads: on\nDropped (engine): on\nCPU: on\n", filter.DescribeLabels(Rows));
@@ -54,7 +49,7 @@ public class DebugStatsRowFilterTests
         var filter = new DebugStatsRowFilter();
         Assert.Equal(["Future (decoder)"], Apply(filter, "hide", "Future (decoder),cpu,future (DECODER)"));
         Assert.True(filter.IsHidden("future (decoder)"));
-        Assert.Equal("Future (decoder): off\n", filter.DescribeLabels([("Future (decoder)", "available")]));
+        Assert.Equal("Future (decoder): off\n", filter.DescribeLabels(["Future (decoder)"]));
         Assert.False(new DebugStatsRowFilter().IsHidden("Future (decoder)"));
     }
 
@@ -101,7 +96,7 @@ public class DebugStatsRowFilterTests
         Assert.Empty(Apply(filter, "list", null));
         Assert.Equal(before, filter.DescribeLabels(Rows));
         Assert.Empty(Apply(filter, "reset", null));
-        Assert.All(Rows.Where(row => row.Label != "Dropped (engine)"), row => Assert.False(filter.IsHidden(row.Label)));
+        Assert.All(Rows.Where(row => row != "Dropped (engine)"), row => Assert.False(filter.IsHidden(row)));
         Assert.False(filter.IsHidden("Dropped (engine)"));
         Assert.False(filter.IsHidden("Future row"));
         Assert.False(filter.IsHidden("Unlisted row"));
@@ -130,59 +125,51 @@ public class DebugStatsRowFilterTests
         var filter = new DebugStatsRowFilter();
         Apply(filter, "only", "CPU");
         var before = filter.DescribeLabels(Rows);
-        Assert.False(filter.TryApply(action, labels, Rows.Select(row => row.Label), out var unknown));
+        Assert.False(filter.TryApply(action, labels, Rows, out var unknown));
         Assert.Empty(unknown);
         Assert.Equal(before, filter.DescribeLabels(Rows));
         Assert.True(filter.IsHidden("Future row"));
     }
 
+    /// <summary>Rust hides by these (native/bale-app/src/debug_server/stats.rs): what is hidden, or what alone is shown.</summary>
     [Fact]
-    public void StatsAlwaysIncludeAllValuesAndMarkOnlyHiddenRowsWithoutMutatingTheSnapshot()
+    public void RustIsToldTheWholeSelection()
     {
         var filter = new DebugStatsRowFilter();
-        var before = Rows.ToArray();
-        Apply(filter, "hide", "Stream reads,Dropped (engine)");
-        Assert.Equal("Read-ahead: on\nStream reads: 65536 B [hidden]\nDropped (engine): 0 [hidden]\nCPU: 1.2 cores\n",
-            filter.DescribeStats(Rows));
-        Assert.Equal("Read-ahead: on\nStream reads: off\nDropped (engine): off\nCPU: on\n", filter.DescribeLabels(Rows));
-        Assert.Equal(before, Rows);
-        Assert.Equal("CPU: first\\r\\nsecond [hidden]\n", HiddenCpuStats());
+        AssertTold(false, []);
+        Apply(filter, "hide", "CPU,Future row");
+        AssertTold(false, ["CPU", "Future row"]);
+        Apply(filter, "only", "Read-ahead");
+        AssertTold(true, ["Read-ahead"]);
+        Apply(filter, "reset", null);
+        AssertTold(false, []);
 
-        static string HiddenCpuStats()
+        void AssertTold(bool only, string[] labels)
         {
-            var hidden = new DebugStatsRowFilter();
-            Apply(hidden, "hide", "CPU");
-            return hidden.DescribeStats([("CPU", "first\r\nsecond")]);
+            Assert.Equal(only, filter.IsOnly);
+            Assert.Equal(labels.Order(), filter.Labels.Order());
         }
     }
 
     [Fact]
-    public void PlayerFiltersOnlyTheRenderedCopyAndKeepsTheOfficialColumnSplit()
+    public void EveryRowThatOnlySomeFilmsHaveIsKnown()
     {
-        var source = Read("xbox-src/PlayerPage.Debug.cs");
-        Assert.StartsWith("#if DEBUG_SERVER", source);
-        Assert.Contains("return _figures.Rows;", source);
-        // The columns are the drawing's (native/bale-app/src/player_face/tests/drawing.rs).
-        XboxSource.InOrder(XboxSource.Method(source, "private void FillPane()"),
-            "_figures.Rows.Where(row => !DebugServer.StatsRowFilter.IsHidden(row.Label)).ToArray()", "_player?.DebugFillPane(rows);");
-        Assert.Equal(1, source.Split("StatsRowFilter.IsHidden").Length - 1);
-        // `where` has every row, hidden in the pane or not (native/bale-native/src/player/debug.rs).
-        Assert.Contains("_player?.DebugCompleteRows(_figures.Rows) is < 0", source);
+        foreach (var label in new[] { "Stage GPU", "Tone-map peak", "Late frames", "Video media type (mss)" })
+            Assert.Contains(label, DebugStatsRowFilter.KnownLabels);
     }
 
     [Fact]
-    public void EndpointsAreDebugOnlyUseTheMediaSafeDispatcherAndRerenderVisibleStatsImmediately()
+    public void EndpointsAreDebugOnlyUseTheMediaSafeDispatcherAndTellRustBeforeTheyAnswer()
     {
         var endpoint = Read("DebugServer.Stats.cs.txt");
         Assert.StartsWith("#if DEBUG_SERVER", endpoint);
         foreach (var required in new[] { "static DebugStatsRowFilter StatsRowFilter { get; } = new()", "OnFfmpegUiAsync(action)",
-            "StatsRowFilter.DescribeStats(player.DebugStatsRows)", "player?.RefreshDebugStatsRows()", "\"409 Conflict\"",
-            "no active player page\\n", "ex.HResult", "Unknown labels: " })
+            "if (action != \"list\") HideRows(StatsRowFilter);", "no active player page\\n", "ex.HResult", "Unknown labels: ",
+            "bale_debug_server_hide_rows(filter.IsOnly ? 1u : 0u," })
             Assert.Contains(required, endpoint);
         Assert.DoesNotContain("ex.Message", endpoint);
         Assert.DoesNotContain("ex.ToString()", endpoint);
         var routes = Read("DebugServer.cs.txt");
-        Assert.Contains("case (\"GET\", \"/stats\")", routes);
         Assert.Contains("case (\"GET\", \"/stats-rows\")", routes);
         Assert.Contains("case (\"POST\", \"/stats-rows\")", routes);
         Assert.Contains("/stats-rows", DebugRoutes.KeysOnce);
@@ -190,7 +177,7 @@ public class DebugStatsRowFilterTests
 
     private static IReadOnlyList<string> Apply(DebugStatsRowFilter filter, string action, string? labels)
     {
-        Assert.True(filter.TryApply(action, labels, Rows.Select(row => row.Label), out var unknown));
+        Assert.True(filter.TryApply(action, labels, Rows, out var unknown));
         return unknown;
     }
 

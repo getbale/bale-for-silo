@@ -24,10 +24,6 @@ internal sealed partial class FilmPicture : IDisposable
     private readonly HdmiDisplayInformation? _hdmi;
     private (uint Width, uint Height) _size;
     private bool _isGone;
-#if DEBUG_SERVER
-    private readonly DebugGpuMemory.PlayerSwapChain _memory = new();
-    private uint? _format;
-#endif
 
     internal FilmPicture(ulong film, Border host)
     {
@@ -57,15 +53,6 @@ internal sealed partial class FilmPicture : IDisposable
         finally { Marshal.Release(place); }
     }
 
-#if DEBUG_SERVER
-    /// <summary>The film has its picture, in surfaces of bale_gpu's format <paramref name="format"/>.</summary>
-    internal void DebugCount(uint format)
-    {
-        _format = format;
-        _memory.Set(_size.Width, _size.Height, format);
-    }
-#endif
-
     private void Layout()
     {
         var bounds = Window.Current.Bounds;
@@ -79,9 +66,6 @@ internal sealed partial class FilmPicture : IDisposable
         _place.Size = new((float)bounds.Width, (float)bounds.Height);
         _size = (width, height);
         PlayerHost.ResizeFilm(Film, width, height);
-#if DEBUG_SERVER
-        if (_format is { } format) _memory.Set(width, height, format);
-#endif
     }
 
     private void OnWindowSizeChanged(object sender, WindowSizeChangedEventArgs e) => Layout();
@@ -102,9 +86,6 @@ internal sealed partial class FilmPicture : IDisposable
         Window.Current.SizeChanged -= OnWindowSizeChanged;
         _display.DpiChanged -= OnDisplayChanged;
         if (_hdmi is not null) _hdmi.DisplayModesChanged -= OnHdmiModesChanged;
-#if DEBUG_SERVER
-        _memory.Dispose();
-#endif
         if (ReferenceEquals(_host.Child, _view)) _host.Child = null;
         // The swap chain is freed now rather than with this object, which waits for the garbage collector.
         _place.Children.RemoveAll();

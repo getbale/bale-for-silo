@@ -16,6 +16,9 @@ debug-probes = [
     "dep:windows-collections",
     "windows/Gaming_Input",
     "windows/UI_Input_Preview_Injection",
+    # And tells which threads are busy.
+    "windows/Wdk_System_Threading",
+    "windows/Win32_System_Diagnostics_ToolHelp",
 ]
 
 # bale_native.dll on the Xbox, libbale_native.so for the .NET tests (without the UI, which is Windows code); and a library of
@@ -42,16 +45,19 @@ windows-numerics = "0.3.1"
 version = "0.62.2"
 features = [
     "ApplicationModel",
+    "Devices_Enumeration",
     "Foundation",
     "Foundation_Collections",
     "Graphics_Display",
     "Graphics_Display_Core",
     "Media",
+    "Media_Audio",
     "Media_ClosedCaptioning",
     "Media_Core",
     "Media_Devices",
     "Media_MediaProperties",
     "Media_Playback",
+    "Media_Render",
     "Networking",
     "Networking_Connectivity",
     "Security_ExchangeActiveSyncProvisioning",
@@ -73,6 +79,10 @@ features = [
     "Win32_System_WinRT",
     "Win32_System_WinRT_Composition",
 ]
+
+# Windows has it anyway, and without what only the debug server's builds have.
+[target.'cfg(not(windows))'.dev-dependencies]
+bale-app = { path = "../bale-app", features = ["debug-probes"] }
 
 [dev-dependencies]
 ui = { package = "bale-ui", path = "../bale-ui" }

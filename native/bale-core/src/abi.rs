@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 
 /// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched library.
 /// Adding a function name to [`dispatch`] is not an ABI change.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 /// The result buffer holds the function's JSON result.
 pub const CALL_OK: i32 = 0;
@@ -155,12 +155,6 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         // Test hook. The bit pattern, because serde_json writes a non-finite double as null.
         "dotnet.parse_float" => with_json(name, input, |v: String| {
             crate::dotnet::parse_float(&v).map(f64::to_bits)
-        }),
-        "av1_decoder.parse_log" => with_json(name, input, |line: String| {
-            crate::av1_decoder::parse_log(&line)
-        }),
-        "av1_decoder.describe" => with_json(name, input, |a: crate::av1_decoder::DescribeArgs| {
-            crate::av1_decoder::describe(&a)
         }),
         // Test hook: the HLS reader's child-URI rule against PlaybackMediaUrl.IsAllowedChild.
         "hls.resolve_child" => with_json(name, input, |c: Child| {

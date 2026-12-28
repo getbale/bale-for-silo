@@ -4,6 +4,7 @@
 use super::Around;
 use super::answer::Answer;
 use super::request::{Query, Request, time, whole};
+use super::suboverlay::{Drawn, Subtitles};
 use crate::player_flow::debug::{Command, NO_PIPELINE};
 use crate::player_flow::playback_control::Control;
 
@@ -27,6 +28,8 @@ pub enum Reads {
     StartBudget,
     SeekWatchdog,
     Buffering,
+    /// What the subtitles' layer counts.
+    Subtitles,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +45,10 @@ pub trait Playing {
     fn read_player(&self, what: Reads) -> Result<Said, Answer>;
     /// Its answer comes when the command is done, which may take a while. None: there is no player.
     fn order_player(&self, command: Command) -> Result<Option<Answer>, Answer>;
+    /// The statistics' rows, read anew: a label and a value each. None: there is no player.
+    fn player_rows(&self) -> Result<Option<Vec<(String, String)>>, Answer>;
+    /// Draws these over the film, or none. None: there is no player.
+    fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer>;
 }
 
 impl Said {
@@ -62,7 +69,7 @@ impl Said {
     }
 }
 
-fn read(around: &impl Around, what: Reads) -> Result<Option<String>, Answer> {
+pub fn read(around: &impl Around, what: Reads) -> Result<Option<String>, Answer> {
     around.read_player(what).map(Said::or_empty)
 }
 

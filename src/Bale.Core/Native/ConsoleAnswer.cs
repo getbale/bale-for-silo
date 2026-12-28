@@ -25,22 +25,7 @@ public static class ConsoleAnswer
         return stream.ToArray();
     }
 
-    public static JsonTypeInfo<bool> YesOrNo => BaleCoreJson.Default.Boolean;
-
-    public static JsonTypeInfo<ConsoleRav1g> Rav1g => BaleCoreJson.Default.ConsoleRav1g;
-
     public static JsonTypeInfo<string> Text => BaleCoreJson.Default.String;
-
-    public static JsonTypeInfo<DisplayHdr> DisplayHdr => BaleCoreJson.Default.DisplayHdr;
 
     public static JsonTypeInfo<DisplayVersionMatch> DisplayMatch => BaleCoreJson.Default.DisplayVersionMatch;
 }
-
-/// <summary>rav1g.dll in the app's package.</summary>
-/// <param name="IsUsable">False too while it is looked at.</param>
-/// <param name="Detail">Fixed words for the log and the debug stats.</param>
-public sealed record ConsoleRav1g(bool IsPresent, bool IsUsable, string Detail);
-
-/// <summary>What the connected display takes of HDR.</summary>
-/// <param name="Evidence">"exact" when its modes could be read, else "unknown".</param>
-public sealed record DisplayHdr(HdrCapabilities Hdr, string Evidence);

@@ -17,9 +17,9 @@ public sealed class DebugSourceGuardTests
     {
         var files = Directory.GetFiles(Root, "*.cs", SearchOption.AllDirectories)
             .Select(file => Path.GetRelativePath(Root, file).Replace('\\', '/')).Order().ToArray();
-        // The project's glob found the files (78 now, and fewer as the debug server's commands move to Rust); a broken glob must
+        // The project's glob found the files (64 now, and fewer as the debug server's commands move to Rust); a broken glob must
         // not pass silently.
-        Assert.True(files.Length >= 70, $"only {files.Length} Debug source files found");
+        Assert.True(files.Length >= 35, $"only {files.Length} Debug source files found");
         Assert.Contains("Bale.Xbox/Services/DebugServer.cs", files);
         Assert.Contains("Bale.Xbox/PlayerPage.Debug.cs", files);
         foreach (var file in files.Where(file => !Exceptions.ContainsKey(file)))

@@ -78,8 +78,8 @@ type Probe = unsafe extern "C" fn(Option<Trace>, *mut c_void, *mut Probed) -> i3
 type Release = unsafe extern "C" fn(*mut Probed);
 
 /// Asks the video hardware on a device of its own, which is gone afterwards.
-pub fn decoders(trace: Option<&dyn Fn(u32, u32)>) -> Report {
-    match probe(trace) {
+pub fn decoders() -> Report {
+    match probe() {
         Ok(report) => report,
         Err(code) => Report {
             error: Some(code),
@@ -88,7 +88,7 @@ pub fn decoders(trace: Option<&dyn Fn(u32, u32)>) -> Report {
     }
 }
 
-fn probe(mut trace: Option<&dyn Fn(u32, u32)>) -> Result<Report, i32> {
+fn probe() -> Result<Report, i32> {
     let library = library(c"bale_gpu_decode_probe_abi_version", 1).map_err(code_of)?;
     let probe = export(library, c"bale_gpu_decode_probe").ok_or(NO_FUNCTION)?;
     let release = export(library, c"bale_gpu_decode_probe_release").ok_or(NO_FUNCTION)?;
@@ -113,9 +113,8 @@ fn probe(mut trace: Option<&dyn Fn(u32, u32)>) -> Result<Report, i32> {
         errors_length: 0,
         errors: null_mut(),
     };
-    let hears: Option<Trace> = trace.is_some().then_some(on_step);
-    // SAFETY: `found` is writable and `trace` lives through the call, which is the only time `on_step` runs.
-    let code = unsafe { probe(hears, (&raw mut trace).cast(), &mut found) };
+    // SAFETY: `found` is writable, and nobody is told how far it is.
+    let code = unsafe { probe(None, null_mut(), &mut found) };
     // SAFETY: the library's own lists, which last until they are released.
     let (profiles, errors) = unsafe {
         (
@@ -162,16 +161,6 @@ fn profile_error(probed: &ProbedError) -> ProfileError {
         index: probed.index,
         id: (probed.has_id != 0).then(|| guid_text(probed.id)),
         code: probed.code,
-    }
-}
-
-/// `context` points to an `Option<&dyn Fn(u32, u32)>`, as [`probe`] gives it.
-unsafe extern "C" fn on_step(stage: u32, value: u32, context: *mut c_void) {
-    // SAFETY: what `probe` gave, which is still in that call.
-    let trace = unsafe { *context.cast::<Option<&dyn Fn(u32, u32)>>() };
-    if let Some(trace) = trace {
-        // A panic must not get into the library.
-        _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| trace(stage, value)));
     }
 }
 

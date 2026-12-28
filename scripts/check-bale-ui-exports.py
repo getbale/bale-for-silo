@@ -60,22 +60,20 @@ REQUIRED = frozenset("""
 DEBUG_ONLY = frozenset("""
     bale_app_log_lines
     bale_debug_server_answer
+    bale_debug_server_frame_trace
+    bale_debug_server_hide_rows
     bale_debug_server_measure
     bale_debug_server_note
     bale_debug_server_note_back
+    bale_debug_server_probe
+    bale_debug_server_rows
     bale_debug_server_start
-    bale_film_clock
-    bale_film_figures
     bale_film_file_length
     bale_film_read_bytes
     bale_player_debug_do
-    bale_player_debug_pane
     bale_player_debug_probed
-    bale_player_debug_read_subtitles
     bale_player_debug_refused
-    bale_player_debug_rows
     bale_player_debug_settings
-    bale_player_debug_subtitles
     bale_ui_open
     bale_ui_shell_memory
 """.split())

@@ -178,9 +178,6 @@ public class DebugPlaytestScriptTests
     }
 
     [Theory]
-    [InlineData("video")]
-    [InlineData("gpu")]
-    [InlineData("audio")]
     [InlineData("display")]
     [InlineData("platform")]
     [InlineData("device")]
@@ -788,36 +785,28 @@ public class DebugPlaytestScriptTests
     }
 
     [Theory]
-    [InlineData("1", null, "Cpu", 1)]
-    [InlineData("512", null, "Cpu", 512)]
-    [InlineData("4096", null, "Cpu", 4096)]
-    [InlineData("gpu", "1", "Gpu", 1)]
-    [InlineData("gpu", "512", "Gpu", 512)]
-    [InlineData("gpu", "4096", "Gpu", 4096)]
-    [InlineData("release", null, "Release", 0)]
-    public async Task MemoryPressurePostsExactlyARequestTheAppParses(string first, string? second, string kind, int mib)
+    [InlineData("1", null, "cpu=1")]
+    [InlineData("512", null, "cpu=512")]
+    [InlineData("4096", null, "cpu=4096")]
+    [InlineData("gpu", "1", "gpu=1")]
+    [InlineData("gpu", "512", "gpu=512")]
+    [InlineData("gpu", "4096", "gpu=4096")]
+    [InlineData("release", null, "action=release")]
+    public async Task MemoryPressurePostsExactlyARequestTheAppParses(string first, string? second, string sent)
     {
         if (!OperatingSystem.IsLinux()) return;
         var result = await RunAsync(second is null ? ["mem", "pressure", first] : ["mem", "pressure", first, second]);
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("-X\nPOST\n-G\nhttp://debug.invalid:8790/mem-pressure\n", result.Arguments);
         // Allocation touches every page on the console; release also destroys the GPU device.
-        Assert.Contains(kind == "Release" ? "--max-time\n30\n" : "--max-time\n120\n", result.Arguments);
-        // Parity: what the script sends is one query the app accepts, with the same meaning.
+        Assert.Contains(first == "release" ? "--max-time\n30\n" : "--max-time\n120\n", result.Arguments);
+        // The app reads the same requests (native/bale-app/src/debug_server/memory_pressure/plan.rs).
         var lines = result.Arguments.Split('\n');
-        var query = new Dictionary<string, string>();
-        for (var i = 0; i + 1 < lines.Length; i++)
-        {
-            if (lines[i] != "--data-urlencode") continue;
-            var pair = lines[i + 1].Split('=', 2);
-            query.Add(pair[0], pair[1]);
-        }
-        Assert.True(Bale.Xbox.Services.DebugMemoryPressureRequest.TryParse(query, out var request));
-        Assert.Equal(new Bale.Xbox.Services.DebugMemoryPressureRequest(Enum.Parse<Bale.Xbox.Services.DebugMemoryPressureKind>(kind), mib), request);
+        Assert.Equal(sent, Assert.Single(lines.Zip(lines.Skip(1)), pair => pair.First == "--data-urlencode").Second);
     }
 
     [Fact]
-    public async Task InvalidMemoryPressureArgumentsNeverReachCurlAndTheAppRefusesTheSameSizes()
+    public async Task InvalidMemoryPressureArgumentsNeverReachCurl()
     {
         if (!OperatingSystem.IsLinux()) return;
         foreach (var size in new[] { "0", "00", "0512", "4097", "9999", "10000", "-1", "+1", "1.5", "512MiB", "" })
@@ -828,8 +817,6 @@ public class DebugPlaytestScriptTests
                 Assert.Equal(2, result.ExitCode);
                 Assert.Empty(result.Arguments);
             }
-            foreach (var key in new[] { "cpu", "gpu" })
-                Assert.False(Bale.Xbox.Services.DebugMemoryPressureRequest.TryParse(new Dictionary<string, string> { [key] = size }, out _));
         }
         foreach (var args in new[]
         {
