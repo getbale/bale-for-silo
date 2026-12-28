@@ -30,7 +30,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Bale.Core/Bale.Core.csproj" AdditionalProperties="BaleDebugServer=true" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugFileProbe.cs" Link="DebugFileProbe.cs" />
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/DebugScreenText.cs" Link="DebugScreenText.cs" />

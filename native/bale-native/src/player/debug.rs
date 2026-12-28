@@ -14,8 +14,10 @@ use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
 use bale_app::player_flow::described::Comes;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number};
-use bale_app::player_host::debug_file::{self, FileFacts};
+use bale_app::player_host::debug_file;
+use bale_core::api::Stop;
 use bale_core::catalog::title::Title;
+use bale_core::film_reader::FilmReader;
 use bale_core::player_subtitles::Moment;
 
 use super::controls::FaceWork;
@@ -23,6 +25,7 @@ use super::visit::Visit;
 use super::{on_screen, visit};
 use crate::abi::{E_HANDLE, debug_server};
 use crate::film;
+use crate::film::file_probe;
 
 /// `ERROR_INVALID_STATE`: no film plays that a subtitle could be drawn over.
 const NO_FILM: i32 = 0x8007_139F_u32.cast_signed();
@@ -296,23 +299,50 @@ impl Visit {
         self.subtitles.describe_captions(film.as_deref())
     }
 
-    /// What the page read of the debug server's file, or why it can't be played.
-    pub fn probed(self: &Rc<Self>, number: Number, facts: Result<FileFacts, String>) {
-        let answer = match facts.map(|facts| self.probed_file(&facts)) {
-            Ok(Some(file)) => Answer::Probed(Ok(Box::new(file))),
-            Ok(None) => Answer::Failed(Trouble::impossible("No debug file plays.")),
-            Err(reason) => Answer::Probed(Err(reason)),
-        };
-        self.answer(number, answer);
+    /// What the debug server's file is, or why it can't be played: FFmpeg looks into it, through the reader that then plays it.
+    pub fn look_into_file(&self, number: Number, film: u64) {
+        let reader = film::film(film).and_then(|film| film.reader());
+        let address = self.file_address().map(str::to_owned);
+        self.away(number, move |stop| {
+            let no_file = || Trouble::impossible("No debug file plays.");
+            let file = reader.as_ref().and_then(|reader| reader.file());
+            let file = file.ok_or_else(no_file)?;
+            let facts = file_probe::look(file_probe::packaged(), &FileBytes { file, stop });
+            let probed = facts.map(|facts| {
+                Some(ProbedFile {
+                    title: debug_file::title(Some(&facts))?,
+                    plan: debug_file::plan(address.as_deref()?, Some(&facts)),
+                    words: facts.words(),
+                })
+            });
+            Ok(Some(Answer::Probed(match probed {
+                Ok(probed) => Ok(Box::new(probed.ok_or_else(no_file)?)),
+                Err(why) => Err(why),
+            })))
+        });
     }
 
-    fn probed_file(&self, facts: &FileFacts) -> Option<ProbedFile> {
+    fn file_address(&self) -> Option<&str> {
         let file = self.request.debug_file.as_ref()?;
-        let address = file.plan.stream.as_ref()?.url.as_deref()?;
-        Some(ProbedFile {
-            title: debug_file::title(Some(facts))?,
-            plan: debug_file::plan(address, Some(facts)),
-            words: facts.words(),
-        })
+        file.plan.stream.as_ref()?.url.as_deref()
+    }
+}
+
+/// The file as its reader has it, until the question is over.
+struct FileBytes<'a> {
+    file: &'a FilmReader,
+    stop: &'a Stop,
+}
+
+impl file_probe::Bytes for FileBytes<'_> {
+    fn length(&self) -> u64 {
+        self.file.length()
+    }
+
+    fn read(&self, position: u64, buffer: &mut [u8]) -> Option<usize> {
+        if self.stop.is_stopped() {
+            return None;
+        }
+        self.file.read(position, buffer).ok()
     }
 }

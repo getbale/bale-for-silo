@@ -34,11 +34,6 @@ impl PlayerHost for Player {
             Ask::EnableHdr => hdmi::ask(self, number, Wish::Hdr),
             Ask::MatchDisplay(wish) => hdmi::ask(self, number, Wish::Match(*wish)),
             Ask::RestoreDisplay => hdmi::ask(self, number, Wish::Restore),
-            // It reads the file with what only the app in C# has.
-            #[cfg(feature = "debug-probes")]
-            Ask::ProbeFile { .. } => {
-                self.reply(number, bale_app::player_host::Answer::Failed(E_NOTIMPL));
-            }
 
             // At once
             Ask::OpenLayer => return self.open_controls() as i32,
@@ -80,9 +75,6 @@ impl PlayerHost for Player {
         DONE
     }
 }
-
-#[cfg(feature = "debug-probes")]
-const E_NOTIMPL: i32 = 0x8000_4001_u32.cast_signed();
 
 fn with_window(work: impl FnOnce(&Window)) {
     if let Some(window) = window() {

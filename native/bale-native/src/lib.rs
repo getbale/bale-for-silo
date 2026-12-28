@@ -190,6 +190,8 @@
 //! `bale_film_clock`, `bale_player_debug_pane`, `_rows`, `_subtitles` and `_read_subtitles`. The host has `bale_debug_server_rows`,
 //! `_hide_rows` and `_frame_trace` for the two commands that are still its own, and `bale_debug_server_start` takes a function that
 //! reads what .NET's garbage collector did. `bale_core_frames_add_snapshot`, `_snapshot_for`, `_describe` and `_reset_trace` are gone.
+//! ABI 128: the player finds out itself what a file is that plays without a server (`film/file_probe.rs`): `bale_film_read_bytes`,
+//! `bale_film_file_length`, `bale_player_debug_probed` and `_refused` are gone.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 

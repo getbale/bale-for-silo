@@ -5,13 +5,12 @@ use std::sync::Arc;
 use bale_core::catalog::title::Title;
 use bale_core::playback_plan::{PlaybackPlan, PlaybackSource, StreamInfo, Timeline};
 use bale_core::playback_stats::labels::trimmed_number;
-use serde::Deserialize;
 use serde_json::json;
 
 use crate::player_flow::debug::DEBUG_FILE;
 
-/// What the page read of the file, in FFmpeg's names. Never its address, its name or a title in it.
-#[derive(Clone, Debug, Deserialize)]
+/// What FFmpeg found the file to be, in its names. Never its address, its name or a title in it.
+#[derive(Clone, Debug)]
 pub struct FileFacts {
     pub container: String,
     pub codec: Option<String>,
@@ -149,18 +148,31 @@ mod tests {
 
     const ADDRESS: &str = "https://example.invalid/clip?key=private";
 
-    /// The facts as the page's own test sends them.
-    fn sent() -> FileFacts {
-        let samples = include_str!("../../tests/data/player.json");
-        let samples: serde_json::Value = serde_json::from_str(samples).unwrap();
-        serde_json::from_value(samples["file_facts"].clone()).unwrap()
+    fn hdr_film() -> FileFacts {
+        let text = |text: &str| Some(text.to_owned());
+        FileFacts {
+            container: "matroska".to_owned(),
+            codec: text("hevc"),
+            width: 3840,
+            height: 2160,
+            bit_depth: 10,
+            pixel_format: text("yuv420p10le"),
+            profile: text("Main 10"),
+            color_transfer: text("smpte2084"),
+            color_primaries: text("bt2020"),
+            color_space: text("bt2020nc"),
+            color_range: None,
+            audio_codec: text("aac"),
+            frame_rate: Some(23.976),
+            duration_seconds: Some(90.0),
+        }
     }
 
     fn facts(codec: &str, transfer: &str) -> FileFacts {
         FileFacts {
             codec: Some(codec.to_owned()),
             color_transfer: Some(transfer.to_owned()),
-            ..sent()
+            ..hdr_film()
         }
     }
 
@@ -219,7 +231,7 @@ mod tests {
             }
         }
         assert!(
-            sent()
+            hdr_film()
                 .words()
                 .contains("fps=23.976 depth=10 transfer=smpte2084 ")
         );

@@ -32,6 +32,7 @@ macro_rules! functions {
         impl $name {
             /// Every function with what it takes and answers, for the comparison with bale_gpu.dll's own.
             #[cfg(test)]
+            #[allow(dead_code, reason = "FFmpeg's sources aren't here to compare with")]
             pub(crate) const SIGNATURES: &[(&str, &[&str], &str)] =
                 &[$((stringify!($function), &[$(stringify!($argument)),*], stringify!($($answer)?)),)*];
 

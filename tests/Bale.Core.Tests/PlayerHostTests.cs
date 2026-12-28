@@ -66,9 +66,6 @@ public sealed class PlayerHostTests
             Assert.Contains($"case \"{question}\": Answer(number, what, ", host);
         InOrder(Method(host, "private async void Answer("), "try { json = PlayerAnswer.Is(await answer); }", "catch (Exception ex)",
             "json = PlayerAnswer.Failed(ex.HResult);", "_player?.Answer(number, json);");
-        InOrder(Method(Read("PlayerPage.Debug.cs"), "private async Task ProbeFileAsync("), "_player?.DebugProbed(number, ",
-            "catch (DebugPlayUrlException ex) { _player?.DebugRefused(number, ex.Message); }",
-            "catch (Exception ex) { _player?.Answer(number, PlayerAnswer.Failed(ex.HResult)); }");
     }
 
     // ---- What the page says

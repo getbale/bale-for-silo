@@ -68,11 +68,7 @@ DEBUG_ONLY = frozenset("""
     bale_debug_server_probe
     bale_debug_server_rows
     bale_debug_server_start
-    bale_film_file_length
-    bale_film_read_bytes
     bale_player_debug_do
-    bale_player_debug_probed
-    bale_player_debug_refused
     bale_player_debug_settings
     bale_ui_open
     bale_ui_shell_memory

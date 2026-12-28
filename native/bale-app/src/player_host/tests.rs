@@ -22,7 +22,6 @@ fn what_the_player_asks_is_as_the_page_reads_it() {
             height: None,
         }),
         Ask::RestoreDisplay,
-        Ask::ProbeFile { film: 7 },
         Ask::OpenLayer,
         Ask::CloseLayer,
         Ask::ShowPicture { film: 7 },

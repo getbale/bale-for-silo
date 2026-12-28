@@ -13,7 +13,6 @@ public sealed partial class PlayerPage
     {
         switch (what)
         {
-            case "probe_file": _ = ProbeFileAsync(number, Film(ask)); break;
             case "debug_settings": _player!.DebugSet(DebugPlayerSettings.Read()); break;
         }
         return Done;
@@ -38,25 +37,6 @@ public sealed partial class PlayerPage
         if (step is not { } delta) return false;
         _player?.DebugDo(PlayerDebugAction.ScrollPane, delta);
         return true;
-    }
-
-    // ---- A file without a server
-
-    /// <summary>Looks into the file through the film's own reader, before the film opens on it.</summary>
-    private async Task ProbeFileAsync(ulong number, ulong film)
-    {
-        try
-        {
-            var probe = await Task.Run(() =>
-            {
-                using var bytes = DebugFilm.OpenFile(film);
-                return DebugFileProbeReader.Read(bytes, CancellationToken.None);
-            });
-            _player?.DebugProbed(number, probe.Facts());
-        }
-        catch (DebugPlayUrlException ex) { _player?.DebugRefused(number, ex.Message); }
-        // The player logs it.
-        catch (Exception ex) { _player?.Answer(number, PlayerAnswer.Failed(ex.HResult)); }
     }
 }
 #endif

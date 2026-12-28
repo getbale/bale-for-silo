@@ -88,7 +88,7 @@ impl Visit {
             Question::PrepareStart(head_start) => self.prepare_start(number, head_start),
             Question::Claims(request) => self.read_claims(number, request),
             #[cfg(feature = "debug-probes")]
-            Question::Probe(film) => self.ask_page(number, &Ask::ProbeFile { film }),
+            Question::Probe(film) => self.look_into_file(number, film),
             #[cfg(not(feature = "debug-probes"))]
             Question::Probe(_) => self.answer_later(number, Answer::Failed(no_debug_server())),
             Question::Start(question) => self.start(number, question),

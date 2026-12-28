@@ -24,11 +24,6 @@ pub enum Ask<'a> {
     MatchDisplay(DisplayWish),
     /// It goes back to what it was before the player switched it.
     RestoreDisplay,
-    /// What the debug server's file is, whose reader is open.
-    #[cfg(any(test, feature = "debug-probes"))]
-    ProbeFile {
-        film: u64,
-    },
 
     // ---- At once, with what it returns
     /// Makes the element for the controls and opens their layer in it (`bale_player_open_layer`): a [`Layer`].

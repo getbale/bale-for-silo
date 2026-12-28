@@ -1,7 +1,6 @@
 //! The debug server's way into the player that is open. Only in test builds (`debug-probes`).
 
 use bale_app::player_host::debug::HostSettings;
-use bale_app::player_host::debug_file::FileFacts;
 use serde::de::DeserializeOwned;
 
 use super::super::{E_HANDLE, E_INVALIDARG, OK, S_FALSE, text};
@@ -53,41 +52,4 @@ pub unsafe extern "C" fn bale_player_debug_settings(
         return E_INVALIDARG;
     };
     with(player, |visit| visit.attempts.hear_settings(settings)).map_or(E_HANDLE, |()| OK)
-}
-
-/// The answer to `Ask::ProbeFile`: what the file is ([`FileFacts`]).
-///
-/// # Safety
-/// `json` points to `length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_player_debug_probed(
-    player: u64,
-    number: u64,
-    json: *const u8,
-    length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(facts) = (unsafe { parsed::<FileFacts>(json, length) }) else {
-        return E_INVALIDARG;
-    };
-    with(player, |visit| visit.probed(number, Ok(facts))).map_or(E_HANDLE, |()| OK)
-}
-
-/// The same when the file can't be played, with the reason.
-///
-/// # Safety
-/// `reason` points to `length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_player_debug_refused(
-    player: u64,
-    number: u64,
-    reason: *const u8,
-    length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let Some(reason) = (unsafe { text(reason, length) }) else {
-        return E_INVALIDARG;
-    };
-    let told = with(player, |visit| visit.probed(number, Err(reason.to_owned())));
-    told.map_or(E_HANDLE, |()| OK)
 }
