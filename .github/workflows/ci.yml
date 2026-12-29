@@ -105,15 +105,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-          cache: true
-          cache-dependency-path: '**/packages.lock.json'
-      # Rust port of Bale.Core's logic (docs/rust-port.md). Bale.Core copies libbale_native.so into the
-      # test output, so it is built before them. Small, so no cache. Both configurations are linted and
-      # tested: production, and debug-probes (debug-server DLLs; the .NET tests run debug-server code, so they load it).
-      - name: Check, test and build Rust core logic
+      # Both configurations are linted and tested: production, and debug-probes (the debug server's).
+      - name: Check and test bale-core
         working-directory: native/bale-core
         run: |
           rustup component add rustfmt clippy
@@ -122,17 +115,6 @@ jobs:
           cargo clippy --all-targets --locked --features debug-probes -- -D warnings
           cargo test --release --locked
           cargo test --release --locked --features debug-probes
-          cd ../bale-native
-          cargo build --release --locked --features debug-probes
-      # A failure keeps its record: the trx names each failed test with its message and stack (artifact below).
-      - run: dotnet test tests/Bale.Core.Tests --configuration Release --logger "trx;LogFileName=bale-core-tests.trx" --results-directory test-results
-      - name: Upload test results after a failure
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: bale-core-test-results
-          path: test-results/
-          if-no-files-found: ignore
       - name: Check and test bale-cli
         working-directory: native/bale-cli
         run: |

@@ -15,7 +15,6 @@ node_modules/
 # Secrets, logs and what the scripts leave behind
 .env
 *.log
-test-results/
 xbox-*.png
 
 # Editors, agents and systems
