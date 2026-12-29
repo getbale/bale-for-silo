@@ -8,9 +8,12 @@ mod calls;
 mod code;
 mod focus;
 mod password;
+#[cfg(any(test, feature = "debug-probes"))]
 mod sample;
 mod show;
 mod texts;
+#[cfg(not(any(test, feature = "debug-probes")))]
+mod viewer_build;
 
 use std::sync::Arc;
 
@@ -29,7 +32,10 @@ use crate::host::{Attach, Request, SignInDevice, Told};
 use crate::page::{self, Page, Tickets};
 use crate::text_fields::TextFields;
 
+#[cfg(any(test, feature = "debug-probes"))]
 pub use self::sample::Sample;
+#[cfg(not(any(test, feature = "debug-probes")))]
+pub use self::viewer_build::Sample;
 pub use crate::profile_editor_page::Draw;
 
 pub type Event = page::Event<signin_content::Event, Call>;

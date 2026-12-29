@@ -425,10 +425,12 @@ impl ProfilesPage {
         match action {
             Action::Manage => self.manage(false),
             Action::Done => self.finish_managing(),
+            #[cfg(any(test, feature = "debug-probes"))]
             Action::ChangeAccount if self.start.is_sample => {
                 self.fail("Profile preview; signed-in server unchanged.".to_owned());
             }
             Action::ChangeAccount => self.ask(Request::ChangeAccount),
+            #[cfg(any(test, feature = "debug-probes"))]
             Action::SignOut if self.start.is_sample => {
                 self.fail("Profile preview; signed-in session unchanged.".to_owned());
             }
@@ -439,6 +441,7 @@ impl ProfilesPage {
     /// The profile is to be opened, and its PIN was right if it has one. Whether Bale does that when it starts is asked
     /// once, the first time (ui-pages.md B.2 item 10).
     fn chosen(&mut self, member: Member, proof: Option<Text>) {
+        #[cfg(any(test, feature = "debug-probes"))]
         if self.start.is_sample {
             let name = member.name();
             self.fail(format!(

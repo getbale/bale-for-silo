@@ -81,6 +81,7 @@ fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
             }
             Start::Person(start) => Box::new(PersonPage::new(start)),
             Start::Search => Box::new(SearchPage::default()),
+        #[cfg(feature = "debug-probes")]
             Start::SearchSample(sample) => Box::new(SearchPage::sample(sample)),
             Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
             Start::Landing(feed) => Box::new(LandingPage::new(feed)),

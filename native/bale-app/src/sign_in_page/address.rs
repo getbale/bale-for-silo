@@ -9,7 +9,6 @@ use bale_core::server_probe::{Contract, Outcome, SetupArguments};
 
 use super::calls::{Answer, PROBE, Task};
 use super::focus::At;
-use super::sample::SAMPLE_NAME;
 use super::texts::{LIST_UNREADABLE, NEEDS_SETUP, SERVER_REFUSED, probe_failure};
 use super::{Screen, SignInPage, Step};
 use crate::host::{NewServer, ReadyServer, Request};
@@ -54,12 +53,12 @@ struct Found {
 }
 
 /// A server that is about to be used.
-struct Chosen {
-    address: String,
+pub(super) struct Chosen {
+    pub address: String,
     /// None: it is saved already.
-    new: Option<NewServer>,
+    pub new: Option<NewServer>,
     /// The control that focus goes back to; None: the page itself asked.
-    opener: Option<At>,
+    pub opener: Option<At>,
 }
 
 impl AddressForm {
@@ -193,8 +192,9 @@ impl SignInPage {
             ticket: self.tickets.issue(),
         });
         self.address.last_contract = None;
+        #[cfg(any(test, feature = "debug-probes"))]
         if self.is_sample() {
-            self.found(Some(SAMPLE_NAME.to_owned()));
+            self.found(Some(super::sample::SAMPLE_NAME.to_owned()));
             return;
         }
         self.show();
@@ -284,7 +284,7 @@ impl SignInPage {
         }
     }
 
-    fn ask_for_consent(&mut self, server: Chosen) {
+    pub(super) fn ask_for_consent(&mut self, server: Chosen) {
         self.fields.close_keyboard(&mut self.steps);
         self.show();
         let host = saved_servers::authority(&server.address).unwrap_or_default();
@@ -312,15 +312,6 @@ impl SignInPage {
         } else {
             self.sign_in_to(server, false);
         }
-    }
-
-    /// The sample's question, as after Connect.
-    pub(super) fn ask_about(&mut self, address: &str) {
-        self.ask_for_consent(Chosen {
-            address: address.to_owned(),
-            new: Some(NewServer::default()),
-            opener: None,
-        });
     }
 
     pub(super) fn consented(&mut self) {

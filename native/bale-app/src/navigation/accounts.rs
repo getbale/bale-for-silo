@@ -42,7 +42,7 @@ impl Navigation {
             }
             // What is open stays open until the new server has answered and, for HTTP, the viewer has agreed.
             Request::AddServer => {
-                let sample = is_sample.then_some(Sample::Address);
+                let sample = is_sample.then(Sample::of_address).flatten();
                 self.open_sign_in(host, Opens::Address, sample);
             }
             Request::LeaveApp => self.leave_unsigned_page(host),
@@ -119,7 +119,7 @@ impl Navigation {
             let is_choice = matches!(self.target(id), Some(Target::ChangeAccount { .. }));
             match account {
                 Some(account) if is_choice => self.open_account(host, id, account, true),
-                _ => self.open_sign_in(host, Opens::Address, Some(Sample::Code)),
+                _ => self.open_sign_in(host, Opens::Address, Sample::of_code()),
             }
             return;
         }
