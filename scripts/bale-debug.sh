@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drives and inspects Bale on the console through its development debug server (Services/DebugServer.cs).
+# Drives and inspects Bale on the console through its development debug server (native/bale-app/src/debug_server).
 # Requires XBOX_HOST to be set to the console host.
 #
 #   scripts/bale-debug.sh log                   follow the live log (Ctrl+C to stop)
@@ -24,7 +24,7 @@
 #   scripts/bale-debug.sh stats                 all current player rows as Label: value, including overlay-hidden rows marked [hidden]
 #   scripts/bale-debug.sh packet-source [files|on|off]   from the next attempt: files (default) = HuitzilAV's demuxers read MKV and MP4 (H.264, HEVC);
 #                                               on = those, and HLS through the optional huitzil_packet_source.dll (no build packages it); off = FFmpeg's demuxers read everything
-#   scripts/bale-debug.sh frame-trace [reset]   last 300 software-video late deliveries: stream waits, GC pauses, delivery gaps or other; reset clears trace/totals
+#   scripts/bale-debug.sh frame-trace [reset]   last 300 software-video late deliveries: stream waits, delivery gaps or other; reset clears trace/totals
 #   scripts/bale-debug.sh threads [seconds]     per-thread CPU over 1–30 s (default 10), in cores, grouped by thread name or start module; plus whole process
 #   scripts/bale-debug.sh ui-delay [seconds]    how long the UI thread keeps a call waiting over 1–30 s (default 10), one call every 10 ms: what a page's response loses to work beside it
 #   scripts/bale-debug.sh stats-rows [list|hide <labels>|show <labels>|only <labels>|reset]
@@ -37,8 +37,6 @@
 #   scripts/bale-debug.sh wait text "Clear filters"  wait for visible text (case-insensitive)
 #   scripts/bale-debug.sh wait focus Play       wait for a focused description containing Play
 #   scripts/bale-debug.sh wait --timeout 12000 loaded  default 8000 ms; 0–15000; timeout prints where and fails
-#   scripts/bale-debug.sh ffmpeg <mode>         next real-player attempt: policy (default)|direct|off; memory only, HLS unchanged
-#                                               direct: every direct mount demuxes with FFmpeg, video still system (hardware) decoded
 #   scripts/bale-debug.sh delivery [hls|hls-h264|progressive|auto]   next playback attempts: force HLS (hls-h264: without the HEVC claims, so transcodes come as H.264 TS) or the progressive remux, or restore auto (default); memory only until reset/restart; no args = status
 #   scripts/bale-debug.sh ffmpeg-tune [decoder=auto|system|software|default] [tonemap=off|bt2390|hable|default] [colorinfo=on|off|default] [readahead=on|off|default] [readsize=N|default] [prefetch=N|default] [buffer=ms|default] [ahead=N|default] [delay=N|default] [prio=N|default] [maxres=0|1|default] [dpb=N|default] [hdr=on|off|default] [fastseek=on|off|default] [openat=window|exact|seek|off|default] [pool=stream|ffmpeg|default] [white=nits|default] [grain=dav1d|d3d11|off|on|default] [threads=N|default] [swfallback=on|off|default] [d3d12probe=on|off|default] [switchinplace=on|off|default] [pcmtype=on|off|default] [dolbytype=1|2|3|off|default] [truehd=on|off|default] [flac=on|off|default] [swr=on|off|default] [opus=on|off|default] [vorbis=on|off|default] [dvdsub=on|off|default] [dvbsub=on|off|default] [codecpar=on|off|default] [dolbysys=on|off|auto|default] [dolbylevel=off|on|default] [demux=play|shadow|packets|off|default] [dolbyreopen=on|off|default] [startstack=0..64|default] [alac=on|off|default] [mp2=on|off|default] [pcm=on|off|default]
 #                                               openat=: where a direct play opens (wrapper bale.146): window = a keyframe 5 s before to 3 s after its start, exact = the start itself, seek = only once the engine seeks there, off = at 0 and an exact seek; default = release (window for a resume, exact otherwise)
@@ -69,20 +67,17 @@
 #                                               system/passthrough video only: maxres 0–1, dpb 0–16 (0=unset); both default unset, opt-in pending wrapper release/repin
 #                                               software-video release defaults: ahead=16, buffer=1000 ms, delay unset; above 1080p (width >1920 or height >1080) ahead=8, buffer=500 ms, delay=6
 #                                               key i / where show applied settings and demand block waits (count/max/total ms)
-#   scripts/bale-debug.sh asstest [ms out.png]   libass in bale_gpu.dll: version, DirectWrite font lookups/fallback, render timings; with ms, saves the probe script frame as PNG
-#   scripts/bale-debug.sh rust                   Rust loader + GPU film grain: hardware/self-tests, 1080p correctness, 1080p/4K GPU and CPU timings (120 s timeout)
-#   scripts/bale-debug.sh mem [gc|peaks-reset]   GC/app/Xbox memory (App memory level, held pressure, memory events) + GPU ledger; gc collects, peaks-reset resets ledger peaks
-#     Memory split: app total = counted video + live Rust heaps (core/gpu; rav1g n/a) + GC committed + approximate decoded artwork + other; missing counters stay in other (DEBUG_SERVER only).
+#   scripts/bale-debug.sh mem [peaks-reset]   the app's memory (App memory level, held pressure, memory events) + GPU ledger; peaks-reset resets ledger peaks
+#     Memory split: app total = counted video + live Rust heaps (core/gpu; rav1g n/a) + approximate decoded artwork + other; missing counters stay in other.
 #   scripts/bale-debug.sh mem pressure [<MiB>|gpu <MiB>|release]   hold more memory until released (MiB 1-4096, adds up): native 64 MiB blocks,
 #                                               committed and touched, or gpu = D3D11 textures on a Bale-owned device (the first gpu request is >= 128 MiB:
 #                                               its two timing textures); refused past AppMemoryUsageLimit - 200 MiB; release frees it all; no args = what is
 #                                               held; memory only (docs/ui-memory.md, "Memory pressure")
 #   scripts/bale-debug.sh speed [check|test]     connection speed test state; check = read + due quick test; test = Test speed (accurate, manual)
 #   scripts/bale-debug.sh buffering [stall [ms]]   buffering-quality state; stall = inject a network stall (default 8000 ms; >= 6000 lowers on Auto)
-#   scripts/bale-debug.sh rust-home [close|stats] the Rust Home page (native/bale-ui) over the page shown; close goes back; stats: its JSON, app memory, handles
 #   scripts/bale-debug.sh rust-landing [stats]        Home, a library's Recommended and For You (drawn by native/bale-ui): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-detail [stats]  every title's Detail is a page of native/bale-app, drawn by native/bale-ui (the only Detail page): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (a page of native/bale-app, its field without a XAML text box; no switch): the open page's JSON, app memory, handles
+#   scripts/bale-debug.sh rust-search [stats]  the top bar's Search (a page of native/bale-app; no switch): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-calendar [stats]  the Calendar drawn by native/bale-ui (no switch; month picker drawn over the shell, filter menu is the shared menu): the open page's JSON, app memory, handles
 #   scripts/bale-debug.sh rust-pages [stats|fail-on|fail-off]  fail-on: every Search, person, grid, landing, Who's watching, Choose a picture, New/Edit profile, sign-in, Settings, Accounts, Change account, Customize Home, Requests, Request detail, Calendar and Detail open fails, so the page shows "This page couldn't open" with Retry (ST-6) until fail-off
 #   scripts/bale-debug.sh rust-shell [stats|fail-on|fail-off|offline-on|offline-off]  the shell's top bar and its menus drawn by native/bale-ui (the only bar): the bar's size, tabs, menus, keys and drawing; fail-on/off force the bar-down path; offline-on/off show the offline pill
@@ -101,22 +96,17 @@
 #                                                   screenshot's pixels per epx (screenshot width / screen.width: 4 for
 #                                                   4K output, 2 for 1080p): read it from the picture, don't assume it
 #   scripts/bale-debug.sh rust-grid [stats] History, Watchlist, Favorites, Explore all, Collections, Library Browse drawn by native/bale-ui (no switch): the open page's JSON, app memory, handles
-#   scripts/bale-debug.sh gc                     GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
-#   scripts/bale-debug.sh gc latency <batch|interactive|sustained|default>  change latency app-wide now; default restores the saved pre-playback mode; playback acquires sustained automatically
 #   scripts/bale-debug.sh frame-log [on|off]    next playback attempt: one bale.log line per video sample record (frame: t= pts= dur= pos= lead= kind= flags=) and per engine
 #                                               playback event (frame-event: t= kind= pos=); t = QueryPerformanceCounter ms, pts/dur/pos = 100 ns ticks, lead = ms; join with the
 #                                               fork's 'Bale rav1g stage' lines on pts; default off, memory only; no args = status (docs/player-plan.md)
 #   scripts/bale-debug.sh start-budget [seconds=1..120|default] [hang=none|open|ready]  start budget per mount (45 s default) for new mounts; hang applies to the next mount only: open = its open never finishes, ready = MediaOpened never seen; memory only; no args = status + the current mount's budget
 #   scripts/bale-debug.sh seek-watchdog [seconds=1..120|default] [hang=none|once]  seek watchdog per local seek (15 s default) for new seeks; hang=once: the next local seek is watched but never reaches the source (first time: same-plan remount at the target; armed again after it: failure replan); memory only; no args = status + the watched seek
 #   scripts/bale-debug.sh media-fault [outage=0..600] [hang=0..600] [empty-tail=0..20]  outage: every Rust media request (range opens and blocks, HLS playlists and segments, progressive open) and open body read fails as a network error for that many seconds (0 ends it); hang: they get no answer instead for that many seconds, each failing after 30 s; empty-tail: the next HLS mount answers that many of a complete playlist's last segments itself with no media, as Silo does past a transcode's real end (0 disarms); memory only; no args = status + the Rust streams' recovery counters
-#   scripts/bale-debug.sh language-names   the languages, scripts and regions .NET names otherwise on the console than Bale's own table
 #   scripts/bale-debug.sh storage   what is stored on this device: each setting's name (or its pattern) with type and length, known or unknown to the app; vault entries per resource; files. Never a value
 #   scripts/bale-debug.sh engine-target [auto|bgra|rgb10|fp16]   next engine attempt's swap-chain format (MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT): auto (default, follows output-depth policy) | force bgra | rgb10 | fp16; wins over output-depth; memory only; no args = status
-#   scripts/bale-debug.sh layout               says that nothing is left of the layout comparison: it went with XAML's pages
 #   scripts/bale-debug.sh overlays             card overlays as Silo's settings say: source (profile|server-default|built-in), preset,
 #                                               the document, computed badge sizes for poster and wide cards, the focused card's badges per position
 #   scripts/bale-debug.sh artwork-loads [clear]       native picture-cache measurements for recent page loads
-#   scripts/bale-debug.sh reentry              says that nothing is left of the Home re-entry experiments (docs/ui-memory.md)
 #   scripts/bale-debug.sh output-depth [display|source]   next engine mount's output: display (default, as in release) caps SDR P010 at HDMI depth (AV1 too since 11-26), keeps HDR passthrough at rgb10; source always gives P010 rgb10; NV12/unknown stay bgra; memory only; no args = status
 #   scripts/bale-debug.sh av1-decoder [dav1d|rav1g]   next playback attempt's software AV1 decoder: rav1g (default, as in release since 11-26) = GPU decode on the fork's provider (bale_av1_decoder=1, 250 ms BufferTime, dav1d remount once at <=1080p on failure), only with a usable rav1g.dll | dav1d = CPU buffers/grain on D3D11, capped at 1080p; memory only; no args = status (+ whether rav1g.dll is packaged and usable)
 #   scripts/bale-debug.sh rav1g-tune [inflight=1-8|default] [perf=on|frames|off|default] [parse=1|2|default] [outtex=0-64|default] [images=0-16|default] [display=on|off|default] [flush=on|off|default]   rav1g provider knobs (fork bale.87: flush=off drains only after a seek; fork bale.52: feeder units in flight, rav1g CPU/GPU ms in the delivery line, frames in parse; bale.56: player-side texture cap, 0 = none); rav1g route only; memory only; no args = status
@@ -125,7 +115,6 @@
 #                                               from the first play command until restart, so the server forces no transcode; no args = status
 #   scripts/bale-debug.sh display-match [on|off|status]  match content HDMI resolution/refresh on the next playback; default off, memory only (restart resets); no args = status
 #   scripts/bale-debug.sh hdr pretend|off|status  next attempt: pretend HDR10, skip HDMI switching for console SDR tone mapping; default off, memory only
-#   scripts/bale-debug.sh webview-test [open-video|open-blank|close|status]  input-idle comparison: small WebView2 popup looping a muted sample or a blank page; no args = status
 #   scripts/bale-debug.sh seek <seconds> [pause]  shared absolute-source seek (native/FFmpeg/HLS, reanchors outside the mounted window); optional pause
 #   scripts/bale-debug.sh play                  resume the active native/FFmpeg/HLS player, including after seek <seconds> pause
 #   scripts/bale-debug.sh pause                 pause the active player; play/pause/toggle print source/player positions and resulting state
@@ -138,8 +127,6 @@
 #   scripts/bale-debug.sh audio-probe           audio passthrough probe: exclusive-mode IsFormatSupported for each IEC 61937 bitstream
 #                                               (AC-3, E-AC-3, DTS, DTS-HD, TrueHD/MAT) and PCM format, the shared mix format and spatial audio;
 #                                               never initializes the endpoint, so it is safe during playback (docs/audio-passthrough.md)
-#   scripts/bale-debug.sh dts-probe <core-url|-> [clip-url...]  one-off DTS check: Media Foundation DTS decoder MFTs and a raw
-#                                               DTS core decode in bale_gpu, then each clip through the system MediaPlayer (muted, ~3 s)
 #   scripts/bale-debug.sh audio-tap {pre|post} <seconds> <out-prefix>  debug audio tap: arms the point for 1-30 s, waits until the
 #                                               capture ends (full) or seconds + 5 s pass, then saves <out-prefix>.wav (float32
 #                                               WAVE_FORMAT_EXTENSIBLE, the stream's channel mask) and <out-prefix>.json (event log:
@@ -148,36 +135,14 @@
 #                                               the audio renderer (needs audio-tap effect on before the playback starts)
 #   scripts/bale-debug.sh audio-tap [status]    both points' state and the POST effect
 #   scripts/bale-debug.sh audio-tap effect {on|off}  insert the POST effect in every following engine open (memory only)
-#   scripts/bale-debug.sh audio-out-test [seconds] [freq] [channels=2|6|8] [uisounds=off]  bale_gpu's exclusive-mode output (offload
+#   scripts/bale-debug.sh audio-out-test [seconds] [freq] [channels=2|6|8]  bale_gpu's exclusive-mode output (offload
 #                                               fallbacks): a tone (default 440 Hz, 20-20000) on front L/R in PCM 24-in-32 at 48 kHz, 8 channels
 #                                               by default (the console's 7.1), for 1-30 s (default 5), synced to a wall-clock video position;
 #                                               reports create/Initialize HRESULTs and the path, period/buffer, clock drift, underruns, sync
 #                                               corrections and the final status. Takes the endpoint: refused (409) during playback
-#   scripts/bale-debug.sh audio-out-test variants [uisounds=off]  Initialize variants: offload first (exclusive within GetBufferSizeLimits,
+#   scripts/bale-debug.sh audio-out-test variants  Initialize variants: offload first (exclusive within GetBufferSizeLimits,
 #                                               shared), then flags/timing, properties, formats, AC-3/E-AC-3; a fresh client per row, released
-#                                               without Start (nothing plays), 150 ms between rows; 409 during playback. uisounds=off: XAML UI
-#                                               sounds off for the run (restored), as they may hold a shared stream on the endpoint
-#   scripts/bale-debug.sh playtest <url> [seconds]  muted public http(s) stream probe (1–10 s, default 3)
-#   timeout 300 scripts/bale-debug.sh playtest suite [seconds]  Chromium samples, one at a time
-#                                               (the whole suite needs more than the usual timeout 20)
-#   scripts/bale-debug.sh playtest-present <url|@file> [seconds] [target=bgra|fp16|rgb10] [hdr=on|off]  debug IMFMediaEngine rendering mode (windowless swap chain) on a full-screen panel (1–60 s, default 10); hdr=on switches HDMI to HDR10 first
-#   scripts/bale-debug.sh playtest-engine <url|@file|suite> [seconds] [cs|rust|rust-ffmpeg] [target=bgra|fp16|rgb10]  debug IMFMediaEngine frame-server probe (1–60 s, default 3; rust = bale_gpu.dll port; rust-ffmpeg = FFmpeg software source)
-#                                               target= (rust only, after seconds and mode; default bgra) sets the engine output format and texture; fp16/rgb10 read a centred crop back
-#                                               about once a second and print HDR statistics with an hdr-range=preserved|clipped/sdr verdict (phase 0 of GPU tone mapping)
-#   scripts/bale-debug.sh playtest-ffmpeg <url|@file|suite> [seconds] [mode] [threads=N] [10bit=on|off] [rate=R] [ahead=N] [delay=N] [prio=N] [maxres=0|1|default] [dpb=N|default] [hdr=on|off|default] [grain=dav1d|d3d11|off|on|default]
-#                                               hdr=on|off forces the wrapper's HdrSupport Enabled/Disabled (default omitted = Automatic: HDR colour info only if HDMI is already BT.2020)
-#                                               software mode uses CPU buffers and GPU grain on D3D11; grain=on/dav1d: dav1d; off exports only (wrapper 2.1.0-bale.10+)
-#                                               debug FFmpeg probe (1–60 s, default 3; auto|software|system, default auto)
-#                                               tuning after seconds/mode, any order: threads 0–16 (0=CPU count), rate 0.5–2.0 (default 1)
-#                                               software video only: ahead 0–64 (0=off), delay 0–64 (0=dav1d default)
-#                                               prio 0–2 (0=off, 1=THREAD_PRIORITY_ABOVE_NORMAL, 2=THREAD_PRIORITY_HIGHEST); software video only, default unset
-#                                               system/passthrough video only: maxres 0–1, dpb 0–16 (0=unset); default = omitted, both unset unless supplied; pending wrapper release/repin
-#                                               software mode defaults: ahead=16, GPU grain; delay unset (URI size unknown before open; use delay=6 for known above-1080p media)
-#                                               auto/system retain wrapper defaults unless overridden; reports actual settings/output and software frame delivery
-#   timeout 900 scripts/bale-debug.sh playtest-ffmpeg suite 15 software  same Chromium samples; allow 30 s create + 15 s open per clip
-#   scripts/bale-debug.sh subtest <url> [native|ffmpeg] [seconds] [sidecar-url] [idx-url]  muted subtitle probe: lists
-#                                               timed-metadata tracks and the cues each raises (text/image, timing, styling)
-#                                               BALE_SUBTEST_SHOW=<track> plays full screen with Windows drawing that track
+#                                               without Start (nothing plays), 150 ms between rows; 409 during playback
 #   scripts/bale-debug.sh suboverlay [stats|events [N]|load <url> [font-url...]|clear]  Bale's own subtitle renderer over the open player:
 #                                               load a subtitle file (.srt = SubRip, .vtt = WebVTT, else ASS/SSA; fonts are added first),
 #                                               clear it, or print its counters (default); events: the last N (1-500, default 50)
@@ -205,11 +170,8 @@
 #   scripts/bale-debug.sh fault request-detail  fail the next request-detail load once
 #   scripts/bale-debug.sh fault playback        inject a decoder failure now: the first call replans; a second call after the replan shows the error screen with Retry
 #   scripts/bale-debug.sh gpu-timing [on|off]   stage GPU time (event queries, total upper bound) for next playback; no args = status
-#   scripts/bale-debug.sh tonemap-debug [noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither,pixelstage]  bale_gpu tone-map debug switches for the next tone-map create (no args clears); gammachroma = pre-2026-11-22 math (gamma chroma, left siting, early clip); fixedpeak = config peak (1000 nits), not the stream's MaxCLL/mastering; bilinearchroma = bilinear input chroma, not Catmull-Rom; bayerdither = static 8x8 Bayer threshold for dithered NV12 output (the default before 2026-11-26), not rav1g's R2; pixelstage = the two pixel passes always, never the compute pass
-#   scripts/bale-debug.sh tonemap-size [W H]   display-sized tone-map output (fork bale.38 + bale_gpu area downscale, aspect kept) for the next tone-map open; no args clears
 #   scripts/bale-debug.sh memprobe cpu|d3d11|d3d12|mixed [step=100] [max=3400] [cpu=1000]
 #                                               idle-only memory limit probe; MiB, step/max 1-4096, step<=max; GPU max>=128 (includes timing pair); cpu 0-4096, mixed only
-#   scripts/bale-debug.sh tonemap-churn [N] [control]  bale_gpu-only tone map create/apply/destroy on fresh devices, N times (default 40); control skips the tone map
 #   scripts/bale-debug.sh tonemap-bench [N]   bale_gpu stage GPU time per apply (GPU timestamps, private device): the two pixel passes vs the compute pass, to NV12 and P010, at the sizes films play in; N timed applies per arm (1-240, default 60); not in the player, gpu-timing off
 # Connection previews use disposable fixtures: no network, passwords sent, vault or saved-list writes.
 #   scripts/bale-debug.sh show login            preview phone Login (no live ticket)
@@ -540,19 +502,6 @@ case "${1:-}" in
     fi
     curl --fail-with-body -sS --max-time 15 "$BASE/audio-probe"
     ;;
-  dts-probe)
-    if [[ "$#" -lt 2 ]]; then
-      echo 'usage: scripts/bale-debug.sh dts-probe <core-url|-> [clip-url...]' >&2
-      exit 2
-    fi
-    dts_core="$2"
-    shift 2
-    dts_clips=$(IFS=,; echo "$*")
-    dts_query=()
-    [[ "$dts_core" != - ]] && dts_query+=(--data-urlencode "core=$dts_core")
-    [[ -n "$dts_clips" ]] && dts_query+=(--data-urlencode "clips=$dts_clips")
-    curl --fail-with-body -sS --max-time 120 -G "$BASE/dts-probe" "${dts_query[@]}"
-    ;;
   audio-tap)
     audio_tap_usage() {
       echo 'usage: scripts/bale-debug.sh audio-tap {pre|post} <seconds 1-30> <out-prefix>' >&2
@@ -602,8 +551,8 @@ case "${1:-}" in
     ;;
   audio-out-test)
     audio_out_usage() {
-      echo 'usage: scripts/bale-debug.sh audio-out-test [seconds 1-30, default 5] [freq 20-20000 Hz, default 440] [channels=2|6|8] [uisounds=off]' >&2
-      echo '       scripts/bale-debug.sh audio-out-test variants [uisounds=off]' >&2
+      echo 'usage: scripts/bale-debug.sh audio-out-test [seconds 1-30, default 5] [freq 20-20000 Hz, default 440] [channels=2|6|8]' >&2
+      echo '       scripts/bale-debug.sh audio-out-test variants' >&2
       exit 2
     }
     shift
@@ -613,7 +562,7 @@ case "${1:-}" in
       audio_out_query+=(--data-urlencode "variants=1")
       # One activation and a 150 ms pause per row (about 12 s); a 2 s activation timeout stops the run.
       audio_out_max=60
-      audio_out_keys='uisounds'
+      [[ "$#" -eq 0 ]] || audio_out_usage
     else
       audio_out_seconds=5
       if [[ "${1-}" =~ ^[0-9]+$ ]]; then
@@ -629,26 +578,12 @@ case "${1:-}" in
       fi
       # Up to ~12 s to open the device (with the offload fallbacks) and ~3 s to close it around the tone.
       audio_out_max=$(( audio_out_seconds + 30 ))
-      audio_out_keys='channels uisounds'
+      if [[ "$#" -gt 0 ]]; then
+        [[ "$#" -eq 1 && "$1" =~ ^channels=(2|6|8)$ ]] || audio_out_usage
+        audio_out_query+=(--data-urlencode "$1")
+      fi
     fi
-    audio_out_seen=' '
-    for audio_out_arg in "$@"; do
-      audio_out_key=${audio_out_arg%%=*}
-      [[ " $audio_out_keys " == *" $audio_out_key "* && "$audio_out_seen" != *" $audio_out_key "* ]] || audio_out_usage
-      audio_out_seen+="$audio_out_key "
-      case "$audio_out_arg" in
-        channels=2|channels=6|channels=8|uisounds=off) audio_out_query+=(--data-urlencode "$audio_out_arg") ;;
-        *) audio_out_usage ;;
-      esac
-    done
-    curl --fail-with-body -sS --max-time "$audio_out_max" -G "$BASE/audio-out-test" ${audio_out_query[@]+"${audio_out_query[@]}"}
-    ;;
-  ffmpeg)
-    if [[ "$#" != 2 || ! "${2:-}" =~ ^(policy|direct|off)$ ]]; then
-      echo 'usage: scripts/bale-debug.sh ffmpeg {policy|direct|off}' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/ffmpeg" --data-urlencode "mode=$2"
+    curl --fail-with-body -sS --max-time "$audio_out_max" -G "$BASE/audio-out-test" "${audio_out_query[@]}"
     ;;
   delivery)
     if [[ "$#" -gt 2 || ! "${2-auto}" =~ ^(hls|hls-h264|progressive|auto)$ ]]; then
@@ -713,7 +648,7 @@ case "${1:-}" in
         echo 'SDR white override: white=80..400 nits for the console tone map (stage and rav1g display pass), wrapper 2.1.0-bale.77+; wins over Settings SDR Brightness; white=default returns to the setting' >&2
         echo 'colour info override: compressed system-video colour/HDR metadata, wrapper 2.1.0-bale.26+; no decoder override required; default removes the key' >&2
         echo 'tone map override: requires decoder=auto in the same tuning and wrapper 2.1.0-bale.25+; older packages reject it without changing tuning; default removes the key' >&2
-        echo 'decoder override: debug-only, next FFmpeg route only (ffmpeg direct forces it outside HLS); auto=FFmpeg d3d11va or software fallback, system=system decoder, software=FFmpeg software, default=production choice; auto keeps upstream software/decode-ahead defaults' >&2
+        echo 'decoder override: debug-only, next FFmpeg route only; auto=FFmpeg d3d11va or software fallback, system=system decoder, software=FFmpeg software, default=production choice; auto keeps upstream software/decode-ahead defaults' >&2
         echo 'software video defaults: ahead=16, buffer=1000 ms, delay unset; above 1080p (width >1920 or height >1080) ahead=8, buffer=500 ms, delay=6; prio unset (0=off, 1=above normal, 2=highest); system video defaults: maxres/dpb unset' >&2
         echo 'software AV1 uses D3D11 CPU output and GPU grain; grain=default is GPU, on/dav1d: dav1d, off: export-only' >&2
         exit 2
@@ -725,45 +660,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 "$BASE/ffmpeg-tune"
     else
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/ffmpeg-tune" "${ffmpeg_tune_args[@]}"
-    fi
-    ;;
-  asstest)
-    if [[ "$#" -eq 1 ]]; then
-      curl --fail-with-body -sS --max-time 120 "$BASE/asstest"
-    elif [[ "$#" -eq 3 && "$2" =~ ^[0-9]+$ ]]; then
-      curl --fail-with-body -sS --max-time 120 "$BASE/asstest?png=$2" | base64 -d > "$3"
-      echo "wrote $3"
-    else
-      echo 'usage: scripts/bale-debug.sh asstest [<ms> <out.png>]' >&2
-      exit 2
-    fi
-    ;;
-  rust)
-    if [[ "$#" -ne 1 ]]; then
-      echo 'usage: scripts/bale-debug.sh rust' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS --max-time 120 "$BASE/rust"
-    ;;
-  layout)
-    layout_usage='usage: scripts/bale-debug.sh layout [margin=tvos|48] [text=tvos|floor|default] | layout reset'
-    if [[ "$#" -eq 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/layout"
-    elif [[ "$#" -eq 2 && ( "$2" == reset || "$2" == reset=1 ) ]]; then
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/layout" --data-urlencode 'reset=1'
-    else
-      layout_args=()
-      declare -A layout_seen=()
-      for option in "${@:2}"; do
-        name=${option%%=*}
-        if [[ ! "$option" =~ ^(margin=(tvos|48)|text=(tvos|floor|default))$ || -n "${layout_seen[$name]+seen}" ]]; then
-          echo "$layout_usage" >&2
-          exit 2
-        fi
-        layout_seen[$name]=1
-        layout_args+=(--data-urlencode "$option")
-      done
-      curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/layout" "${layout_args[@]}"
     fi
     ;;
   overlays)
@@ -783,12 +679,9 @@ case "${1:-}" in
       exit 2
     fi
     ;;
-  reentry)
-    curl --fail-with-body -sS --max-time 5 "$BASE/reentry"
-    ;;
   mem)
-    mem_usage='usage: scripts/bale-debug.sh mem [gc|peaks-reset] | mem pressure [<MiB>|gpu <MiB>|release] (MiB 1-4096)'
-    # mem pressure sends the forms DebugMemoryPressureRequest takes: cpu or gpu = 1..4096 (no leading zero), or action=release.
+    mem_usage='usage: scripts/bale-debug.sh mem [peaks-reset] | mem pressure [<MiB>|gpu <MiB>|release] (MiB 1-4096)'
+    # mem pressure sends the forms the app takes: cpu or gpu = 1..4096 (no leading zero), or action=release.
     mem_mib='^[1-9][0-9]{0,3}$'
     if [[ "$#" -eq 2 && "$2" == pressure ]]; then
       curl --fail-with-body -sS --max-time 5 "$BASE/mem-pressure"
@@ -798,11 +691,9 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 120 -X POST -G "$BASE/mem-pressure" --data-urlencode "cpu=$3"
     elif [[ "$#" -eq 4 && "$2" == pressure && "$3" == gpu && "$4" =~ $mem_mib ]] && (( $4 <= 4096 )); then
       curl --fail-with-body -sS --max-time 120 -X POST -G "$BASE/mem-pressure" --data-urlencode "gpu=$4"
-    elif [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != gc && "$2" != peaks-reset ) ]]; then
+    elif [[ "$#" -gt 2 || ( "$#" -eq 2 && "$2" != peaks-reset ) ]]; then
       echo "$mem_usage" >&2
       exit 2
-    elif [[ "${2-}" == gc ]]; then
-      curl --fail-with-body -sS --max-time 60 "$BASE/mem?gc=1"
     elif [[ "${2-}" == peaks-reset ]]; then
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/mem" --data-urlencode 'action=peaks-reset'
     else
@@ -826,17 +717,6 @@ case "${1:-}" in
       stall) curl --fail-with-body -sS --max-time 5 -X POST "$BASE/buffering?action=stall&ms=${3-8000}" ;;
       *) echo 'usage: scripts/bale-debug.sh buffering [stall [ms]]' >&2; exit 2 ;;
     esac
-    ;;
-  rust-home)
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(close|stats)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh rust-home [close|stats]' >&2
-      exit 2
-    fi
-    if [[ "${2-}" == stats ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/rust-home"
-    else
-      curl --fail-with-body -sS --max-time 20 -X POST "$BASE/rust-home?action=${2-open}"
-    fi
     ;;
   rust-grid)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(stats)$ ) ]]; then
@@ -968,18 +848,6 @@ case "${1:-}" in
     fi
     curl --fail-with-body -sS --max-time 5 "$BASE/rust-landing"
     ;;
-  gc)
-    value="${3-}"
-    if [[ "$#" != 1 && ( "$#" != 3 || "${2-}" != latency || ! "$value" =~ ^(batch|interactive|sustained|default)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh gc [latency <batch|interactive|sustained|default>]' >&2
-      exit 2
-    fi
-    if [[ "$#" == 1 ]]; then
-      curl --fail-with-body -sS --max-time 5 "$BASE/gc"
-    else
-      curl --fail-with-body -sS --max-time 5 -X POST "$BASE/gc?latency=$value"
-    fi
-    ;;
   frame-log)
     if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^(on|off)$ ) ]]; then
       echo 'usage: scripts/bale-debug.sh frame-log [on|off]' >&2
@@ -1038,13 +906,6 @@ case "${1:-}" in
     else
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/media-fault" "${args[@]}"
     fi
-    ;;
-  language-names)
-    if [[ "$#" -gt 1 ]]; then
-      echo 'usage: scripts/bale-debug.sh language-names' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS --max-time 60 "$BASE/language-names"
     ;;
   storage)
     if [[ "$#" -gt 1 ]]; then
@@ -1132,17 +993,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 -X POST -G "$BASE/display-match" --data-urlencode "mode=$2"
     fi
     ;;
-  webview-test)
-    if [[ "$#" -gt 2 || ! "${2-status}" =~ ^(open-video|open-blank|close|status)$ ]]; then
-      echo 'usage: scripts/bale-debug.sh webview-test [open-video|open-blank|close|status]' >&2
-      exit 2
-    fi
-    if [[ "${2-status}" == status ]]; then
-      curl --fail-with-body -sS --max-time 10 "$BASE/webview-test"
-    else
-      curl --fail-with-body -sS --max-time 30 -X POST -G "$BASE/webview-test" --data-urlencode "action=$2"
-    fi
-    ;;
   hdr)
     if [[ "$#" != 2 || ! "${2:-}" =~ ^(pretend|off|status)$ ]]; then
       echo 'usage: scripts/bale-debug.sh hdr {pretend|off|status}' >&2
@@ -1170,17 +1020,6 @@ case "${1:-}" in
     if [[ "${3:-}" == pause ]]; then seek_pause=true; fi
     curl --fail-with-body -sS --max-time 45 -X POST -G "$BASE/seek" \
       --data-urlencode "seconds=$2" --data-urlencode "pause=$seek_pause"
-    ;;
-  subtest)
-    if [[ "$#" -lt 2 || "$#" -gt 6 || ! "${3:-native}" =~ ^(native|ffmpeg)$ || ! "${4:-31}" =~ ^([1-9]|[1-9][0-9]|1[01][0-9]|120)$
-          || ! "${BALE_SUBTEST_SHOW:-0}" =~ ^([0-9]|[12][0-9]|3[01])$ ]]; then
-      echo 'usage: [BALE_SUBTEST_SHOW=<track 0–31>] scripts/bale-debug.sh subtest <http(s)-url> [native|ffmpeg] [seconds 1–120, default 31] [sidecar-url] [vobsub-idx-url]' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS --max-time "$(( ${4:-31} + 60 ))" -G "$BASE/subtest" --data-urlencode "url=$2" \
-      --data-urlencode "route=${3:-native}" --data-urlencode "seconds=${4:-31}" \
-      ${5:+--data-urlencode "sidecar=$5"} ${6:+--data-urlencode "index=$6"} \
-      ${BALE_SUBTEST_SHOW:+--data-urlencode "show=$BALE_SUBTEST_SHOW"}
     ;;
   suboverlay)
     case "${2:-stats}" in
@@ -1258,131 +1097,6 @@ case "${1:-}" in
       curl --fail-with-body -sS --max-time 5 -G "$BASE/engine-events" --data-urlencode "on=$([[ "$2" == on ]] && echo 1 || echo 0)"
     fi
     ;;
-  playtest-present)
-    present_usage='usage: scripts/bale-debug.sh playtest-present <http(s)-url|@file> [seconds] [target=bgra|fp16|rgb10] [hdr=on|off] (1–60 s, default 10)'
-    present_seconds="${3:-10}"
-    if [[ "$#" -lt 2 || "$#" -gt 5 || ! "$present_seconds" =~ ^([1-9]|[1-5][0-9]|60)$ ]]; then
-      echo "$present_usage" >&2
-      exit 2
-    fi
-    present_args=()
-    declare -A present_seen=()
-    for option in "${@:4}"; do
-      name="${option%%=*}"
-      if [[ ! "$option" =~ ^(target=(bgra|fp16|rgb10)|hdr=(on|off))$ || -n "${present_seen[$name]:-}" ]]; then
-        echo "$present_usage" >&2
-        exit 2
-      fi
-      present_seen[$name]=true
-      present_args+=(--data-urlencode "$option")
-    done
-    present_data="url=$2"
-    if [[ "$2" == @* ]]; then
-      if [[ ! -r "${2#@}" ]]; then
-        echo 'URL file is not readable' >&2
-        exit 2
-      fi
-      # curl reads the file directly: the URL never reaches output or curl's argument list.
-      present_data="url@${2#@}"
-    fi
-    # 20 s engine open, 3 s handle wait, HDMI switch and restore.
-    curl --fail-with-body -sS --max-time "$((present_seconds + 45))" -G "$BASE/playtest-present" \
-      --data-urlencode "$present_data" --data-urlencode "seconds=$present_seconds" "${present_args[@]}"
-    ;;
-  playtest|playtest-ffmpeg|playtest-engine)
-    playtest_route="$1"
-    playtest_seconds="${3:-3}"
-    playtest_max_seconds=10
-    playtest_max_args=3
-    playtest_open_margin=9
-    playtest_mode_args=()
-    if [[ "$playtest_route" == playtest-engine ]]; then
-      playtest_max_seconds=60
-      playtest_max_args=5
-      # 20 s engine open budget plus teardown (rust-ffmpeg adds up to 30 s FFmpeg create).
-      playtest_open_margin=30
-      [[ "${4:-cs}" == rust-ffmpeg ]] && playtest_open_margin=60
-      playtest_mode_args=(--data-urlencode "mode=${4:-cs}")
-      # Output format of the Rust probe only; the other modes have no such option.
-      [[ "$#" -ge 5 ]] && playtest_mode_args+=(--data-urlencode "$5")
-    fi
-    if [[ "$playtest_route" == playtest-ffmpeg ]]; then
-      playtest_max_seconds=60
-      playtest_max_args=14
-      # 30 s native create + 15 s MediaOpened + 5 s response/cleanup margin.
-      playtest_open_margin=50
-      playtest_mode_args=(--data-urlencode "mode=${4:-auto}")
-    fi
-    if [[ "$#" -lt 2 || "$#" -gt "$playtest_max_args" || ! "$playtest_seconds" =~ ^([1-9]|[1-5][0-9]|60)$ ]] \
-      || (( playtest_seconds > playtest_max_seconds )) \
-      || [[ "$playtest_route" == playtest-ffmpeg && ! "${4:-auto}" =~ ^(auto|software|system)$ ]] \
-      || [[ "$playtest_route" == playtest-engine && ! "${4:-cs}" =~ ^(cs|rust|rust-ffmpeg)$ ]] \
-      || [[ "$playtest_route" == playtest-engine && "$#" -ge 5 && ( "$4" != rust || ! "$5" =~ ^target=(bgra|fp16|rgb10)$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh playtest <http(s)-url|suite> [seconds] (1–10, default 3; suite needs timeout 300)' >&2
-      echo '       scripts/bale-debug.sh playtest-engine <http(s)-url|@file|suite> [seconds] [cs|rust|rust-ffmpeg] [target=bgra|fp16|rgb10] (1–60 s, default 3; default cs; target needs seconds and rust, default bgra)' >&2
-      echo '       scripts/bale-debug.sh playtest-ffmpeg <http(s)-url|@file|suite> [seconds] [auto|software|system] [threads=N] [10bit=on|off] [rate=R] [ahead=N] [delay=N] [prio=N] [maxres=0|1|default] [dpb=N|default] [hdr=on|off|default] [grain=dav1d|d3d11|off|on|default] (1–60 s, default 3; tuning requires seconds/mode)' >&2
-      exit 2
-    fi
-    if [[ "$playtest_route" == playtest-ffmpeg ]]; then
-      declare -A playtest_tuning_seen=()
-      for option in "${@:5}"; do
-        name="${option%%=*}"
-        value="${option#*=}"
-        valid_tuning=false
-        case "$option" in
-          ahead=*|delay=*) [[ "$value" =~ ^0*([0-9]|[1-5][0-9]|6[0-4])$ ]] && valid_tuning=true ;;
-          prio=*) [[ "$value" =~ ^0*[0-2]$ ]] && valid_tuning=true ;;
-          maxres=*) [[ "$value" == default || "$value" =~ ^0*[01]$ ]] && valid_tuning=true ;;
-          dpb=*) [[ "$value" == default || "$value" =~ ^0*([0-9]|1[0-6])$ ]] && valid_tuning=true ;;
-          hdr=*) [[ "$value" =~ ^(on|off|default)$ ]] && valid_tuning=true ;;
-          grain=*) [[ "$value" =~ ^(dav1d|d3d11|off|on|default)$ ]] && valid_tuning=true ;;
-          threads=*) [[ "$value" =~ ^0*([0-9]|1[0-6])$ ]] && valid_tuning=true ;;
-          10bit=*) [[ "$value" =~ ^(on|off)$ ]] && valid_tuning=true ;;
-          rate=*) [[ "$value" =~ ^(0*[.][5-9][0-9]*|0*1([.][0-9]*)?|0*2([.]0*)?)$ ]] && valid_tuning=true ;;
-        esac
-        if [[ "$valid_tuning" != true || -n "${playtest_tuning_seen[$name]:-}" ]]; then
-          echo 'tuning after seconds/mode: [threads=N] [10bit=on|off] [rate=R] [ahead=N] [delay=N] [prio=N] [maxres=0|1|default] [dpb=N|default] [hdr=on|off|default] [grain=dav1d|d3d11|off|on|default], any order, no duplicates; N=0–16 (0=CPU count), R=0.5–2.0, ahead/delay=0–64, prio=0–2 (0=off, 1=above normal, 2=highest); system video only: maxres=0–1, dpb=0–16 (0=unset), default = omitted; hdr=on|off forces wrapper HdrSupport Enabled/Disabled (default Automatic); software mode uses CPU buffers and GPU grain on D3D11; grain=on/dav1d keeps dav1d, d3d11=GPU on D3D11 (bale.60), off=export-only (wrapper 2.1.0-bale.10+)' >&2
-          exit 2
-        fi
-        playtest_tuning_seen[$name]=true
-        playtest_mode_args+=(--data-urlencode "$option")
-      done
-    fi
-    playtest_url() {
-      local url_data="url=$1"
-      if [[ "$1" == @* ]]; then
-        if [[ ! -r "${1#@}" ]]; then
-          echo 'URL file is not readable' >&2
-          return 2
-        fi
-        # curl reads the file directly: the URL never reaches output or curl's argument list.
-        url_data="url@${1#@}"
-      fi
-      curl --fail-with-body -sS --max-time "$((playtest_seconds + playtest_open_margin))" -G "$BASE/$playtest_route" \
-        --data-urlencode "$url_data" --data-urlencode "seconds=$playtest_seconds" "${playtest_mode_args[@]}"
-    }
-    if [[ "$2" == suite ]]; then
-      suite_base='https://raw.githubusercontent.com/chromium/chromium/main/media/test/data'
-      suite_status=0
-      for sample in \
-        bear-1280x720.mp4 \
-        bear-hevc-frag.mp4 \
-        bear-320x240-v_frag-hevc.mp4 \
-        bear-vp9.webm \
-        bear-av1.mp4 \
-        bear-av1.webm \
-        bear-av1-320x180-10bit.mp4 \
-        bear-ac3-only-frag.mp4 \
-        bear-eac3-only-frag.mp4 \
-        bear-flac.mp4 \
-        bear-opus.mp4; do
-        printf '\n=== %s ===\n' "$sample"
-        playtest_url "$suite_base/$sample" || suite_status=$?
-      done
-      exit "$suite_status"
-    fi
-    playtest_url "$2"
-    ;;
   wait)
     shift
     wait_timeout=8000
@@ -1429,21 +1143,6 @@ case "${1:-}" in
     if [[ "$#" -eq 1 ]]; then curl --fail-with-body -sS "$BASE/gpu-timing"
     else curl --fail-with-body -sS -X POST "$BASE/gpu-timing?mode=$2"; fi
     ;;
-  tonemap-debug)
-    words='noselftest|nostate|gammachroma|fixedpeak|bilinearchroma|bayerdither|pixelstage'
-    if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^($words)(,($words)){0,6}$ ) ]]; then
-      echo "usage: scripts/bale-debug.sh tonemap-debug [comma-separated ${words//|/,}]" >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS -X POST "$BASE/tonemap-debug?flags=${2-}"
-    ;;
-  tonemap-size)
-    if [[ "$#" -ne 1 && "$#" -ne 3 ]] || [[ "$#" -eq 3 && ( ! "$2" =~ ^[0-9]+$ || ! "$3" =~ ^[0-9]+$ ) ]]; then
-      echo 'usage: scripts/bale-debug.sh tonemap-size [W H]' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS -X POST "$BASE/tonemap-size?width=${2:-0}&height=${3:-0}"
-    ;;
   memprobe)
     memprobe_usage() {
       echo 'usage: scripts/bale-debug.sh memprobe cpu|d3d11|d3d12|mixed [step=100] [max=3400] [cpu=1000] (MiB; step/max 1-4096, step<=max; GPU max>=128; cpu 0-4096, mixed only)' >&2
@@ -1480,13 +1179,6 @@ case "${1:-}" in
       exit 2
     fi
     curl --fail-with-body -sS --max-time 600 -X POST "$BASE/tonemap-bench?frames=${2:-60}"
-    ;;
-  tonemap-churn)
-    if [[ "$#" -gt 3 || ( "$#" -ge 2 && ! "$2" =~ ^[0-9]+$ ) || ( "$#" -eq 3 && "$3" != control ) ]]; then
-      echo 'usage: scripts/bale-debug.sh tonemap-churn [N] [control]' >&2
-      exit 2
-    fi
-    curl --fail-with-body -sS --max-time 900 -X POST "$BASE/tonemap-churn?n=${2:-40}${3:+&control=1}"
     ;;
   toast)
     if [[ "$#" != 2 || ! "${2:-}" =~ ^(requests|exit|version|buffering|card|card-status|sample)$ ]]; then
