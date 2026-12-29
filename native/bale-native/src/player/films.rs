@@ -256,14 +256,16 @@ impl Visit {
     // ---- Opening
 
     /// HuitzilAV's demuxers read this file, until one of the attempt's films was refused or failed. H.264 and HEVC only: the
-    /// engine refuses the rest, and FFmpeg would open those films later than it could.
+    /// engine refuses the rest, and FFmpeg would open those films later than it could. What a file of the debug server holds
+    /// isn't known yet: the engine looks.
     fn reads_film_packets(&self, media: &Media) -> bool {
         let wanted = self
             .attempts
             .with(|attempt| !attempt.refuses_packets && !attempt.ffmpeg_reads_files());
         wanted == Some(true)
             && media.kind == StreamKind::File
-            && matches!(media.video_codec.as_deref(), Some("h264" | "hevc"))
+            && (matches!(media.video_codec.as_deref(), Some("h264" | "hevc"))
+                || self.request.debug_file.is_some())
     }
 
     fn read_film(&self, number: u64, film: &Film, start: &FilmStart) {
