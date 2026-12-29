@@ -98,17 +98,11 @@ impl PlayerFlow {
     }
 
     fn film_opened(&mut self, turn: &mut Turn<'_>, film: u64, streams: Vec<i32>) {
-        let Some(media) = self.mount(film).filter(|media| !media.has_failed) else {
-            return;
-        };
-        if !self.is_current(film) {
+        let is_sound = self.mount(film).is_some_and(|media| !media.has_failed);
+        if !is_sound || !self.is_current(film) {
             return;
         }
-        if media.hangs == Some(super::debug::Hang::Ready) {
-            let line = "player: debug start-budget hang: MediaOpened ignored";
-            return self.say(turn, line);
-        }
-        if self.debug_file_refuses(turn, film) {
+        if self.ignores_opened_film(turn, film) {
             return;
         }
         // Only a stream whose decoder opened hands over pictures.

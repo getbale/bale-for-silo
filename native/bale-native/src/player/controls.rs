@@ -120,7 +120,7 @@ impl Visit {
     /// The flows' own news of something. What it makes the controls ask for goes back to the flows.
     pub fn tell_controls_in_step(&self, facts: Facts, news: ControlsNews) -> (bool, Vec<Request>) {
         if let ControlsNews::TakePlan(news) = news {
-            let tracks = if self.request.debug_file.is_some() {
+            let tracks = if self.request.is_debug_file() {
                 (None, None)
             } else {
                 let asked = &news.asked;

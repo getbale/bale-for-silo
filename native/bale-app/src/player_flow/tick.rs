@@ -7,7 +7,6 @@ use crate::player_face::facts::Media;
 
 /// How often the place goes to the reporter, whose next report carries it.
 const SAMPLES_EVERY: i64 = 1_000;
-const LOGS_READS_EVERY: i64 = 5_000;
 
 impl PlayerFlow {
     pub(super) fn tick(&mut self, turn: &mut Turn<'_>) {
@@ -58,10 +57,6 @@ impl PlayerFlow {
             let samples = true;
             turn.world.order(Order::ReadFigures { samples, shows });
         }
-        let reads_ranges = turn.world.reads(film).forward.is_none();
-        if is_debug_build() && reads_ranges && turn.ms - self.ranges_logged_at >= LOGS_READS_EVERY {
-            self.ranges_logged_at = turn.ms;
-            turn.world.order(Order::LogReads(film));
-        }
+        self.log_reads(turn, film);
     }
 }

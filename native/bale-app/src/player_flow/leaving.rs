@@ -1,7 +1,6 @@
 //! The end of a visit, however it comes: Back, the next episode, another page, or the viewer leaves the app.
 
 use super::closing::StopAttempt;
-use super::debug::OK;
 use super::opening::CLOSE_TIME;
 use super::order::{Leave, Number, Order, Question};
 use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
@@ -18,6 +17,7 @@ pub enum AfterEnd {
     GoBackAfterReturn,
     OpenNext(Box<NextPlay>, Option<Number>),
     /// The debug server waits, to open something else.
+    #[cfg(any(test, feature = "debug-probes"))]
     Reply(Number),
 }
 
@@ -161,7 +161,8 @@ impl PlayerFlow {
                 turn.world.order(Order::OpenNext(next, head_start));
             }
             AfterEnd::OpenNext(_, head_start) => Self::call_off_next(turn, head_start),
-            AfterEnd::Reply(number) => self.reply(number, OK, ""),
+            #[cfg(any(test, feature = "debug-probes"))]
+            AfterEnd::Reply(number) => self.reply(number, super::playback_control::OK, ""),
         }
     }
 

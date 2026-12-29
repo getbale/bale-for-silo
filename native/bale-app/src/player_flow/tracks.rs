@@ -6,6 +6,7 @@ use bale_core::player_subtitles::captions::Pick;
 use bale_core::track_preferences::PlayerTrackKind;
 
 use super::beside::Beside;
+use super::build::Asker;
 use super::errors::Trouble;
 use super::films::AudioPick;
 use super::opening::OpenFilm;
@@ -37,10 +38,11 @@ enum Then {
     /// The controls hear that the pick is over.
     Picked,
     /// The server's subtitle went off to make room for closed captions.
-    Captions(Option<Number>),
+    Captions(Option<Asker>),
     /// The debug server hears what became of it.
-    ReplyAudio(Number),
-    ReplySubtitle(Number),
+    ReplySubtitle(Asker),
+    #[cfg(any(test, feature = "debug-probes"))]
+    ReplyAudio(Asker),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,7 +59,7 @@ impl PlayerFlow {
     }
 
     /// Off, one of the server's, or closed captions. `reply`: the debug server asks.
-    pub(super) fn pick_subtitle(&mut self, turn: &mut Turn<'_>, row: i32, reply: Option<Number>) {
+    pub(super) fn pick_subtitle(&mut self, turn: &mut Turn<'_>, row: i32, reply: Option<Asker>) {
         let then = reply.map_or(Then::Picked, Then::ReplySubtitle);
         let SubtitleAnswer::Picks(pick) = self.subtitles(turn, SubtitleCall::Pick(row)) else {
             return self.pick_ended(turn, then);
@@ -80,8 +82,9 @@ impl PlayerFlow {
         }
     }
 
-    pub(super) fn debug_change_audio(&mut self, turn: &mut Turn<'_>, number: Number, audio: i32) {
-        self.change_tracks(turn, Wish::audio(audio), Then::ReplyAudio(number));
+    #[cfg(any(test, feature = "debug-probes"))]
+    pub(super) fn debug_change_audio(&mut self, turn: &mut Turn<'_>, asker: Asker, audio: i32) {
+        self.change_tracks(turn, Wish::audio(audio), Then::ReplyAudio(asker));
     }
 
     /// A change never waits: the viewer can pick again.
@@ -109,11 +112,11 @@ impl PlayerFlow {
             Then::Picked | Then::Captions(None) => {
                 self.tell(turn, ControlsNews::PickEnded);
             }
-            Then::ReplySubtitle(number) | Then::Captions(Some(number)) => {
-                let body = format!("Captions: {}\n", self.describe_captions(turn));
-                self.reply(number, super::debug::OK, body);
+            Then::ReplySubtitle(asker) | Then::Captions(Some(asker)) => {
+                self.reply_captions(turn, asker);
             }
-            Then::ReplyAudio(number) => self.reply_audio(number),
+            #[cfg(any(test, feature = "debug-probes"))]
+            Then::ReplyAudio(asker) => self.reply_audio(asker),
         }
     }
 
@@ -327,7 +330,7 @@ impl ChangeTracks {
                 flows.save_track_picks(turn);
                 flows.show_tracks(turn);
                 flows.read_debug_figures(turn);
-                flows.debug.track_outcome = Some(if is_fed { "feed" } else { "local" });
+                flows.note_track_outcome(if is_fed { "feed" } else { "local" });
                 self.is_adopted = true;
                 self.switched = Some((self.film, audio));
                 Next::DONE
@@ -361,7 +364,7 @@ impl ChangeTracks {
             return self.fail(flows, turn, &trouble);
         }
         flows.save_track_picks(turn);
-        flows.debug.track_outcome = Some("reopened");
+        flows.note_track_outcome("reopened");
         let start = flows.place_remount(self.position);
         flows.begin_loading(turn);
         self.step = Step::Reopened;
@@ -423,7 +426,7 @@ impl ChangeTracks {
             return self.adopt_in_place(flows, turn, answer);
         }
         self.is_adopted = true;
-        flows.debug.track_outcome = Some("replanned");
+        flows.note_track_outcome("replanned");
         self.step = Step::Remounted;
         Next::Call(MountTracks::of(
             answer,

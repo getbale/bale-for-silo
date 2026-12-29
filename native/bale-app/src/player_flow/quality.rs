@@ -119,22 +119,16 @@ pub struct Timers {
 struct Timer {
     at: i64,
     order: u64,
-    ends: TimerEnds,
-}
-
-#[derive(Clone, Copy)]
-pub enum TimerEnds {
-    Controllers(buffering::Timer),
-    /// The debug server's pretended wait.
-    PretendedStall,
+    /// The controller's own. None: the debug server's pretended wait is over.
+    ends: Option<buffering::Timer>,
 }
 
 impl Timers {
-    pub fn add(&mut self, at: i64, ends: TimerEnds) {
+    pub fn add(&mut self, at: i64, ends: Option<buffering::Timer>) {
         self.order += 1;
         let order = self.order;
         self.waiting.push(Timer { at, order, ends });
-        if let TimerEnds::Controllers(timer) = ends {
+        if let Some(timer) = ends {
             self.last[timer as usize] = Some(order);
         }
     }
@@ -145,14 +139,14 @@ impl Timers {
         }
     }
 
-    fn take_due(&mut self, now: i64) -> Option<TimerEnds> {
+    fn take_due(&mut self, now: i64) -> Option<Timer> {
         let due = self.waiting.iter().filter(|timer| timer.at <= now);
         let next = due.min_by_key(|timer| (timer.at, timer.order)).copied()?;
         self.waiting.retain(|timer| timer.order != next.order);
-        if let TimerEnds::Controllers(timer) = next.ends {
+        if let Some(timer) = next.ends {
             self.last[timer as usize] = None;
         }
-        Some(next.ends)
+        Some(next)
     }
 }
 
@@ -190,7 +184,7 @@ impl PlayerFlow {
         match step {
             Step::Schedule { timer, at } => {
                 let at = at.max(turn.ms);
-                (self.quality.timers).add(at, TimerEnds::Controllers(timer));
+                self.quality.timers.add(at, Some(timer));
             }
             Step::Cancel { timer } => self.quality.timers.cancel(timer),
             Step::Replan { replan } => self.change_quality(turn, replan),
@@ -291,16 +285,12 @@ impl PlayerFlow {
         if self.is_here() {
             self.update_quality_signals(turn);
         }
-        while let Some(ends) = self.quality.timers.take_due(turn.ms) {
-            match ends {
-                TimerEnds::Controllers(timer) => {
+        while let Some(due) = self.quality.timers.take_due(turn.ms) {
+            match due.ends {
+                Some(timer) => {
                     self.decide(turn, |controller| controller.timer_fired(timer));
                 }
-                TimerEnds::PretendedStall => {
-                    self.decide(turn, Controller::playing);
-                    // What the film really does is reported anew.
-                    self.quality.signals.invalidate();
-                }
+                None => self.end_pretended_stall(turn),
             }
         }
         self.show_quality_pill(turn, false);

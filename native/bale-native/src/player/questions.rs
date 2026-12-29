@@ -89,8 +89,6 @@ impl Visit {
             Question::Claims(request) => self.read_claims(number, request),
             #[cfg(feature = "debug-probes")]
             Question::Probe(film) => self.look_into_file(number, film),
-            #[cfg(not(feature = "debug-probes"))]
-            Question::Probe(_) => self.answer_later(number, Answer::Failed(no_debug_server())),
             Question::Start(question) => self.start(number, question),
             Question::NewPlan {
                 play,
@@ -117,6 +115,7 @@ impl Visit {
             Question::SaveTrack(write) => self.save_track(number, write),
             Question::ReadAppearance => self.read_appearance(number),
             Question::EnableHdr => self.ask_host(number, HostQuestion::EnableHdr),
+            #[cfg(feature = "debug-probes")]
             Question::MatchDisplay(wish) => self.ask_host(number, HostQuestion::MatchDisplay(wish)),
             Question::RestoreDisplay => self.ask_host(number, HostQuestion::RestoreDisplay),
         }
@@ -315,9 +314,4 @@ fn hear(visit: u64, number: Number, answer: Answer) {
 
 fn nobody_watches() -> Trouble {
     Trouble::impossible("Nobody watches.")
-}
-
-#[cfg(not(feature = "debug-probes"))]
-fn no_debug_server() -> Trouble {
-    Trouble::impossible("There is no debug server.")
 }

@@ -13,7 +13,9 @@ use bale_app::player_flow::films::{
 };
 use bale_app::player_flow::order::{Event, FilmOrder, FilmParts};
 use bale_app::player_host::Ask;
-use bale_core::film_media::{Begin, Login, Media, NoOwner, ReaderFigures};
+#[cfg(feature = "debug-probes")]
+use bale_core::film_media::NoOwner;
+use bale_core::film_media::{Begin, Login, Media, ReaderFigures};
 use bale_core::film_opening::StreamKind;
 use bale_core::film_order::{Failure, watch::Runs};
 use bale_core::route::RouteDecision;
@@ -262,7 +264,7 @@ impl Visit {
         wanted == Some(true)
             && media.kind == StreamKind::File
             && (matches!(media.video_codec.as_deref(), Some("h264" | "hevc"))
-                || self.request.debug_file.is_some())
+                || self.request.is_debug_file())
     }
 
     fn read_film(&self, number: u64, film: &Film, start: &FilmStart) {
@@ -292,6 +294,7 @@ impl Visit {
     }
 
     fn media(&self, start: &FilmStart) -> Option<(Media, Arc<dyn Login>)> {
+        #[cfg(feature = "debug-probes")]
         if let Some(file) = self.request.debug_file.as_ref().filter(|_| start.play == 0) {
             let address = file.plan.stream.as_ref()?.url.clone()?;
             return Some((Media::debug_file(address, &file.plan), Arc::new(NoOwner)));
@@ -596,7 +599,7 @@ mod debug {
                 attempt.is_tuning_told |= is_new;
                 let tuning = attempt.settings.tuning.clone();
                 Tuning {
-                    is_debug_file: self.request.debug_file.is_some(),
+                    is_debug_file: self.request.is_debug_file(),
                     reopens_for_dolby: !tuning.keeps_dolby_open,
                     frame_log: tuning.frame_log,
                     decoder: tuning.decoder,

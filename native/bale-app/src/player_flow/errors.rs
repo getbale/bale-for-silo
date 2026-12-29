@@ -12,15 +12,13 @@ const fn hresult(code: u32) -> i32 {
     code.cast_signed()
 }
 
-const EXCEPTION: i32 = hresult(0x8013_1500);
+pub(super) const EXCEPTION: i32 = hresult(0x8013_1500);
 const INVALID_DATA: i32 = hresult(0x8013_1501);
 const OUT_OF_RANGE: i32 = hresult(0x8013_1502);
 const INVALID_OPERATION: i32 = hresult(0x8013_1509);
 const INVALID_ARGUMENT: i32 = hresult(0x8007_0057);
 const CANCELLED: i32 = hresult(0x8013_153B);
 const INPUT_OUTPUT: i32 = hresult(0x8013_1620);
-
-const DEBUG_REFUSAL: &str = "DebugPlayUrlException";
 
 /// A longer text isn't one of Bale's own sentences.
 const LONGEST_REASON: usize = 120;
@@ -155,15 +153,6 @@ impl Trouble {
             failure: Some(Box::new(failure)),
             ..Self::new("PlaybackAudioSelectionException", EXCEPTION)
         }
-    }
-
-    /// A debug file that this console can't play. Its own words are kept beside it.
-    pub fn refused_by_debug() -> Self {
-        Self::new(DEBUG_REFUSAL, EXCEPTION)
-    }
-
-    pub fn is_debug_refusal(&self) -> bool {
-        self.name == DEBUG_REFUSAL
     }
 
     pub fn server_end(&self) -> Option<ServerEnd> {

@@ -20,8 +20,10 @@ impl Login for Connection {
 }
 
 /// A debug file is nobody's.
+#[cfg(any(test, feature = "debug-probes"))]
 pub struct NoOwner;
 
+#[cfg(any(test, feature = "debug-probes"))]
 impl Login for NoOwner {
     fn headers(&self, _: &Stop, _: Option<&str>) -> Result<Headers, Failure> {
         Ok(Headers::new())

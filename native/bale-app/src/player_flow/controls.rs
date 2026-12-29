@@ -67,12 +67,4 @@ impl PlayerFlow {
             self.tell(turn, ControlsNews::ShowTracks(captions));
         }
     }
-
-    /// The debug server's figures, which are read after everything that changes them.
-    pub(super) fn read_debug_figures(&mut self, turn: &mut Turn<'_>) {
-        if super::is_debug_build() && self.attempt.is_some() {
-            let (samples, shows) = (true, false);
-            turn.world.order(Order::ReadFigures { samples, shows });
-        }
-    }
 }

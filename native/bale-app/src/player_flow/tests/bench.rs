@@ -15,7 +15,7 @@ use super::plans::{self, Delivery, Offer, SERVER, keyframe};
 use super::pretended::{Due, Pretended, Session, is_watch_question};
 use crate::player_face::facts::Media;
 use crate::player_face::request::Request;
-use crate::player_flow::debug::ProbedFile;
+use crate::player_flow::debug_file::ProbedFile;
 use crate::player_flow::errors::Trouble;
 use crate::player_flow::films::{AudioPick, FilmNews};
 use crate::player_flow::order::{

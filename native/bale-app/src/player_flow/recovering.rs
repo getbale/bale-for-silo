@@ -252,17 +252,8 @@ impl Recover {
         }
         let media = flows.attempt.as_ref().and_then(|a| a.media.as_ref());
         let ran_out = media.is_some_and(|media| media.start_budget_ran_out);
-        if flows.is_debug_file() {
-            let reason = if self.failed.hdr_output {
-                "HDR display switch failed"
-            } else if ran_out {
-                "playback start budget expired"
-            } else if media.is_some_and(|media| media.engine_refused) {
-                "the media engine could not open the file"
-            } else {
-                "player pipeline failed; no server recovery"
-            };
-            return Next::Become(flows.debug_file_failed(turn, reason, self.failed.hresult));
+        if let Some(error) = flows.debug_file_broke(turn, &self.failed) {
+            return Next::Become(error);
         }
         // Whoever noticed it first: the open that was called off, or the clock.
         if ran_out && self.failed.failure.is_none() && !self.failed.hdr_output {

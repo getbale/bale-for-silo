@@ -2,7 +2,7 @@
 
 use bale_core::playback_stats::labels::trimmed_number;
 
-use super::{PlayerFlow, Shows, Turn};
+use super::{PlayerFlow, Shows, Turn, capital};
 
 /// How far a play that the debug server asked for has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,5 +63,38 @@ impl PlayerFlow {
     /// What there is to know of a file that plays without a server.
     pub fn debug_diagnostics(&self) -> &str {
         &self.debug.diagnostics
+    }
+
+    /// `bale-debug.sh start-budget`
+    pub fn describe_start_budget(&self, ms: i64) -> String {
+        let media = self.attempt.as_ref().and_then(|a| a.media.as_ref());
+        let Some(media) = media else {
+            return "mount: none\n".to_owned();
+        };
+        let left = media.start_budget.remaining_ms(ms);
+        let [started, ran_out, mounting] = [
+            media.has_started,
+            media.start_budget_ran_out,
+            media.is_mounting,
+        ]
+        .map(capital);
+        format!(
+            "mount: remaining={left} ms started={started} ran_out={ran_out} mounting={mounting}\n"
+        )
+    }
+
+    /// `bale-debug.sh seek-watchdog`
+    pub fn describe_seek_watchdog(&self, ms: i64) -> String {
+        let Some(dog) = self.attempt.as_ref().map(|attempt| &attempt.seek_watchdog) else {
+            return "seek: none remount_spent=False\n".to_owned();
+        };
+        let spent = capital(dog.remount_spent());
+        match (dog.remaining_ms(ms), &self.watched_seek) {
+            (Some(left), Some(watched)) => {
+                let target = trimmed_number(watched.target);
+                format!("seek: remaining={left} ms target={target} remount_spent={spent}\n")
+            }
+            _ => format!("seek: none remount_spent={spent}\n"),
+        }
     }
 }

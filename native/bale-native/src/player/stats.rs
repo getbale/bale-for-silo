@@ -160,7 +160,7 @@ impl Visit {
         decided: Option<&Decided>,
         figures: Option<&Figures>,
     ) -> MountedFilm {
-        let is_debug_file = self.request.debug_file.is_some();
+        let is_debug_file = self.request.is_debug_file();
         let has_player = self.films.has_player(number);
         let stream = decided.and_then(|film| film.stream);
         MountedFilm {

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use bale_app::player_face::PlayerFace;
 use bale_app::player_face::facts::Facts;
 use bale_app::player_face::request::Request;
-use bale_app::player_flow::debug::{Hang, Switches};
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::films::{FilmNow, Reads};
 use bale_app::player_flow::order::{Number, Order};
@@ -15,7 +14,6 @@ use bale_app::player_flow::world::{
     World,
 };
 use bale_core::buffering::Mode;
-use bale_core::catalog::title::Title;
 use bale_core::playback_plan::PlaybackPlan;
 use bale_core::player_session::attempt::Asked;
 use bale_core::player_session::plays::Plays;
@@ -152,60 +150,14 @@ impl World for Hands {
     fn network_changes(&self) -> u32 {
         console::here().map_or(0, Console::network_changes)
     }
-
-    fn debug(&self) -> Switches {
-        self.0.switches()
-    }
-
-    fn take_hang(&mut self) -> Option<Hang> {
-        self.0.take_hang()
-    }
-
-    fn take_seek_hang(&mut self) -> bool {
-        self.0.take_seek_hang()
-    }
-
-    fn take_debug_title(&mut self, title: Arc<Title>) {
-        self.0.take_debug_title(title);
-    }
-
-    fn rav1g_trouble(&self) -> Option<String> {
-        self.0.rav1g_trouble()
-    }
-
-    fn describe_captions(&self, film: Option<String>) -> String {
-        self.0.describe_captions(film)
-    }
 }
 
 fn nobody_watches() -> Trouble {
     Trouble::impossible("Nobody watches.")
 }
 
-/// A viewer's build has nobody who sets any of it.
+/// A viewer's build measures nothing of its films.
 #[cfg(not(feature = "debug-probes"))]
 impl Visit {
     fn film_comes(&self) {}
-
-    fn switches(&self) -> Switches {
-        Switches::default()
-    }
-
-    fn take_hang(&self) -> Option<Hang> {
-        None
-    }
-
-    fn take_seek_hang(&self) -> bool {
-        false
-    }
-
-    fn take_debug_title(&self, _: Arc<Title>) {}
-
-    fn rav1g_trouble(&self) -> Option<String> {
-        None
-    }
-
-    fn describe_captions(&self, _: Option<String>) -> String {
-        String::new()
-    }
 }

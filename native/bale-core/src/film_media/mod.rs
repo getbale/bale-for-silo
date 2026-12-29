@@ -9,7 +9,9 @@ mod reader;
 pub use crate::packet_source::VERSION as PACKETS_VERSION;
 pub use address::resolve;
 pub use header_keeper::HeaderKeeper;
-pub use login::{Login, NoOwner};
+pub use login::Login;
+#[cfg(any(test, feature = "debug-probes"))]
+pub use login::NoOwner;
 pub use reader::{Begin, MediaReader, OlderReader, ReaderFigures};
 
 use crate::film_opening::StreamKind;
@@ -55,6 +57,7 @@ impl Media {
     }
 
     /// A file from anywhere, for the debug server's `play-url`. Nobody's login goes there.
+    #[cfg(any(test, feature = "debug-probes"))]
     pub fn debug_file(address: String, plan: &PlaybackPlan) -> Self {
         Self {
             server: address.clone(),

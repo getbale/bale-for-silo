@@ -1,10 +1,7 @@
 //! What the flows see of the player at once: the film, the play, the controls and the subtitles. The owner of a visit has all of
 //! them; in the tests they are pretended.
 
-use std::sync::Arc;
-
 use bale_core::buffering::{Mode, Notice, Pill};
-use bale_core::catalog::title::Title;
 use bale_core::film_opening::StreamKind;
 use bale_core::playback_closed_captions::ClosedCaptionsState;
 use bale_core::playback_plan::PlaybackPlan;
@@ -14,7 +11,7 @@ use bale_core::player_subtitles::{Moment, Started};
 use bale_core::route::RouteDecision;
 use bale_core::track_preferences::{PlayerTrackKind, PlayerTrackPlayed};
 
-use super::debug::DebugRoute;
+use super::build::DebugWorld;
 use super::errors::Trouble;
 use super::films::{FilmNow, Reads};
 use super::order::{Number, Order};
@@ -22,7 +19,7 @@ use crate::player_face::facts::Facts;
 use crate::player_face::request::Request;
 
 /// Everything here answers at once and never calls back.
-pub trait World {
+pub trait World: DebugWorld {
     /// Does one thing, after everything it was told before.
     fn order(&mut self, order: Order);
 
@@ -72,18 +69,6 @@ pub trait World {
     fn lowering_mode(&self) -> Mode;
     /// How often the console changed its network.
     fn network_changes(&self) -> u32;
-    /// What the debug server has set. An attempt keeps those that it began with.
-    fn debug(&self) -> super::debug::Switches;
-    /// A hang that the debug server asked for once.
-    fn take_hang(&mut self) -> Option<super::debug::Hang>;
-    /// The next seek never lands, once.
-    fn take_seek_hang(&mut self) -> bool;
-    /// A debug file has told what it is.
-    fn take_debug_title(&mut self, title: Arc<Title>);
-    /// `; rav1g=…` for a debug file in AV1.
-    fn rav1g_trouble(&self) -> Option<String>;
-    /// The closed captions' readout.
-    fn describe_captions(&self, film: Option<String>) -> String;
 }
 
 pub struct OpeningQuestion<'a> {
@@ -114,7 +99,8 @@ pub struct Opens {
     /// The source itself opens where the film plays.
     pub opens_at_start: bool,
     /// A debug file's own answer.
-    pub debug: Option<DebugRoute>,
+    #[cfg(any(test, feature = "debug-probes"))]
+    pub debug: Option<super::debug_file::DebugRoute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

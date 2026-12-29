@@ -292,7 +292,7 @@ fn assert_something_comes(bench: &Bench) {
     let comes = bench.world.due.iter().any(|due| kind_of(due) != "watch");
     // The start budget ends that one, with the clock.
     let media = bench.flow.attempt.as_ref().and_then(|a| a.media.as_ref());
-    let hangs = media.is_some_and(|media| media.hangs == Some(Hang::Open));
+    let hangs = media.is_some_and(|media| bench.flow.hangs(media.number, Hang::Open));
     assert!(
         comes || hangs || bench.flow.next_wake().is_some(),
         "{who:?} waits for nothing: {:#?}",

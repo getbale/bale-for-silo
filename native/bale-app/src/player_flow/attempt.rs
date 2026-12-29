@@ -129,10 +129,6 @@ pub struct Mount {
     pub paused_at: Option<i64>,
     /// The stream of the film whose pictures are its subtitle, and by which token.
     pub pictures: Option<(i32, u64)>,
-    /// The engine refused it, for a debug file's error.
-    pub engine_refused: bool,
-    /// A debug switch keeps it from opening.
-    pub hangs: Option<super::debug::Hang>,
     /// What became of the last seek or pick of a track.
     pub seek: Option<Result<(), i32>>,
     pub audio: Option<super::films::AudioPick>,

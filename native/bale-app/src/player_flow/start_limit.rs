@@ -102,22 +102,4 @@ impl PlayerFlow {
         );
         Some(Recover::from(Failed::because(errors::start_budget())))
     }
-
-    /// `bale-debug.sh start-budget`
-    pub fn describe_start_budget(&self, ms: i64) -> String {
-        let media = self.attempt.as_ref().and_then(|a| a.media.as_ref());
-        let Some(media) = media else {
-            return "mount: none\n".to_owned();
-        };
-        let left = media.start_budget.remaining_ms(ms);
-        let [started, ran_out, mounting] = [
-            media.has_started,
-            media.start_budget_ran_out,
-            media.is_mounting,
-        ]
-        .map(capital);
-        format!(
-            "mount: remaining={left} ms started={started} ran_out={ran_out} mounting={mounting}\n"
-        )
-    }
 }

@@ -189,7 +189,14 @@ impl Visit {
     }
 
     fn subtitle_of(&self, start: SubtitleStart) -> Start {
-        let file = self.request.debug_file.as_ref();
+        #[cfg(feature = "debug-probes")]
+        let stream = self
+            .request
+            .debug_file
+            .as_ref()
+            .and_then(|file| file.subtitle);
+        #[cfg(not(feature = "debug-probes"))]
+        let stream = None;
         let viewer = self.questions.prepared();
         let play = viewer
             .filter(|_| start.play != 0)
@@ -198,7 +205,7 @@ impl Visit {
             mount: start.mount,
             play,
             // No server's plan names a stream of a debug file.
-            stream: file.and_then(|file| file.subtitle),
+            stream,
             is_ffmpeg: start.is_ffmpeg,
             has_recovered: start.has_recovered,
             panel: self.subtitles.panel(self.films.picture_size()),

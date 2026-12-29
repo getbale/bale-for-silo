@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 #[cfg(feature = "debug-probes")]
-use bale_app::player_flow::debug::DebugRoute;
+use bale_app::player_flow::debug_file::DebugRoute;
 use bale_app::player_flow::world::{OpeningQuestion, Opens};
 #[cfg(feature = "debug-probes")]
 use bale_core::film_opening::DebugFileRoute;
@@ -104,6 +104,7 @@ fn opens(opening: &Opening) -> Opens {
         has_source: source.is_some(),
         is_rav1g: source.is_some_and(|source| source.rav1g),
         opens_at_start: source.is_some_and(|source| source.opens_at_start),
+        #[cfg(feature = "debug-probes")]
         debug: None,
     }
 }

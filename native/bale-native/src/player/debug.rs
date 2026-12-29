@@ -10,7 +10,8 @@ use bale_app::debug_server::stage::Notice;
 use bale_app::debug_server::suboverlay::{Drawn, Subtitles};
 use bale_app::player_face::PlayerFace;
 use bale_app::player_face::debug::{self as rules, PaneKey};
-use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
+use bale_app::player_flow::debug::{DebugWorld, Hang, Switches};
+use bale_app::player_flow::debug_file::ProbedFile;
 use bale_app::player_flow::described::Comes;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number};
@@ -23,6 +24,7 @@ use bale_core::player_subtitles::Moment;
 
 use super::controls::FaceWork;
 use super::visit::Visit;
+use super::world::Hands;
 use super::{on_screen, visit, with};
 use crate::debug_server;
 use crate::drawn_page::E_HANDLE;
@@ -270,50 +272,9 @@ impl Visit {
         loaded.unwrap_or(NO_FILM)
     }
 
-    // ---- What the flows ask in a test build
-
     pub(super) fn film_comes(&self) {
         debug_server::media::decoder_log().film_comes();
         self.measures_of_a_new_film();
-    }
-
-    /// As the attempt under way has them. The two limits count from the next mount and the next seek on.
-    pub(super) fn switches(&self) -> Switches {
-        let now = debug_server::settings().switches();
-        let switches = self.attempts.with(|attempt| attempt.settings.switches());
-        Switches {
-            start_budget_ms: now.start_budget_ms,
-            seek_watchdog_ms: now.seek_watchdog_ms,
-            ..switches.unwrap_or_default()
-        }
-    }
-
-    pub(super) fn take_hang(&self) -> Option<Hang> {
-        debug_server::take_hang()
-    }
-
-    pub(super) fn take_seek_hang(&self) -> bool {
-        debug_server::take_seek_hang()
-    }
-
-    /// The file of a debug play was read: this is its title.
-    pub(super) fn take_debug_title(&self, title: Arc<Title>) {
-        *self.title.borrow_mut() = Arc::clone(&title);
-        self.controls.take_debug_title(title);
-    }
-
-    /// Of the film that plays, if rav1g was to decode it.
-    pub(super) fn rav1g_trouble(&self) -> Option<String> {
-        let asks = self.attempts.with(|attempt| attempt.asks_rav1g());
-        if asks != Some(true) || !self.plays_av1() {
-            return None;
-        }
-        let trouble = debug_server::media::decoder_log().rav1g().trouble()?;
-        Some(format!("; rav1g={trouble}"))
-    }
-
-    pub(super) fn describe_captions(&self, film: Option<String>) -> String {
-        self.subtitles.describe_captions(film.as_deref())
     }
 
     /// What the debug server's file is, or why it can't be played: FFmpeg looks into it, through the reader that then plays it.
@@ -342,6 +303,47 @@ impl Visit {
     fn file_address(&self) -> Option<&str> {
         let file = self.request.debug_file.as_ref()?;
         file.plan.stream.as_ref()?.url.as_deref()
+    }
+}
+
+impl DebugWorld for Hands {
+    /// As the attempt under way has them. The two limits count from the next mount and the next seek on.
+    fn debug(&self) -> Switches {
+        let now = debug_server::settings().switches();
+        let switches = self.0.attempts.with(|attempt| attempt.settings.switches());
+        Switches {
+            start_budget_ms: now.start_budget_ms,
+            seek_watchdog_ms: now.seek_watchdog_ms,
+            ..switches.unwrap_or_default()
+        }
+    }
+
+    fn take_hang(&mut self) -> Option<Hang> {
+        debug_server::take_hang()
+    }
+
+    fn take_seek_hang(&mut self) -> bool {
+        debug_server::take_seek_hang()
+    }
+
+    /// The file of a debug play was read: this is its title.
+    fn take_debug_title(&mut self, title: Arc<Title>) {
+        *self.0.title.borrow_mut() = Arc::clone(&title);
+        self.0.controls.take_debug_title(title);
+    }
+
+    /// Of the film that plays, if rav1g was to decode it.
+    fn rav1g_trouble(&self) -> Option<String> {
+        let asks = self.0.attempts.with(|attempt| attempt.asks_rav1g());
+        if asks != Some(true) || !self.0.plays_av1() {
+            return None;
+        }
+        let trouble = debug_server::media::decoder_log().rav1g().trouble()?;
+        Some(format!("; rav1g={trouble}"))
+    }
+
+    fn describe_captions(&self, film: Option<String>) -> String {
+        self.0.subtitles.describe_captions(film.as_deref())
     }
 }
 
