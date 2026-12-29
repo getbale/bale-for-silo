@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 9 are done, but for the Store's certification kit, which waits for the owner's word. Of step 10, the C# code is gone; left is the C interface that it called. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. All steps are done (2026-12-29), but for the Store's certification kit, which waits for the owner's word, and Narrator by ear. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -40,12 +40,12 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 - **Inside the app that ships now, part by part.** Each step ends with Bale working, tested on the Xbox and pushed. A second app
   beside the first would mean two apps to keep up, with nothing to use until the end.
 - **One library.** `bale_core.dll` and `bale_ui.dll` became one, `bale_native.dll`, on 2026-12-26, so that a page's Rust code
-  reaches its data and its drawing directly.
+  reaches its data and its drawing directly. Since the switch (step 9) the crates are part of `bale.exe` itself.
 - **A new crate, `bale-app`.** Each page, the player and the shell is a state with one function: an event comes in (a key, an answer,
   a timer), the changes go out (draw this, read that, open that page). No Windows calls in it, so it is tested on Linux.
-  They are all in one window (`native/bale-native/src/app_abi/window`), which has the way between them
-  (`native/bale-app/src/navigation`). C# keeps one small host for it (`PagesWindow`): it passes the keys on, does what Rust asks
-  for, and opens the player.
+  They are all in one window (`native/bale-native/src/pages/window`), which has the way between them
+  (`native/bale-app/src/navigation`). Until the switch C# kept one small host for it (`PagesWindow`); now that is the
+  program (`native/bale-xbox/src/host.rs`): it passes the keys on, does what the window asks for, and opens the player.
   What such a page is, `native/bale-app/src/page.rs` says, and `host.rs` what it and the host tell each other.
 - **The outside goes last.** Once every page, the shell and the player are Rust, XAML holds a single element. Then the Rust program
   replaces the C# program in one step.
@@ -70,7 +70,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 7 (done 2026-12-28) | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 (done 2026-12-28) | The debug server, with the same commands, so the scripts keep working. In two parts: first the log, the listener and the commands that stay in any case; then the tools for films, sound and memory. One-off probes that have answered their question stay in C# and go with it, if the owner agrees | the same answers as before, in both programs |
 | 9 (done 2026-12-28, without the certification kit) | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
-| 10 (first part done 2026-12-28) | Clean-up: the C# code, its tests and tools are gone, building and documents follow. `bale-cli` is Rust too (`native/bale-cli`). Second part: the C interface of `bale_native` and `bale_core`, which nothing calls any more | no C# in the repository; the program calls Rust only |
+| 10 (done 2026-12-29) | Clean-up: the C# code, its tests and tools are gone, building and documents follow. `bale-cli` is Rust too (`native/bale-cli`). Then the C interface of `bale_native` and `bale_core`, which only C# called: 14,000 lines less; `extern "C"` is left only where another library is called (bale_gpu, HuitzilAV, rav1g, FFmpeg, Windows' ICU) | no C# in the repository; the program calls Rust only |
 
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
 needs everything.
