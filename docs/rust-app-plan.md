@@ -1,7 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 7, the first part of 8 and, of step 9, 9a and 9b are done; 9c runs on the Xbox,
-its last checks wait for the second part of 8. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 8 and, of step 9, 9a to 9c are done; next is 9d, the switch itself. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -102,7 +101,7 @@ the C# app still runs, so that the switch itself is small.
 |---|---|---|
 | 9a (done 2026-12-28) | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
 | 9b (done 2026-12-28) | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test. Second half, after 7e: the settings that the player shares (audio language, buffering quality, the Xbox's caption style) | each of them goes from Rust to C# and often back to Rust today |
-| 9c | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
+| 9c (done 2026-12-28) | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
 | 9d (its package done 2026-12-28) | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
 
 C# that only serves XAML (elements, focus helpers, Narrator's stand-ins, the memory collection around a film) isn't ported: it goes.
@@ -297,12 +296,24 @@ package. Tried with a controller: typing on the on-screen keyboard, one step for
 HDR film with the controls, the shelf and skipping, the next episode by itself, a film that fails (the server's version, then the error and
 Retry), leaving for another app during a film and coming back to its title page. The controls go away while a film is paused; the C# app
 does the same. It uses 62 to 97 MiB on Home. Its package is built from the repository alone, with its own checks, and every test that only
-.NET had is in Rust. Still to do, once the second part of 8 is in: films by address (subtitles, HDR, captions against the C# app's
-pictures), the TV's refresh rate, Narrator, speed and long runs, the release package.
+.NET had is in Rust.
 
-A page doesn't fade as one picture yet: for a moment its backdrop shows a hard left edge. Test panels on the Xbox say why: inside XAML's
-window composition fades each part on its own, whatever is put around them, so it can't have been different before. In a window without
-XAML it fades them as one, so step 9 ends it.
+Its later packages (0.1.10.3 and 0.1.10.5) show ten clips with subtitles, HDR and captions pixel for pixel as the C# app does, films of every
+shape in their place, and change the TV's refresh rate and back. After 38 films in a row neither its memory nor its handles have grown. As
+an update over the C# app (0.2.9032.465 over 464) it kept both servers and all three accounts. On the same server, the same evening:
+
+| Reading | C# (0.2.9032.463) | Rust (0.2.9032.465) |
+|---|---|---|
+| App memory: Home, in the film, Home again | 172 → 600 → 187 MiB | 120 → 556 → 133 MiB |
+| A key on Home | 1.0 ms | 1.0 ms |
+| Four films | nothing missed, no stall | nothing missed, no stall |
+| The bar after a profile is chosen; Home's last picture | 0.16 to 0.54 s; 0.59 to 1.25 s (0.2.9032.462) | 0.15 to 0.49 s; 0.75 to 1.14 s |
+
+18 kinds of films log the same, line by line, but for the two lines that describe the window. Not heard yet: Narrator, which can only be
+turned on with a controller in hand.
+
+In the C# app a page doesn't fade as one picture: for a moment its backdrop shows a hard left edge, as composition inside XAML's window
+fades each part on its own. In the Rust program it does (seen in pictures from the middle of a fade, 2026-12-28).
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
