@@ -2,6 +2,9 @@
 
 # Bale (Xbox UWP/XAML) vs. Silo Apple TV (tvOS) — UI Comparison Report
 
+> **Record.** This report is of 2026-11-30. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
+> until 2026-12-28; its code is deleted.
+
 ## Executive Summary
 
 ### How Close Is Bale Overall?

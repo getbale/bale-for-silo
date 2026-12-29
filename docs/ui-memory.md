@@ -1,11 +1,15 @@
 # UI artwork residency
 
-> **Since every page is Rust's (2026-12-27)** the only XAML page left is the player. The pages, the shell's bar and what is open
+> **Record.** This document holds measurements and what they led to. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
+> until 2026-12-28; its code is deleted. What the pages do now is in `native/bale-app` and
+> `native/bale-native/src/app_abi/window`.
+
+> **Since every page is Rust's (2026-12-27)** the pages, the shell's bar and what is open
 > over them are in one window of Rust's (`native/bale-native/src/app_abi/window`): a page that nobody sees gives its pictures
 > back as it leaves the screen, and a covered shell too; none is kept drawn to make a return faster. What this document says of
 > PageFrame, ShellPage, Browse, Detail, `AmbientTint`, `DitheredGradient`, the `reentry` switches (with `shell-cache`),
 > `PlaybackMenus`, `UiResidencyState`, `Artwork` and `UiShadow` and the timings of a return to Home or a Detail opening is how it
-> was, kept for its measurements. `UiResidency` only has .NET collect once when a film starts. What happens when Bale leaves the
+> was, kept for its measurements. What happens when Bale leaves the
 > screen is `native/bale-app/src/coming_back.rs`'s; the page on screen keeps its pictures then, and the driver's caches go.
 
 **UI off screen → release decoded artwork; visible again → restore from disk, visible art first.**

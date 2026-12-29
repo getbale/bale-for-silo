@@ -1,6 +1,10 @@
 # Video player plan
 
-Bale has a bare player with session recovery and debug stats. This is its phased plan. It copies the
+> **Record.** This is the plan by which the player was built, with what each step measured. Dated parts tell how it was that day: the C#
+> files, classes and tests, `PlayerPage` and XAML, .NET's garbage collection and the probes `playtest*` that they name went with the
+> app in C# (2026-12-28). What the player does now: `docs/player-flows.md`, `docs/player-controls.md` and `docs/playback/`.
+
+It copies the
 official Android TV player (`silo-android/androidTvApp/.../tv/ui/screens/player/`, protocol in
 `shared/.../model/playback/PlaybackProtocolV3.kt`, `network/apiv2/PlaybackV2Api.kt`,
 `repository/SequencedPlayback.kt`). The tvOS docs under `silo-apple/docs/tvos-player/` are marked
@@ -308,14 +312,10 @@ does not expand decode, channel or passthrough capabilities. A server progressiv
 its selected audio stream, so its local ordinal is zero. There is no in-player audio picker yet;
 the selector can be reused when the planned transport overlay adds one.
 
-**Debug override:** `bale-debug.sh ffmpeg policy` is the default production rule.
-`bale-debug.sh ffmpeg off` never uses FFmpeg and withdraws AV1 software/audio fallback claims
-before planning (including the software-video opt-in). Only `policy` and `off` are accepted; the
-memory-only setting is captured at attempt creation so toggling during a request cannot mismatch
-claims and engine. Backend, actual per-stream decoder engines, codecs and CPU cores remain in
+Backend, actual per-stream decoder engines, codecs and CPU cores are in
 Stats / `where`. The CLI's old `--claim-av1` is a compatibility no-op; its normal baseline now
 contains only the measured, bounded AV1 claim. FFmpeg packages, activation and licenses ship
-with or without `BaleDebugServer`; the CI package checker remains required.
+in debug and release builds; the package checker remains required.
 
 **Debug FFmpeg input A/B experiment (`DEBUG_SERVER` only):**
 
@@ -375,7 +375,7 @@ remains independent.
   the size-dependent delay setting or an unset priority key. Description text appends
   `ahead=N delay=N prio=N` only for explicit overrides. Hardware/system video ignores these
   three overrides; the input/read-ahead options remain available on all real FFmpeg routes.
-- Production (`BaleDebugServer=false`) applies the release software-video defaults, never the
+- A release build applies the release software-video defaults, never the
   memory-only debug overrides. The A/B facility does not change the production decoder allowlist
   or establish a verified performance improvement.
 
@@ -408,33 +408,20 @@ The effective FFmpeg rows show unavailable on non-FFmpeg routes. Compare wait bu
 delivery; neither counter is evidence of renderer drops or decoder CPU saturation.
 
 - Debug-only `bale-debug.sh frame-trace` prints totals and the last 300 software-video late deliveries,
-  with previous-sample gap, delivered-ahead, stream-wait and GC deltas. Classes, in precedence order:
-  `stream` (wait time increased), `gc` (pause delta ≥4 ms), `gap` (delivery gap >2× sample duration),
+  with previous-sample gap, delivered-ahead and stream-wait deltas. Classes, in precedence order:
+  `stream` (wait time increased), `gap` (delivery gap >2× sample duration),
   `other`. These are correlations, not proven causes or renderer drops. `frame-trace reset` clears
   the trace/totals; starting and seeking also reset it, and seek samples are skipped.
-- All builds hold `SustainedLowLatency` GC mode from playback start until page shutdown (including
-  suspend/navigation); overlapping pages share leases, and the last release restores the pre-playback mode.
-  Debug-only `bale-debug.sh gc` reports mode, `playback-lease=0|1`, pauses and the last collections,
-  plus process-lifetime managed allocations (`allocated=... MiB`, approximate; compare deltas over equal intervals).
-  `gc latency batch|interactive|sustained|default` changes the app-wide mode immediately, in memory only;
-  `default` restores the helper's saved pre-playback mode even if the first `/gc` request is during playback.
 - Late frames, delivered ahead and `frame-trace` come from one observer (bale_gpu's; `native/bale-native/src/film/frame_reader.rs` reads it): it observes and
-  releases samples without managed wrappers or forced GC; a thread of its own samples GC/stream counters every
+  releases samples; a thread of its own samples the stream counters every
   25 ms and drains ordered records every 250 ms into the delivery meter/trace. Counter lookup allows a 50 ms
   post-delivery sampling race; classifications remain concurrent evidence, not proven causes. The bounded native ring
   drops oldest on overflow; diagnostics then fail closed rather than silently lose seek markers or samples. The player
-  has it only with `frame-log on` (see "Frame log"), the standalone FFmpeg probe always. The `frame-delivery` switch and
-  the managed observer, which forced gen-0 collections, went on 2026-12-27.
+  has it only with `frame-log on` (see "Frame log").
 - Every route reads media through the Rust streams' own WinRT objects (`winrt_stream.rs`, slice 7 of
-  docs/rust-port.md), which copy into the reader's native `IBuffer` without managed code. The C#
-  streams, their adapters and the `stream-adapter` debug switch that selected them were removed
-  2026-12-19.
+  docs/rust-port.md), which copy into the reader's native `IBuffer`.
 
-The standalone `playtest-ffmpeg` URI probe is for public or independently fetchable media. A private
-`play-plan --url-file` file protects the URL on disk, but does not convey Bale's profile/authentication
-headers to FFmpeg. Use the real-player toggle for library files, under **Bale Test**.
-
-Standalone syntax (independent of process-wide `ffmpeg-tune`):
+The standalone probe `playtest-ffmpeg` went with the app in C# (2026-12-28). Its syntax, for reading the results below, which it measured:
 
 ```sh
 scripts/bale-debug.sh playtest-ffmpeg <url|@file|suite> [seconds] [auto|software|system] \
@@ -568,8 +555,7 @@ Results (0.1.229–0.1.230, Series X, Bale Test):
 | Avatar: Fire and Ash, HEVC Main10 1080p + EAC3 7.1 MKV, `auto` | Direct play, real time, FFmpeg D3D11 video, 0.1–0.2 cores. |
 
 These results used the earlier debug-only forced modes; they are evidence, not production route
-choices. The standalone `playtest-ffmpeg` probe may still use `auto|software|system` for experiments;
-those modes are not available to the real player.
+choices.
 
 The server only accepts a software `video_decode` entry when the client sends
 `software_video_decode_v1` (silo-server `capabilities_v3.go` `videoEligibleV3`); Bale sends it
@@ -645,9 +631,8 @@ build takes about 25–35 minutes, which is why it ships as a pinned package.
    needs a new package version/release tag before its reviewed hash can replace the pin.
 4. `scripts/ffmpeg-native.json` pins the asset's SHA256. `native/bale-xbox/package/fetch_parts.py`,
    which `build.sh` runs, downloads it and verifies the hash on every build, and the wrapper fork by its own pin (below).
-5. Update the project reference and both native entries in `src/Bale.Xbox/packages.lock.json`
-   together with a reviewed package/hash change. Keep the wrapper on its pinned `2.1.0-bale.N`
-   fork without changing the upstream 2.1.0 ABI. Run Core tests and build a debug **and** a release
+5. Keep the wrapper on its pinned `2.1.0-bale.N`
+   fork without changing the upstream 2.1.0 ABI. Run the tests and build a debug **and** a release
    package. The package checker (`native/bale-xbox/package/check_package.py`)
    reads the actual MSIX `avcodec-63.dll` and rejects anything without dav1d **1.5.5**; update its
    expected version/tests deliberately for a later dav1d upgrade. Licenses and provenance ship in
@@ -658,7 +643,7 @@ build takes about 25–35 minutes, which is why it ships as a pinned package.
 Bale requires exactly `[2.1.0-bale.29]` of `FFmpegInteropX.UWP.Lib`, from the fork's immutable
 release [`wrapper-ffmpeginteropx-2.1.0-bale.29`](https://github.com/getbale/bale-ffmpeginteropx/releases/tag/wrapper-ffmpeginteropx-2.1.0-bale.29).
 The reviewed source commit, package SHA256 and NuGet content hash are in
-`scripts/ffmpeginteropx-wrapper.json`; the package and lock file already pin this release.
+`scripts/ffmpeginteropx-wrapper.json`, which is the only pin.
 The release archive's `Source/bale_tonemap.h` matches Bale's ABI 1 header apart from line endings.
 Version .25 adds the GPU tone-map stage for d3d11va 10-bit PQ streams (`bale_tonemap=0/1/2`),
 retaining .24's HDR side-data fixes. Self-test mismatch stops the stream with `0x8004BA01`.
@@ -673,7 +658,7 @@ build/release procedure. The fork's CI forbids IDL/project changes and compares 
 public type names. Native FFmpeg and its build/release workflow remain in Bale unchanged.
 
 The release repository, source commit, tag, SHA256 and NuGet content hash are pinned in
-`scripts/ffmpeginteropx-wrapper.json`; both framework/RID lock entries agree. `native/bale-xbox/package/fetch_parts.py` downloads it and
+`scripts/ffmpeginteropx-wrapper.json`. `native/bale-xbox/package/fetch_parts.py` downloads it and
 verifies it on every build. `Licenses/FFmpegInteropX/SOURCES.txt` ships in debug
 and production MSIX files next to the license texts. The package checker compares the actual MSIX
 `FFmpegInteropX.dll` with `runtimes/win-x64/native/FFmpegInteropX.dll` in the hash-pinned nupkg, and
@@ -1078,12 +1063,10 @@ retained other-architecture binaries are not fork builds.
    package entries, and the built/original public type-name comparison. Obtain the NuGet content hash
    with `PackageArchiveReader.GetContentHash`; do not infer it from the archive SHA512.
 3. Update `scripts/ffmpeginteropx-wrapper.json` (`release_repository`, `source_commit`, `version`,
-   `release_tag`, `sha256`, `nuget_content_hash`), the exact `FFmpegInteropX.UWP.Lib` reference in
-   `src/Bale.Xbox/Bale.Xbox.csproj` and **both** wrapper entries in `src/Bale.Xbox/packages.lock.json`
-   together. Update the reviewed assertions in `NativeFfmpegPackageTests.cs` and
-   `DebugFfmpegPlaytestTests.cs`, the current release paragraph above, `AGENTS.md` and
-   `THIRD_PARTY_NOTICES.md`. Native FFmpeg pins and its build pipeline remain independent in Bale.
-4. Run Core tests, then commit/push the verified pins and build a debug
+   `release_tag`, `sha256`, `nuget_content_hash`), and with it the current release paragraph above, `AGENTS.md` and
+   `THIRD_PARTY_NOTICES.md`. If the release's classes changed, write the bindings anew
+   (`scripts/gen-ffmpeginteropx-bindings.sh`; a test of bale-core compares them). Native FFmpeg pins and its build pipeline remain independent in Bale.
+4. Run the tests, then commit/push the verified pins and build a debug
    and a release package: `check_package.py` compares wrapper and provenance, and checks activation, dav1d, licenses
    and GPU exports. A build alone does not verify console playback behavior.
 
@@ -1094,6 +1077,8 @@ the finished package, including a wrapper DLL or provenance that doesn't match. 
 the native FFmpeg build (dav1d's version in the binary, PowerShell syntax).
 
 ### IMFMediaEngine spike and the Rust GPU layer (debug only)
+
+The commands of this part (`playtest-engine`, `rust`) went with the app in C# (2026-12-28).
 
 `scripts/bale-debug.sh playtest-engine <url|@file|suite> [seconds] [cs|rust|rust-ffmpeg]` plays a clip
 muted in IMFMediaEngine **frame-server mode**: `OnVideoStreamTick` + `TransferVideoFrame` into our own
@@ -1364,7 +1349,6 @@ planning, which now prefers console tone mapping when eligible.
 `Video media type (track)` on native, FFmpeg and HLS, plus `(mss)` with decoder mode and compressed
 status on FFmpeg; both log the MF colour/HDR attributes, with absent attributes shown as `unset`.
 `ffmpeg-tune decoder=auto|system|software|default` is debug-only, for the next real FFmpeg route;
-use `ffmpeg direct` to force that route for other containers (HLS stays native).
 Auto tries FFmpeg d3d11va, reports a software fallback explicitly, and refreshes the MSS decoder/subtype after start.
 Production uses Automatic for the guarded console-tone-map route and otherwise keeps
 ForceSystemDecoder/ForceFFmpegSoftwareDecoder; `decoder=default` restores that route choice.
@@ -1673,7 +1657,7 @@ Why: on a 1080p TV the 4K version costs several times the bandwidth, and on this
 server transcode as well, for a picture the TV can't show. The 1080p version of the same title
 plays directly. It is on by default with no switch yet; the toggle arrives with the 0.2.x Settings
 menu, so a cinephile who wants the highest-quality file every time can turn it off. Off leaves
-the match (`evidence::VersionMatch`, C#'s `DisplayVersionMatch.Current`) empty, which is exactly the official behaviour.
+the match (`evidence::VersionMatch`) empty, which is exactly the official behaviour.
 
 **Codec claims stay decoder-based.** The capabilities sent to the server say what the console can
 decode and never shrink to the display; the display's size lives only in this version choice. The
@@ -2226,7 +2210,7 @@ Now what doesn't need the other runs side by side:
 4. The mount waits for step 2 and takes that stream. What the demuxer asks for is there already.
 5. The film opens where it plays.
 
-Back works from the first moment, also while the page still fades in (App.xaml.cs, `DropsInput`). A film left before its first
+Back works from the first moment, also while the page still fades in. A film left before its first
 picture stays where it was: until then Silo hears place 0 (`PlaceToReport`), for which it saves nothing. Without any place it saves
 the one the start had named, 7 s before the viewer's, so that every such visit moved a resumed film further back. Retry and a
 renewed session repeat the same start when no picture had shown. A place the viewer chose (Start Over) counts at once.
@@ -2429,9 +2413,7 @@ Now (`retry_window.rs`, a port of silo-android's `MediaLoadRetryPolicy.kt` with 
 - **Unchanged:** the sequential reader of a server without ranges keeps its single reopen.
 - **Tests:** `retry_window.rs` replays Android's `DirectPlayRetryWindowTest` cases on Bale's block runs; `range_stream.rs`
   runs the real stream against a loopback server (`test_http.rs`: outages ridden out, dropped connections and cut bodies,
-  a spent window, non-transient failures, a later outage's fresh window, the debug outage);
-  `RustRangeStreamTests.ABlockFailingTwiceRidesOutTheOutageButAWrongRangeFailsTheRead` covers it from C#.
-  `PlaybackTransportStallTests` covers the stall's classification, remount rule, kept claims and MediaEnded wiring.
+  a spent window, non-transient failures, a later outage's fresh window, the debug outage).
 - **Console check:** `media-fault outage=N` longer than the 90 s window during a direct play of a library title (FFmpeg route; `play-url` reports failures to the debug caller instead): the log shows
   `media ended after a failed range read`, then `range stream gave up; remounting the same plan`. Ended before the
   remount opens, the film resumes at the position; still on, the remount's open fails and the replan decides (the debug
@@ -2547,7 +2529,7 @@ bytes), without requesting them; it applies to one mount, so arm it after the fi
 remount. Without arguments it prints the armed faults and the Rust streams' recovery counters (range retries, fresh
 windows, windows given up; HLS segments without media, debug empty segments served, mounts that found no media, HLS
 outage waits, cut bodies resumed, budgets given up). It works on any route, the real server's or `play-url`'s, because
-it sits in Bale's own transport; API calls (plans, replans, progress) go through the C# client and are not affected.
+it sits in Bale's own transport; API calls (plans, replans, progress) are not affected.
 
 ## Debug: play a file URL through the real player
 
@@ -2852,12 +2834,10 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   | `PlaybackSession =` | none | The engine has no session |
   | `CreateMediaPlaybackItem`, `GetMediaStreamSource` (buffer time, guard, device, frame delivery, media type, engine source) | `film/source.rs`, `film/playing.rs` | On the film's worker, before the engine opens |
   | `Close` of the source and of the item's `MediaSource` (MSS Closed → `Close(true)`) | `film/worker.rs`, in `film_order`'s order | Was the UI thread at stop/seek/replan, while a sample request may wait; now the film's worker, one film after another (`film_order/turns.rs`); the next mount and the page's shutdown (before the idle trim) await it for up to 5 s without blocking, then log and continue |
-  | `CurrentVideoStream`, `CurrentAudioStream`, `CreateMediaPlaybackItem`, `PlaybackSession =`, `AddExternalSubtitleAsync`, `Dispose` in the `playtest-ffmpeg`, subtitle and engine probes | `DebugServer.Ffmpeg.cs`, `DebugServer.Subtitles.cs`, `DebugServer.Engine.cs` | Debug-server request threads (UI work hops through `OnFfmpegUiAsync`): they can delay that probe's reply, never the UI |
   | `bale_rav1g_prewarm` (a plain C export, no `FFmpegMediaSource` member, so no source lock) | `native/bale-native/src/console/rav1g.rs` (a resting Home, the Detail page; debug `av1-decoder rav1g`) | Thread pool, never while a playback runs; it returns at once (the device and compiles run on the fork's own threads) |
   | `MetadataTags`, `PlaybackItem`, `StartBuffering`, `ExtractThumbnail`, filter setters | none | Not called |
 
   Not on the lock: `VideoStreams`, `AudioStreams`, `SubtitleStreams` (read in MediaOpened) return the open-time lists.
-  `FfmpegUiThreadTests` pins that the pages call none of them.
 - **Guard** (`video_output_guard.rs` with `av1_decoder::output_verdict`, attached on every rav1g mount in every build): direct output must carry
   the rav1g mark (media-type attribute `{6d553633-9287-4856-bc9f-0c23af00e184}` = UINT32 1, set by
   `BaleRav1gDecoder::DescribeOutput` on the stream descriptor), the source's depth (8-bit NV12, more P010; never NV12
@@ -2931,6 +2911,8 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
 
 ## Debug: IMFMediaEngine rendering mode (windowless swap chain)
 
+`playtest-present` went with the app in C# (2026-12-28); this is what it measured.
+
 `scripts/bale-debug.sh playtest-present <url|@file> [seconds] [target=…] [hdr=on|off]` plays a URL
 through IMFMediaEngine with `EnableWindowlessSwapchainMode`, sets the engine's swap chain handle on a
 full-screen `SwapChainPanel` (`ISwapChainPanelNative2::SetSwapChainHandle`, UI thread) and reports
@@ -2953,7 +2935,7 @@ run's ratio of 0.85 is 2.3 s of network buffering at start. Untested: an HDR10/D
 `hdr=on` switch, real passthrough), 4K, audio, seeking.
 
 The `present-engine` tool that the next paragraphs measure with (its `frames` and `player` modes too) went on 2026-12-27:
-the engine is the player. `playtest-present` stays.
+the engine is the player.
 
 **Library playback (0.1.587, 2026-11-17, same SDR display).** Library media needs Bale's auth headers,
 so `scripts/bale-debug.sh present-engine <seconds>` makes the real player hand its authenticated Rust

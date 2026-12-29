@@ -1,5 +1,8 @@
 # Design review (planned)
 
+> **Record.** The items were decided and built up to 2026-12. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
+> until 2026-12-28; its code is deleted. The `layout` previews that some items name are gone too.
+
 Status (2026-11-30): planned, to start after the debug-code review. Bale copies the official Silo TV apps by
 default (AGENTS.md). The official apps are still in development, and the owner disagrees with some of their design
 decisions, so this review collects those in one place, decides each one, and records every accepted change as a
