@@ -30,6 +30,7 @@ pinned() { jq -er "$1" "$PIN"; }
 for tool in cc c++ curl git jq make openssl perl python3 sha256sum tar unshare unzip xz zstd; do
   command -v "$tool" > /dev/null || fail "$tool is not installed (the packages are in this script's first lines)"
 done
+command -v cargo > /dev/null || fail "Rust is not installed: https://rustup.rs"
 mkdir -p "$1"
 TOOLS="$(cd "$1" && pwd)"
 [[ "$TOOLS" != *[[:space:]]* ]] || fail "the folder's path must have no spaces: $TOOLS"
@@ -113,10 +114,14 @@ install_uv() {
   replace "$from" "$TOOLS/uv"
 }
 
+# From its source: the finished ones, on GitHub and PyPI, are linked with musl, whose memory allocator makes them take more
+# than ten times as long to unpack the Windows headers.
 install_cargo_xwin() {
-  local from
-  from="$(archive cargo-xwin)"
-  replace "$from" "$TOOLS/cargo-xwin"
+  local source
+  source="$(archive cargo-xwin --strip-components=1)"
+  CARGO_TARGET_DIR="$WORK/cargo-xwin-target" cargo install --locked --no-track --jobs "$JOBS" --path "$source" \
+    --root "$WORK/cargo-xwin-made"
+  replace "$WORK/cargo-xwin-made/bin" "$TOOLS/cargo-xwin"
 }
 
 # Not from the distribution: these versions are known to build the two sources.

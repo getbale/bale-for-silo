@@ -19,8 +19,8 @@
     },
     "cargo-xwin": {
       "version": "0.25.0",
-      "url": "https://github.com/rust-cross/cargo-xwin/releases/download/v0.25.0/cargo-xwin-v0.25.0.x86_64-unknown-linux-musl.tar.gz",
-      "sha256": "0f09f9df77889309550cf868f38172b3adc103f6509078c1130c145fc3016a85"
+      "url": "https://static.crates.io/crates/cargo-xwin/cargo-xwin-0.25.0.crate",
+      "sha256": "daafe25c104a184e12ce6a152f05c07f7c900d2e378608b475bf1ccb71ca456f"
     }
   },
   "cmake": {
