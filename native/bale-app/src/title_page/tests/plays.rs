@@ -193,7 +193,7 @@ fn a_title_that_only_plays_its_episodes_is_never_given_to_the_player() {
     visit.select();
     answer(&mut visit, "a title to play");
     assert_eq!(plays(&mut visit), [Request::PreparePlayer]);
-    assert_eq!(visit.screen.content.hero.alert, "");
+    assert_eq!(visit.screen.content.hero.alert, LOAD_FAILED);
 }
 
 // ---- Trailers

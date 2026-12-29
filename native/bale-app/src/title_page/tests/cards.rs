@@ -93,15 +93,24 @@ fn a_person_opens_theirs_by_id_or_by_name() {
 }
 
 #[test]
-fn a_name_nobody_has_opens_nothing_and_says_nothing() {
+fn a_name_nobody_has_says_that_it_could_not_open_and_focus_stays() {
+    let couldnt_open = || Request::Toast {
+        text: "This couldn't open".to_owned(),
+        kind: crate::host::ToastKind::Info,
+    };
     let mut visit = film();
     visit
         .library()
         .answers
         .insert("catalog/people".to_owned(), json!({ "items": [] }));
-    assert_eq!(open(&mut visit, "Old Credit"), []);
+    assert_eq!(open(&mut visit, "Old Credit"), [couldnt_open()]);
     visit.library().refuse("catalog/people");
-    assert_eq!(open(&mut visit, "Old Credit"), []);
+    visit.go_to(Action::Down, "Ann Lee");
+    visit.go_to(Action::Right, "Old Credit");
+    asked(&mut visit);
+    visit.select();
+    assert_eq!(asked(&mut visit), [couldnt_open()]);
+    assert_eq!(visit.on(), "Old Credit");
     let person_id = "7".to_owned();
     let opened = open(&mut visit, "Ann Lee");
     assert_eq!(opened, [Request::Person { person_id }]);
