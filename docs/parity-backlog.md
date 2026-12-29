@@ -212,7 +212,7 @@ This compares Bale's Settings with Android TV's `screens/settings/TvSettingsScre
 - [x] Stats tab (owner, 2026-11-27): production shows only Apple's tvOS layout, Playback / Stream / Engine, with Apple's labels and formats; the debug overlay stays debug-only (`docs/player-plan.md`, "Stats tab layout")
 - [x] EXPERIMENTAL GPU film grain setting (owner, 2026-11-27): removed; dav1d always uses GPU grain, with no setting
 - [ ] Dolby Vision and Profile 7 HDR10 Fallback toggles (`player.dolby_vision_enabled`, `player.dv_profile7_hdr10_fallback`; TS:1329–1335): check them against Bale's Dolby Vision rule (passthrough or base layer, never tone-mapped)
-- [ ] Match Content Frame Rate toggle (`player.match_frame_rate`; TS:1341): Bale always matches, so this would be a new off switch
+- [ ] Match Content Frame Rate toggle (`player.match_frame_rate`; TS:1341): viewers' builds never match the display's refresh rate to the film; it is a debug switch, off by default (`display-match`, docs/player-plan.md section 6). Owner 2026-12-29: not for now
 - [ ] Display resolution matching toggle (a documented deviation, on by default; AGENTS.md says the toggle comes with 0.2.x Settings)
 
 ### Not for Xbox, or blocked

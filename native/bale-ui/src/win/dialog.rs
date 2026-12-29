@@ -1,6 +1,6 @@
 //! The modal dialog (ui-components.md B.3), drawn for a host that keeps
 //! what the buttons do: the dialog scrim over the window, the dialog surface centred, the title (semibold, centred),
-//! the message (tertiary ink, left-aligned, its block centred), and one row of buttons a button high, M apart, centred:
+//! the message (tertiary ink, left-aligned, its block centred; over a QR code its lines are centred), and one row of buttons a button high, M apart, centred:
 //! the rest fill, white with dark text when focused (a destructive label red on both) and the focus ring around it.
 //! It has a slot of its own beside the page's, so it opens over any page. Events: focus, a
 //! button chosen.
@@ -353,7 +353,12 @@ impl DialogView {
                     ..self.style(Font::Regular, layout.body, TERTIARY, inner, lines)
                 };
                 let h = self.gfx.text_height(&text)?;
-                let drawn = self.gfx.text(&text)?;
+                // Over a QR code it is centred as the code and the address are.
+                let drawn = if self.content.qr.is_some() {
+                    self.gfx.text_centered(&text)?
+                } else {
+                    self.gfx.text(&text)?
+                };
                 let w = drawn.visual.Size()?.X - 2.0 * drawn.inset as f32;
                 y += self.px(layout.gap_s);
                 let top = y;
@@ -362,7 +367,7 @@ impl DialogView {
             }
             _ => None,
         };
-        // The link dialog's body under the text: the QR in its white frame, the address under it.
+        // The link dialog's body under the text: the QR in its white frame, the address under it, the same gap around the frame.
         let qr = match self.content.qr.clone() {
             Some(qr) => {
                 let frame = self.px(qr.frame);
@@ -381,8 +386,8 @@ impl DialogView {
                 let address_h = self.gfx.text_height(&text)?;
                 let address = self.gfx.text_centered(&text)?;
                 let address_w = address.visual.Size()?.X - 2.0 * address.inset as f32;
-                let top = y;
-                y += frame + self.px(qr.gap) + address_h;
+                let top = y + self.px(qr.gap);
+                y = top + frame + self.px(qr.gap) + address_h;
                 Some((qr, frame, side, code, address, address_w, top))
             }
             None => None,

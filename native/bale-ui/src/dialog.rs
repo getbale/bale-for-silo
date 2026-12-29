@@ -24,7 +24,7 @@ pub struct Places {
 }
 
 /// The link dialog's body: the QR code in a white frame, the
-/// address under it. Then the frame's side, corner radius and padding, the address's width at most, the gap.
+/// address under it. Then the frame's side, corner radius and padding, the address's width at most, the gap over and under the frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Qr {
     pub code: QrCode,
