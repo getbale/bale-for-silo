@@ -1,13 +1,13 @@
 {
-  "version": "0.9.0-alpha.10",
+  "version": "0.9.0-alpha.12",
   "release_repository": "getbale/rav1g",
-  "release_tag": "v0.9.0-alpha.10",
-  "source_commit": "29e942c820e2117d9a9e343997d1bb9e45ca347e",
+  "release_tag": "v0.9.0-alpha.12",
+  "source_commit": "3f41998eb5fcd20a79ec10f28e3be0e9c39aa920",
   "abi_version": 4,
   "dll_asset": "rav1g.dll",
-  "dll_sha256": "a9ec8670f40738a6aca1afc011eb4a44ae41c00b157fbda60554c079b58f07b9",
+  "dll_sha256": "50a0382245993cd7d5d0b1e9599a7691a48cc2d00235681bef496bd3cfe51ff9",
   "header_asset": "rav1g.h",
   "header_sha256": "fcdc8cc6021c51a23a0ba7795419492fb3d8ae454a1663ed4c8dd865b2165f6b",
   "licenses_asset": "rav1g-licenses.zip",
-  "licenses_sha256": "c652b8982348f30640ccf6916c2d1633fbb10f54905c0f1ab3bb35eeba3a758f"
+  "licenses_sha256": "213991dbf9ff55839e2ada256bff3e951bb4debe25c3670ed440386c770ae987"
 }

@@ -69,10 +69,10 @@ Bale remains AGPL-3.0-or-later; third-party components retain their own licenses
 
 ## rav1g
 
-All builds, release and development alike, bundle [rav1g](https://github.com/getbale/rav1g) **0.9.0-alpha.10**
+All builds, release and development alike, bundle [rav1g](https://github.com/getbale/rav1g) **0.9.0-alpha.12**
 (`rav1g.dll`, x64), a GPU AV1 decoder in D3D12 compute shaders, from its
-[v0.9.0-alpha.10 release](https://github.com/getbale/rav1g/releases/tag/v0.9.0-alpha.10) (source commit
-`29e942c820e2117d9a9e343997d1bb9e45ca347e`). Since 2026-11-26 it is Bale's default AV1 decoder, loaded by
+[v0.9.0-alpha.12 release](https://github.com/getbale/rav1g/releases/tag/v0.9.0-alpha.12) (source commit
+`3f41998eb5fcd20a79ec10f28e3be0e9c39aa920`). Since 2026-11-26 it is Bale's default AV1 decoder, loaded by
 the FFmpegInteropX fork, with dav1d (below) as its fallback. rav1g is distributed under the **BSD-2-Clause**
 license and the **Alliance for Open Media Patent License 1.0**. It bundles the parse pass of
 [rav1d](https://github.com/memorysafety/rav1d), the Rust port of dav1d (BSD-2-Clause, © VideoLAN, the dav1d
