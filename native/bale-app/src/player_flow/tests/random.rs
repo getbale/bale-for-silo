@@ -173,7 +173,7 @@ impl Dice {
     fn request(&mut self) -> Request {
         let place = self.below(3_700) as f64;
         let track = i32::try_from(self.below(3)).unwrap();
-        match self.below(12) {
+        match self.below(14) {
             0..=3 => Request::SeekTo(place),
             4 => Request::Toggle("remote"),
             5 | 6 => Request::PickAudio(track),
@@ -185,7 +185,8 @@ impl Dice {
             ])),
             9 => Request::Retry,
             10 => Request::EndAt(plans::LENGTH),
-            _ => Request::BeginStart,
+            11 | 12 => Request::BeginStart,
+            _ => Request::DropStart,
         }
     }
 
@@ -227,6 +228,7 @@ impl Dice {
                 title: plans::title(None),
                 launch: plans::launch(),
                 episode_number_end: None,
+                played: None,
             }))),
         }
     }

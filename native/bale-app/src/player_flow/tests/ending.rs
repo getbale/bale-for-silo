@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 
 use super::bench::Bench;
 use super::plans::{self, Delivery};
+use crate::host::PlayedSeries;
 use crate::player_face::facts::Media;
 use crate::player_face::request::{NextPlay, Request};
 use crate::player_flow::films::{FilmNews, ForwardReads, Reads};
@@ -14,6 +15,12 @@ fn next() -> Request {
         title: plans::title(None),
         launch: plans::launch(),
         episode_number_end: None,
+        played: Some(PlayedSeries {
+            series_id: "show".to_owned(),
+            episode_id: "e2".to_owned(),
+            season: Some(1),
+            finished: None,
+        }),
     }))
 }
 
@@ -170,16 +177,74 @@ fn an_episode_that_cannot_be_had_goes_back_to_the_page_behind() {
     bench.assert_order(&["LeaveWindow", "film 1 close", "ask stop session-1"]);
 }
 
-/// The card goes, but the episode that was being read starts all the same.
+/// The controls stop it (`player_face/up_next.rs`), and nothing takes what its start had begun.
 #[test]
-fn an_episode_read_during_back_still_starts_as_it_was() {
+fn back_while_the_next_episode_is_read_stops_it_and_this_one_plays_on() {
     let mut bench = Bench::playing(Delivery::Original);
     bench.world.controls_take = true;
-    bench.hear(FilmNews::Ended);
+    bench.ask(Request::BeginStart);
+    let begun = begun_for_next(&bench);
+    let stops = VecDeque::from([vec![Request::DropStart]]);
+    bench.world.controls_ask.insert("Back", stops);
     bench.send(Event::Back);
-    assert!(bench.did("controls Back"));
+    assert!(bench.world.called_off.contains(&begun));
+    bench.pass(1_000);
+    bench.assert_never("film 1 close");
+    assert_eq!(bench.film().now.media, Media::Playing);
+    // Chosen again, it starts with a head start of its own.
+    bench.forget();
+    bench.ask(Request::BeginStart);
+    let again = begun_for_next(&bench);
+    bench.ask(next());
+    assert!(again != begun && bench.did(&format!("next film Some({again})")));
+}
+
+/// Nothing begins, and what the close already does is done once.
+#[test]
+fn back_while_this_episode_closes_for_the_next_one_closes_the_player() {
+    for step in ["stop", "restore", "close"] {
+        let mut bench = Bench::playing(Delivery::Original);
+        bench.world.controls_take = true;
+        bench.ask(Request::BeginStart);
+        let begun = begun_for_next(&bench);
+        bench.forget();
+        bench.hold(step).ask(next());
+        assert!(!bench.did("next film") && !bench.has_ended(), "{step}");
+        bench.send(Event::Back);
+        bench.send(Event::Back);
+        // An answer for the next one that comes only now.
+        bench.ask(next());
+        bench.let_go(step);
+        bench.pass(1_000);
+        assert!(bench.has_ended(), "{step}");
+        assert!(bench.world.called_off.contains(&begun), "{step}");
+        bench.assert_order(&["carry RecordReturn(Some(", "LeaveWindow"]);
+        bench.assert_never("next film");
+        assert_eq!(how_often(&bench, "carry RecordReturn"), 1, "{step}");
+        let mut ordinary = Bench::playing(Delivery::Original);
+        ordinary.forget();
+        ordinary.send(Event::Back);
+        for words in ["film 1 close", "ask stop", "ask restore", "LeaveWindow"] {
+            let usual = how_often(&ordinary, words);
+            assert_eq!(how_often(&bench, words), usual, "{step}: {words}");
+        }
+    }
+}
+
+fn how_often(bench: &Bench, words: &str) -> usize {
+    let trace = bench.world.trace.iter();
+    trace.filter(|line| line.starts_with(words)).count()
+}
+
+#[test]
+fn once_the_next_player_is_there_back_is_that_ones() {
+    let mut bench = Bench::playing(Delivery::Original);
     bench.ask(next());
     assert!(bench.did("next film"));
+    bench.forget();
+    bench.send(Event::Back);
+    bench.assert_never("LeaveWindow");
+    bench.assert_never("carry RecordReturn");
 }
 
 /// The start screen doesn't come back after a retry or a renewed session.

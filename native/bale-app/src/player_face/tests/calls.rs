@@ -210,6 +210,7 @@ fn the_log_names_them_as_it_always_has() {
         (after(1, 4), "up next"),
         (
             Call::NextTitle {
+                advance: 1,
                 id: "e".to_owned(),
                 library: None,
             },
@@ -217,6 +218,7 @@ fn the_log_names_them_as_it_always_has() {
         ),
         (
             Call::Auto {
+                advance: 1,
                 audio_language: None,
             },
             "up next track policy",

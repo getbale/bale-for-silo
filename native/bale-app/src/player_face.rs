@@ -287,6 +287,7 @@ impl PlayerFace {
     }
 
     fn note_attempt(&mut self, number: u64) {
+        self.up_next.film_goes_on();
         self.attempt = Some(Attempt {
             number,
             file: None,
@@ -503,8 +504,14 @@ impl PlayerFace {
             {
                 self.apply_next_episode(self.next_episode_mode(), cx);
             }
-            (_, Answer::NextTitle(title)) => self.take_next_title(Some(title), cx),
-            (_, Answer::Auto(auto)) => self.take_auto(auto, cx),
+            (Call::NextTitle { advance, .. }, Answer::NextTitle(title))
+                if self.up_next.waits_for(advance) =>
+            {
+                self.take_next_title(Some(title), cx);
+            }
+            (Call::Auto { advance, .. }, Answer::Auto(auto)) if self.up_next.waits_for(advance) => {
+                self.take_auto(auto, cx);
+            }
             _ => {}
         }
     }
@@ -524,8 +531,12 @@ impl PlayerFace {
                     self.apply_next_episode(self.next_episode_mode(), cx);
                 }
             }
-            Call::NextTitle { .. } => self.take_next_title(None, cx),
-            Call::Auto { .. } => self.take_auto(AutoSettings::default(), cx),
+            Call::NextTitle { advance, .. } if self.up_next.waits_for(*advance) => {
+                self.take_next_title(None, cx);
+            }
+            Call::Auto { advance, .. } if self.up_next.waits_for(*advance) => {
+                self.take_auto(AutoSettings::default(), cx);
+            }
             _ => {}
         }
     }

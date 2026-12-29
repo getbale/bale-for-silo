@@ -276,6 +276,7 @@ fn advanced(visit: &mut Visit, title: Value, auto: AutoSettings) {
     assert_eq!(
         call,
         Call::NextTitle {
+            advance: 1,
             id: "e-next".to_owned(),
             library: Some("9".to_owned())
         }
@@ -385,8 +386,156 @@ fn what_auto_starts_with_is_asked_with_the_known_language() {
     visit.tap(ENTER);
     let next = json!({ "content_id": "e-next", "type": "episode", "title": "What follows" });
     visit.answer(Ok(Answer::NextTitle(title(&next))));
-    let audio_language = Some("ja".to_owned());
-    assert_eq!(visit.calls, [Call::Auto { audio_language }]);
+    let auto = Call::Auto {
+        advance: 1,
+        audio_language: Some("ja".to_owned()),
+    };
+    assert_eq!(visit.calls, [auto]);
+}
+
+fn next_title() -> Answer {
+    let next = json!({ "content_id": "e-next", "type": "episode", "title": "What follows" });
+    Answer::NextTitle(title(&next))
+}
+
+/// The viewer chose the next one, and it is on its way.
+fn chosen() -> Visit {
+    let mut visit = with_next(&[]);
+    visit.at(971.0);
+    visit.calls.clear();
+    visit.tap(ENTER);
+    visit.take();
+    visit
+}
+
+/// While its title is read, and while its tracks are.
+const ON_ITS_WAY: [fn(&mut Visit); 2] = [
+    |_| {},
+    |visit| {
+        visit.answer(Ok(next_title()));
+    },
+];
+
+#[test]
+fn back_while_the_next_one_is_on_its_way_stops_it() {
+    for goes_on in ON_ITS_WAY {
+        let mut visit = chosen();
+        goes_on(&mut visit);
+        visit.take();
+        visit.back();
+        assert_eq!(visit.take_deeds(), ["log up next stopped", "drop start"]);
+        assert!(visit.screen.texts().is_empty());
+        // The answers come too late, and this one plays on.
+        while !visit.calls.is_empty() {
+            let is_title = matches!(visit.calls[0], Call::NextTitle { .. });
+            visit.answer(Ok(if is_title {
+                next_title()
+            } else {
+                Answer::Auto(AutoSettings::default())
+            }));
+        }
+        assert!(visit.take_deeds().is_empty() && visit.next_play.is_none());
+        visit.tap(ENTER);
+        assert!(visit.screen.are_controls_shown);
+        // As after Hide nothing plays by itself at the end.
+        visit.at(1000.0);
+        visit.with(PlayerFace::film_ends);
+        assert_eq!(visit.take_deeds(), ["leave"]);
+    }
+}
+
+#[test]
+fn so_does_back_after_the_countdown() {
+    let mut visit = with_next(&[]);
+    visit.at(971.0);
+    visit.at(1000.0);
+    visit.take();
+    visit.with(PlayerFace::film_ends);
+    assert_eq!(visit.take_deeds(), ["log up next advance", "begin start"]);
+    // The episode has ended: nothing is left to play on.
+    visit.back();
+    let stopped = ["log up next stopped", "drop start", "leave"];
+    assert_eq!(visit.take_deeds(), stopped);
+
+    // It ended while the next one was on its way.
+    let mut visit = chosen();
+    visit.at(1000.0);
+    visit.with(PlayerFace::film_ends);
+    visit.back();
+    assert_eq!(visit.take_deeds(), stopped);
+
+    // The viewer has gone back into it since.
+    let mut visit = chosen();
+    visit.at(1000.0);
+    visit.with(PlayerFace::film_ends);
+    visit.tap(LEFT_TRIGGER);
+    visit.take();
+    visit.back();
+    assert_eq!(visit.take_deeds(), stopped[..2]);
+}
+
+#[test]
+fn a_second_back_and_hide_do_what_they_always_do() {
+    let mut visit = chosen();
+    visit.back();
+    visit.take();
+    visit.back();
+    assert_eq!(visit.take_deeds(), ["leave"]);
+
+    // Hide is still there while the next one is read.
+    let mut visit = chosen();
+    visit.tap(RIGHT);
+    visit.tap(ENTER);
+    assert_eq!(visit.take_deeds(), ["log up next stopped", "drop start"]);
+}
+
+#[test]
+fn a_shelf_over_the_card_goes_with_the_same_back() {
+    let mut visit = chosen();
+    visit.tap(PAD_MENU);
+    visit.take();
+    visit.back();
+    assert_eq!(visit.take_deeds(), ["log up next stopped", "drop start"]);
+    assert!(!visit.face.shows_figures() && visit.screen.are_controls_shown);
+}
+
+#[test]
+fn a_failure_that_comes_after_back_closes_nothing() {
+    let mut visit = chosen();
+    visit.back();
+    visit.take();
+    visit.answer(Err(ApiError::Unreadable));
+    assert!(visit.take_deeds().is_empty());
+}
+
+#[test]
+fn one_that_was_stopped_can_be_chosen_again() {
+    let mut visit = chosen();
+    visit.back();
+    visit.tap(ENTER);
+    assert!(visit.button("up-next").is_some());
+    visit.tap(RIGHT);
+    visit.tap(RIGHT);
+    visit.tap(ENTER);
+    visit.take();
+    visit.tap(ENTER);
+    assert_eq!(visit.take_deeds(), ["log up next advance", "begin start"]);
+    // The first choice's title comes to nothing, also when it couldn't be read.
+    visit.answer(Err(ApiError::Unreadable));
+    assert!(visit.take_deeds().is_empty());
+    visit.answer(Ok(next_title()));
+    visit.answer(Ok(Answer::Auto(AutoSettings::default())));
+    assert_eq!(visit.take_deeds().last().unwrap(), "play next");
+}
+
+/// The page behind hears of it if the viewer goes back at the last moment.
+#[test]
+fn the_next_one_takes_along_what_the_page_behind_goes_on_with() {
+    let mut visit = chosen();
+    visit.answer(Ok(next_title()));
+    visit.answer(Ok(Answer::Auto(AutoSettings::default())));
+    let played = visit.next_play.take().unwrap().played.unwrap();
+    assert_eq!(played.episode_id, "e-next");
 }
 
 fn returned(visit: &mut Visit) -> String {

@@ -188,6 +188,7 @@ pub fn word(request: &Request) -> String {
             played.series_id, played.episode_id, played.season, played.finished
         ),
         Request::BeginStart => "begin start".to_owned(),
+        Request::DropStart => "drop start".to_owned(),
         Request::ReadFigures => "read figures".to_owned(),
         Request::PlayNext(_) => "play next".to_owned(),
         Request::GiveUp => "give up".to_owned(),

@@ -35,10 +35,18 @@ impl PlayerFlow {
             Request::AnswerPill(answer) => self.answer_quality_pill(turn, answer),
             Request::Retry => self.retry(turn),
             Request::Leave => self.leave(turn),
+            // One that the controls asked for before the visit's end can come after it.
+            Request::BeginStart if !self.is_active => {}
             Request::BeginStart => {
+                let earlier = self.next_head_start.take();
+                Self::call_off_next(turn, earlier);
                 let number = self.next_number();
                 self.next_head_start = Some(number);
                 turn.world.order(Order::BeginNextHeadStart(number));
+            }
+            Request::DropStart => {
+                let head_start = self.next_head_start.take();
+                Self::call_off_next(turn, head_start);
             }
             Request::ReadFigures => {
                 let samples = false;

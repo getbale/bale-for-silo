@@ -62,7 +62,14 @@ impl World for Pretended {
                 self.note(format!("error {text}"));
             }
             Order::Reply(_, status, body) => self.note(format!("reply {status} {body}")),
+            Order::BeginNextHeadStart(number) => {
+                self.next_starts.insert(number, false);
+                self.note(format!("{order:?}"));
+            }
             Order::OpenNext(next, start) => {
+                if let Some(number) = start {
+                    assert_eq!(self.next_starts.insert(number, true), Some(false));
+                }
                 self.note(format!("next {} {start:?}", next.title.content_id))
             }
             Order::Controls(request) => self.note(format!("carry {request:?}")),

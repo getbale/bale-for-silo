@@ -354,15 +354,20 @@ impl PlayerFace {
         }
         let target = skip_target(cx.facts.heading(), cx.facts.raw_length(), forward);
         self.feedback.label = None;
-        cx.seek(target);
+        self.seek_away(target, cx);
         self.show_feedback(if forward { 30 } else { -10 }, target, cx);
     }
 
     /// Without a word over the film. One that is there stays until its time is up: a scan's never becomes a change of nothing.
     pub(super) fn seek_to(&mut self, target: f64, cx: &mut Cx) {
         if cx.facts.can_seek() {
-            cx.seek(target);
+            self.seek_away(target, cx);
         }
+    }
+
+    fn seek_away(&mut self, target: f64, cx: &mut Cx) {
+        self.up_next.film_goes_on();
+        cx.seek(target);
     }
 
     /// The previous or the next chapter of the file that plays.
@@ -383,7 +388,7 @@ impl PlayerFace {
         let target = cx.facts.length().map_or(target, |end| target.min(end));
         let label = chapter_label(chapters, target);
         self.feedback.label = Some(label);
-        cx.seek(target);
+        self.seek_away(target, cx);
         let seconds = (target - from).round_ties_even() as i32;
         self.show_feedback(seconds, target, cx);
     }

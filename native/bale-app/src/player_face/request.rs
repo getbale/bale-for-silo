@@ -30,6 +30,8 @@ pub enum Request {
     RecordReturn(Option<PlayedSeries>),
     /// The server can begin with what every start waits for; the next episode follows.
     BeginStart,
+    /// It doesn't follow after all: nothing takes what that began.
+    DropStart,
     /// The host reads the playback's figures and hands them over ([`super::PlayerFace::figures`]) before it goes on.
     ReadFigures,
     PlayNext(Box<NextPlay>),
@@ -67,6 +69,8 @@ pub struct NextPlay {
     pub launch: Launch,
     /// The last episode its file plays, as the season's list has it.
     pub episode_number_end: Option<i64>,
+    /// What the page behind goes on with, if the viewer goes back before the next player is there.
+    pub played: Option<PlayedSeries>,
 }
 
 /// One thing to be done after a call into the face.

@@ -7,7 +7,7 @@ use super::order::{Leave, Number, Order, Question};
 use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
 use super::world::{ControlsNews, SubtitleCall};
 use super::{PlayerFlow, Turn};
-use crate::player_face::request::NextPlay;
+use crate::player_face::request::{NextPlay, Request};
 
 /// What waits until the visit has ended.
 pub enum AfterEnd {
@@ -25,8 +25,27 @@ impl PlayerFlow {
     /// What is open over the film closes first, then the player.
     pub(super) fn back(&mut self, turn: &mut Turn<'_>) {
         // Once the player is leaving there is nothing left to close.
-        if !self.is_leaving && !self.tell(turn, ControlsNews::Back) {
+        if self.is_leaving {
+            self.go_back_instead(turn);
+        } else if !self.tell(turn, ControlsNews::Back) {
             self.leave(turn);
+        }
+    }
+
+    /// This episode closes for the next one, and can't play on any more: the player closes in its place, as when the episode
+    /// has ended (PL-11). What the close is at goes on.
+    fn go_back_instead(&mut self, turn: &mut Turn<'_>) {
+        for after in self.after_end.iter_mut().flatten() {
+            let AfterEnd::OpenNext(next, head_start) = after else {
+                continue;
+            };
+            let (played, head_start) = (next.played.take(), head_start.take());
+            *after = AfterEnd::GoBack;
+            let line = "player: up next stopped while the episode closed";
+            turn.world.order(Order::Log(line.into()));
+            Self::call_off_next(turn, head_start);
+            turn.world
+                .order(Order::Controls(Request::RecordReturn(played)));
         }
     }
 
@@ -114,7 +133,7 @@ impl PlayerFlow {
         }
         self.end_head_start(turn);
         let of_next = self.next_head_start.take();
-        self.call_off_next(turn, of_next);
+        Self::call_off_next(turn, of_next);
         self.cancel_attempt(turn);
         if self.attempt.is_some() {
             self.pause(turn);
@@ -141,13 +160,13 @@ impl PlayerFlow {
                 self.is_on_screen = false;
                 turn.world.order(Order::OpenNext(next, head_start));
             }
-            AfterEnd::OpenNext(_, head_start) => self.call_off_next(turn, head_start),
+            AfterEnd::OpenNext(_, head_start) => Self::call_off_next(turn, head_start),
             AfterEnd::Reply(number) => self.reply(number, OK, ""),
         }
     }
 
     /// No player comes that would take it.
-    fn call_off_next(&self, turn: &mut Turn<'_>, head_start: Option<Number>) {
+    pub(super) fn call_off_next(turn: &mut Turn<'_>, head_start: Option<Number>) {
         if let Some(number) = head_start {
             turn.world.order(Order::CallOff(number));
         }
