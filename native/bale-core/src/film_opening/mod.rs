@@ -6,21 +6,27 @@
 
 #[cfg(any(test, feature = "debug-probes"))]
 mod debug_route;
+#[cfg(any(test, feature = "debug-probes"))]
 pub mod overrides;
 mod picture;
 mod settings;
 mod sound;
 mod start;
+#[cfg(not(any(test, feature = "debug-probes")))]
+mod viewer_build;
 
 use serde::{Deserialize, Serialize};
 
 #[cfg(any(test, feature = "debug-probes"))]
 pub use debug_route::DebugFileRoute;
+#[cfg(any(test, feature = "debug-probes"))]
 pub use overrides::Overrides;
 pub use picture::{EngineTarget, Guard, StageGuard};
 pub use settings::{DecoderMode, MediaOptions, ReadAhead, Settings};
 pub use sound::{DolbyRoute, OwnDecoders, is_dolby, reopens_for_dolby};
 pub use start::{StartWindow, rest_of};
+#[cfg(not(any(test, feature = "debug-probes")))]
+pub use viewer_build::Overrides;
 
 use crate::models::{DecodeClaim, FileVersion, PlaybackPlan};
 use crate::route::{self, RouteDecision};
@@ -103,7 +109,7 @@ pub struct Question {
     pub attempt: AttemptFacts,
     pub display: DisplayFacts,
     pub console: ConsoleFacts,
-    /// The debug server's switches. `None` in release builds, whose library doesn't even read them.
+    /// The debug server's switches. Always `None` in release builds, which have none.
     #[serde(default)]
     #[cfg_attr(not(any(test, feature = "debug-probes")), serde(skip))]
     pub overrides: Option<Overrides>,
