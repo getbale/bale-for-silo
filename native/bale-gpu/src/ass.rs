@@ -1,15 +1,11 @@
 //! libass subtitle rendering, linked statically from `scripts/build-libass-native.ps1` (libass with
 //! FreeType, FriBidi and HarfBuzz, built for the UWP app partition so libass uses its WinRT
-//! DirectWrite font provider). [`Session`] is shared by the subtitle overlay (`subs::overlay`) and
-//! the debug probes, which check font discovery on the console and time rendering. Output never
-//! contains paths, URLs or system error text.
+//! DirectWrite font provider), for the subtitle overlay (`subs::overlay`).
 
 use std::cell::Cell;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::marker::PhantomData;
 use std::ptr;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use crate::subs::fallback::DEFAULT_FAMILY;
 use crate::subs::schedule::{Event, Schedule, motion};
@@ -121,15 +117,8 @@ type MessageCallback =
 /// take 140, and sixty blurred signs at 4K still aren't drawn anew for each picture, as they are with 32.
 const PICTURE_CACHE_MIB: c_int = 64;
 const FONTPROVIDER_AUTODETECT: c_int = 1;
-/// libass `MSGL_INFO`: includes the `fontselect:` lines; `MSGL_V` and below are too chatty.
-const MSGL_INFO: c_int = 4;
-/// UCRT `_CRT_INTERNAL_PRINTF_STANDARD_SNPRINTF_BEHAVIOR`: truncate, always terminate.
-const STANDARD_SNPRINTF: u64 = 1 << 1;
-const MAX_LOG: usize = 512;
 
 unsafe extern "C" {
-    #[cfg(feature = "debug-probes")]
-    fn ass_library_version() -> c_int;
     fn ass_library_init() -> *mut Library;
     fn ass_library_done(library: *mut Library);
     fn ass_set_message_cb(
@@ -184,64 +173,16 @@ unsafe extern "C" {
         now_ms: i64,
         detect_change: *mut c_int,
     ) -> *const Image;
-    /// The UCRT formatter behind the header-inline `vsnprintf`; on x64 a `va_list` is a pointer.
-    fn __stdio_common_vsprintf(
-        options: u64,
-        buffer: *mut c_char,
-        count: usize,
-        format: *const c_char,
-        locale: *mut c_void,
-        args: *mut c_void,
-    ) -> c_int;
 }
 
-// Collected in every build (at most MAX_LOG per session); only the debug probes read them back.
-#[cfg_attr(not(feature = "debug-probes"), allow(dead_code))]
-struct Message {
-    level: c_int,
-    text: String,
-}
+/// libass's messages go nowhere: without a callback of its own it writes them to the standard error output.
+unsafe extern "C" fn on_message(_: c_int, _: *const c_char, _: *mut c_void, _: *mut c_void) {}
 
-unsafe extern "C" fn on_message(
-    level: c_int,
-    format: *const c_char,
-    args: *mut c_void,
-    data: *mut c_void,
-) {
-    if level > MSGL_INFO || format.is_null() || data.is_null() {
-        return;
-    }
-    let mut buffer = [0u8; 512];
-    // SAFETY: libass passes a printf format with its matching va_list; `count` bounds the output.
-    let written = unsafe {
-        __stdio_common_vsprintf(
-            STANDARD_SNPRINTF,
-            buffer.as_mut_ptr().cast(),
-            buffer.len(),
-            format,
-            ptr::null_mut(),
-            args,
-        )
-    };
-    let Ok(written) = usize::try_from(written) else {
-        return;
-    };
-    let text = String::from_utf8_lossy(&buffer[..written.min(buffer.len() - 1)]).into_owned();
-    // SAFETY: `data` is the owning session's boxed log, which outlives its library.
-    let log = unsafe { &*data.cast::<Mutex<Vec<Message>>>() };
-    if let Ok(mut log) = log.lock()
-        && log.len() < MAX_LOG
-    {
-        log.push(Message { level, text });
-    }
-}
-
-/// A libass library and renderer with captured log messages. Not thread-safe (raw pointers keep it
+/// A libass library and renderer. Not thread-safe (raw pointers keep it
 /// `!Send`/`!Sync`); everything happens on the thread that created it.
 pub(crate) struct Session {
     library: *mut Library,
     renderer: *mut Renderer,
-    log: Box<Mutex<Vec<Message>>>,
     /// False until `ass_set_fonts` has run with every added font and [`Session::default_family`].
     fonts_ready: Cell<bool>,
     /// Drawn from when a script's own family is missing or lacks a character, before the system
@@ -250,46 +191,35 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// `embedded` fonts are MKV attachments / Silo's font bundle; libass copies the bytes. The font
-    /// provider is not started here: [`Session::ensure_fonts`] does that (it can take a while).
-    pub(crate) fn new(
-        width: i32,
-        height: i32,
-        embedded: &[(&str, &[u8])],
-    ) -> Result<Self, &'static str> {
-        let log = Box::new(Mutex::new(Vec::new()));
+    /// The font provider is not started here: [`Session::ensure_fonts`] does that (it can take a while).
+    pub(crate) fn new(width: i32, height: i32) -> Option<Self> {
         // SAFETY: plain constructor.
         let library = unsafe { ass_library_init() };
         if library.is_null() {
-            return Err("ass_library_init failed");
+            return None;
         }
         let mut session = Session {
             library,
             renderer: ptr::null_mut(),
-            log,
             fonts_ready: Cell::new(false),
             default_family: Cell::new(DEFAULT_FAMILY),
         };
-        let data = ptr::from_ref(&*session.log).cast_mut().cast();
-        // SAFETY: the boxed log stays at this address until after `ass_library_done` (see Drop).
-        unsafe { ass_set_message_cb(library, Some(on_message), data) };
-        for (name, bytes) in embedded {
-            session.add_font(name, bytes);
-        }
+        // SAFETY: valid library; the callback reads nothing.
+        unsafe { ass_set_message_cb(library, Some(on_message), ptr::null_mut()) };
         // SAFETY: valid library.
         session.renderer = unsafe { ass_renderer_init(library) };
         if session.renderer.is_null() {
-            return Err("ass_renderer_init failed");
+            return None;
         }
         // SAFETY: valid renderer. 0 leaves libass's own limit for the glyphs' outlines.
         unsafe {
             ass_set_frame_size(session.renderer, width, height);
             ass_set_cache_limits(session.renderer, 0, PICTURE_CACHE_MIB);
         }
-        Ok(session)
+        Some(session)
     }
 
-    /// Adds an embedded font (libass copies the bytes). It is picked up by the next
+    /// Adds a font of the file's or the server's (libass copies the bytes). It is picked up by the next
     /// [`Session::ensure_fonts`]. A name libass cannot take (inner NUL) is replaced by an empty one.
     pub(crate) fn add_font(&self, name: &str, bytes: &[u8]) {
         let Ok(size) = c_int::try_from(bytes.len()) else {
@@ -313,12 +243,11 @@ impl Session {
     }
 
     /// Starts (or restarts, after [`Session::add_font`] or another default family) the font
-    /// provider; a no-op when it is current. Returns the time `ass_set_fonts` took.
-    pub(crate) fn ensure_fonts(&self) -> Duration {
+    /// provider; a no-op when it is current.
+    pub(crate) fn ensure_fonts(&self) {
         if self.fonts_ready.replace(true) {
-            return Duration::ZERO;
+            return;
         }
-        let start = Instant::now();
         // SAFETY: valid renderer; null default font and config are allowed.
         unsafe {
             ass_set_fonts(
@@ -330,7 +259,6 @@ impl Session {
                 1,
             );
         }
-        start.elapsed()
     }
 
     /// Frame size in pixels, the video rectangle's distances to the frame edges
@@ -351,14 +279,6 @@ impl Session {
             ass_set_use_margins(self.renderer, 0);
             ass_set_storage_size(self.renderer, storage.0, storage.1);
         }
-    }
-
-    #[cfg(feature = "debug-probes")]
-    fn drain_log(&self) -> Vec<Message> {
-        self.log
-            .lock()
-            .map(|mut log| std::mem::take(&mut *log))
-            .unwrap_or_default()
     }
 
     /// Parses UTF-8 ASS/SSA script text; `None` when libass does not recognise it.
@@ -407,43 +327,27 @@ impl Session {
 
     /// Renders `track` at `now_ms` and passes the images to `draw`; with `always` false only when
     /// libass reports a change from the previous render. They are only valid until the next render,
-    /// so they are consumed here.
+    /// so they are consumed here. Returns how many there were.
     pub(crate) fn render(
         &self,
         track: &Track<'_>,
         now_ms: i64,
         always: bool,
         draw: impl FnOnce(Images<'_>),
-    ) -> RenderStats {
+    ) -> u32 {
         debug_assert!(self.fonts_ready.get(), "ensure_fonts before rendering");
         let mut changed: c_int = 0;
-        let start = Instant::now();
         // SAFETY: renderer and track belong to this session.
         let first = unsafe { ass_render_frame(self.renderer, track.raw, now_ms, &mut changed) };
-        let elapsed = start.elapsed();
-        let mut stats = RenderStats {
-            elapsed,
-            changed,
-            ..RenderStats::default()
-        };
         if changed == 0 && !always {
-            return stats;
+            return 0;
         }
         let images = Images {
             next: first,
             frame: PhantomData,
         };
-        for image in images {
-            stats.images += 1;
-            let (x0, y0) = (image.dst_x, image.dst_y);
-            let (x1, y1) = (x0 + image.w, y0 + image.h);
-            stats.bounds = Some(match stats.bounds {
-                Some((a, b, c, d)) => (a.min(x0), b.min(y0), c.max(x1), d.max(y1)),
-                None => (x0, y0, x1, y1),
-            });
-        }
         draw(images);
-        stats
+        images.count() as u32
     }
 }
 
@@ -553,23 +457,3 @@ impl Drop for Track<'_> {
         unsafe { ass_free_track(self.raw) };
     }
 }
-
-#[derive(Default)]
-pub(crate) struct RenderStats {
-    /// Time spent in `ass_render_frame` (read by the debug probes only).
-    #[cfg_attr(not(feature = "debug-probes"), allow(dead_code))]
-    pub(crate) elapsed: Duration,
-    /// libass's `detect_change`: 0 when the images equal the previous render's (read by the debug
-    /// probes only).
-    #[cfg_attr(not(feature = "debug-probes"), allow(dead_code))]
-    pub(crate) changed: c_int,
-    /// Non-empty images passed to the callback.
-    pub(crate) images: u32,
-    bounds: Option<(i32, i32, i32, i32)>,
-}
-
-/// The debug probes ([`probe`], [`probe_png`]): debug-server builds only.
-#[cfg(feature = "debug-probes")]
-mod probe;
-#[cfg(feature = "debug-probes")]
-pub use probe::{probe, probe_png};

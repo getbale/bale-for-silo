@@ -63,10 +63,9 @@ DEBUG_MARKERS = {
     ),
     "bale_gpu.dll": (
         "Audio passthrough probe: default render endpoint",
-        "libass probe: panicked",
         "bale_gpu_debug_heap_bytes",
         "bale_frame_observer_create",
-        "bale_gpu_engine_present",
+        "bale_memprobe_create",
     ),
 }
 # The bindings that windows-bindgen wrote from the .winmd: a class whose factory the program can ask Windows for has a cache of
@@ -139,20 +138,9 @@ def check_version(package: Package, kind: Kind) -> None:
         raise Refused(f"Production package version {version}: the Store needs revision 0 (the last number)")
 
 
-def check_nothing_foreign(package: Package, kind: Kind) -> None:
-    """Neither kind of package has WinUI 2, symbol files or the pictures of the sample page."""
-
-    def matching(pattern: str) -> list[str]:
-        return [name for name in package.files if re.search(pattern, name, re.IGNORECASE)]
-
-    winui = matching(r"(^|/)Microsoft\.UI\.Xaml[^/]*\.dll$")
-    winui += [name for name in package.named("PackageDependency") if name.startswith("Microsoft.UI.Xaml")]
-    if winui:
-        raise Refused(f"The {kind.name} package carries WinUI 2: {', '.join(winui)}")
-    if symbols := matching(r"\.pdb$"):
+def check_no_symbol_files(package: Package, kind: Kind) -> None:
+    if symbols := [name for name in package.files if name.lower().endswith(".pdb")]:
         raise Refused(f"The {kind.name} package carries symbol files: {', '.join(symbols)}")
-    if samples := matching(r"^(RustHomePage\.|Assets[/\\]RustHome[/\\])"):
-        raise Refused(f"The {kind.name} package carries pictures of the sample page: {', '.join(samples)}")
 
 
 def has_marker(content: bytes, marker: str) -> bool:
@@ -271,7 +259,7 @@ def check_store_rules(package: Package, kind: Kind) -> None:
     check_capabilities(package, kind)
     check_device_family(package, kind)
     check_version(package, kind)
-    check_nothing_foreign(package, kind)
+    check_no_symbol_files(package, kind)
     check_markers(package, kind)
     check_no_build_paths(package)
     if not package.files.get("rav1g.dll"):

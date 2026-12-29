@@ -60,8 +60,7 @@ impl Drop for Device {
     }
 }
 
-// Device release counts: a debug probe (`debug-probes` feature, DEBUG_SERVER tone-map churn), so production devices
-// carry no sentinel.
+// Device release counts for the debug server (`debug-probes` feature): production devices carry no sentinel.
 #[cfg(feature = "debug-probes")]
 static WATCHED: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "debug-probes")]
@@ -203,23 +202,6 @@ pub unsafe extern "C" fn bale_gpu_media_device_hold(
     }
 }
 
-/// Trims a borrowed D3D11 device (a short-lived decode probe's).
-/// # Safety
-/// `device` must be a live ID3D11Device pointer, with no work running on it.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_gpu_trim_device(device: *mut c_void) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: caller guarantees a live borrowed interface; the clone is released at return.
-        match unsafe { ID3D11Device::from_raw_borrowed(&device) } {
-            Some(device) => trim_device(device)
-                .map(|()| 0)
-                .unwrap_or_else(|e| e.code().0),
-            None => E_POINTER.0,
-        }
-    }))
-    .unwrap_or(E_UNEXPECTED.0)
-}
-
 /// # Safety
 /// Null or an unconsumed result of media_device_hold. Middleware must already be stopped.
 #[unsafe(no_mangle)]
@@ -241,7 +223,6 @@ mod tests {
         assert_eq!(bale_gpu_lifecycle_abi_version(), 1);
         // SAFETY: null inputs are explicitly allowed and rejected without dereference.
         unsafe {
-            assert_eq!(bale_gpu_trim_device(std::ptr::null_mut()), E_POINTER.0);
             assert_eq!(
                 bale_gpu_media_device_hold(std::ptr::null_mut(), std::ptr::null_mut()),
                 E_POINTER.0

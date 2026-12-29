@@ -616,8 +616,7 @@ fn check_formats(device: &ID3D11Device) -> Result<()> {
     Ok(())
 }
 
-/// Shared with the console probe so diagnostics check exactly the create-time requirements.
-pub(super) fn required_formats() -> impl Iterator<Item = (DXGI_FORMAT, u32)> {
+fn required_formats() -> impl Iterator<Item = (DXGI_FORMAT, u32)> {
     [
         DXGI_FORMAT_NV12,
         DXGI_FORMAT_P010,

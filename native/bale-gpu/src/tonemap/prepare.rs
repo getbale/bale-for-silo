@@ -47,7 +47,7 @@ pub(super) fn run(width: u32, sdr_display: bool, step: u32) -> Result<bool> {
     }
 }
 
-/// Fresh default-adapter hardware device, as the engine session makes one per open; also the debug probes'.
+/// Fresh default-adapter hardware device, as the engine session makes one per open; also the bench's.
 pub(crate) fn create_device() -> Result<ID3D11Device> {
     let mut device = None;
     // SAFETY: plain hardware device creation with a live output slot.

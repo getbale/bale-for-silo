@@ -5,7 +5,7 @@
 //! Until 2026-12-24 its arms were the two NV12 dithers: Bayer and rav1g's R2 cost the same (2026-11-26).
 //!
 //! So this runs the stage alone on a private hardware D3D11 device and times each apply with GPU
-//! timestamps, as the grain probe times its shader (`grain::probe`, console results 2026-11-08).
+//! timestamps.
 //! Timestamps crashed the console's driver only on Media Foundation's device, whose video command
 //! lists they also covered (timing_gpu.rs); this device does no video work. Per case a stage with debug
 //! `pixelstage` and a default one, both with the other BALE_TONEMAP_DEBUG words as set, apply the same

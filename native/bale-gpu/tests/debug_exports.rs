@@ -147,7 +147,7 @@ fn the_reading_of_the_sources_sees_each_kind_of_gate() {
         ("bale_memprobe_create", true),
         ("bale_tonemap_peak_read", true),
         ("bale_frame_observer_create", true),
-        ("bale_gpu_engine_present", true),
+        ("bale_gpu_audio_probe", true),
         ("bale_gpu_debug_heap_bytes", true),
         ("bale_mem_snapshot", true),
         ("bale_mem_reset_peaks", true),
@@ -159,7 +159,6 @@ fn the_reading_of_the_sources_sees_each_kind_of_gate() {
         ("bale_mem_account", false),
         ("bale_grain_gpu_apply", false),
         ("bale_tonemap_apply", false),
-        ("bale_ui_gradient_render", false),
         ("bale_gpu_dolby_output", false),
     ] {
         assert_eq!(exports.get(name), Some(&is_gated), "{name}");

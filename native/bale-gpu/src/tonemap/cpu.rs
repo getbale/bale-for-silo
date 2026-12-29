@@ -362,19 +362,6 @@ pub fn finish_linear(rgb: [f32; 3], bt2020: bool, mode: u32) -> [f32; 3] {
         gamut_clip(rgb)
     }
 }
-/// Scene-referred BT.709 camera OETF, available to other consumers. The server uses
-/// display-referred SDR instead, so tone_map_pixel calls sdr_encode below.
-pub fn bt709_oetf(linear: f32) -> f32 {
-    let x = linear.max(0.0);
-    if x < 0.018_053_97 {
-        x * 4.5
-    } else {
-        1.0992968 * x.powf(0.45) - 0.09929683
-    }
-}
-pub fn sdr_encode(linear: f32) -> f32 {
-    linear.clamp(0.0, 1.0).powf(1.0 / 2.4)
-}
 pub fn rgb709_to_ycbcr(rgb: [f32; 3]) -> [f32; 3] {
     let y = dot(luma_weights(false), rgb);
     [
@@ -420,8 +407,7 @@ pub fn tone_map_pixel(
 }
 /// BT.709 display-linear RGB (0..1) to Y'CbCr through the inverse BT.1886 curve.
 pub fn encode_linear(rgb: [f32; 3]) -> [f32; 3] {
-    // Identical to sdr_encode inside 0..1 (every tone-mapped and gamut-converted value);
-    // only the unclipped BT.709 scale-only pass reaches outside it.
+    // Only the unclipped BT.709 scale-only pass reaches outside 0..1.
     rgb709_to_ycbcr(rgb.map(sdr_encode_signed))
 }
 /// Tone-mapped display-linear BT.709 RGB: the light domain the area downscale averages in.

@@ -22,7 +22,7 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 
 `check_package.py` refuses a production package that declares any capability besides internetClient,
 privateNetworkClientServer and hevcPlayback (it names inputInjectionBrokered), targets anything but Windows.Xbox alone, has a
-non-zero revision, carries a WinUI 2 library or dependency or a `.pdb`, or holds any of nine debug markers: texts and names of
+non-zero revision, carries a `.pdb`, or holds any of eight debug markers: texts and names of
 exports that only the debug server and its probes have (`DEBUG_MARKERS`). In a debug package it requires the capability and
 every marker instead, so each debug build proves that the search still sees them. In both kinds it requires FFmpeg with the
 pinned dav1d, the wrapper and rav1g exactly as pinned, the wrapper's classes in the manifest, the C++ runtime's app version, and
@@ -208,8 +208,9 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
   everywhere, below Microsoft's 15 / 12 epx archived Xbox design guidance (a recommendation, not a certification
   requirement; `docs/ui-structure-audit.md` §6).
 - **Debug-only native code**: resolved 2026-11-30. Caller audit of Bale's imports and the FFmpegInteropX fork's
-  named loaders: `debug-probes` now gates bale_gpu's `bale_frame_observer_*` and `bale_gpu_engine_present`
-  (`bale_gpu_engine_session_open` and `bale_gpu_engine_session_volume` went with their debug player on 2026-12-27), and bale_core's `bale_core_frames_*`.
+  named loaders: `debug-probes` now gates bale_gpu's `bale_frame_observer_*`
+  (`bale_gpu_engine_session_open` and `bale_gpu_engine_session_volume` went with their debug player on 2026-12-27,
+  `bale_gpu_engine_present` and ten other probes after it on 2026-12-28, as did bale_core's `bale_core_frames_*`).
   Deleted the uncalled `bale_gpu_engine_session_set_target`, `bale_sub_overlay_load_ass` and
   `bale_sub_overlay_load_text`. The production engine retains its per-mount
   `bale_gpu_engine_session_open_target`, playback controls, events and stream selection; text subtitles (including the

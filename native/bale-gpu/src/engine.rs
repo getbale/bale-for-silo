@@ -1,17 +1,10 @@
-//! Debug IMFMediaEngine frame-server probe.
+//! The film's IMFMediaEngine: opened on our own D3D11 device in rendering mode, where the engine presents into its own
+//! composition swap chain; [`crate::engine_session`] drives it. Reports hold only step names and HRESULTs, never the URL or
+//! the system's error text.
 //!
-//! Plays a public URL muted, transfers each new frame into our own BGRA texture on our own D3D11
-//! device (Xbox-ATG-Samples UWPSamples/Graphics/VideoTextureUWP, MediaEnginePlayer.cpp), then reports
-//! the engine's own render/drop statistics. The report never contains the URL or system error text:
-//! only step names and HRESULTs.
-//!
-//! `Input::Source` plays a caller-supplied COM object instead (FFmpegInteropX's MediaStreamSource):
-//! it must expose `IMFMediaSource`, which an `IMFMediaEngineExtension` hands to the engine for a
-//! private URL, as Chromium's MediaFoundationRenderer does (media/renderers/win/media_engine_extension.cc).
-//!
-//! `Target` picks the output format (`MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT` and the destination
-//! texture alike, the only documented lever). For fp16 and rgb10 a centred crop is read back about
-//! once a second to see whether HDR10 range survives `TransferVideoFrame`: phase 0 of GPU tone mapping.
+//! `Input::Source` plays a caller-supplied COM object (FFmpegInteropX's MediaStreamSource): it must expose
+//! `IMFMediaSource`, which an `IMFMediaEngineExtension` hands to the engine for a private URL, as Chromium's
+//! MediaFoundationRenderer does (media/renderers/win/media_engine_extension.cc).
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,17 +13,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::{PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
-#[cfg(feature = "debug-probes")]
-use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HMODULE, RECT};
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL};
 use windows::Win32::Graphics::Direct3D10::ID3D10Multithread;
-#[cfg(feature = "debug-probes")]
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_CPU_ACCESS_READ,
-    D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT,
-    D3D11_USAGE_STAGING, ID3D11DeviceContext, ID3D11Texture2D,
-};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
     D3D11_FORMAT_SUPPORT_RENDER_TARGET, D3D11_FORMAT_SUPPORT_TEXTURE2D,
@@ -38,8 +23,6 @@ use windows::Win32::Graphics::Direct3D11::{
     ID3D11Device,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
-#[cfg(feature = "debug-probes")]
-use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::Win32::Media::MediaFoundation::{
     CLSID_MFMediaEngineClassFactory, IMFAsyncCallback, IMFAsyncResult, IMFAttributes,
     IMFByteStream, IMFDXGIDeviceManager, IMFGetService, IMFMediaEngine, IMFMediaEngineClassFactory,
@@ -51,37 +34,17 @@ use windows::Win32::Media::MediaFoundation::{
     MF_OBJECT_MEDIASOURCE, MF_OBJECT_TYPE, MFARGB, MFCreateAsyncResult, MFCreateAttributes,
     MFCreateDXGIDeviceManager, MFCreateMFByteStreamOnStreamEx, MFInvokeCallback,
 };
-#[cfg(feature = "debug-probes")]
-use windows::Win32::Media::MediaFoundation::{MFSTARTUP_FULL, MFShutdown, MFStartup};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows::Win32::System::Threading::SetEvent;
-#[cfg(feature = "debug-probes")]
-use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::core::PCWSTR;
 use windows::core::{BOOL, BSTR, GUID, HRESULT, IUnknown, Interface, OutRef, Ref, implement};
 
 use crate::engine_open::{Answer, GiveUp, Outcome};
 use crate::engine_target::Target;
-#[cfg(feature = "debug-probes")]
-use crate::engine_target::{Sampler, centred_crop, format_name};
 
 pub(crate) const MF_VERSION: u32 = 0x0002_0070; // MF_SDK_VERSION 2 << 16 | MF_API_VERSION 0x70
 /// How long a caller that cannot end the open itself lets it wait.
 pub(crate) const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
-/// Gap between HDR readbacks: often enough to catch a highlight, rare enough not to disturb playback.
-#[cfg(feature = "debug-probes")]
-const READBACK_INTERVAL: Duration = Duration::from_secs(1);
-
-#[cfg(feature = "debug-probes")]
-const STATISTICS: [(i32, &str); 7] = [
-    (0, "frames rendered"),
-    (1, "frames dropped"),
-    (6, "frames corrupted"),
-    (4, "frames per second"),
-    (5, "playback jitter"),
-    (7, "total frame delay"),
-    (2, "bytes downloaded"),
-];
 
 // combase.dll: windows-rs links CoCreateInstance from ole32.dll.
 #[link(name = "combase", kind = "raw-dylib")]
@@ -319,7 +282,7 @@ impl Shared {
     }
 }
 
-/// What the probe plays.
+/// What the engine plays.
 pub enum Input<'a> {
     /// A public http(s) URL, UTF-16.
     Url(&'a [u16]),
@@ -470,185 +433,9 @@ impl<T> StepResult<T> for windows::core::Result<T> {
     }
 }
 
-/// Reads a centred crop of the frame texture back through a staging texture and gathers its
-/// statistics (fp16 and rgb10 only). Timed apart from `TransferVideoFrame`.
-#[cfg(feature = "debug-probes")]
-struct Readback {
-    context: ID3D11DeviceContext,
-    staging: ID3D11Texture2D,
-    region: D3D11_BOX,
-    frame: (u32, u32),
-    row_bytes: usize,
-    sampler: Sampler,
-    copy_total: Duration,
-    copy_max: Duration,
-    scan_total: Duration,
-    scan_max: Duration,
-    failures: u32,
-    first_failure: Step,
-}
-
-#[cfg(feature = "debug-probes")]
-impl Readback {
-    unsafe fn new(
-        device: &ID3D11Device,
-        sampler: Sampler,
-        target: Target,
-        width: u32,
-        height: u32,
-    ) -> Result<Self, Step> {
-        let (left, top, crop_width, crop_height) = centred_crop(width, height);
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: crop_width,
-            Height: crop_height,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: DXGI_FORMAT(target.dxgi_format() as i32),
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Usage: D3D11_USAGE_STAGING,
-            BindFlags: 0,
-            CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
-            MiscFlags: 0,
-        };
-        let mut staging: Option<ID3D11Texture2D> = None;
-        // SAFETY: `desc` and the out-pointer are valid locals.
-        unsafe { device.CreateTexture2D(&desc, None, Some(&mut staging)) }
-            .step("CreateTexture2D staging")?;
-        let staging = staging.ok_or(Step(
-            "CreateTexture2D staging",
-            HRESULT(0x8000_4003u32 as i32),
-        ))?;
-        crate::memledger::track_texture(&staging, crate::memledger::ENGINE)
-            .step("track staging")?;
-        // SAFETY: the device is alive.
-        let context = unsafe { device.GetImmediateContext() }.step("GetImmediateContext")?;
-        Ok(Self {
-            context,
-            staging,
-            region: D3D11_BOX {
-                left,
-                top,
-                front: 0,
-                right: left + crop_width,
-                bottom: top + crop_height,
-                back: 1,
-            },
-            frame: (width, height),
-            row_bytes: crop_width as usize * target.bytes_per_pixel(),
-            sampler,
-            copy_total: Duration::ZERO,
-            copy_max: Duration::ZERO,
-            scan_total: Duration::ZERO,
-            scan_max: Duration::ZERO,
-            failures: 0,
-            first_failure: Step("", HRESULT(0)),
-        })
-    }
-
-    fn fail(&mut self, step: Step) {
-        if self.failures == 0 {
-            self.first_failure = step;
-        }
-        self.failures += 1;
-    }
-
-    /// Copies the crop of `texture` (the frame just transferred) and scans it.
-    unsafe fn sample(&mut self, texture: &ID3D11Texture2D) {
-        let started = Instant::now();
-        let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        // SAFETY: both textures belong to this context's device; the box lies inside the frame.
-        // Map blocks until the GPU has finished the copy, and the frame transfer before it.
-        let map = unsafe {
-            self.context.CopySubresourceRegion(
-                &self.staging,
-                0,
-                0,
-                0,
-                0,
-                texture,
-                0,
-                Some(&self.region),
-            );
-            self.context
-                .Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
-        };
-        if let Err(error) = map {
-            self.fail(Step("Map staging", error.code()));
-            return;
-        }
-        let copied = started.elapsed();
-        let rows = (self.region.bottom - self.region.top) as usize;
-        let pitch = mapped.RowPitch as usize;
-        if mapped.pData.is_null() || pitch < self.row_bytes {
-            self.fail(Step("Map staging layout", HRESULT(0x8000_FFFFu32 as i32)));
-        } else {
-            self.sampler.begin_sample();
-            for row in 0..rows {
-                // SAFETY: a mapped staging texture has `rows` rows of `pitch` bytes, each holding
-                // at least `row_bytes` of pixels, readable until Unmap.
-                let bytes = unsafe {
-                    std::slice::from_raw_parts(
-                        mapped.pData.cast::<u8>().add(row * pitch),
-                        self.row_bytes,
-                    )
-                };
-                self.sampler.add_row(bytes);
-            }
-            self.sampler.end_sample();
-        }
-        // SAFETY: the staging texture is mapped by the call above.
-        unsafe { self.context.Unmap(&self.staging, 0) };
-        let scanned = started.elapsed() - copied;
-        self.copy_total += copied;
-        self.copy_max = self.copy_max.max(copied);
-        self.scan_total += scanned;
-        self.scan_max = self.scan_max.max(scanned);
-    }
-
-    fn append(&self, report: &mut String) {
-        let samples = self.sampler.samples();
-        let _ = write!(
-            report,
-            "Readback: {samples} samples, crop {}x{} at ({},{}) of {}x{}",
-            self.region.right - self.region.left,
-            self.region.bottom - self.region.top,
-            self.region.left,
-            self.region.top,
-            self.frame.0,
-            self.frame.1
-        );
-        if samples > 0 {
-            let mean = |total: Duration| total.as_secs_f64() * 1000.0 / f64::from(samples);
-            let _ = write!(
-                report,
-                "; copy+map mean {:.3} ms, max {:.3} ms; scan mean {:.3} ms, max {:.3} ms",
-                mean(self.copy_total),
-                self.copy_max.as_secs_f64() * 1000.0,
-                mean(self.scan_total),
-                self.scan_max.as_secs_f64() * 1000.0
-            );
-        }
-        if self.failures > 0 {
-            let _ = write!(
-                report,
-                "; failures: {} (first 0x{:08X} at {})",
-                self.failures, self.first_failure.1.0 as u32, self.first_failure.0
-            );
-        }
-        report.push_str(
-            " (not part of the TransferVideoFrame timing; copy+map waits for the GPU to finish the frame transfer)\n",
-        );
-        report.push_str(&self.sampler.report());
-    }
-}
-
 /// Rendering mode (windowless swap chain) instead of frame-server: the engine presents into its own
-/// composition swap chain, which `attach` hands to a XAML `SwapChainPanel` (on the UI thread, via
-/// `ISwapChainPanelNative2::SetSwapChainHandle`). This is the only IMFMediaEngine mode in which the
-/// system keeps the HDR10 / Dolby Vision presentation path; the probe reports whether it presents.
+/// composition swap chain, which `attach` puts on the screen. This is the only IMFMediaEngine mode in which the
+/// system keeps the HDR10 / Dolby Vision presentation path.
 pub struct Present {
     /// Called once with the swap chain handle (borrowed for the call; the panel opens the surface for itself);
     /// returns an HRESULT.
@@ -657,97 +444,10 @@ pub struct Present {
     /// Destination rectangle in panel pixels.
     pub width: u32,
     pub height: u32,
-    /// Polled during playback: the panel's current size as `width << 32 | height` (0 = unchanged);
-    /// a new size is applied with `UpdateVideoStream` (an HDMI mode switch mid-playback).
-    #[cfg(feature = "debug-probes")]
-    pub size: Option<unsafe extern "C" fn(context: *mut core::ffi::c_void) -> u64>,
 }
 
 /// How long to wait for `GetVideoSwapchainHandle` to return a handle after canplay.
 const HANDLE_TIMEOUT: Duration = Duration::from_secs(3);
-
-/// Runs the probe and returns the plain-text report.
-#[cfg(feature = "debug-probes")]
-pub fn run(input: Input, seconds: u32, target: Target, present: Option<&Present>) -> String {
-    let mut report = String::from(match (&input, present.is_some()) {
-        (_, true) => {
-            "Media engine present probe (Rust bale_gpu.dll; rendering mode: windowless swap chain on a SwapChainPanel, muted)\n"
-        }
-        (Input::Url(_), false) => {
-            "Media engine probe (Rust bale_gpu.dll; frame-server mode, muted, own D3D11 device)\n"
-        }
-        (_, false) => {
-            "Media engine probe (Rust bale_gpu.dll; caller media source via engine extension; frame-server mode, muted)\n"
-        }
-    });
-    let _ = writeln!(
-        report,
-        "Target: {} (DXGI_FORMAT_{} = {}) requested as MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT and as the destination texture format",
-        target.name(),
-        target.format_name(),
-        target.dxgi_format()
-    );
-    let shared = Shared::new();
-    // SAFETY: plain MF startup; paired with MFShutdown below only on success.
-    if let Err(error) = unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) } {
-        let _ = writeln!(
-            report,
-            "Error: 0x{:08X} at MFStartup",
-            error.code().0 as u32
-        );
-        return report;
-    }
-    let mut engine: Option<IMFMediaEngine> = None;
-    let mut device_lifetime = None;
-    // SAFETY: every COM object is created and used on this thread inside `play`.
-    let outcome = unsafe {
-        play(
-            &input,
-            seconds,
-            target,
-            present,
-            &shared,
-            &mut engine,
-            &mut device_lifetime,
-            &mut report,
-        )
-    };
-    if let Err(Step(name, hr)) = outcome {
-        let _ = writeln!(report, "Error: 0x{:08X} at {name}", hr.0 as u32);
-        if target != Target::Bgra {
-            let _ = writeln!(
-                report,
-                "Target {}: stopped at {name} (0x{:08X}); no frame reached the {} texture",
-                target.name(),
-                hr.0 as u32,
-                target.format_name()
-            );
-        }
-    }
-    if target != Target::Bgra && !report.contains("hdr-range=") {
-        // Open failure, no video, or a refused step: nothing was read back.
-        let _ = writeln!(
-            report,
-            "hdr-range=unknown ({} target, the probe stopped before any readback)",
-            target.name()
-        );
-    }
-    if let Some(engine) = engine.take() {
-        // SAFETY: the engine is still alive; Shutdown precedes its final release.
-        unsafe {
-            append_error(&mut report, &engine);
-            let _ = engine.Shutdown();
-        }
-    }
-    drop(device_lifetime);
-    append_events(&mut report, &shared);
-    drop(input);
-    // SAFETY: all MF objects created after MFStartup have been released above.
-    unsafe {
-        let _ = MFShutdown();
-    }
-    report
-}
 
 /// An engine that reached canplay with video.
 pub(crate) struct Opened {
@@ -762,7 +462,7 @@ pub(crate) struct Opened {
 
 /// Creates the engine on our own hardware D3D11 device for `input`, waits for canplay and reports
 /// each step. `None`: no canplay or no video (already reported). `give_up` ends the wait for canplay; a caller that gave up
-/// gets E_ABORT. Shared by the probe and the session.
+/// gets E_ABORT.
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn open_engine(
     input: &Input,
@@ -996,241 +696,6 @@ pub(crate) unsafe fn open_engine(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-#[cfg(feature = "debug-probes")]
-unsafe fn play(
-    input: &Input,
-    seconds: u32,
-    target: Target,
-    present: Option<&Present>,
-    shared: &Arc<Shared>,
-    engine_slot: &mut Option<IMFMediaEngine>,
-    device_lifetime: &mut Option<Arc<crate::lifecycle::Device>>,
-    report: &mut String,
-) -> Result<(), Step> {
-    // SAFETY: Media Foundation and D3D11 calls on the engine, device and attributes open_engine returned, which these
-    // locals keep alive until the end of the block; out-pointers are locals.
-    unsafe {
-        let Some(Opened {
-            engine,
-            engine_ex,
-            _device: device,
-            _attributes: attributes,
-            width,
-            height,
-        }) = open_engine(
-            input,
-            target,
-            present.is_some(),
-            true,
-            GiveUp::After(OPEN_TIMEOUT),
-            shared,
-            engine_slot,
-            device_lifetime,
-            report,
-        )?
-        else {
-            return Ok(());
-        };
-        let format = DXGI_FORMAT(target.dxgi_format() as i32);
-        if let Some(present) = present {
-            return present_loop(&engine, &engine_ex, present, seconds, shared, report);
-        }
-
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: width,
-            Height: height,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: format,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Usage: D3D11_USAGE_DEFAULT,
-            BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
-            CPUAccessFlags: 0,
-            MiscFlags: 0,
-        };
-        let mut texture: Option<ID3D11Texture2D> = None;
-        device
-            .CreateTexture2D(&desc, None, Some(&mut texture))
-            .step("CreateTexture2D")?;
-        let texture = texture.ok_or(Step("CreateTexture2D", HRESULT(0x8000_4003u32 as i32)))?;
-        crate::memledger::track_texture(&texture, crate::memledger::ENGINE)
-            .step("track texture")?;
-        // What is really in use, read back rather than assumed.
-        let mut created = D3D11_TEXTURE2D_DESC::default();
-        texture.GetDesc(&mut created);
-        let _ = write!(
-            report,
-            "Format used: texture {}x{} {} ({})",
-            created.Width,
-            created.Height,
-            format_name(created.Format.0 as u32),
-            created.Format.0
-        );
-        match attributes.GetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT) {
-            Ok(value) => {
-                let _ = writeln!(
-                    report,
-                    "; engine output format attribute {} ({value})",
-                    format_name(value)
-                );
-            }
-            Err(error) => {
-                let _ = writeln!(
-                    report,
-                    "; engine output format attribute unreadable 0x{:08X}",
-                    error.code().0 as u32
-                );
-            }
-        }
-        let mut readback = match Sampler::new(target) {
-            None => None,
-            Some(sampler) => match Readback::new(&device, sampler, target, width, height) {
-                Ok(readback) => Some(readback),
-                Err(Step(name, hr)) => {
-                    let _ = writeln!(
-                        report,
-                        "Readback: unavailable, 0x{:08X} at {name}",
-                        hr.0 as u32
-                    );
-                    None
-                }
-            },
-        };
-
-        let cpu_before = process_cpu();
-        let start_position = engine.GetCurrentTime();
-        engine.Play().step("Play")?;
-        let wall = Instant::now();
-        let limit = Duration::from_secs(u64::from(seconds));
-        let (mut polls, mut ticks, mut frames, mut failures) = (0u64, 0u64, 0u64, 0u64);
-        let mut first_failure = HRESULT(0);
-        let (mut transfer_total, mut transfer_max) = (Duration::ZERO, Duration::ZERO);
-        // The first frame is sampled at once, then one about every second, then the last frame.
-        let mut next_readback = wall;
-        let mut sampled_frame = 0u64;
-        let destination = RECT {
-            left: 0,
-            top: 0,
-            right: width as i32,
-            bottom: height as i32,
-        };
-        let border = MFARGB::default(); // transparent black
-        let tick = Interface::vtable(&engine).OnVideoStreamTick;
-        while wall.elapsed() < limit
-            && !shared.error.load(Ordering::Acquire)
-            && !shared.ended.load(Ordering::Acquire)
-        {
-            polls += 1;
-            let mut pts = 0i64;
-            // Raw call: the typed wrapper folds S_FALSE ("no new frame") into Ok.
-            if tick(engine.as_raw(), &mut pts) == HRESULT(0) {
-                ticks += 1;
-                let started = Instant::now();
-                let result = engine.TransferVideoFrame(&texture, None, &destination, Some(&border));
-                let elapsed = started.elapsed();
-                transfer_total += elapsed;
-                transfer_max = transfer_max.max(elapsed);
-                match result {
-                    Ok(()) => {
-                        frames += 1;
-                        // After the transfer timing above, so the readback never counts towards it.
-                        if let Some(readback) = &mut readback
-                            && Instant::now() >= next_readback
-                        {
-                            readback.sample(&texture);
-                            sampled_frame = frames;
-                            next_readback = Instant::now() + READBACK_INTERVAL;
-                        }
-                    }
-                    Err(error) => {
-                        if failures == 0 {
-                            first_failure = error.code();
-                        }
-                        failures += 1;
-                    }
-                }
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let wall_seconds = wall.elapsed().as_secs_f64();
-        let end_position = engine.GetCurrentTime();
-        let cpu_after = process_cpu();
-        // The last frame, after the CPU and position readings so it does not skew them.
-        if let Some(readback) = &mut readback
-            && frames > sampled_frame
-        {
-            readback.sample(&texture);
-        }
-
-        let _ = writeln!(
-            report,
-            "Poll loop: {polls} polls ({:.0}/s; thread::sleep(1 ms))",
-            polls as f64 / wall_seconds
-        );
-        let _ = write!(
-            report,
-            "Stream ticks: {ticks}; transferred frames: {frames}; transfer failures: {failures}"
-        );
-        if failures > 0 {
-            let _ = write!(report, " (first 0x{:08X})", first_failure.0 as u32);
-        }
-        report.push('\n');
-        if failures > 0 && target != Target::Bgra {
-            let _ = writeln!(
-                report,
-                "Target {}: TransferVideoFrame failed {failures} of {ticks} times (first 0x{:08X})",
-                target.name(),
-                first_failure.0 as u32
-            );
-        }
-        if ticks > 0 {
-            let _ = writeln!(
-                report,
-                "TransferVideoFrame: mean {:.3} ms, max {:.3} ms",
-                transfer_total.as_secs_f64() * 1000.0 / ticks as f64,
-                transfer_max.as_secs_f64() * 1000.0
-            );
-        }
-        let advanced = end_position - start_position;
-        let _ = writeln!(
-            report,
-            "Position: start={}s end={}s wall={wall_seconds:.3}s ratio={:.3}",
-            trim(start_position, 3),
-            trim(end_position, 3),
-            advanced / wall_seconds
-        );
-        // Each stream tick is a distinct decoded frame, whatever the display does with it.
-        append_counted(report, &format!("decoded frames (stream ticks)={ticks}"));
-        if let (Some(before), Some(after)) = (cpu_before, cpu_after) {
-            let _ = writeln!(
-                report,
-                "CPU: {:.3} cores (process)",
-                (after - before) / wall_seconds
-            );
-        }
-        append_statistics(report, &engine_ex);
-        if let Some(readback) = &readback {
-            readback.append(report);
-        }
-        report.push_str(if shared.error.load(Ordering::Acquire) {
-            "Verdict: FAILS - engine error\n"
-        } else if advanced <= 0.0 {
-            "Verdict: FAILS - position did not advance\n"
-        } else if frames == 0 {
-            "Verdict: FAILS - no frames transferred\n"
-        } else if advanced / wall_seconds < 0.9 {
-            "Verdict: SLOW - below real time (ratio < 0.9)\n"
-        } else {
-            "Verdict: PLAYS\n"
-        });
-        Ok(())
-    }
-}
-
 /// The engine's swap chain handle. `GetVideoSwapchainHandle` makes a new one for every call and leaves closing it to
 /// the caller: one that stays open keeps the film's swap chain (24 MiB in 1080p) until the app ends, in memory that no
 /// count of the app shows.
@@ -1245,7 +710,7 @@ impl Drop for SurfaceHandle {
 
 /// Rendering mode: sets the output rectangle, waits for the engine's swap chain handle (starting
 /// playback after a second if a caller media source needs that), hands it to `present.attach` and
-/// gives the video `size`. Shared by the probe and the session.
+/// gives the video `size`.
 pub(crate) unsafe fn attach_present(
     engine: &IMFMediaEngine,
     engine_ex: &IMFMediaEngineEx,
@@ -1319,139 +784,6 @@ pub(crate) unsafe fn attach_present(
     }
 }
 
-/// Rendering mode: hand the engine's swap chain to the panel, size the video to it, play.
-#[cfg(feature = "debug-probes")]
-unsafe fn present_loop(
-    engine: &IMFMediaEngine,
-    engine_ex: &IMFMediaEngineEx,
-    present: &Present,
-    seconds: u32,
-    shared: &Arc<Shared>,
-    report: &mut String,
-) -> Result<(), Step> {
-    // SAFETY: calls on the caller's borrowed engine interfaces, live for the whole loop (this unsafe fn's contract);
-    // attach_present has the same requirements.
-    unsafe {
-        let whole = (present.width, present.height);
-        attach_present(engine, engine_ex, present, whole, report)?;
-        let rect = |width: u32, height: u32| RECT {
-            left: 0,
-            top: 0,
-            right: width as i32,
-            bottom: height as i32,
-        };
-        let border = MFARGB {
-            rgbBlue: 0,
-            rgbGreen: 0,
-            rgbRed: 0,
-            rgbAlpha: 255,
-        };
-        let _ = writeln!(
-            report,
-            "Destination: {}x{} panel pixels",
-            present.width, present.height
-        );
-
-        let cpu_before = process_cpu();
-        let start_position = engine.GetCurrentTime();
-        engine.Play().step("Play")?;
-        let wall = Instant::now();
-        let limit = Duration::from_secs(u64::from(seconds));
-        let mut first_frame_ms = None;
-        let mut current = (present.width, present.height);
-        let mut resizes = 0u32;
-        // Once a second: rendered, dropped and position, so a startup burst shows apart from steady drops.
-        let mut timeline: Vec<(u64, u64, f64)> = Vec::new();
-        let mut next_sample = Duration::from_secs(1);
-        while wall.elapsed() < limit
-            && !shared.error.load(Ordering::Acquire)
-            && !shared.ended.load(Ordering::Acquire)
-        {
-            if let Some(size) = present.size {
-                let packed = size(present.context);
-                let next = ((packed >> 32) as u32, packed as u32);
-                if next.0 > 0 && next.1 > 0 && next != current {
-                    let result = engine_ex.UpdateVideoStream(
-                        None,
-                        Some(&rect(next.0, next.1)),
-                        Some(&border),
-                    );
-                    if resizes < 8 {
-                        let _ = writeln!(
-                            report,
-                            "Destination changed: {}x{} at {} ms ({})",
-                            next.0,
-                            next.1,
-                            wall.elapsed().as_millis(),
-                            match result {
-                                Ok(()) => "ok".to_owned(),
-                                Err(error) => format!("0x{:08X}", error.code().0 as u32),
-                            }
-                        );
-                    }
-                    resizes += 1;
-                    current = next;
-                }
-            }
-            if first_frame_ms.is_none() && shared.first_frame.load(Ordering::Acquire) {
-                first_frame_ms = Some(wall.elapsed().as_millis());
-            }
-            if wall.elapsed() >= next_sample && timeline.len() < 120 {
-                timeline.push((
-                    stat_count(engine_ex, 0).unwrap_or(0),
-                    stat_count(engine_ex, 1).unwrap_or(0),
-                    engine.GetCurrentTime(),
-                ));
-                next_sample += Duration::from_secs(1);
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let wall_seconds = wall.elapsed().as_secs_f64();
-        let end_position = engine.GetCurrentTime();
-        let cpu_after = process_cpu();
-        // Statistics before Pause, while the renderer still counts.
-        append_statistics(report, engine_ex);
-        let rendered = stat_count(engine_ex, 0);
-        let dropped = stat_count(engine_ex, 1);
-        let _ = engine.Pause();
-        append_timeline(report, &timeline, start_position);
-        match first_frame_ms {
-            Some(ms) => {
-                let _ = writeln!(report, "First frame ready: {ms} ms after Play");
-            }
-            None => report.push_str("First frame ready: not signalled\n"),
-        }
-        let advanced = end_position - start_position;
-        let _ = writeln!(
-            report,
-            "Position: start={}s end={}s wall={wall_seconds:.3}s ratio={:.3}",
-            trim(start_position, 3),
-            trim(end_position, 3),
-            advanced / wall_seconds
-        );
-        if let (Some(rendered), Some(dropped)) = (rendered, dropped) {
-            append_counted(report, &format!("rendered+dropped={}", rendered + dropped));
-        }
-        if let (Some(before), Some(after)) = (cpu_before, cpu_after) {
-            let _ = writeln!(
-                report,
-                "CPU: {:.3} cores (process)",
-                (after - before) / wall_seconds
-            );
-        }
-        report.push_str(if shared.error.load(Ordering::Acquire) {
-            "Verdict: FAILS - engine error\n"
-        } else if advanced <= 0.0 {
-            "Verdict: FAILS - position did not advance\n"
-        } else if advanced / wall_seconds < 0.9 {
-            "Verdict: SLOW - below real time (ratio < 0.9)\n"
-        } else {
-            "Verdict: PRESENTS (check the screen and the engine frame counts)\n"
-        });
-        Ok(())
-    }
-}
-
 /// One engine counter (frames rendered, dropped, ...) as an integer, if it is one.
 pub(crate) unsafe fn stat_count(engine_ex: &IMFMediaEngineEx, id: i32) -> Option<u64> {
     // SAFETY: GetStatistics fills a PROPVARIANT; numeric variants own nothing.
@@ -1465,62 +797,6 @@ pub(crate) unsafe fn stat_count(engine_ex: &IMFMediaEngineEx, id: i32) -> Option
             _ => None,
         }
     }
-}
-
-/// Per-second deltas: `+rendered/+dropped` and position, so a startup burst is told from steady drops.
-#[cfg(feature = "debug-probes")]
-fn append_timeline(report: &mut String, timeline: &[(u64, u64, f64)], start: f64) {
-    if timeline.is_empty() {
-        return;
-    }
-    report.push_str("Timeline (per second, +rendered/+dropped @position):");
-    let mut previous = (0u64, 0u64);
-    for (rendered, dropped, position) in timeline {
-        let _ = write!(
-            report,
-            " {}/{}@{}",
-            rendered.saturating_sub(previous.0),
-            dropped.saturating_sub(previous.1),
-            trim(position - start, 1)
-        );
-        previous = (*rendered, *dropped);
-    }
-    report.push('\n');
-}
-
-/// Frames counted. A URL doesn't tell the content's frame rate to compare them with.
-#[cfg(feature = "debug-probes")]
-fn append_counted(report: &mut String, label: &str) {
-    let _ = writeln!(
-        report,
-        "Frame accounting: {label}; content frame rate unknown"
-    );
-}
-
-#[cfg(feature = "debug-probes")]
-pub(crate) unsafe fn append_statistics(report: &mut String, engine_ex: &IMFMediaEngineEx) {
-    report.push_str("Engine statistics:");
-    for (id, name) in STATISTICS {
-        // SAFETY: GetStatistics fills a PROPVARIANT; numeric variants own nothing, so no PropVariantClear.
-        let text = match unsafe { engine_ex.GetStatistics(MF_MEDIA_ENGINE_STATISTIC(id)) } {
-            Err(error) => format!("0x{:08X}", error.code().0 as u32),
-            // SAFETY: GetStatistics succeeded, so `value` is an initialized PROPVARIANT; each arm reads only the union
-            // field its `vt` tag names.
-            Ok(value) => unsafe {
-                let inner = &value.Anonymous.Anonymous;
-                match inner.vt.0 {
-                    3 | 19 => inner.Anonymous.ulVal.to_string(),
-                    20 | 21 => inner.Anonymous.uhVal.to_string(),
-                    4 => trim(f64::from(inner.Anonymous.fltVal), 3),
-                    5 => trim(inner.Anonymous.dblVal, 3),
-                    0 => "empty".to_string(),
-                    other => format!("vt={other}"),
-                }
-            },
-        };
-        let _ = write!(report, " {name}={text};");
-    }
-    report.push('\n');
 }
 
 pub(crate) unsafe fn append_error(report: &mut String, engine: &IMFMediaEngine) {
@@ -1598,31 +874,6 @@ pub(crate) fn append_events(report: &mut String, shared: &Shared) {
             "False"
         }
     );
-}
-
-/// Process kernel+user CPU time in seconds.
-#[cfg(feature = "debug-probes")]
-pub(crate) fn process_cpu() -> Option<f64> {
-    let (mut creation, mut exit, mut kernel, mut user) = (
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-    );
-    // SAFETY: GetCurrentProcess is a pseudo-handle; all out-pointers are valid locals.
-    unsafe {
-        GetProcessTimes(
-            GetCurrentProcess(),
-            &mut creation,
-            &mut exit,
-            &mut kernel,
-            &mut user,
-        )
-    }
-    .ok()?;
-    let ticks =
-        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
-    Some((ticks(kernel) + ticks(user)) as f64 / 10_000_000.0)
 }
 
 /// Up to `places` decimals, trailing zeros trimmed.
