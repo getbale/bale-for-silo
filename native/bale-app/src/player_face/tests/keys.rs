@@ -213,6 +213,7 @@ fn a_trigger_that_is_held_scans_and_seeks_as_it_is_let_go() {
     assert!(visit.take_deeds().is_empty());
     visit.key(RIGHT_TRIGGER, false, false);
     assert_eq!(visit.take_deeds(), ["seek 160"]);
+    assert!(visit.screen.shows("Fast-forward"));
 
     visit.arrive();
     visit.key(LEFT_TRIGGER, true, true);
@@ -221,6 +222,49 @@ fn a_trigger_that_is_held_scans_and_seeks_as_it_is_let_go() {
     assert!(visit.screen.shows("Rewind"));
     visit.key(LEFT_TRIGGER, false, false);
     assert_eq!(visit.take_deeds(), ["log hold scan back", "seek 0"]);
+}
+
+/// A change of nothing is never said.
+#[test]
+fn after_a_scan_the_chip_keeps_its_word_until_it_goes() {
+    for (key, word) in [(RIGHT_TRIGGER, "Fast-forward"), (LEFT_TRIGGER, "Rewind")] {
+        let mut visit = Visit::plays(&film());
+        visit.key(key, true, true);
+        visit.wait(300);
+        visit.wait(500);
+        visit.key(key, false, false);
+        for _ in 0..11 {
+            assert!(visit.screen.shows(word));
+            assert!(!visit.screen.shows("+0s"));
+            visit.wait(100);
+        }
+        visit.wait(100);
+        assert!(visit.screen.texts().is_empty());
+        // The next press says its own change.
+        visit.arrive();
+        visit.tap(RIGHT_TRIGGER);
+        assert!(visit.screen.shows("+30s"));
+    }
+}
+
+/// An intro that is skipped by itself says nothing, and leaves the word that is there.
+#[test]
+fn a_silent_skip_after_a_scan_leaves_its_word() {
+    let always = [("intro_skip_mode", serde_json::json!("always"))];
+    let mut visit = Visit::plays_with(opened(&episode()), &always);
+    visit.at(26.0);
+    visit.key(RIGHT_TRIGGER, true, true);
+    visit.wait(300);
+    visit.wait(100);
+    visit.key(RIGHT_TRIGGER, false, false);
+    visit.arrive();
+    visit.take();
+    visit.wait(100);
+    assert_eq!(
+        visit.take_deeds(),
+        ["log skip SkipIntro auto target=90", "seek 90"]
+    );
+    assert!(visit.screen.shows("Fast-forward"));
 }
 
 #[test]

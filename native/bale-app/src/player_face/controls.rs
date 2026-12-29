@@ -358,10 +358,9 @@ impl PlayerFace {
         self.show_feedback(if forward { 30 } else { -10 }, target, cx);
     }
 
-    /// Without a word over the film.
+    /// Without a word over the film. One that is there stays until its time is up: a scan's never becomes a change of nothing.
     pub(super) fn seek_to(&mut self, target: f64, cx: &mut Cx) {
         if cx.facts.can_seek() {
-            self.feedback.label = None;
             cx.seek(target);
         }
     }
