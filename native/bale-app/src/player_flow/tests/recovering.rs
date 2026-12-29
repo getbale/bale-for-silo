@@ -316,3 +316,19 @@ fn a_failure_of_a_film_that_is_gone_is_none() {
     bench.assert_never("player: failed hr");
     bench.assert_never("error");
 }
+
+/// Nobody pressed Play: the film mustn't begin to speak in an empty room.
+#[test]
+fn a_paused_film_that_fails_stays_paused() {
+    let mut bench = Bench::playing(Delivery::Original);
+    bench.ask(Request::Toggle("remote"));
+    bench.hear(FilmNews::Broke);
+    bench.pass(500);
+    assert!(bench.did("film 2 open"));
+    bench.assert_never("film 2 play");
+    // And the same after a connection that gave up, whose plan is mounted again.
+    read_fails(&mut bench);
+    bench.pass(500);
+    assert!(bench.did("film 3 open"));
+    bench.assert_never("film 3 play");
+}

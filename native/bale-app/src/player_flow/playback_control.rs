@@ -145,6 +145,7 @@ impl ControlPlayback {
         if !is_sound || !flows.is_current(self.film) {
             return self.refuse(STOPPED);
         }
+        flows.is_kept_paused = self.is_pause;
         flows.update_playback(turn, self.film);
         let source = flows.read_position(turn);
         flows.read_debug_figures(turn);

@@ -385,7 +385,7 @@ impl Recover {
         self.step = RecoverStep::Mounted;
         Next::Call(OpenFilm::at(
             timeline::mount_at(&play.plan, self.position),
-            false,
+            flows.is_kept_paused,
         ))
     }
 

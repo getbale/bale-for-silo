@@ -129,6 +129,8 @@ pub struct PlayerFlow {
     is_seeking: bool,
     /// Such a change does: its loading is a reload, not a seek.
     is_remounting: bool,
+    /// The viewer paused the film, and whatever takes its place after a failure stays so.
+    is_kept_paused: bool,
     shows: Shows,
     has_error: bool,
     error_text: String,
@@ -202,6 +204,7 @@ impl PlayerFlow {
             is_loading: false,
             is_seeking: false,
             is_remounting: false,
+            is_kept_paused: false,
             shows: Shows::Loading,
             has_error: false,
             error_text: String::new(),

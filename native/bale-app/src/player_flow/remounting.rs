@@ -56,7 +56,7 @@ impl Flow for RemountSamePlan {
                 self.step = RemountStep::Mounted;
                 let plan = flows.attempt.as_ref().and_then(|a| a.plan());
                 let start = plan.map_or(0.0, |plan| timeline::mount_at(plan, self.position));
-                Next::Call(OpenFilm::at(start, false))
+                Next::Call(OpenFilm::at(start, flows.is_kept_paused))
             }
             RemountStep::Mounted => {
                 let Err(trouble) = no_failure(input) else {

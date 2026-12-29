@@ -93,6 +93,7 @@ impl PlayerFlow {
         self.attempts += 1;
         let number = self.attempts;
         self.attempt = Some(Attempt::new(number, self.request.clone()));
+        self.is_kept_paused = self.request.starts_paused;
         turn.world.order(Order::BeginAttempt);
         self.begin_debug_attempt(turn);
         self.subtitles(turn, SubtitleCall::BeginPlay);
