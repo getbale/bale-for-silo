@@ -44,9 +44,9 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   grep -qvE '(\.md$|^docs/|^\.claude/)' <<<"$changed" && docs_only=0
   grep -qxE 'docs/ui' <<<"$changed" && docs_only=0 core_tests=1 ui_tests=1
   # Rust unit tests (GitHub CI's former Linux jobs, owner 2026-12-04): per crate, when its inputs changed.
-  grep -qE '^(native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
+  grep -qE '^(native/bale-core/|native/bale-xbox/package/pins\.py|THIRD_PARTY_NOTICES\.md|scripts/[^/]*\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
   grep -qE '^(native/bale-gpu/|scripts/libass-native\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && gpu_tests=1
-  grep -qE '^(native/bale-ui/|native/bale-app/|native/bale-native/|native/bale-cli/|native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && ui_tests=1
+  grep -qE '^(native/bale-ui/|native/bale-app/|native/bale-native/|native/bale-cli/|native/bale-core/|assets/app/|scripts/(bale-debug|xbox-logs|xbox-host)\.sh|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && ui_tests=1
   grep -qE '^(native/bale-gpu/(shaders/|tests/shaders/|build\.rs)|scripts/(check-fxc\.sh|fxc-wine\.sh|fxc-tool\.json|fxc/))' <<<"$changed" && fxc=1
 done
 [[ $needed -eq 1 ]] || exit 0
