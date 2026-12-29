@@ -59,11 +59,14 @@ pub fn centred_line(side: f32, room: f32, drawn: f32) -> (f32, f32) {
     (left, ((side + room) / 2.0).round() - left)
 }
 
-/// A mark in a circle on a wide card of the title page (ui-components.md B.4, decision 47).
+/// A mark in a circle on a card: on a wide one of the title page (ui-components.md B.4, decision 47), and on a poster of
+/// a title to request (ui-pages.md B.2 item 5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     /// A watched episode: the posters' green check, in the top-right corner.
     Watched,
+    /// The viewer's request for the title is under way: a clock, in the place of [`Self::Watched`].
+    Requested,
     /// A trailer: the play sign, in the middle.
     Play,
 }
@@ -72,7 +75,7 @@ impl Mark {
     /// On a card `width` x `height`: its circle's left, top and side, and its icon's side, in epx.
     pub fn place(self, layout: &Layout, (width, height): (f32, f32)) -> ([f32; 3], f32) {
         match self {
-            Self::Watched => {
+            Self::Watched | Self::Requested => {
                 let side = layout.watch_badge;
                 let left = width - layout.gap_m - side;
                 ([left, layout.gap_m, side], layout.body.size)
@@ -141,7 +144,7 @@ pub struct Face {
     pub watched: bool,
     /// The watch-status corner of a series with episodes left (not played).
     pub episodes_left: Option<u32>,
-    /// The title page's mark on a wide card; none elsewhere.
+    /// In place of the watch-status corner.
     pub mark: Option<Mark>,
     pub badges: Vec<Badge>,
 }
@@ -351,6 +354,12 @@ mod tests {
         assert_eq!(
             Mark::Watched.place(&layout, card),
             ([165.0, 16.0, 20.0], 12.0)
+        );
+        // A requested title's on a poster, 92.5 wide.
+        let poster = (layout.poster.width, layout.poster.height);
+        assert_eq!(
+            Mark::Requested.place(&layout, poster),
+            ([56.5, 16.0, 20.0], 12.0)
         );
         // 30 across in the middle, the triangle 14.
         assert_eq!(Mark::Play.place(&layout, card), ([85.5, 41.5, 30.0], 14.0));

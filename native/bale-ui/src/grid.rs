@@ -26,6 +26,12 @@ pub struct GridLines {
     pub pitch: f32,
     /// Between a row's caption line and the next row's art.
     pub row_gap: f32,
+    /// Search's rail of titles to request (ui-pages.md B.2 item 5): its heading's top without anything above it, which is
+    /// also where it rests with focus; and from the art top of what is above it, a row of cards or the People rail's
+    /// heading, S under the line that ends that.
+    pub first_heading: f32,
+    pub under_row: f32,
+    pub under_people: f32,
     /// The page title's size and line (12u on 14u).
     pub title_size: f32,
     pub title_line: f32,
@@ -47,10 +53,28 @@ impl GridLines {
             second_art,
             pitch,
             row_gap: pitch - (l.poster.height + l.gap_s + l.caption.line),
+            first_heading: l.first_row_line,
+            under_row: l.poster.height + l.gap_s + l.body.line + l.gap_s,
+            // A name may take two lines.
+            under_people: l.heading_to_art + l.cast.height + l.gap_s + 2.0 * l.body.line + l.gap_s,
             title_size: size,
             title_line: line,
         }
     }
+}
+
+/// Search's line: one L under the top bar (ui-tokens `pages.search.header_top`).
+pub fn search_line_top(layout: &Layout) -> f32 {
+    layout.bar_top + layout.bar_height + layout.gap_l
+}
+
+/// Between which lines Search's message is centred when titles to request rest below it without a result: the header's
+/// bottom and their heading.
+pub fn message_band(layout: &Layout) -> (f32, f32) {
+    (
+        search_line_top(layout) + layout.button_height,
+        layout.first_row_line,
+    )
 }
 
 /// What an input did.
@@ -138,6 +162,9 @@ pub struct Grid {
     /// whether it has focus.
     people: Rail,
     on_people: bool,
+    /// Search's rail of titles to request (PM-Search-2), under the last row of cards, and whether it has focus.
+    requests: Rail,
+    on_requests: bool,
     /// How many cards there were when more were last asked for from this focus.
     asked_at: Option<usize>,
 }
@@ -168,6 +195,8 @@ impl Grid {
             entry: None,
             people: Rail::new(columns.max(1), 0),
             on_people: false,
+            requests: Rail::new(columns.max(1), 0),
+            on_requests: false,
             asked_at: None,
         }
     }
@@ -210,11 +239,86 @@ impl Grid {
 
     fn enter_people(&mut self) {
         self.on_people = true;
+        self.on_requests = false;
         self.in_header = false;
         self.on_above = false;
         self.on_footer = false;
         self.forced = false;
         self.top = 0;
+    }
+
+    /// Search's rail of titles to request: `count` of them under what the page has, the first focused when focus comes.
+    /// Nothing above it moves. Focus on a rail that goes is on what is above it.
+    pub fn set_requests(&mut self, count: usize) {
+        self.requests = Rail::new(self.columns, count);
+        if count == 0 && self.on_requests {
+            self.leave_requests();
+        }
+    }
+
+    /// The rail of titles to request: its focused title and first visible one, once any scroll has ended.
+    pub fn requests(&self) -> &Rail {
+        &self.requests
+    }
+
+    /// Whether the rail of titles to request has focus.
+    pub fn on_requests(&self) -> bool {
+        self.on_requests
+    }
+
+    /// Puts focus on title `index` of the rail, in its visible slot `slot` as far as the rail's end allows (a return from
+    /// that title's page, RT-3).
+    pub fn focus_request(&mut self, index: usize, slot: usize) -> bool {
+        if index >= self.requests.count() {
+            return false;
+        }
+        self.requests.place(index, slot);
+        self.enter_requests();
+        true
+    }
+
+    /// The cards keep their focus and their place, which Up goes back to.
+    fn enter_requests(&mut self) {
+        self.on_requests = true;
+        self.on_people = false;
+        self.in_header = false;
+        self.on_above = false;
+        self.on_footer = false;
+        self.forced = false;
+    }
+
+    /// Up from the rail: the card that had focus, without cards the People rail, else the chosen filter. False: there is
+    /// nothing above it.
+    fn leave_requests(&mut self) -> bool {
+        self.on_requests = false;
+        if self.body == Body::Cards && self.count > 0 {
+            self.rest();
+        } else if self.people.count() > 0 {
+            self.enter_people();
+        } else if self.controls > 0 {
+            self.in_header = true;
+            self.forced = false;
+            self.control = self.entry_control();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Where the rail's heading is, from the page's top with nothing scrolled.
+    pub fn requests_top(&self, lines: &GridLines) -> f32 {
+        if let Some(last) = self.rows().checked_sub(1) {
+            lines.first_art + last as f32 * lines.pitch + lines.under_row
+        } else if self.people.count() > 0 {
+            lines.first_art + lines.under_people
+        } else {
+            lines.first_heading
+        }
+    }
+
+    /// Whether the rail is on screen or at most `rows` rows of cards further down.
+    pub fn is_near_requests(&self, rows: usize) -> bool {
+        self.requests.count() > 0 && self.rows() < self.top + 3 + rows
     }
 
     /// Whether a header takes the first row: the cards start on the second (a person's page).
@@ -239,6 +343,7 @@ impl Grid {
             && !self.in_header
             && !self.on_above
             && !self.on_people
+            && !self.on_requests
             && !self.on_footer
             && self.alphabet.is_none())
         .then_some(self.focus)
@@ -325,6 +430,8 @@ impl Grid {
             entry: self.entry,
             people: self.people,
             on_people: self.on_people,
+            requests: self.requests,
+            on_requests: self.on_requests,
             ..Self::new(self.columns, count)
         };
     }
@@ -363,7 +470,7 @@ impl Grid {
                 self.in_header = false;
                 self.forced = false;
             }
-        } else if self.controls > 0 && !self.in_header && !self.on_people {
+        } else if self.controls > 0 && !self.in_header && !self.on_people && !self.on_requests {
             self.in_header = true;
             self.forced = true;
             self.control = self.entry_control();
@@ -398,6 +505,7 @@ impl Grid {
             return false;
         }
         self.on_people = false;
+        self.on_requests = false;
         self.in_header = true;
         self.forced = false;
         self.control = index;
@@ -416,6 +524,7 @@ impl Grid {
         }
         self.in_header = false;
         self.on_people = false;
+        self.on_requests = false;
         self.on_above = false;
         self.on_footer = false;
         self.forced = false;
@@ -454,6 +563,16 @@ impl Grid {
         self.top as f32 * pitch
     }
 
+    /// [`Self::offset`], or with focus on the rail of titles to request the one that brings its heading to rest where a
+    /// landing's row has it.
+    pub fn scroll(&self, lines: &GridLines) -> f32 {
+        if self.on_requests {
+            self.requests_top(lines) - lines.first_heading
+        } else {
+            self.offset(lines.pitch)
+        }
+    }
+
     /// Puts focus on a card, as a return to the page or a screen reader does, with the row on the nearest resting
     /// line. False when there is no such card.
     pub fn focus_card(&mut self, index: usize) -> bool {
@@ -464,6 +583,7 @@ impl Grid {
         self.in_header = false;
         self.on_above = false;
         self.on_people = false;
+        self.on_requests = false;
         self.forced = false;
         self.focus = index;
         self.rest();
@@ -487,6 +607,9 @@ impl Grid {
         }
         if self.on_people {
             return self.apply_people(action);
+        }
+        if self.on_requests {
+            return self.apply_requests(action);
         }
         if self.in_header {
             return self.apply_header(action);
@@ -562,8 +685,15 @@ impl Grid {
                 self.top = self.row();
                 return Move::Moved;
             }
-            // Nothing directly below stays put: never sideways onto a short row (PM-Grid-2).
-            Action::Down => self.at_slot(slot + self.columns),
+            Action::Down => match self.at_slot(slot + self.columns) {
+                // Under the last row, also where that has no card below this one (PM-Search-2).
+                None if self.requests.count() > 0 => {
+                    self.enter_requests();
+                    return Move::Moved;
+                }
+                // Nothing directly below stays put: never sideways onto a short row (PM-Grid-2).
+                below => below,
+            },
             Action::Left => (column > 0).then(|| self.at_slot(slot - 1)).flatten(),
             Action::Right => {
                 let next = (column + 1 < self.columns)
@@ -621,6 +751,10 @@ impl Grid {
                 if self.body == Body::Cards {
                     self.rest();
                 }
+                Move::Moved
+            }
+            Action::Down if self.requests.count() > 0 => {
+                self.enter_requests();
                 Move::Moved
             }
             _ => Move::Nothing,
@@ -682,6 +816,23 @@ impl Grid {
                 }
                 Move::Moved
             }
+            Action::Down if self.requests.count() > 0 => {
+                self.enter_requests();
+                Move::Moved
+            }
+            _ => Move::Nothing,
+        }
+    }
+
+    /// Search's rail of titles to request: Left and Right walk it, Up goes back to what is above it.
+    fn apply_requests(&mut self, action: Action) -> Move {
+        match action {
+            Action::Select => Move::Selected,
+            Action::Back => Move::Back,
+            Action::Left if self.requests.step(-1) => Move::Moved,
+            Action::Right if self.requests.step(1) => Move::Moved,
+            Action::Up if self.leave_requests() => Move::Moved,
+            Action::Up => Move::LeaveUp,
             _ => Move::Nothing,
         }
     }
@@ -1385,5 +1536,172 @@ mod tests {
         assert_eq!(grid.top(), 1);
         assert!(grid.focus_control(1));
         assert_eq!((grid.top(), grid.focused_card()), (0, None));
+    }
+
+    /// Search with 3 filters, the second chosen, `cards` results, `people` and `requests`.
+    fn search(cards: usize, people: usize, requests: usize) -> Grid {
+        let mut grid = Grid::new(8, 0);
+        grid.set_controls(3);
+        grid.set_entry(Some(1));
+        grid.reset(cards);
+        grid.set_body(if cards > 0 {
+            Body::Cards
+        } else {
+            Body::Nothing
+        });
+        grid.set_people(people);
+        grid.set_requests(requests);
+        grid.focus_control(1);
+        grid
+    }
+
+    #[test]
+    fn the_rail_of_titles_to_request_is_below_every_column_of_the_results() {
+        // Two rows, the second with three cards.
+        let mut grid = search(11, 0, 12);
+        run(&mut grid, &[Down, Down, Right]);
+        assert_eq!((grid.focused_card(), grid.top()), (Some(9), 0));
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert!(grid.on_requests() && grid.focused_card().is_none());
+        assert_eq!(grid.requests().focus(), 0);
+        // Up is back on the result, and the rail remembers its title.
+        assert_eq!(run(&mut grid, &[Right, Right, Up]), Move::Moved);
+        assert_eq!((grid.focused_card(), grid.top()), (Some(9), 0));
+        grid.apply(Down);
+        assert_eq!(grid.requests().focus(), 2);
+        // From the row above, where the last one has no card.
+        grid.focus_card(6);
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert!(grid.on_requests());
+        grid.apply(Up);
+        assert_eq!(grid.focused_card(), Some(6));
+        // Where it has one, that is next.
+        grid.focus_card(1);
+        grid.apply(Down);
+        assert_eq!(grid.focused_card(), Some(9));
+    }
+
+    #[test]
+    fn the_rail_of_titles_to_request_walks_like_any_rail() {
+        let mut grid = search(3, 0, 10);
+        assert!(grid.focus_request(0, 0));
+        assert_eq!(grid.apply(Left), Move::Nothing);
+        assert_eq!(run(&mut grid, &[Right; 9]), Move::Moved);
+        assert_eq!((grid.requests().focus(), grid.requests().first()), (9, 2));
+        assert_eq!(grid.apply(Right), Move::Nothing);
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        assert_eq!(grid.apply(Select), Move::Selected);
+        assert_eq!(grid.apply(Back), Move::Back);
+        assert!(grid.on_requests());
+        // A return puts the title in the slot it had.
+        assert!(grid.focus_request(5, 4));
+        assert_eq!((grid.requests().focus(), grid.requests().first()), (5, 1));
+        assert!(!grid.focus_request(10, 0));
+    }
+
+    #[test]
+    fn without_results_the_people_or_the_filters_are_above_the_titles_to_request() {
+        let mut grid = search(0, 4, 5);
+        run(&mut grid, &[Down, Right, Down]);
+        assert!(grid.on_requests());
+        grid.apply(Up);
+        assert!(grid.on_people() && !grid.on_requests());
+        assert_eq!(grid.people().focus(), 1);
+
+        let mut grid = search(0, 0, 5);
+        assert_eq!(grid.apply(Down), Move::Moved);
+        assert!(grid.on_requests() && !grid.in_header());
+        assert_eq!(grid.apply(Up), Move::Moved);
+        assert_eq!((grid.in_header(), grid.control()), (true, 1));
+        assert!(!grid.on_requests());
+    }
+
+    #[test]
+    fn nothing_moves_when_the_titles_to_request_come_or_go() {
+        let mut grid = search(20, 3, 0);
+        grid.focus_card(17);
+        let before = (grid.focused_card(), grid.top(), grid.clone());
+        // The last row's Down has nothing below it until then.
+        assert_eq!(grid.apply(Down), Move::Nothing);
+        grid.set_requests(4);
+        assert_eq!((grid.focused_card(), grid.top()), (before.0, before.1));
+        grid.set_requests(0);
+        assert_eq!(grid, before.2);
+        // With focus on it, that goes back up.
+        grid.set_requests(4);
+        grid.apply(Down);
+        grid.set_requests(0);
+        assert_eq!((grid.focused_card(), grid.top()), (before.0, before.1));
+        // While focus is on the filters, no results take it there.
+        let grid = search(0, 0, 4);
+        assert!(grid.in_header() && !grid.on_requests());
+    }
+
+    #[test]
+    fn the_titles_to_request_rest_where_the_renders_have_them() {
+        // docs/ui/ui-layout-search.py: UNDER_ROW, UNDER_PEOPLE and RESTING, and ROW1 less its shift.
+        let lines = GridLines::new(&Layout::new(XBOX));
+        let art = Layout::new(XBOX).heading_to_art;
+        let at_rest = |grid: &Grid| {
+            let heading = grid.requests_top(&lines) - grid.scroll(&lines);
+            (heading, heading + art)
+        };
+        let last_row = |grid: &Grid| {
+            let row = (grid.rows() - 1) as f32 * lines.pitch;
+            lines.first_art + row - grid.scroll(&lines)
+        };
+        // One row, focus elsewhere and on the rail.
+        let mut grid = search(3, 0, 16);
+        assert_eq!(at_rest(&grid), (333.0, 369.0));
+        assert_eq!(last_row(&grid), 162.5);
+        grid.focus_request(0, 0);
+        assert_eq!(at_rest(&grid), (314.5, 350.5));
+        assert_eq!(last_row(&grid), 144.0);
+        // The end of a long list: under the screen until focus is there, then the same.
+        let mut grid = search(300, 0, 16);
+        grid.focus_card(299);
+        assert_eq!(last_row(&grid), 350.5);
+        assert_eq!(at_rest(&grid), (521.0, 557.0));
+        grid.apply(Down);
+        assert_eq!(at_rest(&grid), (314.5, 350.5));
+        assert_eq!(last_row(&grid), 144.0);
+        // Results under the People rail.
+        let mut grid = search(3, 5, 16);
+        assert_eq!(at_rest(&grid), (521.0, 557.0));
+        grid.focus_request(0, 0);
+        assert_eq!(at_rest(&grid), (314.5, 350.5));
+        // People alone, and nothing.
+        let mut grid = search(0, 3, 16);
+        assert_eq!(at_rest(&grid), (338.5, 374.5));
+        grid.focus_request(0, 0);
+        assert_eq!(at_rest(&grid), (314.5, 350.5));
+        let mut grid = search(0, 0, 16);
+        assert_eq!(at_rest(&grid), (314.5, 350.5));
+        grid.focus_request(0, 0);
+        assert_eq!(at_rest(&grid), (314.5, 350.5));
+    }
+
+    #[test]
+    fn the_message_over_the_titles_to_request_is_where_the_render_has_it() {
+        // ui-layout-search.py page(): `middle`, `top`.
+        let layout = Layout::new(XBOX);
+        let (top, bottom) = message_band(&layout);
+        assert_eq!((top, bottom), (119.0, 314.5));
+        let block = layout.heading.line + layout.gap_s + layout.caption.line;
+        assert_eq!((top + bottom - block) / 2.0, 194.75);
+    }
+
+    #[test]
+    fn the_titles_to_request_are_near_only_at_the_end_of_the_results() {
+        // Ten rows. The third one from the first line is in the bottom margin.
+        let mut grid = search(80, 0, 16);
+        assert!(!grid.is_near_requests(1));
+        grid.focus_card(56);
+        assert_eq!(grid.top(), 6);
+        assert!(grid.is_near_requests(2) && !grid.is_near_requests(1));
+        grid.focus_card(79);
+        assert!(grid.is_near_requests(0));
+        assert!(search(0, 0, 1).is_near_requests(0));
+        assert!(!search(0, 0, 0).is_near_requests(9));
     }
 }

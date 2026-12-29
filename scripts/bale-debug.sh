@@ -190,6 +190,7 @@
 #   scripts/bale-debug.sh show profile pin      preview the PIN pad over the fixture picker
 #   scripts/bale-debug.sh show home             return from a disposable preview to the signed-in app
 #   scripts/bale-debug.sh show requests sample  Requests page with built-in rows (no feed read; Cancel/Remove send nothing)
+#   scripts/bale-debug.sh show search-request some|none|people|filter  Search with made-up titles to request: under results, without any, under people, and as the filter "Request" (no search; nothing opens)
 set -euo pipefail
 
 # Keep metadata in files: many callers run curl in a command substitution or pipeline.
@@ -1215,8 +1216,12 @@ case "${1:-}" in
       "profile pin") route=profile/pin ;;
       home) route=home ;;
       "requests sample") route=requests-sample ;;
+      "search-request some") route=search-request/some ;;
+      "search-request none") route=search-request/none ;;
+      "search-request people") route=search-request/people ;;
+      "search-request filter") route=search-request/filter ;;
       *)
-        echo "usage: scripts/bale-debug.sh show {login|login expired|login password|servers|accounts|server|server http-warning|server discovery|profiles manage|profile create|profile edit|profile picture|profile pin|home|requests sample}" >&2
+        echo "usage: scripts/bale-debug.sh show {login|login expired|login password|servers|accounts|server|server http-warning|server discovery|profiles manage|profile create|profile edit|profile picture|profile pin|home|requests sample|search-request {some|none|people|filter}}" >&2
         exit 2
         ;;
     esac

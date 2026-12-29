@@ -1,5 +1,8 @@
 //! The page against a server.
 
+mod samples;
+mod to_request;
+
 use bale_core::http_request::Failure;
 use bale_core::test_http::Reply;
 use serde_json::{Value, json};
@@ -23,6 +26,10 @@ struct Library {
     is_total_exact: bool,
     /// The ids, which are also the names.
     people: Vec<&'static str>,
+    /// The pages of titles that can be requested.
+    to_request: Vec<Option<Value>>,
+    /// What it says to a request, sent or cancelled.
+    request: Value,
 }
 
 impl test_visit::Library for Library {
@@ -51,6 +58,9 @@ impl test_visit::Library for Library {
             let person = |id: &&str| json!({ "id": id, "name": id, "photo_url": format!("/{id}.jpg?exp=9") });
             let people: Vec<_> = self.people.iter().map(person).collect();
             return ok(json!({ "items": people }));
+        }
+        if target.contains("/requests") {
+            return to_request::answer(self, target, part("page="));
         }
         let number: usize = part("cursor=").map_or(0, |cursor| cursor.parse().unwrap());
         let Some(titles) = self.pages[number] else {
@@ -88,6 +98,8 @@ impl Visit {
             total: None,
             is_total_exact: false,
             people: Vec::new(),
+            to_request: Vec::new(),
+            request: Value::Null,
         };
         Self::of(SearchPage::default(), library)
     }
@@ -448,7 +460,7 @@ fn a_search_starts_over_when_its_filter_is_not_offered() {
     visit.answer();
     assert_eq!(visit.pills(), ["All", "Audiobooks"]);
     assert_eq!(visit.placeholder(), "Search audiobooks");
-    assert_eq!(visit.page.chosen, Media::All);
+    assert_eq!(visit.page.chosen, ALL);
     assert_eq!(visit.searches().len(), 3);
 }
 

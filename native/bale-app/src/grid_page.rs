@@ -425,7 +425,9 @@ impl GridPage {
             Event::Above
             | Event::AboveFocus { .. }
             | Event::Person { .. }
-            | Event::PersonFocus { .. } => {}
+            | Event::PersonFocus { .. }
+            | Event::Request { .. }
+            | Event::RequestFocus { .. } => {}
         }
     }
 

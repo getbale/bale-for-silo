@@ -5,6 +5,7 @@ use super::journal::Entry;
 use super::target::{Target, Title};
 use super::{Event, Navigation, Screen};
 use crate::host::Told;
+use crate::search_page;
 use crate::sign_in_page::{Opens, Sample};
 
 /// The profile that the made-up form is about.
@@ -21,6 +22,7 @@ pub enum Preview {
     ChangeAccount,
     SignIn { sample: Sample },
     Requests,
+    Search(search_page::Sample),
 }
 
 impl Navigation {
@@ -89,17 +91,19 @@ impl Navigation {
                 chooses: false,
                 sample: Some(sample),
             }],
-            Preview::Requests => {
-                if let Some(Screen::Shell { shell, .. }) = self.screen() {
-                    self.tell(shell, Told::ShowRequestsSample);
-                }
-                return;
-            }
+            Preview::Requests => return self.tell_shell(Told::ShowRequestsSample),
+            Preview::Search(sample) => return self.tell_shell(Told::ShowSearchSample(sample)),
         };
         let mut from = None;
         for page in pages {
             self.open(host, page, from);
             from = self.page_on_screen().map(|page| page.id);
+        }
+    }
+
+    fn tell_shell(&mut self, told: Told) {
+        if let Some(Screen::Shell { shell, .. }) = self.screen() {
+            self.tell(shell, told);
         }
     }
 }

@@ -16,6 +16,7 @@ fn every_page() -> Vec<Target> {
         },
         Target::Person { id: "7".to_owned() },
         Target::Search,
+        Target::SearchSample(crate::search_page::Sample::Some),
         Target::Calendar,
         Target::Home,
         Target::Recommended {
@@ -60,6 +61,7 @@ fn the_debug_server_tells_the_pages_apart() {
         "grid",
         "person",
         "search",
+        "search-sample",
         "calendar",
         "home",
         "recommended",
@@ -89,7 +91,7 @@ fn some_pages_differ() {
         "sign-in",
     ];
     assert_eq!(kinds(Target::has_own_bar), own_bar);
-    let mut places_focus = vec!["search", "calendar"];
+    let mut places_focus = vec!["search", "search-sample", "calendar"];
     places_focus.extend(own_bar);
     assert_eq!(kinds(Target::places_focus), places_focus);
     let nobodys = ["accounts", "change-account", "sign-in"];

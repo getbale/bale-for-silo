@@ -45,6 +45,8 @@ pub struct State {
     under_way: HashSet<Write>,
     /// How many changes the server confirmed.
     writes: u64,
+    /// How often `own` changed.
+    changes: u64,
 }
 
 /// What the server lets the viewer do.
@@ -115,6 +117,12 @@ impl RequestsMemory {
         viewer.check()?;
         Ok(viewer)
     }
+
+    /// Whether the server takes requests from this viewer, as far as it was asked ([`super::status`]).
+    pub fn are_on(&self, number: u64) -> bool {
+        let state = lock(&self.0);
+        state.viewer == number && state.features.enabled
+    }
 }
 
 fn lock(memory: &Mutex<State>) -> MutexGuard<'_, State> {
@@ -183,6 +191,11 @@ impl State {
         self.writes
     }
 
+    /// Another number than before: `own` changed in between.
+    pub fn changes(&self) -> u64 {
+        self.changes
+    }
+
     pub fn list_counts(&self, now: Instant) -> bool {
         self.read_at.is_some_and(|at| now - at < LIST_COUNTS)
     }
@@ -194,6 +207,7 @@ impl State {
             return;
         }
         self.own = list;
+        self.changes += 1;
         self.read_at = Some(now);
         let own = &self.own;
         self.cancellations.retain(|id, held| {
@@ -205,6 +219,7 @@ impl State {
     /// The server confirmed a new request, or the cancellation of one.
     pub fn confirm(&mut self, request: OwnRequest) {
         self.writes += 1;
+        self.changes += 1;
         self.own.retain(|own| own.id() != request.id());
         self.own.push(Arc::new(request));
         self.read_at = None;
@@ -213,6 +228,7 @@ impl State {
     /// The request is gone. The list without it is as exact as it was.
     pub fn confirm_removal(&mut self, id: &str) {
         self.writes += 1;
+        self.changes += 1;
         self.own.retain(|own| own.id() != id);
     }
 
@@ -259,7 +275,7 @@ impl State {
             && !self.under_way.contains(&Write::Remove)
     }
 
-    fn request_for(&self, title: &TitleId) -> Option<&Arc<OwnRequest>> {
+    pub fn request_for(&self, title: &TitleId) -> Option<&Arc<OwnRequest>> {
         let own = self.own.iter().filter(|request| request.title == *title);
         // The first one of equals, as LINQ's stable order has it; a request without a time comes last.
         own.reduce(|best, request| {

@@ -161,6 +161,10 @@ pub enum Event {
     Person { index: usize },
     /// Focus moved to a person of Search's People rail.
     PersonFocus { index: usize, name: String },
+    /// A title of Search's rail of titles to request was activated.
+    Request { index: usize, id: String },
+    /// Focus moved to a title of that rail.
+    RequestFocus { index: usize, name: String },
     /// Select or Menu on a card, as it is pressed: only for a page that times them itself.
     Press(CardPress),
 }

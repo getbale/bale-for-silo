@@ -250,6 +250,8 @@ impl Shell {
             Told::Stays => self.on_stays(),
             #[cfg(any(test, feature = "debug-probes"))]
             Told::ShowRequestsSample => self.show_requests_sample(),
+            #[cfg(any(test, feature = "debug-probes"))]
+            Told::ShowSearchSample(sample) => self.show_search_sample(*sample),
             _ => {}
         }
     }

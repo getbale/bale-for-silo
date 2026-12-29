@@ -23,11 +23,12 @@ use super::gfx::{Drawn, EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::people::PeopleRow;
 use super::pictures::{Fit, Loader, UploadBudget};
+use super::request_rail::RequestRail;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::card::BadgeStyle;
 use crate::card_press::TimedCards;
-use crate::grid::{Body, Grid, GridLines, LETTERS, Move};
+use crate::grid::{Body, Grid, GridLines, LETTERS, Move, message_band, search_line_top};
 pub use crate::grid_content::{
     Clear, Control, Event, Header, Item, Letters, More, Person, PersonItem, SearchField, State,
 };
@@ -91,6 +92,8 @@ type TitleMark = (&'static str, String, [f32; 4], Option<&'static str>);
 const PHOTO: usize = usize::MAX;
 /// The People rail's requests: person `i` is `PEOPLE + i`.
 const PEOPLE: usize = usize::MAX / 2;
+/// The requests of the rail of titles to request: title `i` is `TO_REQUEST + i`.
+const TO_REQUEST: usize = usize::MAX / 4;
 /// The bio highlight's corner (as Detail's synopsis).
 const BIO_GLOW_RADIUS: f32 = 18.0;
 
@@ -104,6 +107,8 @@ pub struct Where {
     pub control: Option<usize>,
     /// The person of Search's People rail with focus, if focus is there.
     pub person: Option<usize>,
+    /// The title of Search's rail of titles to request with focus, if focus is there.
+    pub request: Option<usize>,
     pub alphabet: Option<(usize, &'static str)>,
     pub top_row: usize,
     pub count: usize,
@@ -149,6 +154,8 @@ struct Scene {
     sweep: Option<windows::UI::Composition::CompositionPropertySet>,
     /// Search's People rail, in the leading row.
     people: Option<PeopleRow>,
+    /// Search's rail of titles to request, under the last row while that is near.
+    to_request: Option<RequestRail>,
 }
 
 pub struct GridView {
@@ -163,6 +170,8 @@ pub struct GridView {
     person: Option<Person>,
     /// Search's People rail.
     people: Vec<PersonItem>,
+    /// Search's rail of titles to request.
+    to_request: Vec<Item>,
     photo_request: Option<u64>,
     /// Shelf names by section (`None`: the unnamed one); empty when the page has no shelves.
     sections: Vec<Option<String>>,
@@ -232,6 +241,7 @@ impl GridView {
             header: Header::default(),
             person: None,
             people: Vec::new(),
+            to_request: Vec::new(),
             photo_request: None,
             sections: Vec::new(),
             items: Vec::new(),
@@ -286,6 +296,7 @@ impl GridView {
             Move::Selected if self.grid.on_people() => self.send(Event::Person {
                 index: self.grid.people().focus(),
             }),
+            Move::Selected if self.grid.on_requests() => self.activate_request()?,
             Move::Selected if self.grid.in_header() => self.send(Event::Control {
                 index: self.grid.control(),
             }),
@@ -331,6 +342,23 @@ impl GridView {
         }
         log::write(&format!("grid selected {index}"));
         self.send(Event::Activate { index, id });
+        Ok(())
+    }
+
+    fn activate_request(&mut self) -> Result<()> {
+        let index = self.grid.requests().focus();
+        let Some(item) = self.to_request.get(index) else {
+            return Ok(());
+        };
+        let id = item.id.clone();
+        if let Some(scene) = &self.scene
+            && let Some(rail) = &scene.to_request
+            && let Some(card) = rail.row.cards.get(&index)
+        {
+            card.pulse(&self.motion, &scene.layout.poster, scene.scale)?;
+        }
+        log::write(&format!("grid request selected {index}"));
+        self.send(Event::Request { index, id });
         Ok(())
     }
 
@@ -567,7 +595,6 @@ impl GridView {
 
     pub fn place(&self) -> Where {
         let scene = self.scene.as_ref();
-        let pitch = scene.map_or(0.0, |s| s.lines.pitch);
         Where {
             state: match self.state {
                 State::Loading => "loading",
@@ -580,13 +607,14 @@ impl GridView {
             on_footer: self.grid.on_footer(),
             control: self.grid.in_header().then(|| self.grid.control()),
             person: self.grid.on_people().then(|| self.grid.people().focus()),
+            request: (self.grid.on_requests()).then(|| self.grid.requests().focus()),
             alphabet: self
                 .grid
                 .alphabet()
                 .map(|index| (index, LETTER_NAMES[index])),
             top_row: self.grid.top(),
             count: self.items.len(),
-            offset: self.grid.offset(pitch),
+            offset: scene.map_or(0.0, |s| self.grid.scroll(&s.lines)),
             realised_cards: scene.map_or(0, |s| s.cards.len()),
             pictures_shown: scene
                 .map_or(0, |s| s.cards.values().filter(|c| c.has_picture()).count()),
@@ -599,13 +627,23 @@ impl GridView {
     /// The focused card's art rect at rest, in view epx from the page's top left; `None` when no card has focus.
     pub fn focused_art(&self) -> Option<[f32; 4]> {
         let scene = self.scene.as_ref()?;
-        let index = self.grid.focused_card()?;
         let (layout, lines) = (&scene.layout, &scene.lines);
         let slots = &layout.poster;
+        if self.grid.on_requests() {
+            let rail = self.grid.requests();
+            let heading = self.grid.requests_top(lines) - self.grid.scroll(lines);
+            return Some([
+                slots.left + (rail.focus() - rail.first()) as f32 * slots.pitch,
+                heading + layout.heading_to_art,
+                slots.width,
+                slots.height,
+            ]);
+        }
+        let index = self.grid.focused_card()?;
         let columns = self.grid.columns().max(1);
         let slot = self.grid.slot(index);
         let (row, column) = (slot / columns, slot % columns);
-        let scroll = self.grid.offset(lines.pitch);
+        let scroll = self.grid.scroll(lines);
         Some([
             slots.left + column as f32 * slots.pitch,
             lines.first_art + row as f32 * lines.pitch - scroll,
@@ -674,15 +712,17 @@ impl GridView {
             }
             screen.push(item);
         }
+        let scroll = self.grid.scroll(lines);
         // The People rail, while it isn't scrolled away.
-        if let Some(row) = scene.people.as_ref().filter(|_| self.grid.top() == 0) {
+        let has_people = self.grid.top() == 0 && scroll < lines.pitch;
+        if let Some(row) = scene.people.as_ref().filter(|_| has_people) {
             let focused =
                 (self.active && self.grid.on_people()).then(|| self.grid.people().focus());
             row.trueline(
                 &mut screen,
                 layout,
                 scale,
-                (lines.first_art, self.grid.people().first()),
+                (lines.first_art - scroll, self.grid.people().first()),
                 focused,
             );
         }
@@ -700,7 +740,6 @@ impl GridView {
         }
         let slots = &layout.poster;
         let columns = self.grid.columns().max(1);
-        let scroll = self.grid.offset(lines.pitch);
         let shown = (0.0, lines.first_art, size.0, layout.safe_bottom.min(size.1));
         let ring = scene.rings.at();
         let row_height = slots.height + layout.gap_s + layout.body.line;
@@ -730,6 +769,13 @@ impl GridView {
             };
             parts.bleed = art.y + row_height > layout.safe_bottom;
             push_card(&mut screen, &format!("{id}-card{column}"), &id, &parts);
+        }
+        if let Some(rail) = &scene.to_request {
+            let at = (
+                self.grid.requests_top(lines) - scroll,
+                self.grid.requests().first(),
+            );
+            rail.trueline(&mut screen, layout, scale, at, shown);
         }
         Some(screen.to_json())
     }
@@ -763,17 +809,25 @@ impl GridView {
 
     pub fn artwork_pending(&self) -> bool {
         let visible = self.grid.cards(self.grid.on_screen_rows());
-        self.requests.values().any(|i| {
-            visible.contains(i)
-                && self
-                    .items
-                    .get(*i)
-                    .and_then(|item| item.picture.as_ref())
-                    .is_some_and(|key| self.disk_hits.contains(key))
+        let requests = (self.grid.is_near_requests(0)).then(|| self.grid.requests().on_screen());
+        self.requests.values().any(|&i| {
+            let item = match i.checked_sub(TO_REQUEST) {
+                Some(request) => (requests.as_ref())
+                    .filter(|shown| shown.contains(&request))
+                    .and_then(|_| self.to_request.get(request)),
+                None => self.items.get(i).filter(|_| visible.contains(&i)),
+            };
+            item.and_then(|item| item.picture.as_ref())
+                .is_some_and(|key| self.disk_hits.contains(key))
         })
     }
 
+    /// Where a return puts the focus: the card's row among the two resting ones, or the visible slot of a title to request.
     pub fn return_slot(&self) -> usize {
+        if self.grid.on_requests() {
+            let rail = self.grid.requests();
+            return rail.focus() - rail.first();
+        }
         self.grid.row().saturating_sub(self.grid.top())
     }
 
@@ -906,6 +960,7 @@ impl GridView {
             sweep: None,
             title_marks: Vec::new(),
             people: None,
+            to_request: None,
         });
         self.drawn_focus = None;
         self.letters_drawn = None;
@@ -944,6 +999,48 @@ impl GridView {
         self.show_overlay()?;
         self.show_footer()?;
         self.refresh(false)
+    }
+
+    /// Search's rail of titles to request (PM-Search-2), under what the page has, or none. Nothing above it moves.
+    pub fn set_requests(&mut self, titles: Vec<Item>) -> Result<()> {
+        if titles == self.to_request {
+            return Ok(());
+        }
+        let ids = |titles: &[Item]| -> Vec<String> {
+            titles.iter().map(|title| title.id.clone()).collect()
+        };
+        if ids(&titles) != ids(&self.to_request) {
+            if self.grid.on_requests() {
+                self.told = None;
+            }
+            self.grid.set_requests(titles.len());
+        }
+        self.to_request = titles;
+        self.drop_request_rail()?;
+        self.show_overlay()?;
+        self.refresh(false)
+    }
+
+    /// Puts focus on title `index` of that rail without a slide, in its visible slot `slot` (RT-3, RT-7).
+    pub fn focus_request(&mut self, index: usize, slot: usize) -> Result<()> {
+        if self.grid.focus_request(index, slot) {
+            self.after_move(false)?;
+        }
+        Ok(())
+    }
+
+    fn drop_request_rail(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        if let Some(rail) = scene.to_request.take() {
+            scene.scroll.Children()?.Remove(&rail.visual)?;
+            for id in rail.row.cards.values().filter_map(|card| card.request) {
+                self.loader.cancel(id);
+                self.requests.remove(&id);
+            }
+        }
+        Ok(())
     }
 
     /// Puts focus under the header without a slide: the remembered card, or the first button under a message.
@@ -1432,6 +1529,11 @@ impl GridView {
         };
         let band = match stays {
             true => (px(lines.second_art), px(layout.safe_bottom)),
+            // Over the titles to request.
+            false if !self.to_request.is_empty() => {
+                let (top, bottom) = message_band(&layout);
+                (px(top), px(bottom))
+            }
             false => (0.0, height),
         };
         let centred = |block: f32| band.0 + ((band.1 - band.0 - block) / 2.0).round();
@@ -1626,17 +1728,32 @@ impl GridView {
         } else {
             Vec::new()
         };
-        let wanted: Vec<String> =
-            photo
-                .into_iter()
-                .chain(people)
-                .chain(wanted)
-                .fold(Vec::new(), |mut keys, key| {
-                    if !keys.contains(&key) {
-                        keys.push(key);
-                    }
-                    keys
-                });
+        // The posters of the titles to request, as the cards' rows; first of all with focus there.
+        let requests: Vec<String> = if self.grid.is_near_requests(1 + PREFETCH_ROWS) {
+            self.to_request[self.grid.requests().realised()]
+                .iter()
+                .filter_map(|title| title.picture.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let (first, last) = if self.grid.on_requests() {
+            (requests, Vec::new())
+        } else {
+            (Vec::new(), requests)
+        };
+        let wanted: Vec<String> = photo
+            .into_iter()
+            .chain(first)
+            .chain(people)
+            .chain(wanted)
+            .chain(last)
+            .fold(Vec::new(), |mut keys, key| {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+                keys
+            });
         if wanted != self.wanted {
             self.files.retain(|key, _| wanted.contains(key));
             self.disk_hits.retain(|key| self.files.contains_key(key));
@@ -1663,6 +1780,19 @@ impl GridView {
                     self.send(Event::PersonFocus {
                         index,
                         name: person.name.clone(),
+                    });
+                }
+            }
+            return;
+        }
+        if self.grid.on_requests() {
+            let index = self.grid.requests().focus();
+            if self.told != Some(Told::Request(index)) {
+                self.told = Some(Told::Request(index));
+                if let Some(title) = self.to_request.get(index) {
+                    self.send(Event::RequestFocus {
+                        index,
+                        name: title.name.clone(),
                     });
                 }
             }
@@ -1738,7 +1868,7 @@ impl GridView {
         let (grid, motion, gfx) = (&self.grid, &self.motion, &self.gfx);
         let (layout, lines, scale) = (scene.layout, scene.lines, scene.scale);
         let px = |epx: f32| (epx * scale).round();
-        let y = -px(grid.offset(lines.pitch));
+        let y = -px(grid.scroll(&lines));
         let person = self.person.is_some();
         let active = self.active;
         let content = self.state == State::Content;
@@ -1772,6 +1902,12 @@ impl GridView {
                 let person = (active && grid.on_people()).then(|| grid.people().focus());
                 row.place(motion, &layout, scale, grid.people(), person, animate)?;
             }
+            if let Some(rail) = &mut scene.to_request {
+                let title = (active && grid.on_requests()).then(|| grid.requests().focus());
+                let top = grid.requests_top(&lines);
+                let (with, on) = ((gfx, motion), (&layout, scale));
+                rail.place(with, on, top, grid.requests(), title, animate)?;
+            }
             for (&index, card) in &scene.cards {
                 card.set_focused(gfx, motion, Some(index) == focused)?;
                 let dim = shelf.is_some_and(|shelf| items[index].section != shelf);
@@ -1798,10 +1934,14 @@ impl GridView {
     /// Adds the cards of the rows the target shows or may show next. The card focus goes to exists before anything
     /// moves; those left behind stay until the slide has ended.
     fn realise(&mut self, pictures: &mut Vec<(String, Drawn)>) -> Result<()> {
+        self.realise_requests()?;
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
         if self.state != State::Content {
+            if scene.to_request.is_some() {
+                self.request_pictures();
+            }
             return Ok(());
         }
         let (layout, lines, scale) = (scene.layout, scene.lines, scene.scale);
@@ -1839,6 +1979,28 @@ impl GridView {
         scene.rings.raise(&scene.scroll)?;
         self.request_pictures();
         Ok(())
+    }
+
+    /// The rail of titles to request once it is a row away from the screen, as the cards' rows.
+    fn realise_requests(&mut self) -> Result<()> {
+        let Some(scene) = &mut self.scene else {
+            return Ok(());
+        };
+        if !self.grid.is_near_requests(1) {
+            return Ok(());
+        }
+        let (gfx, layout, scale) = (&self.gfx, &scene.layout, scene.scale);
+        let rail = match &mut scene.to_request {
+            Some(rail) => rail,
+            none => none.insert(RequestRail::new(
+                gfx,
+                layout,
+                scale,
+                self.window.0,
+                &scene.scroll,
+            )?),
+        };
+        rail.realise(gfx, layout, scale, self.grid.requests(), &self.to_request)
     }
 
     /// Asks for the decode of every realised card whose file is here.
@@ -1889,6 +2051,26 @@ impl GridView {
             }
         }
         let (focus_row, on_screen) = (self.grid.row(), self.grid.cards(self.grid.on_screen_rows()));
+        if let Some(rail) = &mut scene.to_request {
+            let distance = match self.grid.on_requests() {
+                true => 0,
+                false => self.grid.rows().abs_diff(focus_row) as u32,
+            };
+            let on_screen = self.grid.requests().on_screen();
+            for (&index, card) in &mut rail.row.cards {
+                if card.has_picture() || card.request.is_some() {
+                    continue;
+                }
+                let key = self.to_request[index].picture.as_ref();
+                let path = key.and_then(|key| self.files.get(key));
+                if let Some(path) = path.and_then(Option::as_ref) {
+                    let priority = 2 * distance + u32::from(!on_screen.contains(&index)) + 1;
+                    let id = self.loader.request(path, size, Fit::Centre, priority);
+                    self.requests.insert(id, TO_REQUEST + index);
+                    card.request = Some(id);
+                }
+            }
+        }
         for (&index, card) in &mut scene.cards {
             if card.has_picture() || card.request.is_some() {
                 continue;
@@ -1911,9 +2093,18 @@ impl GridView {
 
     /// Drops the cards that are no longer near the target.
     fn trim_cards(&mut self) -> Result<()> {
+        if !self.grid.is_near_requests(1) {
+            self.drop_request_rail()?;
+        }
         let Some(scene) = &mut self.scene else {
             return Ok(());
         };
+        if let Some(rail) = &mut scene.to_request {
+            for id in rail.trim(self.grid.requests().realised())? {
+                self.loader.cancel(id);
+                self.requests.remove(&id);
+            }
+        }
         let keep = self.grid.cards(self.grid.realised_rows());
         let gone: Vec<_> = scene
             .cards
@@ -1966,16 +2157,22 @@ impl GridView {
                 }
                 continue;
             }
-            let card = self
-                .scene
-                .as_mut()
-                .and_then(|scene| scene.cards.get_mut(&index))
-                .filter(|card| card.request == Some(id));
-            if let Some(card) = card {
+            let scene = self.scene.as_mut();
+            let (card, item) = match index.checked_sub(TO_REQUEST) {
+                Some(request) => {
+                    let rail = scene.and_then(|scene| scene.to_request.as_mut());
+                    let card = rail.and_then(|rail| rail.row.cards.get_mut(&request));
+                    (card, self.to_request.get(request))
+                }
+                None => {
+                    let card = scene.and_then(|scene| scene.cards.get_mut(&index));
+                    (card, self.items.get(index))
+                }
+            };
+            if let Some(card) = card.filter(|card| card.request == Some(id)) {
                 card.request = None;
-                let cached = self.items[index]
-                    .picture
-                    .as_ref()
+                let cached = item
+                    .and_then(|item| item.picture.as_ref())
                     .is_some_and(|key| self.disk_hits.contains(key));
                 card.attach_picture(
                     (!cached).then_some(&self.motion),
@@ -2312,16 +2509,12 @@ enum Told {
     Letter(usize),
     Above,
     Person(usize),
+    Request(usize),
 }
 
 /// A header control as a B.4 selector pill: white 10 % (20 % when active) at pill height,
 /// glyph, label, a quieter detail and a count badge inside M padding, S apart; focus draws the cursor line inside it.
 /// The label is bright when the pill is active or focused, white 60 % otherwise.
-/// Search's line: one L under the top bar (ui-tokens `pages.search.header_top`).
-fn search_line_top(layout: &Layout) -> f32 {
-    layout.bar_top + layout.bar_height + layout.gap_l
-}
-
 /// A pill's height and corner radius in epx (ui-tokens `pill_height`, `tab_radius`).
 fn pill_size(layout: &Layout) -> (f32, f32) {
     let unit = layout.platform.height / 270.0;

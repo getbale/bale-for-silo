@@ -14,7 +14,7 @@ use crate::shell::root::{Entry as RootEntry, Over, Root};
 use crate::text_fields::Text;
 use crate::{
     calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
-    profiles_page, request_title_page, requests_page, shell, sign_in_page, title_page,
+    profiles_page, request_title_page, requests_page, search_page, shell, sign_in_page, title_page,
 };
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
@@ -37,6 +37,8 @@ pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
     Search,
+    /// Search with made-up results.
+    SearchSample(search_page::Sample),
     Calendar(calendar_page::Start),
     Landing(landing_page::Feed),
     Requests(requests_page::Start),
@@ -97,6 +99,8 @@ pub struct Attach {
     pub is_under_shell: bool,
     /// For the shell: who may request what, as in [`requests_page::Start`].
     pub viewer: u64,
+    /// For Search: who may request titles, as in `viewer`; None: the server takes no requests from them.
+    pub requester: Option<u64>,
     /// There is a page behind this one. For a page that is the first of all at times.
     pub can_go_back: bool,
     /// For sign-in.
@@ -123,6 +127,7 @@ impl Attach {
             saved: None,
             is_under_shell: false,
             viewer: 0,
+            requester: None,
             can_go_back: false,
             sign_in: None,
             is_offline: false,
@@ -227,6 +232,10 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {
     Look(Box<Look>),
+    /// Whether the server takes requests from the viewer was read again: [`Attach::requester`].
+    Requester {
+        viewer: Option<u64>,
+    },
     /// The viewer has left the page. It may still be on screen, fading out.
     Left,
     /// A row of the menu was chosen.
@@ -362,6 +371,9 @@ pub enum Told {
     /// The debug server shows Requests with built-in rows.
     #[cfg(any(test, feature = "debug-probes"))]
     ShowRequestsSample,
+    /// It shows Search with made-up results.
+    #[cfg(any(test, feature = "debug-probes"))]
+    ShowSearchSample(search_page::Sample),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -621,6 +633,9 @@ pub enum Request {
     ResetLearnedLimit,
     /// The session knows other badges or rating sources perhaps: every page on screen gets them. It never reaches the host.
     LookRead,
+    /// The session knows whether the server takes requests from the viewer: every page on screen hears of it
+    /// ([`Told::Requester`]). It never reaches the host.
+    RequestsRead,
     /// Look for servers on the network from now on, or stop: [`Told::ServersFound`]. It never reaches the host.
     FindServers { on: bool },
     /// Ask whether to go on, for something that `decline`, which has focus, is the safe answer to: [`Told::Confirmed`] or

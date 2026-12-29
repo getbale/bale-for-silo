@@ -13,7 +13,7 @@ impl Shell {
         let root = self.root.as_ref();
         let is_home = self.selected == Some(Tab::Home);
         // Search has gone up to its field by itself, and Requests hangs from the avatar, not from a tab.
-        if root.is_some_and(|root| root.is_requests() || *root == Root::Search) {
+        if root.is_some_and(|root| root.is_requests() || root.is_search()) {
             self.go_home();
             return true;
         }

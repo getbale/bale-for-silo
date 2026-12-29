@@ -91,6 +91,14 @@ wire_object! {
 }
 
 wire_object! {
+    /// GET /requests/search (`RequestMediaPage`).
+    FoundPage {
+        total_pages = "total_pages": i64,
+        results = "results": Every<RequestResult>,
+    }
+}
+
+wire_object! {
     /// `RequestMediaState`: how a title stands with the server; also the answer to a follow.
     RequestState {
         state = "state": String,
