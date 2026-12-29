@@ -55,12 +55,12 @@ Linux (`native/bale-xbox/README.md`).
 - WACK on a desktop runner cannot install an Xbox-only package, so expect the static tests only; Microsoft's docs note
   that apps not targeting desktop may see "Not all tests were run during validation". Partner Center runs its own
   certification on submission.
-- WACK results. The Rust program's first run was on 2026-12-29 (`0.2.962.0`, kit 10.0.26100, all 22 tests ran on the hosted runner,
-  without an installation or a launch). 19 passed. The other three:
+- WACK results for the Rust program, last run on 2026-12-29 (`0.2.964.0`, kit 10.0.26100, all 22 tests ran on the hosted runner,
+  without an installation or a launch): 20 passed. The other two are expected, so the overall result stays FAIL. What the runs found:
   - **App resources**: the manifest's seven pictures lay at twice their size under their plain names. Fixed the same day: they keep
     `.scale-200` in their names, `pri-rs` writes `resources.pri`, and `check_package.py` checks sizes and index. The second run
     (`0.2.963.0`) then refused the index alone, because pri-rs always sets its AutoMerge flag: `picture_index.py` takes that out
-    since, and `check_package.py` refuses a package that has it.
+    since, and `check_package.py` refuses a package that has it. The third run passed.
   - **Restricted namespace** (expected): the `hevcPlayback` restricted capability. Justify it in the submission.
   - **Supported APIs** (expected): imports outside the old UWP allowlist.
     - `NtWriteFile` and `RtlNtStatusToDosError` in all three of `bale.exe`, `bale_gpu.dll` and `rav1g.dll`, `ProcessPrng` in `bale.exe` and
