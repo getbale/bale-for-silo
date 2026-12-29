@@ -48,10 +48,14 @@ download() {
 
 # archive NAME: downloads a pinned archive and unpacks it into .work/NAME, which it prints.
 archive() {
-  local file="$WORK/$1.archive"
+  local file="$WORK/$1.archive" url
+  local -a compression=()
+  url="$(pinned ".archives[\"$1\"].url")"
   mkdir "$WORK/$1"
-  download "$(pinned ".archives[\"$1\"].url")" "$(pinned ".archives[\"$1\"].sha256")" "$file"
-  tar -xf "$file" -C "$WORK/$1" "${@:2}"
+  download "$url" "$(pinned ".archives[\"$1\"].sha256")" "$file"
+  # LLVM's is compressed with a window of 1 GB, which zstd refuses unless it is told so.
+  if [[ "$url" == *.zst ]]; then compression=(--use-compress-program='zstd --long=30'); fi
+  tar "${compression[@]}" -xf "$file" -C "$WORK/$1" "${@:2}"
   rm -f "$file"
   echo "$WORK/$1"
 }
