@@ -22,8 +22,9 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 
 `check_package.py` refuses a production package that declares any capability besides internetClient,
 privateNetworkClientServer and hevcPlayback (it names inputInjectionBrokered), targets anything but Windows.Xbox alone, has a
-non-zero revision, carries a `.pdb`, or holds any of eight debug markers: texts and names of
-exports that only the debug server and its probes have (`DEBUG_MARKERS`). In a debug package it requires the capability and
+non-zero revision, carries a `.pdb`, or holds one of the debug markers: texts, names of exports and the environment variable
+that only debug code has (`DEBUG_MARKERS`). Before that, `native/bale-app/tests/debug_code.rs` reads the sources on each push: a debug or
+sample module without its gate fails there, and so does code that reads an environment variable in a viewer's build. In a debug package it requires the capability and
 every marker instead, so each debug build proves that the search still sees them. In both kinds it requires FFmpeg with the
 pinned dav1d, the wrapper and rav1g exactly as pinned, the wrapper's classes in the manifest, the C++ runtime's app version, and
 every licence file; it refuses the path of the machine that built the package. It prints a note while a production package has the
