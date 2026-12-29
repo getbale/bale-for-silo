@@ -1,4 +1,4 @@
-//! Debug IMFMediaEngine frame-server probe, a typed port of the C# `DebugMediaEngine` spike.
+//! Debug IMFMediaEngine frame-server probe.
 //!
 //! Plays a public URL muted, transfers each new frame into our own BGRA texture on our own D3D11
 //! device (Xbox-ATG-Samples UWPSamples/Graphics/VideoTextureUWP, MediaEnginePlayer.cpp), then reports
@@ -83,7 +83,7 @@ const STATISTICS: [(i32, &str); 7] = [
     (2, "bytes downloaded"),
 ];
 
-// combase.dll, as the C# probe used: windows-rs links CoCreateInstance from ole32.dll.
+// combase.dll: windows-rs links CoCreateInstance from ole32.dll.
 #[link(name = "combase", kind = "raw-dylib")]
 unsafe extern "system" {
     fn CoCreateInstance(
@@ -96,7 +96,7 @@ unsafe extern "system" {
 }
 
 /// QueryPerformanceCounter in milliseconds (counter × 1000 / frequency): the clock of the frame observer's
-/// records (`frames`), C#'s Stopwatch and the FFmpegInteropX fork's per-frame log lines, so the debug frame log
+/// records (`frames`) and the FFmpegInteropX fork's per-frame log lines, so the debug frame log
 /// joins them on time. NaN if QPC fails (never on Windows XP and later).
 pub(crate) fn qpc_ms() -> f64 {
     static SCALE: OnceLock<f64> = OnceLock::new();
@@ -1625,7 +1625,7 @@ pub(crate) fn process_cpu() -> Option<f64> {
     Some((ticks(kernel) + ticks(user)) as f64 / 10_000_000.0)
 }
 
-/// Formats like .NET "0.###": up to `places` decimals, trailing zeros trimmed.
+/// Up to `places` decimals, trailing zeros trimmed.
 fn trim(value: f64, places: usize) -> String {
     let text = format!("{value:.places$}");
     if text.contains('.') {

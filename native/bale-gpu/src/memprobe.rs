@@ -1,4 +1,4 @@
-//! Idle debug memory probe, driven step-wise by DEBUG_SERVER C# (never by playback).
+//! Idle debug memory probe, driven step by step by the debug server (never by playback).
 //! Allocations deliberately bypass memledger: probe totals include its 128 MiB timing pair,
 //! but exclude driver padding, query storage and device overhead (visible in DXGI/app usage).
 

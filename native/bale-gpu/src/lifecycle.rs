@@ -203,7 +203,7 @@ pub unsafe extern "C" fn bale_gpu_media_device_hold(
     }
 }
 
-/// Trims a borrowed D3D11 device (the short-lived C# decode probe).
+/// Trims a borrowed D3D11 device (a short-lived decode probe's).
 /// # Safety
 /// `device` must be a live ID3D11Device pointer, with no work running on it.
 #[unsafe(no_mangle)]

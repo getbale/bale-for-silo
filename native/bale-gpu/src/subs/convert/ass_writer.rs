@@ -69,10 +69,9 @@ impl Default for ConvertOptions {
     }
 }
 
-/// The cue style the app picks for converted text (`bale_sub_overlay_load_text_styled`; the C# side
-/// is `Bale.Core.Settings.SubtitleTextStyle`, built from the profile's subtitle appearance): the
-/// [`ConvertOptions`] fields an appearance sets, on the default 1920×1080 script. Field order is
-/// the C ABI.
+/// The cue style the app picks for converted text (`bale_sub_overlay_load_text_styled`), built from
+/// the profile's subtitle appearance: the [`ConvertOptions`] fields an appearance sets, on the
+/// default 1920×1080 script. Field order is the C ABI.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
@@ -438,7 +437,7 @@ mod tests {
 
     #[test]
     fn a_styled_box_is_border_style_four_on_the_default_script() {
-        // Bale.Core SubtitleTextStyle for Medium serif yellow text at 50% on a 75% navy box at the lower third.
+        // The look of Medium serif yellow text at 50% on a 75% navy box at the lower third.
         let style = TextStyle {
             font_size: 51,
             primary_colour: 0x8015_CCFA,

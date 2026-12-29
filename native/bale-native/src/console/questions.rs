@@ -1,5 +1,5 @@
-//! What C# asks for the debug server. As JSON: the question is `{"ask": name, ...}`, the
-//! answers are those of tests/data/console.json, which the .NET tests hold the C# code to (ConsoleFactsTests).
+//! What a caller in C asks for the debug server. As JSON: the question is `{"ask": name, ...}`, the answers
+//! are those of tests/data/console.json.
 
 use serde_json::{Value, json};
 

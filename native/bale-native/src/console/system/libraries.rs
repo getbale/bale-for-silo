@@ -14,7 +14,7 @@ use super::{Missing, Rav1gLibrary};
 use crate::gpu_layer::{self, Export};
 use crate::gpu_library::{export, library};
 
-// What .NET said when a library or a function of it wasn't there. The log still does.
+// The number that the log has always had for a library or a function that isn't there.
 const NO_LIBRARY: i32 = 0x8013_1524_u32 as i32;
 const NO_FUNCTION: i32 = 0x8013_1523_u32 as i32;
 /// A library of another version.

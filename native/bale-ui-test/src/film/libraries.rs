@@ -1,5 +1,5 @@
 //! The functions of Bale's own libraries that a film needs, looked up in the DLLs build.sh takes from a Bale package.
-//! The signatures are those of native/bale-gpu and native/bale-core; the C# app calls the same ones.
+//! The signatures are those of native/bale-gpu and native/bale-core.
 
 use std::ffi::c_void;
 use std::sync::OnceLock;

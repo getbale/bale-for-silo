@@ -56,7 +56,7 @@ pub struct Collections {
     pub reserved: i32,
 }
 
-// C# declares it again (DebugServer.Host.cs).
+// The host declares it again.
 const _: () = assert!(size_of::<Collections>() == 24);
 
 pub type ReadsCollections = extern "C" fn(*mut Collections);

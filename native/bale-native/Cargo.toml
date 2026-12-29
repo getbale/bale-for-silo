@@ -21,8 +21,8 @@ debug-probes = [
     "windows/Win32_System_Diagnostics_ToolHelp",
 ]
 
-# bale_native.dll on the Xbox, libbale_native.so for the .NET tests (without the UI, which is Windows code); and a library of
-# native/bale-xbox, the program in Rust.
+# bale_native.dll on the Xbox, libbale_native.so elsewhere (without the UI, which is Windows code); and a library of
+# native/bale-xbox, the program.
 [lib]
 name = "bale_native"
 crate-type = ["cdylib", "rlib"]

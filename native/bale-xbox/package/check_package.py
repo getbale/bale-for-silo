@@ -140,7 +140,7 @@ def check_version(package: Package, kind: Kind) -> None:
 
 
 def check_nothing_foreign(package: Package, kind: Kind) -> None:
-    """Neither kind of package has any of these; the C# app's debug package does."""
+    """Neither kind of package has WinUI 2, symbol files or the pictures of the sample page."""
 
     def matching(pattern: str) -> list[str]:
         return [name for name in package.files if re.search(pattern, name, re.IGNORECASE)]

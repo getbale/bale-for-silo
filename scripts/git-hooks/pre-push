@@ -40,7 +40,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     echo "pre-push: whitespace errors above; push stopped (git push --no-verify to override)." >&2
     exit 1
   fi
-  # Same paths CI ignores (.github/workflows/ci.yml paths-ignore): Markdown, docs/ and .claude/.
+  # Markdown, docs/ and .claude/ need no checks.
   grep -qvE '(\.md$|^docs/|^\.claude/)' <<<"$changed" && docs_only=0
   grep -qxE 'docs/ui' <<<"$changed" && docs_only=0 core_tests=1 ui_tests=1
   # Rust unit tests (GitHub CI's former Linux jobs, owner 2026-12-04): per crate, when its inputs changed.

@@ -152,7 +152,7 @@ pub struct Fake {
     pub warmed: Mutex<Vec<Option<u32>>>,
     /// Width, SDR and number of each program.
     pub compiled: Mutex<Vec<(u32, bool, u32)>>,
-    /// The last match that the C# side got.
+    /// The last match that the host got.
     pub matched: Mutex<Vec<Value>>,
     changed: Mutex<Option<Changed>>,
     /// Those of the network and of high contrast.

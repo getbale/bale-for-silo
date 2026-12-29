@@ -1,5 +1,5 @@
 //! Where a film is on screen: its picture, its subtitles and the player's controls, as visuals of the system compositor under
-//! the page. The picture and the subtitles are swap chains, which a XAML app shows in a `SwapChainPanel` each. UI thread.
+//! the page. The picture and the subtitles are swap chains, each on a visual of its own. UI thread.
 #![allow(non_snake_case)] // The interface's own names.
 
 use std::cell::RefCell;
@@ -202,7 +202,7 @@ pub unsafe trait ISwapChainPanelNative: IUnknown {
     unsafe fn SetSwapChain(&self, swap_chain: *mut c_void) -> HRESULT;
 }
 
-/// Stands in for the XAML panel: puts the swap chain it is given on the stage.
+/// Puts the swap chain it is given on the stage.
 #[implement(ISwapChainPanelNative)]
 pub struct SubtitlePanel;
 

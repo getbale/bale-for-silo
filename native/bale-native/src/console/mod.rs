@@ -1,6 +1,6 @@
 //! What Bale asks of this console: what it can decode, show and pass on as sound, what the app is to a server, how the viewer's
 //! region writes numbers and times, and what the viewer set in Windows. [`Console`] has the answers for the whole process, and
-//! finds out only once what can't change: the pages, the player and the start of the app ask it here, C# through
+//! finds out only once what can't change: the pages, the player and the start of the app ask it here, a caller in C through
 //! `console_abi.rs`. What follows from the answers is bale-core's; what Windows is asked is in `system/`, behind [`System`], so
 //! that everything else runs in the tests.
 //!

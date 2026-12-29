@@ -26,7 +26,7 @@ pub static PRESSURE: LazyLock<Pressure> = LazyLock::new(Pressure::default);
 const PAGE: usize = 4096;
 /// Between two looks at the app's memory while something is held.
 const WATCH: Duration = Duration::from_millis(500);
-/// .NET's words for a library or a function that isn't there: scripts have always read them.
+/// The number for a library or a function that isn't there: scripts have always read it.
 const NO_LIBRARY: i32 = 0x8013_1524_u32.cast_signed();
 const NO_FUNCTION: i32 = 0x8013_1523_u32.cast_signed();
 const WRONG_VERSION: i32 = 0x8013_1509_u32.cast_signed();

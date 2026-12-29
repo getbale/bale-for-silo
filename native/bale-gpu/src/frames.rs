@@ -290,7 +290,7 @@ impl State {
             duration,
             position,
         });
-        // request, sample and descriptor references are all released here, never by the managed GC.
+        // request, sample and descriptor references are all released here.
         Ok(())
     }
 

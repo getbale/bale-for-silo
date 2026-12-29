@@ -1,4 +1,4 @@
-//! What this console is, for the C# side ([`crate::console`]; `Services/ConsoleFacts.cs` declares it):
+//! What this console is, for a caller in C ([`crate::console`]):
 //!
 //! - `bale_console_begin(calls, wrapper, length)`: the first thing at the app's start, on the UI thread, with FFmpegInteropX's
 //!   version. Before it nothing else here says or does anything.

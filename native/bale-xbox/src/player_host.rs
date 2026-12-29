@@ -69,7 +69,8 @@ impl PlayerHost for Player {
                 self.finish_suspends();
                 self.end_resources();
             }
-            // narrator.rs has heard what a screen reader reads, .NET isn't here, and the others are the debug server's.
+            // narrator.rs has heard what a screen reader reads, no memory here is collected, and the others are the
+            // debug server's.
             _ => {}
         }
         DONE

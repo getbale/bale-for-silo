@@ -63,7 +63,7 @@ fn a_page_that_cant_be_made_leaves_everything_as_it_was() {
     assert_eq!(app.way.screen(), Some(screen));
 }
 
-/// The host answers with these (AppWindowTests holds it to them).
+/// The host answers with these.
 #[test]
 fn what_the_host_says_is_understood() {
     #[derive(Deserialize)]

@@ -38,7 +38,7 @@ fn cue(kind: CueKind, rows: Vec<CueRow>) -> Cue {
     }
 }
 
-/// Bale.Core SubtitleTextStyle's Box at `font_size` (padding an eighth of it), no outline.
+/// The "Box" background at `font_size` (padding an eighth of it), no outline.
 fn boxed_at(font_size: u32) -> ConvertOptions {
     ConvertOptions::styled(
         &TextStyle {

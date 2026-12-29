@@ -1,4 +1,4 @@
-//! The app's log for the C# side (`Services/Log.cs`). From any thread; nothing here fails, for a log must never take the app down.
+//! The app's log for a caller in C. From any thread; nothing here fails, for a log must never take the app down.
 //!
 //! - `bale_app_log_write(is_error, text, length)`: one entry, which may have several lines of text.
 //! - `bale_app_log_lines(text, length)`: entries that belong together, one to a line. Only with the debug server.
