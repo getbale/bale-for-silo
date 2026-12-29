@@ -138,6 +138,8 @@ pub struct Grid {
     /// whether it has focus.
     people: Rail,
     on_people: bool,
+    /// How many cards there were when more were last asked for from this focus.
+    asked_at: Option<usize>,
 }
 
 impl Grid {
@@ -166,6 +168,7 @@ impl Grid {
             entry: None,
             people: Rail::new(columns.max(1), 0),
             on_people: false,
+            asked_at: None,
         }
     }
 
@@ -806,8 +809,20 @@ impl Grid {
         self.cards(rows)
     }
 
-    /// Whether focus is within `rows` rows of the last loaded row: time to load the next page.
-    pub fn near_end(&self, rows: usize) -> bool {
+    /// Whether to ask for the next page now: focus is within `rows` rows of the last loaded row. Once for each place of the
+    /// focus, and again when a page came and the end is still near: History's pages can bring a card or two.
+    pub fn asks_for_more(&mut self, rows: usize, is_new_focus: bool) -> bool {
+        if is_new_focus {
+            self.asked_at = None;
+        }
+        let asks = self.near_end(rows) && self.asked_at != Some(self.count);
+        if asks {
+            self.asked_at = Some(self.count);
+        }
+        asks
+    }
+
+    fn near_end(&self, rows: usize) -> bool {
         self.count > 0 && self.rows() - 1 - self.row() <= rows
     }
 }
@@ -958,6 +973,25 @@ mod tests {
         grid.apply(Down);
         assert!(grid.near_end(4));
         assert!(!Grid::new(8, 0).near_end(4));
+    }
+
+    #[test]
+    fn short_pages_are_followed_by_more_until_the_end_is_far() {
+        let mut grid = Grid::new(8, 3);
+        assert!(grid.asks_for_more(4, true));
+        // The page is on its way, or brought nothing.
+        assert!(!grid.asks_for_more(4, false));
+        grid.grow(6);
+        assert!(grid.asks_for_more(4, false));
+        assert!(!grid.asks_for_more(4, false));
+        grid.grow(48);
+        assert!(!grid.asks_for_more(4, false));
+        grid.apply(Down);
+        assert!(grid.asks_for_more(4, true));
+        // A new list is asked on from its own start.
+        grid.reset(48);
+        grid.focus_card(20);
+        assert!(grid.asks_for_more(4, false));
     }
 
     #[test]
