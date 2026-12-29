@@ -132,7 +132,7 @@ pub fn key(note: KeyNote<'_>) -> Option<String> {
         }
         Holder::Page => format!("rust page {original} {way} reply={reply}"),
         Holder::Bar if note.is_down && reply != 0 => {
-            // XAML reads a controller's A as Space.
+            // A controller's A comes as Space.
             let key = if note.key == SPACE { ENTER } else { note.key };
             let focus = note.bar.replace("rust shell ", "");
             let focus = if focus.is_empty() { "nothing" } else { &focus };

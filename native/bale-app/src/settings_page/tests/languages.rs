@@ -1,4 +1,4 @@
-//! The languages to choose from, and their names. The names are those that .NET gives them, as the page in C# showed them.
+//! The languages to choose from, and their names. The names are those that .NET gives them.
 
 use super::super::languages::{choices, is_language, name};
 

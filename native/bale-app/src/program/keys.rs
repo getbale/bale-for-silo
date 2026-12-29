@@ -1,5 +1,5 @@
 //! A key's way through the window. Windows gives the key itself, such as a controller's A; the pages and the player also go by
-//! what it stands for, which XAML worked out before.
+//! what it stands for.
 //!
 //! One press of Back can come as a key, as a call of the system's, or as both: it is one Back.
 
@@ -27,8 +27,8 @@ const GAMEPAD_B: i32 = 196;
 const LEFT_TRIGGER: i32 = 201;
 const RIGHT_TRIGGER: i32 = 202;
 
-/// The keys of a controller that stand for another one: the D-pad and the left stick are the arrows. XAML's own table
-/// (RemapVirtualKey.cpp in microsoft/microsoft-ui-xaml), where every other key stands for itself.
+/// The keys of a controller that stand for another one: the D-pad and the left stick are the arrows. The table is
+/// WinUI's (RemapVirtualKey.cpp in microsoft/microsoft-ui-xaml), where every other key stands for itself.
 const STANDS_FOR: [(i32, i32); 10] = [
     (GAMEPAD_A, SPACE),
     (GAMEPAD_B, ESCAPE),

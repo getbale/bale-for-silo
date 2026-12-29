@@ -1,5 +1,5 @@
-//! The settings, and the check of the decoders, for every route on which C#'s own tests opened a film: recorded from the old
-//! code by those tests, whose names each case has.
+//! The settings, and the check of the decoders, for every route on which the first version's tests opened a film: recorded
+//! by those tests, whose names each case has.
 
 use serde_json::{Value, json};
 

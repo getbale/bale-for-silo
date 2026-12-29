@@ -131,7 +131,7 @@ memory added (same 31.6 MiB intermediate at 1080p, now holding the linear averag
 same (the encode moves from the area pass to the plane passes, +1 encode per chroma sample, a few sign/abs
 ops per source pixel; DXC ps_6_0 static size of the area shader 631 → 678 instructions, including the
 unused `gammachroma` branch). Console A/B to run at 4K60 AV1 and 4K HEVC HDR → 1080p: delivered fps,
-missed frames/stalls and Stage GPU against `tonemap-debug gammachroma`; plus a visual check of fine
+missed frames/stalls and Stage GPU against bale_gpu's debug word `gammachroma` (docs/gpu-tone-map.md, "Debug switches"); plus a visual check of fine
 saturated detail and a TOPLEFT-sited stream.
 
 Result (2026-11-23, 4K60 AV1 HDR10 60M → 1080p, rav1g 0.6, two 45 s runs each): new math 15.0 / 14.8% missed
@@ -144,7 +144,7 @@ Open (2026-11-24): Catmull-Rom input chroma
 16 chroma loads per evaluated source pixel instead of 4 (10 for left-sited streams at 2:1 thanks to the
 co-sited fast path, 6.25 top-left-sited), about +14% of the per-sample work at 4K → 1080p for left-sited
 HEVC and +27% on the full path (1:1, 3:1, fractional ratios). Expected +0.3–0.6 ms of the stage at 4K →
-1080p. Console A/B against `tonemap-debug bilinearchroma` at 4K HEVC HDR → 1080p and 4K60 AV1: Stage GPU,
+1080p. Console A/B against the debug word `bilinearchroma` at 4K HEVC HDR → 1080p and 4K60 AV1: Stage GPU,
 delivered fps, missed frames/stalls; plus a visual check of fine colour detail and hard colour edges.
 
 Open: the HEVC pool floor with the fork's stage and Media Foundation holding frames; the GPU cost of the

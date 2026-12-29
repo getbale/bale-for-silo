@@ -1,4 +1,4 @@
-//! The rules of the choice, under the names their C# tests had (TvTrackSelectionPersistenceTest.kt,
+//! The rules of the choice (TvTrackSelectionPersistenceTest.kt,
 //! DetailVersionSelectionTests.swift, DetailResume.kt).
 
 use serde_json::{Value, json};

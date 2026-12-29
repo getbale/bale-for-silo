@@ -1,5 +1,5 @@
-//! The bodies and rules of a play by name, each on its own, for the tests: the recorded cases (tests/recorded_bodies.rs)
-//! and the .NET tests that ask a play for its body without a server.
+//! The bodies and rules of a play by name, each on its own, for the tests: the recorded cases
+//! (tests/recorded_bodies.rs) and whoever asks a play for its body without a server.
 
 use serde::Deserialize;
 use serde::Serialize;

@@ -1,6 +1,5 @@
-//! ICU, which Windows has as icu.dll: what it knows of languages and regions ([`Languages`]), and of time zones. .NET, which
-//! the C# side of the app runs on, takes it from there too, and asks it in the same way. It is looked up as the app runs, and
-//! all functions are there or none.
+//! ICU, which Windows has as icu.dll: what it knows of languages and regions ([`Languages`]), and of time zones. It is looked
+//! up as the app runs, and all functions are there or none.
 
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::{null, null_mut};

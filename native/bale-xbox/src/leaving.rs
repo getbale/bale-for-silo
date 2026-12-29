@@ -90,7 +90,7 @@ fn time_left_ms(operation: &SuspendingOperation) -> u64 {
     })
 }
 
-/// It can still be off screen. After what waits in the thread's queue, as in the app in C#.
+/// It can still be off screen. After what waits in the thread's queue.
 fn resuming() {
     thread::post("resuming", || {
         let core = CoreWindow::GetForCurrentThread();

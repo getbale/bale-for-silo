@@ -1,5 +1,5 @@
 //! What two addresses on trial come to: every status with every kind of body to one question after the other, bodies at the
-//! limit of their length, and odd fields. Recorded from the C# class that asked them.
+//! limit of their length, and odd fields. Recorded from the app's first version.
 
 use std::sync::Mutex;
 

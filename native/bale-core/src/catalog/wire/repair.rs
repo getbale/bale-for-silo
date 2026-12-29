@@ -1,4 +1,4 @@
-//! Rare values serde_json refuses to read at all, although they are valid JSON to .NET: a string with half a surrogate
+//! Rare values serde_json refuses to read at all, although JSON itself allows them: a string with half a surrogate
 //! pair or invalid UTF-8, and a number too large for a double. Each becomes null, so that only its field is lost.
 
 /// `json` with those values replaced by null (a field name by an empty one); `None` when it holds none of them.

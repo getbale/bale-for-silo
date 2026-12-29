@@ -1,4 +1,4 @@
-//! `DeviceCodeFormat`: how device sign-in codes and the verification address are shown.
+//! How device sign-in codes and the verification address are shown.
 
 use serde::Deserialize;
 
@@ -28,7 +28,7 @@ pub fn normalize(input: &str) -> String {
 
 /// "4821-7730" → "4821 7730". Anything that isn't eight characters is shown as sent, dashes as spaces.
 pub fn display(user_code: &str) -> String {
-    // Every letter or digit kept is one UTF-16 unit, so characters count as .NET's Length does.
+    // Every letter or digit kept is one UTF-16 unit, so characters count as units do.
     let compact: Vec<char> = normalize(user_code).chars().collect();
     if compact.len() != LENGTH {
         return user_code.trim().replace('-', " ");

@@ -1,7 +1,7 @@
 //! What Bale must still tell the server about its sessions, on disk before it is sent: a place or a stop that got no
 //! answer goes out again after the app's next start (silo-android's SequencedPlayback.kt, `PlaybackJournalStore`).
 //!
-//! The file is `playback.v1.json`, as the app's C# versions wrote and read it. It holds no login.
+//! The file is `playback.v1.json`, as earlier versions of the app wrote and read it. It holds no login.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};

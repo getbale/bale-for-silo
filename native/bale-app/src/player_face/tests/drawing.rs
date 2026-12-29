@@ -1,4 +1,5 @@
-//! What is drawn, against drawing.json: what the player's C# drew with the same looks, text widths and sizes.
+//! What is drawn, against drawing.json: what the app's first version drew with the same looks, text widths
+//! and sizes.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -59,7 +59,7 @@ pub const MAX_KBPS: i64 = 1_000_000;
 pub const QUICK_BYTES: i64 = 100_000_000;
 pub const ACCURATE_BYTES: i64 = 1_000_000_000;
 
-/// `ConnectionSpeedResult`.
+/// What a test of the connection found.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct SpeedResult {
@@ -111,7 +111,7 @@ impl SpeedMeter {
         if self.quick { 2 } else { 6 }
     }
 
-    /// Records `bytes` arriving `elapsed_ms` after the first byte (both non-negative; C# checks).
+    /// Records `bytes` arriving `elapsed_ms` after the first byte (both non-negative).
     pub fn add(&mut self, elapsed_ms: i64, bytes: i64) {
         let window = (elapsed_ms / WINDOW_MS) as usize;
         if self.windows.len() <= window {

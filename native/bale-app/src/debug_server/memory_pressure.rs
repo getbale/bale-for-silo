@@ -22,7 +22,7 @@ use super::request::Request;
 
 const USAGE: &str = "usage: GET /mem-pressure (what is held) or POST /mem-pressure?cpu=<MiB> | gpu=<MiB> | action=release (MiB 1-4096)\n";
 const RELEASED_MEANWHILE: &str = "released meanwhile";
-/// Windows's word for no memory, as .NET has it too.
+/// Windows's word for no memory.
 const E_OUTOFMEMORY: i32 = 0x8007_000E_u32.cast_signed();
 
 /// What makes the textures of a probe.

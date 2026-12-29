@@ -46,7 +46,7 @@ impl Edit {
         self.limit.unwrap_or(LONGEST)
     }
 
-    /// Sets the longest text this field takes from now on (XAML's `MaxLength`); text already longer stays.
+    /// Sets the longest text this field takes from now on; text already longer stays.
     pub fn set_limit(&mut self, limit: usize) {
         self.limit = (limit != LONGEST).then_some(limit.max(1));
     }

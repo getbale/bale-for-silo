@@ -18,7 +18,7 @@ const HANDLE: i32 = 0x8007_0006_u32 as i32;
 pub struct FakeSound {
     pub questions: ProbeGate,
     pub no_gpu: Option<NoGpu>,
-    /// None: this program has no XAML.
+    /// None: the interface has no sounds.
     ui: RefCell<Option<String>>,
     spatial: Result<Option<Spatial>, i32>,
     device: FakeDevice,

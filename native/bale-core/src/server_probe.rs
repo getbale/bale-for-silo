@@ -42,7 +42,7 @@ fn document(response: &Response) -> Value {
     if response.truncated {
         return Value::Null;
     }
-    // As .NET reads text: a byte that is no UTF-8 costs only itself.
+    // A byte that is no UTF-8 costs only itself.
     let body = String::from_utf8_lossy(&response.body);
     let body = body.strip_prefix('\u{feff}').unwrap_or(&body);
     serde_json::from_slice(&readable(body.as_bytes())).unwrap_or_default()

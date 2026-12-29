@@ -85,7 +85,7 @@ pub fn claims_of(
     }
 }
 
-/// `ConsoleEvidence.ForHardware`.
+/// The baseline with what this console's decoders take.
 fn probed(hardware: Option<&Limits>, rav1g: bool) -> DeviceClaims {
     let mut claims = baseline();
     match for_hardware(hardware, rav1g) {
@@ -136,7 +136,7 @@ impl DeviceClaims {
     }
 }
 
-/// `DisplayVersionMatch`: what Auto goes by on the connected display (docs/player-plan.md, "Display resolution matching").
+/// What Auto goes by on the connected display (docs/player-plan.md, "Display resolution matching").
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct VersionMatch {
     /// The height of the display's largest mode.

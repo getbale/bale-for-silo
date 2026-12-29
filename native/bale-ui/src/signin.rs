@@ -40,7 +40,7 @@ pub fn column_top(
 }
 
 /// BaleLoadingMark (the sign-in code card's waits): an outlined rounded square with three bands that fill from the
-/// left one after another, then fade, again and again. Its look as the XAML control draws it, in pixels, from its side
+/// left one after another, then fade, again and again. Its look, in pixels, from its side
 /// `size`, its outline `line` and the layout unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MarkShape {

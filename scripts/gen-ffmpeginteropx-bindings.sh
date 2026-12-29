@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
+# Writes native/bale-core/src/ffmpeginteropx_bindings.rs from the pinned FFmpegInteropX (scripts/ffmpeginteropx-wrapper.json).
+#   scripts/gen-ffmpeginteropx-bindings.sh [output.rs]
+# The package's downloads are kept in BALE_PARTS_CACHE, without it in .cache/ (native/bale-xbox/README.md).
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-version=${1:-$(jq -er .version "$root/scripts/ffmpeginteropx-wrapper.json")}
-output=${2:-"$root/native/bale-core/src/ffmpeginteropx_bindings.rs"}
-winmd="${NUGET_PACKAGES:-$HOME/.nuget/packages}/ffmpeginteropx.uwp.lib/$version/lib/uap10/FFmpegInteropX.winmd"
-test -f "$winmd" || { printf 'Restore FFmpegInteropX.UWP.Lib %s first.\n' "$version" >&2; exit 1; }
+output=${1:-"$root/native/bale-core/src/ffmpeginteropx_bindings.rs"}
+cache=${BALE_PARTS_CACHE:-"$root/.cache"}
+pin="$root/scripts/ffmpeginteropx-wrapper.json"
+version=$(jq -er .version "$pin")
+uv run --script "$root/native/bale-xbox/package/fetch_parts.py" "$cache"
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
+package="$cache/xbox-parts/$(jq -er .release_tag "$pin")/FFmpegInteropX.UWP.Lib.$version.nupkg"
+unzip -q -j "$package" lib/uap10/FFmpegInteropX.winmd -d "$tmp"
+winmd="$tmp/FFmpegInteropX.winmd"
 
 # Version from the windows-rs revision that published windows 0.62.2.
 cat > "$tmp/Cargo.toml" <<'TOML'

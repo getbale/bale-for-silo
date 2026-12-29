@@ -93,7 +93,7 @@ pub struct FilmParts {
     pub observer: Option<FrameObserver>,
 }
 
-/// .NET's number for a call at the wrong time, which these failures always had.
+/// The number for a call at the wrong time, which these failures always had.
 pub const NOT_NOW: Failure = Failure::Refused {
     hresult: 0x8013_1509_u32.cast_signed(),
     is_network: false,

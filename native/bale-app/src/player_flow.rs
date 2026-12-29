@@ -359,7 +359,7 @@ const fn is_debug_build() -> bool {
     cfg!(any(test, feature = "debug-probes"))
 }
 
-/// .NET's words for yes and no, which the log's readers know.
+/// Yes and no as the log's readers know them.
 const fn capital(is_so: bool) -> &'static str {
     if is_so { "True" } else { "False" }
 }

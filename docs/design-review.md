@@ -1,5 +1,8 @@
 # Design review (planned)
 
+> **Record.** The items were decided and built up to 2026-12. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
+> until 2026-12-28; its code is deleted. The `layout` previews that some items name are gone too.
+
 Status (2026-11-30): planned, to start after the debug-code review. Bale copies the official Silo TV apps by
 default (AGENTS.md). The official apps are still in development, and the owner disagrees with some of their design
 decisions, so this review collects those in one place, decides each one, and records every accepted change as a
@@ -359,7 +362,7 @@ Collected as we find them; a short note for the owner to send later.
 ## Focus router preview (owner 2026-12-02)
 
 The router is part of every build since rail model phase 4 (2026-12-03); the `focus-router` switch and the original
-handlers it fell back to are gone (docs/rust-port.md "Rail model (phase 4: all builds)"). Run the landing and Detail
+handlers it fell back to are gone (docs/rust-port.md "Rail model"). Run the landing and Detail
 checks with compact layout on, then spot-check the same routes with default layout. Drive real keys
 with `press` and `key`. Use `focus` and screenshots to check the focused control, heading and offset.
 

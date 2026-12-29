@@ -1,9 +1,10 @@
-//! Bale's one Rust library for its C# app: `bale_native.dll` on the Xbox, `libbale_native.so` for the .NET
-//! tests. It holds bale-core, whose exports (`bale_core_*`, `native/bale-core/src/abi*.rs`) pass through unchanged,
-//! and this crate's own exports (`bale_ui_*`, Windows only): the pages of bale-ui, to which the C# app gives a container
-//! visual and its keys; and `bale_app_*` (Windows only), the pages whose logic is bale-app's (ABI 63).
+//! Bale's pages, player and debug server as one library: native/bale-xbox, the program, takes it as a crate (`program`).
+//! It also has a C interface, made for the app in C# that Bale was before; nothing calls that any more. It holds
+//! bale-core, whose exports (`bale_core_*`, `native/bale-core/src/abi*.rs`) pass through unchanged, and this crate's own
+//! exports (`bale_ui_*`, Windows only): the pages of bale-ui, to which a host gives a container visual and its keys;
+//! and `bale_app_*` (Windows only), the pages whose logic is bale-app's (ABI 63).
 //!
-//! The C ABI of the pages, declared again in `src/Bale.Xbox/Services/RustUi.cs`:
+//! The C ABI of the pages:
 //!
 //! - Every call but `bale_ui_abi_version` and `bale_ui_free` comes from the XAML UI thread, which owns the pages.
 //! - A handle is a number, not a pointer. It goes stale when its page closes, and calls with a stale or foreign one

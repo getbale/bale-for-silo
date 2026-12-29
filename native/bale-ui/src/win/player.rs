@@ -1,4 +1,4 @@
-//! The player's on-screen controls (PlayerPage.xaml TransportControls; TvPlayerScreen.kt TvPlayerIdleOverlay), drawn for
+//! The player's on-screen controls (TvPlayerScreen.kt TvPlayerIdleOverlay), drawn for
 //! a host that keeps the video, the media pipeline and every decision: the scrim, the eyebrow and title, the timeline
 //! bar with its chapter gaps and puck, the elapsed and remaining times, and the transport buttons.
 //!
@@ -58,7 +58,7 @@ const TITLE_LINE: f32 = 28.38;
 const EYEBROW_GAP: f32 = 4.0;
 const EYEBROW_SIZE: f32 = 9.46;
 const EYEBROW_LINE: f32 = 12.0;
-/// XAML CharacterSpacing 140: thousandths of an em.
+/// The eyebrow's letter spacing, in ems.
 const EYEBROW_TRACKING: f32 = 0.14;
 const SCRIM: f32 = 270.0;
 /// The shelf's shade (ui-components.md §B.3 item 5): clear half-way up the picture, 82 % black from 55 % of the way

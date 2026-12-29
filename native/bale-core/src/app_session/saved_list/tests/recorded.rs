@@ -1,5 +1,5 @@
 //! A long run of changes to a list, one after the other: what each one leaves, answers and shows, in which order the pages
-//! have it, and which page a start would lead to. Recorded from the C# class that did all of this before.
+//! have it, and which page a start would lead to. Recorded from the app's first version.
 
 use serde::Deserialize;
 use serde_json::json;

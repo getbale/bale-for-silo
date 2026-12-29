@@ -1,5 +1,5 @@
-//! The player's requests, as calls of `abi_api.rs` (in C#: `PlaybackClient`). C# decides what a start or replan asks for,
-//! and whose play it is. Here is how often each request may be sent, and what Bale reads of the answers.
+//! The player's requests, as calls of `abi_api.rs`. What a start or replan asks for, and whose play it is, is
+//! player_session's. Here is how often each request may be sent, and what Bale reads of the answers.
 //!
 //! What these calls send and get holds stream addresses and grants. So nothing here has a `Debug`, and an error says no
 //! more than the server's own problem document and which fields it found wrong.
@@ -34,7 +34,7 @@ fn ask<T: Field>(
     }
 }
 
-/// What a problem document says is wrong with the request, for the player's log (`PlaybackProblemLog`).
+/// What a problem document says is wrong with the request, for the player's log (problem_log.rs).
 fn request_errors(answer: &Answer, problems: &[u16]) -> Vec<RequestError> {
     if !problems.contains(&answer.response.status) {
         return Vec::new();

@@ -1,5 +1,5 @@
-//! What the player asks of its page in C#, which has what only XAML and .NET have: the elements and their sizes, the focus,
-//! the switch of HDMI, and .NET's own leases. As JSON; the number that comes with a question comes back with its [`Answer`].
+//! What the player asks of whoever has its place on screen: the elements and their sizes, the focus, the switch of HDMI, and
+//! the host's memory. The number that comes with a question comes back with its [`Answer`].
 
 use bale_core::display::requires_hdr10;
 use bale_core::playback_plan::{EffectiveRecipe, PlaybackPlan, PlaybackSource};
@@ -16,7 +16,8 @@ pub mod debug_file;
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum Ask<'a> {
     // ---- With an answer
-    /// The menus give up their memory, and what .NET still holds of the last film is freed. `true`: in the time a start waits.
+    /// The menus give up their memory, and what the host still holds of the last film is freed. `true`: in the time a start
+    /// waits.
     FreeMemory,
     /// HDMI goes to HDR10. `true`: it did.
     EnableHdr,
@@ -68,10 +69,10 @@ pub enum Ask<'a> {
     /// The memory for films is the player's from now on.
     TakeResources,
     EndResources,
-    /// .NET puts off its long collections.
+    /// A host with collected memory puts off its long collections.
     TakeGcLease,
     EndGcLease,
-    /// .NET frees what it holds of a film, beside everything else.
+    /// The host frees what it holds of a film, beside everything else.
     FreePlaybackMemory,
     /// What the player keeps while it is idle goes back to the system.
     ReleaseIdleMemory,
@@ -133,7 +134,7 @@ impl From<i32> for Layer {
 pub enum Answer {
     Done,
     Is(bool),
-    /// With .NET's number for it.
+    /// With its number.
     Failed(i32),
 }
 

@@ -1,4 +1,4 @@
-//! One text field as XAML drew it over the Rust pages: the pill of the sign-in and profile pages (ui-pages.md B.2
+//! One text field: the pill of the sign-in and profile pages (ui-pages.md B.2
 //! item 9) or Search's field (TvSearchScreen.kt), with its icon, placeholder, text, selection, input-method marks and
 //! caret. What it holds comes from [`super::entry`].
 
@@ -28,7 +28,7 @@ const SEARCH_FOCUSED_EDGE: u32 = 0xF0FF_FFFF;
 const SEARCH_INK: u32 = 0xFFFF_FFFF;
 const SEARCH_HINT: u32 = 0x8FFF_FFFF;
 const SEARCH_ICON: u32 = 0xB8FF_FFFF;
-/// XAML's Disabled state.
+/// A field that takes no text now.
 const DISABLED: f32 = 0.4;
 
 /// A field's look and place, in physical pixels.
@@ -223,7 +223,7 @@ impl FieldView {
             return Ok(());
         }
         let look = &self.look;
-        // XAML's visual states switch at once: no fades.
+        // The states switch at once: no fades.
         let on = f32::from(u8::from(focused));
         for fill in &self.focused {
             fill.SetOpacity(on)?;

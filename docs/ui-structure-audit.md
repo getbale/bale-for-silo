@@ -1,5 +1,8 @@
 # Bale UI structure audit, re-judged against tvOS
 
+> **Record.** This audit is of 2026-12-01. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
+> until 2026-12-28; its code is deleted.
+
 Read-only, 2026-12-01. Re-judges the first (Android-judged) structure audit. That audit classified Bale's layout
 values only against Android TV. This file classifies them against the Apple TV (tvOS) app, which is now the UI
 reference (`AGENTS.md:13-17`).

@@ -7,7 +7,6 @@ use super::play_episode::PlayEpisode;
 use super::title::Title;
 use crate::dotnet::non_empty;
 
-/// Serializes as C# reads it (`SynopsisReaderContent`).
 #[derive(Debug, PartialEq, Serialize)]
 pub struct ReaderContent<'a> {
     pub title: &'a str,

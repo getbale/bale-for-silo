@@ -246,7 +246,7 @@ fn every_category_has_its_heading() {
     }
 }
 
-/// The app's first version (HomeSectionsFeed.cs) read these answers.
+/// The app's first version read these answers.
 #[derive(Deserialize)]
 struct Recorded {
     /// Each path's status and body.

@@ -18,24 +18,24 @@ project. *Silo* and the Silo logo are trademarks of Silo Media L.L.C.
 
 | Part | What it is | Builds on |
 |---|---|---|
-| `src/Bale.Core` | Sign-in, session handling, and the C# side of what `native/bale-core` does | Linux, macOS, Windows |
-| `tests/Bale.Core.Tests` | Unit tests for Core | Linux, macOS, Windows |
-| `native/bale-core` | Every request to the Silo server and Core's logic in Rust, part of the Xbox app and loaded as a library by the tests ([docs/rust-port.md](docs/rust-port.md)) | Linux, Windows |
+| `native/bale-xbox` | The Xbox app: a Windows program in Rust, and the scripts that make its package | Linux |
+| `native/bale-native` | What the program is made of: the window of the pages, the player and the debug server | Linux |
+| `native/bale-app` | The logic of the pages, the player and the debug server, without a call of Windows | Linux, Windows |
+| `native/bale-ui` | The UI, drawn on the system compositor | Linux |
+| `native/bale-core` | Every request to the Silo server, sign-in, and the rules of playback ([docs/rust-port.md](docs/rust-port.md)) | Linux, Windows |
+| `native/bale-gpu` | GPU and media layer that the Xbox app loads: tone mapping, film grain, the subtitle and caption overlay, the player's engine session | Linux |
 | `native/bale-cli` | `bale-cli`, a developer tool that makes the app's requests to a real server from a terminal | Linux |
-| `native/bale-xbox` | The Xbox app: a Windows program in Rust, without .NET and XAML, and the scripts that make its package | Linux |
-| `src/Bale.Xbox` | The app in C# that the Rust program replaced: no longer packaged, about to be deleted | |
-| `native/bale-gpu` | Rust GPU and media layer that the Xbox app loads: tone mapping, film grain, the subtitle and caption overlay, the player's engine session | Linux |
 
-Keep logic in `Bale.Core` wherever possible so it can be developed and tested without Windows.
+Keep logic in `native/bale-core` or `native/bale-app` wherever possible, so it can be developed and tested without Windows.
 
 ## Developing on Linux
 
-You need the [.NET 11 SDK](https://dotnet.microsoft.com/download), [Rust](https://rustup.rs), `gh`, `curl` and `jq`.
-The tests load the library that cargo builds in `native/bale-native`, so build it first.
+You need [Rust](https://rustup.rs), `gh`, `curl` and `jq`. The UI specification is a submodule, which some tests read.
 
 ```sh
-(cd native/bale-native && cargo build --release --locked --features debug-probes)
-dotnet test tests/Bale.Core.Tests
+git submodule update --init
+(cd native/bale-core && cargo test --release --locked)
+(cd native/bale-app && cargo test --release --locked)
 
 # Try sign-in against your own server: prints a code to approve in Silo.
 cargo run --release --manifest-path native/bale-cli/Cargo.toml -- login https://silo.example.com
@@ -46,17 +46,6 @@ cargo run --release --manifest-path native/bale-cli/Cargo.toml -- login https://
 The app's requests are written in Rust, in `native/bale-core/src` ("Page data" in
 [docs/rust-port.md](docs/rust-port.md)). To use a new endpoint, write it there against `contracts/api/v2/openapi.json`
 in [Silo-Server/silo-server](https://github.com/Silo-Server/silo-server).
-
-The tests compare those requests, and what is read of the answers, with a C# client in
-`tests/Bale.Core.Tests/Reference/Api`, which the app doesn't have. [Kiota](https://learn.microsoft.com/openapi/kiota/)
-generates it from the same file, pinned to a commit in `scripts/generate-api.sh`. To compare another endpoint, add an
-`--include-path` line there and run:
-
-```sh
-./scripts/generate-api.sh
-```
-
-Don't edit the generated files by hand.
 
 ## Running on an Xbox
 

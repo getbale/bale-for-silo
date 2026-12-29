@@ -34,7 +34,7 @@ const WITHHELD: &str = "[line withheld: log masking unavailable]";
 
 /// 1970-01-01 as a day number of `calendar_view`.
 const UNIX_DAY: i64 = 719_162;
-/// A tick is 100 ns, as in .NET.
+/// A tick is 100 ns.
 const TICKS_A_SECOND: i64 = 10_000_000;
 const SECONDS_A_DAY: i64 = 24 * 60 * 60;
 
@@ -71,7 +71,8 @@ pub struct Moment {
 }
 
 impl Moment {
-    /// As .NET's round-trip format writes it, which the log's readers know: `2026-12-28T09:30:00.1234567+01:00`.
+    /// The form that the log's readers know, with seven digits after the second:
+    /// `2026-12-28T09:30:00.1234567+01:00`.
     pub fn text(self) -> String {
         let local = self.ticks + self.offset_minutes * 60 * TICKS_A_SECOND;
         let seconds = local.div_euclid(TICKS_A_SECOND);

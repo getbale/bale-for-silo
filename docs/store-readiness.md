@@ -17,10 +17,8 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 | Every crate in bale.exe and bale_gpu.dll is in `THIRD_PARTY_NOTICES.md` | `check_notices.py`, called by `build.sh` | each package |
 | The rules of these scripts, with made-up packages that break one each, and the manifest | `native/bale-xbox/package/test_package.py` | each CI run that builds packages; by hand after a change to the scripts |
 | The WACK report's summary | `scripts/test-run-wack.ps1` | each WACK run |
-| Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | the tests of `app_log.rs` and `log_redaction.rs` in native/bale-core, `LogRedactionTests` | every push |
+| Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | the tests of `app_log.rs` and `log_redaction.rs` in native/bale-core | every push |
 | Windows App Certification Kit | `scripts/run-wack.ps1` | production packages, non-blocking |
-
-Until the C# app is deleted, `StoreManifestTests` and `DebugSourceGuardTests` still check its own manifest and sources.
 
 `check_package.py` refuses a production package that declares any capability besides internetClient,
 privateNetworkClientServer and hevcPlayback (it names inputInjectionBrokered), targets anything but Windows.Xbox alone, has a
@@ -136,10 +134,9 @@ The debug server's `rescap:inputInjectionBrokered` is not in production packages
 From the archived "Designing for Xbox and TV" and "Gamepad and remote control interactions". Bale's UI follows
 silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance, the owner decides.
 
-- **Controller-only, mouse mode off.** `App.xaml.cs` sets `RequiresPointerMode = WhenRequested` and no page requests the
+- **Controller-only, mouse mode off.** Nothing asks for a
   pointer, so the gamepad cursor never appears. Check: every screen works with the controller alone.
-- **XY focus, no traps.** The root frame enables `XYFocusKeyboardNavigation`; what Rust draws has one element
-  and moves its own focus (`native/bale-app/src/window`). Back always leaves a screen
+- **XY focus, no traps.** The window moves the focus itself (`native/bale-app/src/window`). Back always leaves a screen
   (`native/bale-app/src/navigation`). Check on the console: from any screen, Back reaches Home, and no direction gets stuck.
 - **Title-safe area.** Bale draws edge to edge (`SetDesiredBoundsMode(UseCoreWindow)`), so text and interactive
   elements must stay 48 epx from the left and right and 27 epx from the top and bottom. Nothing checks this
@@ -209,11 +206,10 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
   consent to private-network addresses in Store builds (10.5.4), or keep parity?
 - **Text below Microsoft's minimums** (above): resolved 2026-12-01 (owner, D10). Match tvOS's halved point sizes
   everywhere, below Microsoft's 15 / 12 epx archived Xbox design guidance (a recommendation, not a certification
-  requirement; `docs/ui-structure-audit.md` §6). Debug `layout text=floor` keeps the old floor for A/B comparison.
-- **Debug-only native code**: resolved 2026-11-30. Caller audit of Bale's C# imports and the FFmpegInteropX fork's
+  requirement; `docs/ui-structure-audit.md` §6).
+- **Debug-only native code**: resolved 2026-11-30. Caller audit of Bale's imports and the FFmpegInteropX fork's
   named loaders: `debug-probes` now gates bale_gpu's `bale_frame_observer_*` and `bale_gpu_engine_present`
   (`bale_gpu_engine_session_open` and `bale_gpu_engine_session_volume` went with their debug player on 2026-12-27), and bale_core's `bale_core_frames_*`.
-  Their managed wrappers/imports compile only under `DEBUG_SERVER`; the observer and debug engine callers already did.
   Deleted the uncalled `bale_gpu_engine_session_set_target`, `bale_sub_overlay_load_ass` and
   `bale_sub_overlay_load_text`. The production engine retains its per-mount
   `bale_gpu_engine_session_open_target`, playback controls, events and stream selection; text subtitles (including the

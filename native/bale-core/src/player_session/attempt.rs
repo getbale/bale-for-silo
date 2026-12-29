@@ -93,12 +93,12 @@ pub enum NewPlan {
     HdrOutput { position: Option<f64> },
     /// The last question once more, word for word: the server then repeats its answer, should it have one.
     Again {},
-    /// For the .NET tests, which have bodies of their own.
+    /// For tests, which have bodies of their own.
     #[cfg(feature = "debug-probes")]
     Body { body: Box<ReplanBody> },
 }
 
-/// What the player has to know of the play's requests: C# keeps a copy, and gets a new one with every change.
+/// What the player has to know of the play's requests: it keeps a copy, and gets a new one with every change.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Asked {
     pub file_id: String,
@@ -113,7 +113,7 @@ pub struct Asked {
     pub video_decode: Vec<VideoDecoder>,
 }
 
-/// C# wants every field, where the server wants only those that say something.
+/// The player wants every field, where the server wants only those that say something.
 fn with_nulls<S: Serializer>(decoders: &[VideoDecoder], serializer: S) -> Result<S::Ok, S::Error> {
     let optional = [
         "decoder_name",

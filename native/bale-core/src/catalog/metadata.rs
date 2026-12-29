@@ -1,4 +1,4 @@
-//! The facts of the hero's metadata line (`HeroMetadata`): content rating, year or air date and length, scores, type and
+//! The facts of the hero's metadata line: content rating, year or air date and length, scores, type and
 //! genres. A card has them all ([`Metadata`]); a title's page takes them one by one (title.rs).
 
 use super::play_episode::PlayEpisode;
@@ -14,7 +14,7 @@ pub struct Metadata {
     pub leading: Vec<String>,
     pub ratings: Vec<DisplayRating>,
     /// The type and up to two genres. A landing never shows the first entry; an item without a type has its first
-    /// genre there, which then isn't shown either, as in C#.
+    /// genre there, which then isn't shown either.
     pub trailing: Vec<String>,
 }
 
@@ -47,7 +47,7 @@ impl Metadata {
         }
     }
 
-    /// Of a title's page (`HeroMetadata.FromDetail`), or of an episode on it: its date and length for the title's.
+    /// Of a title's page, or of an episode on it: its date and length for the title's.
     pub fn of_title(title: &Title, episode: Option<PlayEpisode>) -> Self {
         let own = title.compact_episode_facts.as_ref().unwrap_or(&title.facts);
         Self {
@@ -78,7 +78,7 @@ impl Metadata {
         }
     }
 
-    /// The metadata line as plain text, for places that draw no boxes (`LayoutV2Editorial.MetadataText`).
+    /// The metadata line as plain text, for places that draw no boxes.
     pub fn plain_text(&self) -> String {
         let line = self.text(usize::MAX);
         let scores = score_texts(&self.ratings);
@@ -86,8 +86,7 @@ impl Metadata {
         join([line.as_str()].into_iter().chain(scores))
     }
 
-    /// The metadata line with all genres, then with one fewer each, down to the first
-    /// (`RustLandingItems.MetadataTexts`).
+    /// The metadata line with all genres, then with one fewer each, down to the first.
     pub fn texts(&self) -> Vec<String> {
         let genres = self.trailing.len().saturating_sub(1);
         let mut texts = vec![self.text(genres)];
@@ -107,7 +106,7 @@ impl Metadata {
     }
 }
 
-/// The parts that aren't blank, with dots between (`LayoutV2Editorial.Join`).
+/// The parts that aren't blank, with dots between.
 pub fn join<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
     let known: Vec<&str> = parts
         .into_iter()
@@ -215,7 +214,7 @@ fn out_of_ten(
     })
 }
 
-/// `HeroMetadata.SourceTokens`: the type and up to two genres.
+/// The type and up to two genres.
 pub fn source_tokens(kind: Option<&str>, genres: &[String]) -> Vec<String> {
     let label = match kind.unwrap_or_default() {
         "series" | "episode" => "TV Show".to_owned(),

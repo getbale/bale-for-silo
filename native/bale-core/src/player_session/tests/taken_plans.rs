@@ -1,5 +1,5 @@
 //! What a play keeps of a new plan it goes on with. The seven places where the player takes one differ, and each has a
-//! test of its own here; what the page does with the plan is in the .NET tests (PlayerTakenPlansTests.cs).
+//! test of its own here.
 
 use serde_json::{Value, json};
 
@@ -17,7 +17,7 @@ fn trackless(id: &str) -> Value {
 
 /// Takes the answer to one question, and asks once more, so that what the play kept can be read.
 struct Taken {
-    /// What C# hears.
+    /// What the player hears.
     asked: Value,
     /// The question that was answered.
     first: Value,

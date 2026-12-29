@@ -5,7 +5,7 @@ use crate::app_storage::profile::*;
 fn a_login_of_the_player_is_made_once_and_renewed_by_a_sign_in() {
     let (stores, settings, _) = new_device();
     let login = playback_login(&stores, "server.account").unwrap();
-    // As C#'s Guid wrote it.
+    // As earlier versions wrote it.
     assert_eq!((login.len(), login.matches('-').count()), (36, 4));
     assert!(settings.read("PlaybackLogin.server.account").unwrap() == Some(text(&login)));
     assert_eq!(playback_login(&stores, "server.account").unwrap(), login);
@@ -79,7 +79,7 @@ fn an_accent_goes_when_the_server_decides_again() {
     );
 }
 
-/// The hash was made with another SHA-256, of the text that C# hashed.
+/// The hash was made with another SHA-256.
 #[test]
 fn audiobooks_are_off_until_a_yes_is_stored_for_this_server_and_profile() {
     let (stores, settings, _) = new_device();

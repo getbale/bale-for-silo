@@ -8,7 +8,7 @@ use crate::dotnet::{contains_ignore_case, eq_ignore_case, non_empty};
 use crate::formatting::version_labels::compact_label;
 use crate::models::{FileVersion, PlaybackPlan, PlaybackSource};
 
-/// `PlaybackProtocol.ClientManagedDynamicRangeReason`.
+/// The decision reason of a plan whose range the client maps itself.
 const CLIENT_MANAGED_DYNAMIC_RANGE: &str = "client_managed_dynamic_range";
 /// The longest version label a swap names; longer ones are not a readout label.
 const MAX_VERSION_LABEL: usize = 40;

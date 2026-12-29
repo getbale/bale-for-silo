@@ -364,7 +364,7 @@ impl AvatarsView {
             .push(("title".into(), "text", "page title".into(), title.rect()?));
         drawn.push(title);
 
-        // The pills (B.4 selector pills, the XAML LayoutV2Pill): white 10 %, 20 % when active, the label bright when
+        // The pills (B.4 selector pills): white 10 %, 20 % when active, the label bright when
         // active or focused; the cursor line inside on focus. Shuffle on the row's right end; the styles scroll in the
         // rest so the focused one is in view.
         let height = px((14.0 * u / layout.platform.step + 0.001).floor() * layout.platform.step);

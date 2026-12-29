@@ -1,5 +1,4 @@
-//! Ported from `ConsoleEvidence` (src/Bale.Core/Playback/PlaybackCapabilities.cs): the measured
-//! baseline in docs/player-plan.md. Installed converters are not playback proof.
+//! The measured baseline in docs/player-plan.md. Installed converters are not playback proof.
 
 use serde::Serialize;
 
@@ -20,7 +19,7 @@ pub use console::{
 pub const EMBEDDED_BITMAP_SUBTITLE_CODECS: &[&str] =
     &["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"];
 
-/// `VideoDecodeCapability`, in the server's wire shape (PlaybackModels.kt).
+/// What a decoder takes, in the server's wire shape (PlaybackModels.kt).
 #[derive(Serialize, Debug, PartialEq, Clone)]
 pub struct VideoDecodeClaim {
     codec: &'static str,
@@ -55,8 +54,7 @@ pub struct Subtitles {
     font_attachments: bool,
 }
 
-/// `DeviceCapabilities`, every field written: System.Text.Json's generated code sets an init-only property missing from the
-/// JSON to null rather than to its C# initializer.
+/// What this device can play. Every field is written: a reader takes a missing one for null.
 #[derive(Clone, Serialize)]
 pub struct DeviceClaims {
     containers: Vec<&'static str>,

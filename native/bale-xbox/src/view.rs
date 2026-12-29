@@ -1,5 +1,4 @@
-//! The view that the system gives the program: its window, its keys and its life, in the order in which they begin. What the
-//! app in C# does at its start (App.xaml.cs) happens here, in the same order.
+//! The view that the system gives the program: its window, its keys and its life, in the order in which they begin.
 
 use std::cell::Cell;
 
@@ -57,7 +56,8 @@ impl IFrameworkView_Impl for View_Impl {
         log::write("start: the view");
         // It says itself when this thread has no queue yet: SetWindow asks again.
         log::or_say("start: the window's thread", thread::is_this_one());
-        // One unit of the window is one pixel: the drawing does its own scaling, to the units that the app in C# has.
+        // One unit of the window is one pixel: the drawing does its own scaling, to the units of which a TV is 960
+        // wide.
         let is_off = ApplicationViewScaling::TrySetDisableLayoutScaling(true);
         log::write(&format!("start: layout scaling off: {}", said(is_off)));
         leaving::listen()?;

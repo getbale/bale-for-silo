@@ -1,5 +1,5 @@
-//! The meters of a film and the rules of its keys, step by step: what C#'s own tests did with them, whose names the scripts
-//! have, and random ones that the C# before Rust answered the same.
+//! The meters of a film and the rules of its keys, step by step: what the first version's tests did with them, whose names
+//! the scripts have, and random ones with that version's answers.
 
 use serde_json::{Value, json};
 

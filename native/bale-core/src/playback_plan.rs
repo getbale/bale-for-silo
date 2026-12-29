@@ -1,8 +1,8 @@
-//! What the server decides about a play, and the plan in it (silo-server protocol_v3.go; in C#: PlaybackPlan.cs).
+//! What the server decides about a play, and the plan in it (silo-server protocol_v3.go).
 //!
-//! The plan goes both ways as one type: a start or a new plan (player_session) reads it from the server's answer, C# gets a
-//! copy, and hands that to the functions that decide how to play it. It has only what one of them reads.
-//! A plan holds stream addresses and grants, so nothing here has a `Debug`: never log them.
+//! The plan goes both ways as one type: a start or a new plan (player_session) reads it from the server's answer, and the
+//! functions that decide how to play it may get it as JSON again. It has only what one of them reads. A plan holds stream
+//! addresses and grants, so nothing here has a `Debug`: never log them.
 
 use std::collections::BTreeMap;
 
@@ -76,7 +76,7 @@ server_objects! {
         protocol: String,
         container: String,
         mime_type: String,
-        /// Only for the requests C# makes: it sends them along with the plan, but no function here takes them.
+        /// Only written: a caller sends them along with the plan, but no function here takes them.
         #[serde(skip_deserializing)]
         headers: BTreeMap<String, String>,
         header_refresh: String,
@@ -156,7 +156,7 @@ server_objects! {
         artifact: SubtitleArtifact,
         embedded: EmbeddedSubtitle,
         hls_rendition: HlsSubtitleRendition,
-        /// C# may hand back an entry that is null.
+        /// A caller may hand back an entry that is null.
         inventory: Vec<Option<SubtitleInventoryItem>>,
     }
 
@@ -344,7 +344,7 @@ mod tests {
         assert_eq!(read(&more), whole);
     }
 
-    /// As `BaleCoreArgs.Server` writes it, but for the headers.
+    /// Written as JSON and read again, but for the headers.
     #[test]
     fn a_plan_comes_back_from_csharp_whole() {
         let mut plan = decision()["playback_plan"].take();
@@ -352,7 +352,7 @@ mod tests {
         plan["stream"]["headers"] = Value::Null;
         assert_eq!(serde_json::to_value(back).unwrap(), plan);
 
-        // C# leaves out what is null, and writes what is no number as a name.
+        // What is null may be left out, and what is no number is written as a name.
         let json = r#"{ "source": { "frame_rate": "NaN", "duration_seconds": 5 }, "timeline": {}, "other": [1],
             "subtitle": { "inventory": [null, {}] } }"#;
         let plan: PlaybackPlan = serde_json::from_str(json).ok().unwrap();

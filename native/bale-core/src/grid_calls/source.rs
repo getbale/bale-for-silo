@@ -153,7 +153,7 @@ impl Source {
     }
 }
 
-/// The body of POST /catalog/query (`CatalogQuery`, fields in the generated client's order).
+/// The body of POST /catalog/query (`CatalogQuery`).
 #[derive(Serialize)]
 struct Question<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]

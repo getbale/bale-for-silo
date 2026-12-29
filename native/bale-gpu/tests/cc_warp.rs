@@ -205,7 +205,7 @@ fn rows_with_different_indents_have_backgrounds_that_meet_without_overlapping() 
     // The 1920x1080 script on a 1920x1080 picture: script pixels are pixels.
     assert_eq!(overlay.set_layout(Layout::full(SIZE, LINES)), S_OK);
     assert_eq!(overlay.set_clock(1000, 1.0, false), S_OK);
-    // Bale.Core SubtitleTextStyle's Box at Large (60 script pixels, padding 7.5), white text on a
+    // The "Box" background at Large (60 script pixels, padding 7.5), white text on a
     // blue box at half opacity (ASS alpha 0x80), so one box over another would show a darker band.
     let style = TextStyle {
         font_size: 60,

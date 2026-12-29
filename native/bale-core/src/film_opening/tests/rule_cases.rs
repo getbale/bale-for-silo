@@ -1,5 +1,5 @@
-//! The rules under a film's opening, on their own: what C#'s own tests asked them, whose names each case has, and questions
-//! drawn at random that the C# before Rust answered the same ("drawn").
+//! The rules under a film's opening, on their own: what the first version's tests asked them, whose names each case has,
+//! and questions drawn at random with that version's answers ("drawn").
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};

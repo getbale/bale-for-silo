@@ -21,7 +21,7 @@ const BAD_GATEWAY: &str = "502 Bad Gateway";
 const NOT_IMPLEMENTED: &str = "501 Not Implemented";
 /// `ERROR_INVALID_STATE`: no film plays that a subtitle could be drawn over.
 const NO_FILM: i32 = 0x8007_139F_u32 as i32;
-/// .NET's number for a library that isn't there.
+/// The number for a library that isn't there, which scripts know.
 const NO_LIBRARY: i32 = 0x8013_1524_u32 as i32;
 
 /// What is drawn over the film.

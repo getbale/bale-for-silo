@@ -176,7 +176,8 @@ fn a_styled_box_draws_behind_converted_cues_and_the_default_style_has_none() {
     .expect("create overlay on WARP");
     assert_eq!(overlay.set_layout(Layout::full(WIDTH, HEIGHT)), S_OK);
     assert_eq!(overlay.set_clock(1500, 1.0, false), S_OK);
-    // Bale.Core SubtitleTextStyle's Box: libass border style 4, one opaque box (ASS blue) per event.
+    // The "Box" background of a subtitle look: libass border style 4, one opaque box (ASS blue) per
+    // event.
     let style = TextStyle {
         font_size: 60,
         primary_colour: 0x00FF_FFFF,

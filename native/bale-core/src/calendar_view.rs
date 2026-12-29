@@ -1,6 +1,5 @@
 //! Selection, month windows and picker cells of the Calendar day view (slice 23, docs/rust-port.md).
-//! Dates are .NET day numbers (`DateOnly.DayNumber`: 0 is 0001-01-01, a Monday). A result outside
-//! `DateOnly`'s years is `None`, where the C# original threw.
+//! Dates are day numbers: 0 is 0001-01-01, a Monday. A result outside the years 1 to 9999 is `None`.
 
 use crate::catalog::wire::Date;
 
@@ -13,7 +12,7 @@ pub const DIM_OPACITY: f64 = 0.35;
 /// The first and last day the Calendar can select.
 pub const FIRST: i32 = days_before_year(1900);
 pub const LAST: i32 = days_before_year(2101) - 1;
-/// 9999-12-31, `DateOnly.MaxValue`.
+/// 9999-12-31.
 pub const MAX_DAY: i32 = days_before_year(10_000) - 1;
 
 pub const LEVEL_DAYS: i32 = 0;
@@ -116,7 +115,7 @@ fn add_days(day: i32, count: i32) -> Option<i32> {
         .filter(|day| (0..=MAX_DAY).contains(day))
 }
 
-/// `DateOnly.AddMonths`: the same day, or the month's last when it is shorter.
+/// The same day so many months on, or the month's last when it is shorter.
 fn add_months(day: i32, count: i32) -> Option<i32> {
     let date = civil(day);
     let index = date.year * 12 + date.month - 1 + count;
@@ -391,8 +390,8 @@ mod tests {
         assert_eq!(closest_picker_cell(&days, 3, 3), Some(0));
     }
 
-    /// What the C# this came from answered: around both ends of the Calendar, leap days and short months, and for days in
-    /// between.
+    /// What the app's first version answered: around both ends of the Calendar, leap days and short months, and for days
+    /// in between.
     #[test]
     fn every_answer_is_the_original_ones() {
         #[derive(Deserialize)]

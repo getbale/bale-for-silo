@@ -92,7 +92,7 @@ impl BarView {
         self.scale
     }
 
-    /// The width of a piece of the bar's text in epx, whole pixels wide as XAML measured it.
+    /// The width of a piece of the bar's text in epx, whole pixels wide.
     pub fn measured(&self, l: &Layout, text: Measured) -> f32 {
         let (text, font, spacing) = match text {
             Measured::Wordmark => (bar_content::WORDMARK, Font::Bold, bar_content::spacing(l)),

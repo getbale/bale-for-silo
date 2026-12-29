@@ -9,7 +9,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes, Term
 
 use crate::log;
 
-/// Posts work to the thread a window runs on, a CoreWindow's or a XAML app's.
+/// Posts work to the thread a window runs on.
 #[derive(Clone)]
 pub struct UiThread(DispatcherQueue);
 

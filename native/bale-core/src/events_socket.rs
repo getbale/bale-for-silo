@@ -220,7 +220,7 @@ fn upgrade(
         Err(HandshakeError::Failure(Error::Protocol(
             ProtocolError::SecWebSocketSubProtocolError(error),
         ))) => {
-            // .NET returns an open connection with a null protocol when the header is absent.
+            // Without the header the connection is open and has no protocol.
             Ok(if error == SubProtocolError::NoSubProtocol {
                 Ok(None)
             } else {

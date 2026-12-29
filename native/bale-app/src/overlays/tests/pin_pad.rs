@@ -80,7 +80,7 @@ fn the_pad_shows_whose_pin_it_asks_for() {
     assert_eq!((pin.avatar.fill, pin.avatar.path), (fill, String::new()));
 }
 
-/// ProfilesLayout's sizes, which the .NET pad had.
+/// The pad's sizes on the Xbox.
 #[test]
 fn the_pad_has_the_sizes_of_the_profiles_pages() {
     let (_, pin) = opens(&mut layer());

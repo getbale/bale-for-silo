@@ -15,5 +15,5 @@ if ! git push origin "$ref" >"$log" 2>&1; then
   clean <"$log" | tail -8 >&2
   exit 1
 fi
-clean <"$log" | grep -E "Passed!|check-cswinrt:|check-fxc:|recreated|docs only"
+clean <"$log" | grep -E "test result:|check-fxc:|recreated|docs only"
 echo "pushed $(git rev-parse --short HEAD)"

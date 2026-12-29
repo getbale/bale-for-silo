@@ -1,5 +1,5 @@
-//! Every body and rule of a session as the app's first version (PlaybackStartBuilder.cs, PlaybackReplan.cs,
-//! PlaybackClient.cs) had it, recorded while its own tests ran, compared byte for byte.
+//! Every body and rule of a session as the app's first version had it, recorded while its own tests ran,
+//! compared byte for byte.
 //!
 //! The fixture has one value a line that comes more than once, an empty line, and then a case a line: its name, what it
 //! was given and what came of it. «n» stands for the value on line n, from 0.

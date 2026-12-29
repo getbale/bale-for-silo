@@ -1,5 +1,4 @@
-//! What the host and the layer say to each other. The same samples hold both to it (`tests/data/overlays.json`,
-//! OverlayTests.cs).
+//! What the host and the layer say to each other. Samples hold both to it (`tests/data/overlays.json`).
 
 use serde::{Deserialize, Serialize};
 

@@ -39,7 +39,7 @@ rm -rf "${LAYOUT:?}"
 mkdir -p "$LAYOUT/Assets/Fonts"
 cp "$TARGET/$TRIPLE/release/bale-ui-test.exe" "$LAYOUT/"
 for font in InterVariable.ttf InterTight-Black.ttf Inter-OFL.txt; do
-  cp "$ROOT/src/Bale.Xbox/Assets/Fonts/$font" "$LAYOUT/Assets/Fonts/"
+  cp "$ROOT/assets/app/Fonts/$font" "$LAYOUT/Assets/Fonts/"
 done
 uv run --script make-assets.py "$LAYOUT/Assets"
 sed "/<Identity /s/Version=\"[^\"]*\"/Version=\"$VERSION\"/" AppxManifest.xml > "$LAYOUT/AppxManifest.xml"

@@ -43,7 +43,7 @@ impl Position {
     }
 }
 
-/// A card's identity, to find it again in other rows (`BrowseReturnTarget`).
+/// A card's identity, to find it again in other rows.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Target {
     pub section_id: String,

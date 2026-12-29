@@ -86,7 +86,7 @@ fn ring(scale: f32) -> (f32, f32) {
     (px(layout.focus_reach), px(layout.focus_line))
 }
 
-/// XAML's caret: one unit wide.
+/// The caret: one unit wide.
 fn caret(scale: f32) -> f32 {
     scale.round().max(1.0)
 }

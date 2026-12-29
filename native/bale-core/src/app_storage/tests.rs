@@ -49,7 +49,7 @@ pub(crate) fn broken_device() -> Stores {
     }
 }
 
-/// Every name as C# spelled it before this table was made, with the type C# wrote.
+/// Every name as earlier versions of Bale spelled it, with the type they wrote.
 #[test]
 fn the_names_are_those_of_the_versions_before() {
     let hash = "0A".repeat(32);
@@ -97,7 +97,7 @@ fn the_names_are_those_of_the_versions_before() {
     // Rust's own.
     let row = names::of_setting("ServerRowLimit.https://tv.example").unwrap();
     assert_eq!((row.kind, row.used), (Kind::Whole, Use::Kept));
-    // The layout comparison went with XAML's pages.
+    // The layout comparison's: it is gone.
     for name in ["debug.layout.margin", "debug.layout.text"] {
         let row = names::of_setting(name).unwrap_or_else(|| panic!("{name}"));
         assert_eq!((row.kind, row.used), (Kind::Text, Use::Retired), "{name}");

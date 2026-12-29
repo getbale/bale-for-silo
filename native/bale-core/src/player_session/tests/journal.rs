@@ -3,7 +3,7 @@ use crate::api::ApiError;
 use crate::player_session::error::SessionError;
 use crate::player_session::journal::*;
 
-/// As the app's last C# version wrote it (tests/Bale.Core.Tests/PlaybackJournalFileTests.cs writes it again).
+/// As earlier versions of the app wrote it.
 const WRITTEN_BEFORE: &str = include_str!("../../../tests/fixtures/playback-journal-v1.json");
 
 fn files(folder: &Folder) -> usize {

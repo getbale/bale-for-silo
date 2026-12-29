@@ -610,7 +610,7 @@ impl SignInView {
                             max_lines: 1,
                             spacing: 0.0,
                         })?;
-                        // After the text on its line, an em apart (the XAML run's em space), else on a line of its own.
+                        // After the text on its line, an em apart, else on a line of its own.
                         let em = (layout.body.size * scale).round();
                         let w = part.rect()?[2];
                         if h <= line_h && r[2] + em + w <= max {
@@ -756,7 +756,7 @@ impl SignInView {
                     y += height;
                 }
                 Item::Pills(pills) => {
-                    // LayoutV2Pill (B.4 selector pills): 14u high, M in, S apart; white 10 %, 20 % when on, the label
+                    // B.4 selector pills: 14u high, M in, S apart; white 10 %, 20 % when on, the label
                     // regular, bright when on or focused, else at 60 %; the cursor line inside on focus.
                     let pill_h =
                         px((14.0 * u / layout.platform.step + 0.001).floor()

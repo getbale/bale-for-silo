@@ -18,7 +18,7 @@ thread_local! {
 const DRAWN: Drawer = Drawer {
     publish: publish_now,
     can_focus,
-    // The keys do that, as in the app in C#.
+    // The keys do that.
     can_press: |_| false,
     go_to: |_, _| {},
     set_text: |_, text| {

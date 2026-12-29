@@ -98,7 +98,7 @@ fn write_lines(film: &Shared, reading: &Mutex<FrameReading<FrameObserver>>) {
     }
 }
 
-/// What a late picture is held against: .NET's collections, if there is a .NET, and the reader's waits for the network.
+/// What a late picture is held against: the host's collections, if it has any, and the reader's waits for the network.
 fn now(film: &Shared) -> Environment {
     let collections = host::collections();
     let mut now = Environment {

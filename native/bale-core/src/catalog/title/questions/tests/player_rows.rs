@@ -1,4 +1,4 @@
-//! The running player's rows as C# made them, before they were Rust (tests/fixtures/player-track-rows.json): every language
+//! The running player's rows as the app's first version made them (tests/fixtures/player-track-rows.json): every language
 //! with every title, and films of odd files.
 
 use serde_json::{Value, json};

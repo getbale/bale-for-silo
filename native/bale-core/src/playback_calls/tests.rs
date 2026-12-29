@@ -258,7 +258,7 @@ fn a_call_is_sent_as_often_as_it_may() {
             let has_time = !(call.name == "playback.speed_test" && status == 429);
             assert_eq!(result.is_err(), has_time, "{} {status}", call.name);
         }
-        // The login's renewal is C#'s: here a 401 is always the end.
+        // The login's renewal is the session's: here a 401 is always the end.
         for status in [401, 500, 502] {
             let (result, requests) = answer_to(&call, move || Reply::status(status));
             assert_eq!(requests.len(), 1, "{} {status}", call.name);
@@ -330,7 +330,7 @@ fn a_call_gives_what_bale_reads() {
             json!({ "outcome": "playback", "stop_id": "x", "accepted": accepted })
         );
     }
-    // C# reads this one itself.
+    // The caller reads this one itself.
     assert_eq!(get("playback.connection"), answer);
     for name in [
         "playback.speed_report",

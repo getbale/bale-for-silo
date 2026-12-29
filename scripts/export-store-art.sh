@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOGO="$ROOT/assets/logo"
 OUT="$ROOT/assets/store"
-FONTS="$ROOT/src/Bale.Xbox/Assets/Fonts"
+FONTS="$ROOT/assets/app/Fonts"
 command -v resvg >/dev/null || { echo "resvg not found (cargo install resvg --locked)" >&2; exit 1; }
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

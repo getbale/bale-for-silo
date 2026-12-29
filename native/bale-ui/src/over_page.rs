@@ -167,7 +167,7 @@ mod tests {
     /// Its width and height are the first two numbers of a PNG's header.
     #[test]
     fn the_wordmarks_file_has_the_size_it_is_drawn_from() {
-        let file = include_bytes!("../../../src/Bale.Xbox/Assets/StartupWordmark.png");
+        let file = include_bytes!("../../../assets/app/StartupWordmark.png");
         let number = |at: usize| u32::from_be_bytes(file[at..at + 4].try_into().unwrap());
         assert_eq!((number(16), number(20)), WORDMARK);
     }

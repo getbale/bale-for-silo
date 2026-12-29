@@ -1,14 +1,13 @@
-//! A section's recipe `config` as canonical JSON (`SectionConfig.cs`): keys in UTF-16 order, the top-level
-//! `filter_library_ids` sorted and unique, everything else as it was. The text must stay byte for byte what .NET's
-//! `JsonDocument` and `Utf8JsonWriter` made of it, because configs are compared and cached as text.
+//! A section's recipe `config` as canonical JSON: keys in UTF-16 order, the top-level `filter_library_ids` sorted
+//! and unique, everything else as it was. Its spelling (escapes, numbers) is that of .NET's `Utf8JsonWriter` and
+//! must stay so byte for byte, because configs are compared and cached as text.
 
 use serde_json::value::RawValue;
 
 /// `JsonDocumentOptions.MaxDepth`'s default.
 const MAX_DEPTH: usize = 64;
 
-/// The config can't be read: not JSON, nested too deep, or a string with half a surrogate pair. C# parses the same
-/// text again to raise its own exception.
+/// The config can't be read: not JSON, nested too deep, or a string with half a surrogate pair.
 #[derive(Debug, PartialEq, Eq)]
 pub struct InvalidConfig;
 
@@ -357,7 +356,7 @@ mod tests {
         assert_eq!(string_member(Some(""), "k"), Err(InvalidConfig));
     }
 
-    /// What the app's first version (SectionConfig.cs) made of a text, or that it refused it.
+    /// What the app's first version made of a text, or that it refused it.
     #[derive(serde::Deserialize)]
     struct Outcome {
         invalid: bool,

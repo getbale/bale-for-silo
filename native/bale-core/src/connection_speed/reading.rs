@@ -19,7 +19,7 @@ use crate::playback_calls::{connection, session};
 use crate::player_session::features::{Connection, Limits};
 
 pub(super) const TICKS_PER_SECOND: i64 = 10_000_000;
-/// The .NET ticks of 1970, which is where [`Stamp`] counts from.
+/// 1970 in ticks of 100 ns since the year 1, which is where [`Stamp`] counts from.
 const TICKS_OF_1970: i64 = 621_355_968_000_000_000;
 /// The server's clock may be this far ahead of the Xbox's.
 const CLOCK_MARGIN: i64 = 5 * 60 * TICKS_PER_SECOND;

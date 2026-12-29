@@ -88,7 +88,7 @@ enum Change {
     KeepInFile {
         path: PathBuf,
     },
-    /// For the .NET tests: the login itself, or null when nobody is signed in.
+    /// For tests: the login itself, or null when nobody is signed in.
     #[cfg(feature = "debug-probes")]
     Tokens,
     #[cfg(feature = "debug-probes")]

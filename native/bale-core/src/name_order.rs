@@ -16,7 +16,7 @@ pub fn compare_names(a: &str, b: &str, case: Case) -> Ordering {
     };
     use windows_core::PCWSTR;
 
-    // Hyphens and apostrophes come before the letters, as in .NET.
+    // Hyphens and apostrophes come before the letters.
     let flags = match case {
         Case::Counts => SORT_STRINGSORT,
         Case::Ignored => SORT_STRINGSORT | LINGUISTIC_IGNORECASE,

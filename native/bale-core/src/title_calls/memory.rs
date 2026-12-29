@@ -1,4 +1,4 @@
-//! The titles read lately, and what the viewer has changed since (in C#: `DetailFeed`). It belongs to the session: a card's
+//! The titles read lately, and what the viewer has changed since. It belongs to the session: a card's
 //! hero, the title's page and the player ask for the same title within seconds, and a change made on one page counts on
 //! all.
 

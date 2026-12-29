@@ -1,14 +1,14 @@
-//! Bale's native GPU/media layer, called from the C# Xbox app and the FFmpegInteropX wrapper over a
-//! narrow C ABI: GPU film grain ([`grain`], grain ABI), the debug frame observer (`frames`), and
-//! debug loader/engine probes (`bale_gpu_*`, this file and `engine`), the subtitle overlay
-//! ([`subs`], subtitle ABI, `bale_sub_*` in this file, with the bitmap ABI `bale_sub_bitmap_*` for
-//! image subtitles), the debug libass subtitle probes (`ass`), in-band closed captions
-//! ([`subs::cc`], caption ABI, `bale_cc_*` in this file), the debug audio passthrough probe
-//! ([`audio_probe`], `bale_gpu_audio_probe`), the exclusive-mode audio output ([`audio_out`],
-//! audio output ABI, `bale_audio_out_*`) and the debug audio tap ([`audio_tap`], `bale_audio_tap_*`).
+//! Bale's native GPU/media layer, called from the app (native/bale-native) and the FFmpegInteropX
+//! wrapper over a narrow C ABI: GPU film grain ([`grain`], grain ABI), the debug frame observer
+//! (`frames`), and debug loader/engine probes (`bale_gpu_*`, this file and `engine`), the subtitle
+//! overlay ([`subs`], subtitle ABI, `bale_sub_*` in this file, with the bitmap ABI
+//! `bale_sub_bitmap_*` for image subtitles), the debug libass subtitle probes (`ass`), in-band closed
+//! captions ([`subs::cc`], caption ABI, `bale_cc_*` in this file), the debug audio passthrough probe
+//! ([`audio_probe`], `bale_gpu_audio_probe`), the exclusive-mode audio output ([`audio_out`], audio
+//! output ABI, `bale_audio_out_*`) and the debug audio tap ([`audio_tap`], `bale_audio_tap_*`).
 //!
 //! The debug probes and readouts exist only with the `debug-probes` feature (Cargo.toml), which CI enables for
-//! debug-server packages alone; production DLLs export none of them (ci.yml's export lists).
+//! debug-server packages alone; production DLLs export none of them (native/bale-xbox/package/gpu_exports.py).
 
 mod counting_allocator;
 
@@ -76,7 +76,7 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device,
 };
 
-/// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL. 17: the debug probe
+/// Bumped whenever an export's signature or meaning changes; the app refuses a mismatched DLL. 17: the debug probe
 /// `bale_gpu_engine_present` plays a URL in rendering mode only. 18: the caller can end a session's open.
 pub const ABI_VERSION: u32 = 18;
 
@@ -742,7 +742,7 @@ pub unsafe extern "C" fn bale_ass_probe_png(
     png.len() as u32
 }
 
-/// Version of the subtitle ABI (the `bale_sub_*` exports); C# refuses a mismatched DLL.
+/// Version of the subtitle ABI (the `bale_sub_*` exports); the app refuses a mismatched DLL.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_sub_abi_version() -> u32 {
     subs::SUB_ABI_VERSION

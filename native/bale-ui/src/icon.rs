@@ -106,17 +106,17 @@ impl Icon {
 }
 
 /// The library toolbar's filled glyphs (Sort, Filter, Clear filters), on the same 24-unit grid: Material icons
-/// (Apache 2.0), the paths Bale's XAML toolbar draws (Controls/LibraryBrowseToolbar.xaml). Filled, not stroked.
+/// (Apache 2.0). Filled, not stroked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Glyph {
     Sort,
     Filter,
     Clear,
-    /// The Explore all end card's arrow (Themes/Skyline.xaml SkylineExploreAllCardStyle).
+    /// The Explore all end card's arrow.
     Arrow,
     /// Detail's Play/Resume: Lucide's play triangle, filled (ui-pages B.1, decisions #25).
     Play,
-    /// The Calendar filter's ▾ (CalendarPage.Filter.cs): the full grid wide, 3.6 : 2 high, from the top edge.
+    /// The Calendar filter's ▾: the full grid wide, 3.6 : 2 high, from the top edge.
     Caret,
 }
 

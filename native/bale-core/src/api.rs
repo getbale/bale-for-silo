@@ -1,7 +1,7 @@
-//! Requests to the Silo API whose answers stay in Rust (docs/rust-port.md, "Page data"). The caller hands over the
-//! headers that carry the login; a 401 ends the call, and the caller renews the login and starts it again. On the way a
-//! request gets what the generated C# client's handlers gave it: Kiota's retries of a busy server (`http::retry_delay`),
-//! and redirects that keep the headers on the same server only (http_redirect.rs). [`Rules`] are how much of that it gets.
+//! Requests to the Silo API whose answers stay in Rust (docs/rust-port.md, "Page data"). The caller hands over the headers
+//! that carry the login; a 401 ends the call, and the caller renews the login and starts it again. On the way a request
+//! gets retries of a busy server (`http::retry_delay`), and redirects that keep the headers on the same server only
+//! (http_redirect.rs). [`Rules`] are how much of that it gets.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -356,7 +356,7 @@ impl Api<'_> {
             if url.starts_with("https:") && !target.starts_with("https:") {
                 return Err(ApiError::NoAnswer(Failure::Other));
             }
-            // As .NET does it: "see other" is always read, and only a POST that moved becomes a read too.
+            // "See other" is always read, and only a POST that moved becomes a read too.
             if response.status == 303 || matches!(response.status, 301 | 302) && method == "POST" {
                 (method, body) = ("GET", b"");
             }

@@ -20,7 +20,7 @@ NAMESPACES = {
     "rescap": "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
 }
 RUNTIME = "Microsoft.VCLibs.140.00"
-# XAML's own.
+# Older packages of Bale have these for XAML.
 NOT_NEEDED = {"Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll"}
 
 
@@ -28,7 +28,6 @@ def main(package: Path, layout: Path) -> None:
     for prefix, uri in NAMESPACES.items():
         Xml.register_namespace(prefix, uri)
     with zipfile.ZipFile(package) as bale:
-        # Bale.exe carries .NET inside itself, so every DLL is a native one.
         for name in bale.namelist():
             if name.endswith(".dll") and "/" not in name and name not in NOT_NEEDED:
                 (layout / name).write_bytes(bale.read(name))
@@ -44,14 +43,10 @@ def main(package: Path, layout: Path) -> None:
         return found
 
     dependencies = only(root, "Dependencies")
-    dependencies.extend(
-        each for each in only(theirs, "Dependencies") if each.get("Name") == RUNTIME
-    )
+    dependencies.extend(each for each in only(theirs, "Dependencies") if each.get("Name") == RUNTIME)
     root.insert(list(root).index(only(root, "Capabilities")), only(theirs, "Extensions"))
     only(root, "Capabilities").extend(
-        each
-        for each in only(theirs, "Capabilities")
-        if each.tag.startswith("{" + NAMESPACES["rescap"])
+        each for each in only(theirs, "Capabilities") if each.tag.startswith("{" + NAMESPACES["rescap"])
     )
     root.set("IgnorableNamespaces", "uap rescap")
     ours.write(path, encoding="utf-8", xml_declaration=True)

@@ -1,9 +1,8 @@
-//! The player's `IRandomAccessStream` over a film's reader (film_reader.rs; slice 7, step 3 in
+//! The player's `IRandomAccessStream` over a film's reader (film_reader.rs; slice 7 in
 //! docs/rust-port.md). Media Foundation and FFmpegInteropX read through it; each `ReadAsync` runs on
-//! the Windows thread pool and copies straight into the caller's buffer memory, so no read ever
-//! passes through managed code or waits on .NET's garbage collector. It is read-only,
-//! with a shared position that `Seek` sets, and `Close` marks only this adapter closed (the stream's
-//! owner closes the stream itself).
+//! the Windows thread pool and copies straight into the caller's buffer memory, so a read copies
+//! once. It is read-only, with a shared position that `Seek` sets, and `Close` marks only this
+//! adapter closed (the stream's owner closes the stream itself).
 
 use std::sync::Arc;
 

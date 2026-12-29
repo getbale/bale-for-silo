@@ -1,4 +1,4 @@
-//! The C ABI for the shared CPU renderer used by XAML's gradient bitmaps.
+//! The C ABI for the shared CPU renderer of gradient bitmaps.
 use bale_gradient::Gradient;
 
 /// Render straight BGRA8 into the supplied pixel buffer.

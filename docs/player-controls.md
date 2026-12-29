@@ -36,7 +36,6 @@ silo-android `androidTvApp/.../tv/ui/screens/player/` (port of the tvOS player).
 See AGENTS.md. In short: D-pad and A reveal the controls (A no longer pauses on its own,
 owner 2026-12-08: a second A presses the focused Play/Pause), triggers tap-skip 10 s / 30 s (on release) and on hold (past ~250 ms)
 rewind / fast-forward steadily from where playback is, without skipping first, bumpers jump between chapters. Media remote keys keep the official map.
-The controls are XAML: the composition engine already draws them on the GPU (see "Rendering").
 
 ## Rendering
 
@@ -47,8 +46,7 @@ progress bar and times a few times a second rather than per frame, and draw noth
 ## Where the code is
 
 Since 2026-12-27 everything the viewer sees over the film and presses is Rust: `native/bale-app/src/player_face/`, one object per visit
-to the player (docs/rust-port.md "The player's controls"). The C# classes and page files that the steps below used to name are gone;
-each step names the Rust file that does its work now. The player's owner (`native/bale-native/src/player/`) tells the object what
+to the player (docs/rust-port.md "The player's controls"). Each step below names the file that does its work. The player's owner (`native/bale-native/src/player/`) tells the object what
 the film does, and the flows (`player_flow/`) carry out what it asks for.
 
 ## Proposed order (each step verified on the console before the next)

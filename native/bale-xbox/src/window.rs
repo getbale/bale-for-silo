@@ -1,6 +1,6 @@
 //! The window's places: everything that is drawn is in one of them. What is in them, and when, is `bale_native::program`'s.
 //!
-//! All of it is in the units of the app in C#, of which a TV is 960 wide: the root turns them into the window's own.
+//! All of it is in units of which a TV is 960 wide: the root turns them into the window's own.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;

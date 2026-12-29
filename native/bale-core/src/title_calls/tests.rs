@@ -1,4 +1,4 @@
-//! What the comparison with C# (TitleFeedTests.cs) does not see: the calls that are new in Rust.
+//! The calls about a title: its page's reads, and what the viewer changes.
 
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;

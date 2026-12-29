@@ -23,8 +23,8 @@
   Bale requested 8-bit for that mount. **Phase 2 (2026-11-19):** on an 8-bit SDR display (current HDMI mode
   below 30 bpp or unknown, not HDR passthrough, not debug `output-depth source`) the console stage (tone map
   or SDR downscale) writes **dithered 8-bit NV12** in the same pass instead of P010, rounding once at full
-  precision (rav1g's R2 threshold since 2026-11-26, owner: no cost on the console bench; debug `tonemap-debug
-  bayerdither` selects the static 8x8 Bayer it replaced; bale_gpu bit `BALE_TONEMAP_OUTPUT_NV12_DITHERED`). On the
+  precision (rav1g's R2 threshold since 2026-11-26, owner: no cost on the console bench; bale_gpu's debug word
+  `bayerdither` selects the static 8x8 Bayer it replaced; bale_gpu bit `BALE_TONEMAP_OUTPUT_NV12_DITHERED`). On the
   rav1g route the fork hands the same key to rav1g's display pass (tone map, or SDR scaled to the display:
   `Rav1gRouteDecision.DownscaleStage`), which writes ordered-dithered NV12 itself after grain and tone map (rav1g
   0.7.0-alpha.1+) with the same R2 threshold, so both routes write the same 8-bit codes for the same value. The
@@ -46,8 +46,8 @@
   See docs/player-plan.md, "First 10-bit video after a boot slows the console GPU". Debug `bale-debug.sh output-depth display|source` selects the display ceiling (default, as in
   release) or the old P010 → R10G10B10A2 behaviour; `bale-debug.sh engine-target auto|bgra|rgb10|fp16` still
   overrides everything for the next engine open. Both are memory only; `auto` (alias `default`) follows the policy.
-- FFmpegInteropX packages, native activation and license texts ship in **all** builds. Keep the
-  package checker; CsWinRT's projection alone does not register the WinRT factories for Native AOT.
+- FFmpegInteropX, the activation of its classes and the license texts ship in **all** builds. Keep the
+  package checker: Windows only finds the classes that the manifest names.
 - Native FFmpeg is **9.1.0-bale.dav1d.1.5.5.p2** (FFmpeg n9.1 with patch set p2, which only adds
   `av_bale_heap_bytes` to avutil; dav1d 1.5.5; release tag `native-ffmpeg-9.1-dav1d-1.5.5-p2`), built by Bale: upstream's NuGet packages stop at 8.1.2 / 9.0.2-pre01.
   Keep wrapper `FFmpegInteropX.UWP.Lib` on the pinned **2.1.0-bale.N** fork (currently **2.1.0-bale.91**),
@@ -269,8 +269,8 @@
   from the HDR base layer, never the Dolby Vision layer. No usable base layer (profile 5) on a non-DV
   display: server. Dolby Vision output is declared only once passthrough is implemented and verified
   on a Dolby Vision display; until then the line above stands.
-- Debug real-player override is **policy** (default) or **off** only; off also withdraws fallback
-  claims. The standalone `playtest-ffmpeg` probe retains its experimental modes. See docs/player-plan.md.
+- Debug switches change how the next film opens (`ffmpeg-tune`, `av1-decoder`, `delivery`; docs/debug-tools.md). None of them
+  turns FFmpeg off.
 - Never print media URLs, stream grants, headers or media/session exception messages. Log only safe
   HRESULTs, IDs/codecs and fixed diagnostics; keep FFmpeg's native log provider disabled. The app's log
   (native/bale-core/src/app_log.rs) runs every line through `log_redaction.rs` as a safety net, not a licence: credentials are masked in every build, and

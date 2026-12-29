@@ -170,7 +170,7 @@ pub struct FetchOutcome {
 }
 
 /// A text as UTF-8, and where it begins in the buffer: a UTF-8 file's mark is skipped without copying the text. UTF-16 is
-/// known by its mark and read as .NET reads it: what is no character, a lone surrogate or an odd last byte, becomes U+FFFD.
+/// known by its mark: what is no character, a lone surrogate or an odd last byte, becomes U+FFFD.
 pub fn normalize_text_owned(data: Vec<u8>) -> (Vec<u8>, usize) {
     match data.as_slice() {
         [0xEF, 0xBB, 0xBF, ..] => (data, 3),
@@ -538,8 +538,7 @@ impl<'a, R: Read> FontBundleStreamParser<'a, R> {
         let mut fonts = Vec::new();
         let mut total_bytes: usize = 0;
 
-        // Match `Utf8JsonReader`: empty / whitespace-only input returns empty list (C# `if (!reader.Read()) return fonts;`
-        // throws on 0 tokens in Utf8JsonReader; wait: verify below!).
+        // Empty or only white space: not JSON.
         let Some(first) = self.skip_ws()? else {
             return Err(StageError::new(StageStatus::InvalidJson));
         };
@@ -1038,9 +1037,8 @@ impl Utf8Bytes {
     }
 }
 
-/// Streaming RFC 4648 base64 decoder matching .NET's `Utf8JsonReader.TryGetBytesFromBase64`
-/// (standard alphabet, strict `=` padding, no whitespace, aborts allocation as soon as the output
-/// would exceed `max_bytes`).
+/// Streaming RFC 4648 base64 decoder (standard alphabet, strict `=` padding, no whitespace, aborts
+/// allocation as soon as the output would exceed `max_bytes`).
 struct StreamingBase64 {
     out: Vec<u8>,
     max_bytes: usize,
@@ -1114,9 +1112,7 @@ impl StreamingBase64 {
         };
         if q[2] == b'=' {
             if q[3] != b'=' || (b & 0x0F) != 0 {
-                // Note: .NET Base64.DecodeFromUtf8 accepts non-zero trailing bits? Check:
-                // Actually .NET's `Base64.DecodeFromUtf8` ignores non-zero trailing bits on padding;
-                // only `q[3] != b'='` is rejected. Keep strict check only on `q[3] == b'='`.
+                // Bits left over before the padding may be set; only the padding itself is checked.
                 if q[3] != b'=' {
                     self.fail();
                     return;
@@ -1233,7 +1229,7 @@ mod tests {
         assert_eq!(off, 0);
         assert_eq!(buf, "Hé".as_bytes());
 
-        // Trailing odd byte becomes U+FFFD, matching .NET Encoding.Unicode.
+        // A trailing odd byte becomes U+FFFD.
         let (buf, _) = normalize_text_owned(vec![0xFF, 0xFE, b'A', 0x00, 0x42]);
         assert_eq!(buf, "A\u{FFFD}".as_bytes());
     }

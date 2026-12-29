@@ -156,7 +156,7 @@ pub struct Laid {
     pub pieces: Vec<Piece>,
 }
 
-// Skyline.xaml values.
+// The headers' look.
 const HEADER_COLOR: u32 = 0xFF8A_8E96;
 const HEADER_SIZE: f32 = 7.0;
 const HEADER_SPACING: f32 = 260.0 / 1000.0 * HEADER_SIZE;
@@ -172,10 +172,10 @@ const LIBRARY_WIDTH: f32 = 230.0;
 const SECTION_WIDTH: f32 = 150.0;
 const COLUMN_GAP: f32 = 9.0;
 const LIST_MAX: f32 = 180.0;
-/// The FontIcon default (SymbolThemeFontFamily): Fluent first, as XAML draws the type glyphs (film with perforations).
+/// The Xbox's icon font: Fluent first, whose type glyphs are the right ones (film with perforations).
 const ICON_FONT: &str = "Segoe Fluent Icons";
 
-/// Material glyphs on a 24-unit grid (ShellPage.xaml LibrarySectionTemplate, ForYouSelector.xaml).
+/// Material glyphs on a 24-unit grid.
 pub fn section_glyph(kind: SectionKind) -> &'static str {
     match kind {
         SectionKind::Recommended => {
@@ -282,7 +282,7 @@ fn list_sizes(count: usize, metrics: &Metrics) -> (f32, f32, f32) {
     (pitch, total.min(LIST_MAX), total)
 }
 
-/// Lays `model` out; `scroll` follows the focused library as XAML's StartBringIntoView does.
+/// Lays `model` out; `scroll` moves only as far as the focused library needs to be in view.
 pub fn layout(model: &Model, scroll: &mut Scroll) -> Laid {
     match &model.menu {
         Menu::None => Laid {

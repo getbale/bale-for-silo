@@ -300,7 +300,7 @@ fn missed_text(smooth: &NativeSmoothnessSnapshot) -> Option<String> {
     Some(format!("{missed} ({percent}%)"))
 }
 
-/// The log's line about how smoothly a film played, but for what only .NET read of the decoders: that goes between the two.
+/// The log's line about how smoothly a film played, but for what is read of the decoders: that goes between the two.
 #[cfg(any(test, feature = "debug-probes"))]
 pub fn smoothness_summary(smooth: &NativeSmoothnessSnapshot) -> (String, String) {
     let missed = missed_text(smooth).unwrap_or_else(|| "unavailable".to_owned());

@@ -32,7 +32,7 @@ pub struct Viewer {
 
 #[derive(Debug, Default)]
 pub struct State {
-    /// Whose memory this is. C# counts it up with every change of account or profile.
+    /// Whose memory this is. The caller counts it up with every change of account or profile.
     viewer: u64,
     features: Features,
     own: Vec<Arc<OwnRequest>>,

@@ -1,5 +1,4 @@
-//! Scores as the server names them (`DisplayRating`) and the boxes the metadata line shows them in
-//! (`RatingBoxes.Choose`, `LayoutColors.Rating`, `RustLandingItems.Ratings`).
+//! Scores as the server names them (`DisplayRating`) and the boxes the metadata line shows them in.
 
 use std::borrow::Cow;
 
@@ -164,8 +163,7 @@ fn widest_score(source: &str) -> Option<&'static str> {
     }
 }
 
-// A landing's cards only have IMDb and TMDB scores, so the comparison with C# doesn't reach the rest. After
-// RatingBoxesTests.cs.
+// A landing's cards only have IMDb and TMDB scores: here are the others too.
 #[cfg(test)]
 mod tests {
     use super::*;

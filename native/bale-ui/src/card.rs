@@ -1,12 +1,12 @@
 //! What a media card shows besides its picture and caption, and where its badges go: Silo's card overlays as the host
-//! resolved them (ui-tokens.md §2.3 rule 5), placed as Bale's XAML `CardOverlayLayer` places them. Plain Rust: the
-//! backend measures each badge's text and draws what this says.
+//! resolved them (ui-tokens.md §2.3 rule 5). Plain Rust: the backend measures each badge's text and draws what this
+//! says.
 
 use crate::layout::Layout;
 
-/// A focused caption that doesn't fit scrolls, as Bale's XAML cards do (Bale.Core `CaptionScroll`, Xbox
-/// `CardCaptionScroll`): after [`CAPTION_START_DELAY`] it moves left at [`CAPTION_SPEED`] until its end shows, rests
-/// [`CAPTION_END_REST`], then moves on until the copy [`CAPTION_GAP`] behind it is where it started, and repeats.
+/// A focused caption that doesn't fit scrolls: after [`CAPTION_START_DELAY`] it moves left at [`CAPTION_SPEED`]
+/// until its end shows, rests [`CAPTION_END_REST`], then moves on until the copy [`CAPTION_GAP`] behind it is where
+/// it started, and repeats.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CaptionScroll {
     /// How far the title's end is past the caption's box, in pixels.
@@ -107,7 +107,7 @@ pub struct Badge {
 }
 
 /// The badges' sizes on this card kind, in epx, as the host measured them from the overlay preferences
-/// (Bale.Core `CardOverlayMetrics`).
+/// (bale-core's card_overlay.rs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BadgeStyle {
     /// The Band preset: one row of marks on a scrim at the top and one at the bottom.

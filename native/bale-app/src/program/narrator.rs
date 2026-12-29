@@ -1,5 +1,5 @@
-//! What a screen reader hears of the window, and when. What it finds there is [`Reading`]'s; here that gets what the elements of
-//! the app in C# told besides (PagesElement.cs, DrawnItems.cs, BarItems.cs and OverlayLayer.cs), and each change its event.
+//! What a screen reader hears of the window, and when. What it finds there is [`Reading`]'s; here that gets its names, classes
+//! and patterns, and each change its event.
 
 use ui::access::{Node, ROOT, Role, Tree};
 
@@ -175,7 +175,7 @@ fn moves_focus(part: Part, said: Said<'_>) -> bool {
     }
 }
 
-/// What the elements of the app in C# were called that stood for it.
+/// The class name of what is drawn, as screen readers know it from earlier versions.
 fn class(part: Part, node: &Node) -> &'static str {
     match (part, node.role) {
         (Part::Player, _) => "Page",

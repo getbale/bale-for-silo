@@ -1,7 +1,5 @@
-//! Card overlay preferences, catalog value extraction, and preset metrics.
-//!
-//! Ported from `src/Bale.Core/Browse/CardOverlayPreferences.cs`, `CardOverlayMetrics.cs`, and
-//! `CardOverlayValues.cs` (docs/rust-port.md, slice 14).
+//! Card overlay preferences, catalog value extraction, and preset metrics (docs/rust-port.md, slice
+//! 14).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,7 +9,7 @@ use serde_json::{Value, value::RawValue};
 use crate::dotnet::{dotnet_max, dotnet_min, format_fixed, lower};
 use crate::language::tag_name;
 
-/// `CardOverlayPosition` enum values, matching C# enum ordinals.
+/// Where on the card a badge is. The numbers cross the C interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[repr(i32)]
@@ -36,7 +34,7 @@ impl CardOverlayPosition {
     }
 }
 
-/// `CardOverlayPreset` enum values, matching C# enum ordinals.
+/// How large the badges are. The numbers cross the C interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[repr(i32)]
@@ -861,8 +859,8 @@ impl CardOverlayColor {
         Self { r, g, b, a }
     }
 
-    /// Matches C#'s `CardOverlayColor.Parse(string? hex)`:
-    /// `hex is { Length: 7 or 9 } && uint.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, ...)`
+    /// Seven or nine units: the first is taken for the `#`, the others are hex digits, with white
+    /// space around them allowed.
     pub fn parse_utf16(units: &[u16]) -> Option<Self> {
         if units.len() != 7 && units.len() != 9 {
             return None;
@@ -991,7 +989,7 @@ fn trim_ascii_and_unicode_whitespace_utf16(mut s: &[u16]) -> &[u16] {
 #[inline]
 fn round_to_byte(v: f64) -> u8 {
     let rounded = v.round_ties_even();
-    // Matches C# unchecked `(byte)Math.Round(v)` for finite values in range.
+    // Values here are finite and in range.
     (rounded as i64) as u8
 }
 

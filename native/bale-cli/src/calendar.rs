@@ -22,13 +22,13 @@ const LOGO_SHARE: f64 = 0.70;
 /// How many cards' art is read at the same time.
 const READS: usize = 6;
 const SECONDS_A_DAY: i64 = 24 * 60 * 60;
-/// 1970-01-01 as a .NET day number, which the Calendar counts in.
+/// 1970-01-01 as a day number (0 is 0001-01-01), which the Calendar counts in.
 const FIRST_OF_1970: i64 = 719_162;
 
 /// The days that are asked for.
 #[derive(Debug, PartialEq)]
 pub struct Days {
-    /// A .NET day number.
+    /// A day number.
     start: i32,
     count: i32,
     filter: &'static str,

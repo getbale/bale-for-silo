@@ -40,7 +40,7 @@ super::slot::page_slot!(GridView);
 
 /// Rows of pictures asked for beyond the rows that hold visuals, each way.
 const PREFETCH_ROWS: usize = 1;
-/// Rows left under focus when the next page is wanted (Bale.Core `GridPrefetch.MinimumRows`).
+/// Rows left under focus when the next page is wanted.
 const PAGING_ROWS: usize = 4;
 /// The skeleton's sweep: one pass (TM-15) and its light's peak (ui-components Loading).
 const SWEEP_MS: u64 = 1600;
@@ -64,11 +64,11 @@ const CLEAR_LIFT: f32 = 1.08;
 /// Its icon, Material's "close", in epx.
 const CLEAR_ICON: f32 = 24.0;
 const CLOSE: &str = "M19,6.41 L17.59,5 L12,10.59 L6.41,5 L5,6.41 L10.59,12 L5,17.59 L6.41,19 L12,13.41 L17.59,19 L19,17.59 L13.41,12 Z";
-/// A Filter pill's count badge (the XAML toolbar's): black 25 %.
+/// A Filter pill's count badge: black 25 %.
 const PILL_BADGE: u32 = 0x4000_0000;
 /// The other shelves while focus is on a card (ui-tokens `grid section dim`).
 const SECTION_DIM: f32 = 0.35;
-/// The eyebrow style's letter spacing, in ems (ui-tokens, the XAML `SkylineEyebrowStyle`).
+/// The eyebrow style's letter spacing, in ems (ui-tokens).
 const EYEBROW_SPACING: f32 = 0.26;
 /// The shelf name's widest, as a share of the content width (ui-pages.md B.2 item 2).
 const SHELF_SHARE: f32 = 0.4;
@@ -821,8 +821,8 @@ impl GridView {
         let px = |epx: f32| (epx * scale).round();
         let compositor = self.gfx.compositor.clone();
         let (width, height) = self.window;
-        // No backdrop: the host's page background (Bale's shell gradient) shows through, as under the XAML grid, and
-        // the masks fade the cards themselves out.
+        // No backdrop: the host's page background (Bale's shell gradient) shows through, and the masks fade the
+        // cards themselves out.
         let root = self.root.Children()?;
 
         // §2.3 rule 4: the grid is drawn directly between the first row's art top and the bottom safe line; across
@@ -1447,7 +1447,7 @@ impl GridView {
                 let slots = layout.poster;
                 let mut y = lines.first_art;
                 match &self.person {
-                    // A person's: the round slot and the name while the profile loads (PersonPage's skeleton), the
+                    // A person's: the round slot and the name while the profile loads, the
                     // cards from the second line.
                     Some(person) => {
                         if person.name.is_empty() {
@@ -1998,7 +1998,7 @@ impl GridView {
 }
 
 impl GridView {
-    /// A person's photo, round in the logo slot's square (PersonPage's portrait).
+    /// A person's photo, round in the logo slot's square.
     fn show_photo(&mut self, pixels: &super::pictures::Pixels) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
@@ -2018,7 +2018,7 @@ impl GridView {
     }
 }
 
-/// A person's info box (ui-pages.md B.2 item 7, PersonPage.LayoutV2): the round slot (its fill and initials; the
+/// A person's info box (ui-pages.md B.2 item 7): the round slot (its fill and initials; the
 /// photo goes over it), the name beside it on the logo slot's bottom, the birth line, two lines of bio, the details
 /// line, and on the first-row line the heading with the filter pills after it. `focus`: the focused pill, and whether
 /// the bio has focus.
@@ -2149,7 +2149,7 @@ fn person_header(
         details.place(left, px(layout.details.top))?;
         add(details, "text", "details line", Some("left"))?;
     }
-    // The heading line on the first-row line: "In Your Library", then the pills (PersonPage: the heading's M margin
+    // The heading line on the first-row line: "In Your Library", then the pills (the heading's M margin
     // and the pills' S spacing after it, S between pills), each centred on the heading's line.
     let line_top = px(layout.first_row_line);
     let line = px(layout.heading.line);
@@ -2314,7 +2314,7 @@ enum Told {
     Person(usize),
 }
 
-/// A header control as a B.4 selector pill (the XAML `LayoutV2Pill`): white 10 % (20 % when active) at pill height,
+/// A header control as a B.4 selector pill: white 10 % (20 % when active) at pill height,
 /// glyph, label, a quieter detail and a count badge inside M padding, S apart; focus draws the cursor line inside it.
 /// The label is bright when the pill is active or focused, white 60 % otherwise.
 /// Search's line: one L under the top bar (ui-tokens `pages.search.header_top`).

@@ -55,7 +55,7 @@ pub fn resolution_rank(value: Option<&str>) -> i32 {
     }
 }
 
-/// The leftmost match of .NET's `\b(\d{3,4})(?:p|i)?\b`, as (start, digit count) in chars.
+/// The leftmost match of `\b(\d{3,4})(?:p|i)?\b`, as (start, digit count) in chars.
 fn resolution_height(chars: &[char]) -> Option<(usize, usize)> {
     let n = chars.len();
     let word = |i: usize| i < n && is_regex_boundary_word(chars[i]);

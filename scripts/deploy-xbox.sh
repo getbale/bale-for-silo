@@ -84,7 +84,7 @@ CSRF="$(awk '$6 == "CSRF-Token" { token = $7 } END { print token }' "$JAR")"
 
 # Reinstalling the version that is already installed leaves the app running but drops its inbound networking (debug
 # port 8790 times out while Bale logs "listening"); relaunches, more reinstalls and a console restart don't clear it,
-# only installing a different version does (docs/rust-port.md, slice 3). The same version is the same CI build, so
+# only installing a different version does (docs/rust-port.md, "The same version twice"). The same version is the same CI build, so
 # skip the install and relaunch it instead. BALE_FORCE_REINSTALL=1 reinstalls anyway.
 installed_packages() {
   "${CURL[@]}" -f "$BASE/api/app/packagemanager/packages" \

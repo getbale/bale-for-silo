@@ -1,4 +1,4 @@
-//! The art of a wide card (`WideCardArtwork`): a still, else wide art, else the title's
+//! The art of a wide card: a still, else wide art, else the title's
 //! logo, else its poster; and the spoiler rule for an unwatched episode's still.
 
 use serde::{Deserialize, Serialize};
@@ -169,7 +169,7 @@ fn is_started(item: &CatalogItem) -> bool {
 }
 
 /// Android EpisodeSpoilers.isUnwatched treats a positive position or an explicit in-progress mark as started. None when
-/// nothing is known of it (`CalendarArtwork.Started`).
+/// nothing is known of it.
 pub fn started(
     played: Option<bool>,
     is_in_progress: Option<bool>,

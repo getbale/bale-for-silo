@@ -29,7 +29,7 @@ pub enum Outcome {
     Unconfirmed,
 }
 
-/// What the server needs to know of a title, in the order of the generated client's `MediaRequestCreate`.
+/// What the server needs to know of a title, as its `MediaRequestCreate` has it.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct NewRequest {
     #[serde(skip_serializing_if = "Option::is_none")]

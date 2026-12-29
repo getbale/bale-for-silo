@@ -60,7 +60,7 @@ fn a_page_that_cannot_be_drawn_is_told_until_it_goes() {
     assert!(!drawing.has_failed());
 }
 
-/// The words of the app in C# (PageOpenFailure).
+/// The words are those of earlier versions.
 #[test]
 fn it_says_what_the_pages_say() {
     assert_eq!((HEADING, RETRY), ("This page couldn't open", "Retry"));

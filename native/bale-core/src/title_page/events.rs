@@ -75,7 +75,8 @@ pub enum Event {
     CardRestore { id: String },
     /// This card was marked watched or unwatched, and the server took it.
     CardWatched { id: String },
-    /// An action of C#'s failed: it couldn't start the player. Empty: the next one has started.
+    /// An action of the host's failed: it couldn't start the player. Empty: the next one has
+    /// started.
     Alert { text: String },
     /// The viewer left the page, for another one or for the player.
     Left,

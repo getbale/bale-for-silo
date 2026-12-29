@@ -117,6 +117,23 @@ fn reading_on_asks_for_each_block_once_with_the_owners_headers() {
     assert_eq!(server.requests().len(), 3);
 }
 
+/// A connection per block would pay a new handshake and slow start each time: on the console that made a film's blocks
+/// ten times slower.
+#[test]
+fn a_films_blocks_share_a_connection_per_worker() {
+    let _faults = media_fault::tests::exclusive();
+    let data = payload(10 * MIB as usize);
+    let server = server(&data, Vec::new());
+    let stream = open_ahead(&server, 2);
+    for block in 0..10 {
+        read_whole_block(&stream, &data, block * MIB);
+    }
+    assert_eq!(stream.stats().block_fetches, 10);
+    let connections: std::collections::BTreeSet<_> =
+        server.requests().iter().map(|r| r.connection).collect();
+    assert!(connections.len() <= 3, "{connections:?}");
+}
+
 #[test]
 fn what_is_kept_counts_as_read_but_not_as_downloaded() {
     let _faults = media_fault::tests::exclusive();

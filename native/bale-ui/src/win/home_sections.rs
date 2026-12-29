@@ -1,10 +1,10 @@
-//! Customize Home (ui-pages.md B.2 item 8, Home sections; HomeSectionsPage), drawn for a host that keeps the layout,
-//! the editor and every action: the title, the pills Add row, Options and Done on the title line, one column of row
-//! cards (grip, name over its Server/Yours tag and title count, three thumbnails, the eye), the hidden group under
-//! its heading, the message and the hint line. The list scrolls as the XAML list (VerticalListFadeHost and
-//! SettingsScroll.Reveal without the pivot): the focused card's ring kept clear of the fades at the list's edges.
-//! The row options and Add row panels and the reset prompt stay XAML. Events: focus, a pill chosen, Select or Right
-//! on a row, a grabbed row's step, the thumbnails wanted, Back.
+//! Customize Home (ui-pages.md B.2 item 8, Home sections), drawn for a host that keeps the layout, the editor and
+//! every action: the title, the pills Add row, Options and Done on the title line, one column of row cards (grip,
+//! name over its Server/Yours tag and title count, three thumbnails, the eye), the hidden group under its heading,
+//! the message and the hint line. The list scrolls only as far as it must: the focused card's ring is kept clear of
+//! the fades at the list's edges. The row options and Add row panels and the reset prompt are menus and a dialog of
+//! their own. Events: focus, a pill chosen, Select or Right on a row, a grabbed row's step, the thumbnails wanted,
+//! Back.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -252,8 +252,8 @@ impl HomeSectionsView {
         )
     }
 
-    /// Each row's top in the list's content and the list's height, in epx (the XAML StackPanel: padding S, rows S
-    /// apart, the hidden heading one S under the last visible row).
+    /// Each row's top in the list's content and the list's height, in epx (padding S, rows S apart, the hidden
+    /// heading one S under the last visible row).
     fn rows_layout(&self) -> (Vec<f32>, Option<f32>, f32) {
         let layout = Layout::new(XBOX);
         let p = &self.places;

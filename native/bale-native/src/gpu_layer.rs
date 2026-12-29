@@ -132,7 +132,8 @@ pub struct Libraries {
 /// Where an overlay shows its swap chain, by the object that takes it.
 #[derive(Clone, Copy)]
 pub enum Target {
-    /// XAML's SwapChainPanel. It scales the swap chain as the window is, which the overlay takes back.
+    /// A SwapChainPanel of a host's. It scales the swap chain as the window is, which the overlay
+    /// takes back.
     Panel(Pointer),
     /// Something that takes it as a panel does, and shows it pixel for pixel.
     Pixels(Pointer),

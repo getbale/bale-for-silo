@@ -25,7 +25,8 @@ pub fn supports_text_opacity(contract_revision: Option<i64>) -> bool {
     contract_revision.is_none_or(|revision| revision >= TEXT_OPACITY_REVISION)
 }
 
-/// .NET `Regex("^#[0-9a-fA-F]{6}$")` then `ToLowerInvariant`: `$` also matches before a final `\n`.
+/// `#` and six hex digits, in small letters. One newline at the end is allowed, as stored values
+/// may have it.
 pub fn hex(value: Option<&str>) -> Option<String> {
     let value = value?;
     let body = value.strip_suffix('\n').unwrap_or(value);
@@ -42,8 +43,8 @@ fn family_excluded(c: char) -> bool {
         )
 }
 
-/// 1–64 UTF-16 units, no control characters, quotes, separators or brackets, no leading space
-/// (.NET's `$` also accepts one final `\n`, which still counts towards the length).
+/// 1–64 UTF-16 units, no control characters, quotes, separators or brackets, no leading space. One
+/// final `\n` is allowed and counts towards the length.
 fn valid_family(value: Option<&str>) -> bool {
     let Some(value) = value else { return false };
     let length = value.encode_utf16().count();
@@ -67,7 +68,7 @@ pub fn rgb(value: &str) -> [u8; 3] {
     [(packed >> 16) as u8, (packed >> 8) as u8, packed as u8]
 }
 
-/// The fields `Sanitized()` changes; C# keeps the enums and the outline flag.
+/// The fields that are checked and corrected; the caller keeps the enums and the outline flag.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sanitizable {
     pub font_family: String,

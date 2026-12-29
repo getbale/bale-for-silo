@@ -8,11 +8,8 @@ indent_style = space
 indent_size = 4
 trim_trailing_whitespace = true
 
-[*.{json,yml,yaml,xml,csproj,props,targets,pubxml,appxmanifest,xaml,slnx}]
+[*.{json,yml,yaml,xml}]
 indent_size = 2
 
 [*.sh]
 indent_size = 2
-
-[tests/Bale.Core.Tests/Reference/Api/**.cs]
-generated_code = true

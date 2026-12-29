@@ -1,4 +1,4 @@
-//! Behaviour the comparison with C# (RustPortCatalogDifferentialTests) does not reach.
+//! A page of cards as a whole: what its parts' own tests don't reach.
 
 use std::sync::Arc;
 

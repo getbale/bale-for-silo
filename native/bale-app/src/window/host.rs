@@ -116,7 +116,6 @@ mod tests {
         assert_eq!(attach.playback.unwrap().played, played);
     }
 
-    /// The .NET tests hold the host to the same samples (AppWindowTests).
     #[test]
     fn what_the_window_asks_is_as_the_host_reads_it() {
         let samples = include_str!("../../tests/data/window.json");

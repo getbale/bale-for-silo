@@ -147,6 +147,46 @@ fn a_debug_start_offers_its_one_delivery_only() {
     assert_eq!(is_enabled(&requests[1], "original_http"), false);
 }
 
+#[test]
+fn a_debug_start_over_hls_changes_nothing_but_what_it_offers() {
+    let server = TestServer::start(|_| reply(201, decision(samples::plan("plan-1"))));
+    let player = Player::without_journal(&server, NEVER);
+    for delivery in ["auto", "hls", "hls-h264"] {
+        let mut question = start_question();
+        question["delivery"] = json!(delivery);
+        player.run(question).unwrap();
+    }
+    let requests = server.requests();
+    let [auto, hls, h264] = &requests[..] else {
+        panic!("{} starts", requests.len());
+    };
+
+    let mut expected = body(auto);
+    let deliveries = &mut expected["client_playback_context"]["deliveries"];
+    assert_eq!(deliveries["hls"]["enabled"], true);
+    for other in ["original_http", "progressive"] {
+        deliveries[other]["enabled"] = json!(false);
+        deliveries[other]["supported_on_device"] = json!(false);
+    }
+    assert_eq!(body(hls), expected);
+
+    // Without a claim of HEVC anywhere, so that the server makes H.264 of such a film.
+    assert!(expected.to_string().contains("hevc"));
+    let is_hevc = |claim: &Value| claim == "hevc" || claim["codec"] == "hevc";
+    let withdraw = |claims: &mut Value| {
+        let claims = claims.as_array_mut().unwrap();
+        claims.retain(|claim| !is_hevc(claim));
+    };
+    for claims in ["codecs_video", "codecs_video_hardware", "video_decode"] {
+        withdraw(&mut expected["client_capabilities"][claims]);
+    }
+    let deliveries = &mut expected["client_playback_context"]["deliveries"];
+    for delivery in deliveries.as_object_mut().unwrap().values_mut() {
+        withdraw(&mut delivery["video_codecs"]);
+    }
+    assert_eq!(body(h264), expected);
+}
+
 /// The server may have started a play although its answer got lost: only the player may ask again.
 #[test]
 fn a_start_is_sent_once() {

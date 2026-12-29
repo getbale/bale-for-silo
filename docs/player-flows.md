@@ -2,8 +2,7 @@
 
 Who may do what when in the player: starting, mounting, recovering, seeking, changing tracks and quality, the watchdogs, reconnecting,
 renewing a lost session, the end of a film, leaving. This page says what each flow does, as events and orders. The state is
-`native/bale-app/src/player_flow/`, its owner `native/bale-native/src/player/` (docs/rust-port.md, "The player's flows"). The page was written from the
-C# player before the flows moved there on 2026-12-28, and the state is tested against it.
+`native/bale-app/src/player_flow/`, its owner `native/bale-native/src/player/` (docs/rust-port.md, "The player's flows").
 `docs/playback/` has the rules behind them (when a failure costs a claim, how a skip behaves, what the log may say).
 
 ## Words
@@ -302,51 +301,3 @@ Each has a test whose name ends in `as_it_was`, so that correcting one is a smal
 - A seek, play or pause no longer holds the pipeline while the server takes the place (inventory 4.12a). The report is sent beside it, and of several that wait only the newest is sent.
 - The end of a film while the next episode is still being read (4.12b) is decided by the controls now (`player_face`).
 - The names in 4.12e are gone with Windows' MediaPlayer.
-
-## Where the .NET tests went
-
-They pinned the C# text, because the page ran on the console only. In Rust the same is a test that runs, and the .NET tests are gone or keep
-only what the C# page still does (`PlayerHostTests`, the debug commands, the claims' samples). What they asked of the rules is recorded in
-`native/bale-core/tests/fixtures/film-rule-questions.txt`. "Flow" is `native/bale-app/src/player_flow/tests/`, "owner" is `native/bale-native/src/player/`.
-
-| Test | Case | Goes to |
-|---|---|---|
-| PlaybackReplanSeek | TheReplacementStartsAtASeekItCanReach | bale-core `playback_seek` (rule) |
-| | the other seven behaviours, TheQualityAndTrackChangesKeepSeeksAroundTheirReplan | flow `seeking`, `tracks`, `quality` |
-| PlaybackHlsStartOver | all six | flow `seeking`; the request bodies are bale-core `player_session` already |
-| PlaybackProgressive | SkipsReanchorAndMountAtEachNewOriginReportingSourceTime, EverySeekReanchors…, PlayingAgainAfterAMinutePausedReopens | flow `seeking`, `reconnecting` |
-| | the claim and request cases | stay where the claims are |
-| PlaybackSeek | RapidPresses…, NativeAndSoftwareVideo…, GrowingHls…, PublishedSeekBounds…, SeekReanchorRetains…, RealInputAndDebugInput… | flow `seeking` |
-| PlaybackSkipToEnd | both | flow `ending` |
-| DebugPlaybackControl | the seven behaviours, EndpointIsDebugOnly… | flow `playback_control`; the endpoint stays with the debug server |
-| DebugPlaybackSeek | MapsSourceSeconds…, RejectsOutOfTimeline…, DebugSeekDelegates… | flow `seeking` |
-| PlayerStartBudgetWiring | EveryMountGetsABudgetAndTheTickSpendsIt, TheControllerIsAskedFirst…, TheLoweringWaits… | flow `start_budget` |
-| | EveryTransportOpenCanBeAbandoned…, AnOpenTheEngineRefuses… | flow `mounting`; the film's side is bale-core `film_order` |
-| | the debug switches | stay, or move with the switch |
-| PlayerSeekWatchdogWiring | OnlyALocalSeek…, TheCheckReadsOnly…, TheRemountKeeps… | flow `seek_watchdog` |
-| PlayerEmptyTailWiring | the one | flow `ending` |
-| PlaybackTransportStall | MediaEndedAfterAFailedRangeRead…, TheRecoveryRemountsOnce…, ThePositionStays…, OneSameRouteRemount… | flow `recovering` |
-| PlayerTakenPlans | all eight | flow `adoption` |
-| PlayerAwayWiring | AReturnToTheApp…, WhatWasPlayedIsNoted…, NoNextEpisode… | flow `leaving`, `ending` |
-| PlayerFaceWiring | ATickGoesToTheFaceFirst | flow `tick` |
-| | AnAttemptIsTold…, EveryPlanIsTold | flow `starting`, `adoption` |
-| | EverySeek…, ASkipToTheEnd… | flow `seeking`, `ending` |
-| | TheFilmsEnd…, TheNextEpisode…, BackAlwaysLeaves…, ThePicksOfTheShelf… | flow `ending`, `leaving`, `tracks` |
-| | ALayerThatDoesntOpen…, TheFaceIsDrawnOver…, AKeyOfTheElement… | the host's side of C#: stays pinned there |
-| PlayerClosedCaptionsWiring | EveryMountOpensItsCaptions…, ChannelsAreLookedFor…, PickingCc… | flow `mounting`, `tick`, `tracks` |
-| | TheDebugReadoutAndPickAreWired | owner |
-| PlayerSubtitlesWiring | all five | flow `mounting`, `tracks`, `seeking`, `leaving` |
-| PlayerTrackPreferenceWiring | APickWaits…, APlanThatOpensSaves… | flow `tracks` |
-| | WhatOnePlayerAfterAnotherSavedAddsUp | stays until the window has it |
-| PlaybackHeadStart | ThePlayerAsksBeforeItsFade…, AFilmLeftBeforeItsFirstPicture…, BackReachesAPlayerThatStillFadesIn | flow `starting`, `leaving` |
-| PlaybackStartWindow | AMountOpensAtItsStartAndNobodySeeksThereAgain | flow `mounting` |
-| PlaybackMemoryRelease, PlaybackGcLatency | the wiring case of each | flow `starting`, `leaving` (the order of the leases) |
-| HlsThroughFfmpeg | ThePlayerOpensTheReader… | flow `mounting`, `seeking` |
-| FfmpegUiThread | TheNextOpenAndTheIdleTrimWait… | flow `mounting`, `leaving` |
-| | UiThreadPlayerCode… | falls away: the owner can only reach the film through its worker |
-| HostedPageWiring | ThePlayersEndCountsAfterItsLastReport, TheNextEpisodeStaysInItsLibrary | flow `leaving`, `ending` |
-| PlaybackEntryWiring | WhatThePlayerPlayedIsTold | flow `leaving` |
-| DisplayHdrOutput | PlayerAppliesBeforeOpening…, ThePlayerAndDisplayMatching… | flow `mounting`, `recovering`; the claims stay |
-| Rav1gPlayer, Rav1gRelease | the remount and route cases | flow `recovering`; the claims stay |
-| SoftwareFallback, SdrBrightness, LogRedaction, SubtitleTextStyleWiring | the one that reads the player | flow or owner, with what it reads |
-| DebugAv1ClaimSwitch, DebugDisplayMatch, DebugFfmpegColorInfo, -Decoder, -InputTuning, -LogFilter, -Playback, -ToneMap, DebugHdrPlayback, DebugNavigation, DebugPacketSourceSwitch, DebugPlayUrl, DebugPlaybackDelivery, DebugSoftwareFallback, Dav1dGpuGrain, EngineOutput, NativeFrameDelivery | the case that reads the player | owner: each reads which switch an attempt takes, and when |

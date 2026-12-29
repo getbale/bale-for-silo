@@ -1,5 +1,5 @@
-//! Moments as the saved list holds them: the text that .NET writes for a `DateTimeOffset`, which earlier versions of Bale
-//! wrote and read.
+//! Moments as the saved list holds them: the text that .NET writes for a `DateTimeOffset`, in which
+//! earlier versions of Bale left their lists.
 
 use crate::calendar_view::{self, Civil};
 use crate::catalog::wire::Date;

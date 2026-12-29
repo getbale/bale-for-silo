@@ -1,5 +1,5 @@
 //! The languages of tracks and cards: the key by which two tags are the same language, and their English names, which are
-//! .NET's (`language_names_table.rs`), as they were when C# made the labels.
+//! .NET's (`language_names_table.rs`).
 
 use crate::dotnet::{char_to_upper_invariant, lower, non_empty, upper};
 use crate::language_names_table::{LANGUAGES, REGIONS, SCRIPTS};

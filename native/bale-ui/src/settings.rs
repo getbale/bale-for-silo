@@ -2,8 +2,8 @@
 //! the focused category's rows. Right enters the rows on the one last focused there (else the first), Left returns to
 //! the category, Up and Down stop at the ends; Up from the first category leaves (the host's Back bar).
 //!
-//! The list scrolls as Bale.Core's `SettingsFocusScroll` and `VerticalListFade` say: the focused row's top settles 30 %
-//! down the viewport, within the list's range, and its focus ring stays clear of the fades at the list's edges.
+//! The list scrolls so: the focused row's top settles 30 % down the viewport, within the list's range, and its focus
+//! ring stays clear of the fades at the list's edges.
 
 use crate::input::Action;
 
@@ -237,9 +237,9 @@ mod single_tests {
 /// `SettingsFocusScroll.PivotFraction`.
 pub const PIVOT: f32 = 0.3;
 
-/// The offset that keeps a focused row in view, from the current offset: Bale.Core's `SettingsFocusScroll.Target` (the
-/// pivot) through `VerticalListFade.FocusOffset` (the ring clear of the fades). `top`/`height`: the row in the list's
-/// content; `reach`: the focus ring's reach; `pitch`: a row's pitch (the fade's depth is ¾ of it).
+/// The offset that keeps a focused row in view, from the current offset: the row at the pivot, its ring clear of the
+/// fades. `top`/`height`: the row in the list's content; `reach`: the focus ring's reach; `pitch`: a row's pitch (the
+/// fade's depth is ¾ of it).
 pub fn scroll_to(
     (top, height): (f32, f32),
     reach: f32,
@@ -380,7 +380,7 @@ impl Choice {
 }
 
 /// The accent swatches (ui-pages.md B.2 item 8, Accent colour): a grid of `columns` × `rows`, numbered down each
-/// column (the custom panel's hue by shade, C#'s SettingsAccent.MoveCustom); the strip is one row. Left and Right
+/// column (the custom panel's hue by shade); the strip is one row. Left and Right
 /// move along a row, Up and Down along a column; nothing wraps, and vertical never shifts sideways.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Swatches {

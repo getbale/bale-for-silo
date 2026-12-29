@@ -1,5 +1,5 @@
 //! BaleLoadingMark drawn with the compositor: the outlined square and its three bands (crate::signin::loading_mark),
-//! animated off the UI thread. With animations off (UISettings) the bands stand full and still, as the XAML mark's do.
+//! animated off the UI thread. With animations off (UISettings) the bands stand full and still.
 
 use std::time::Duration;
 

@@ -1,5 +1,5 @@
-//! What the Requests pages of native/bale-app read and change (docs/ui/behavior-spec.md PM-Req and PM-ReqList), and what
-//! the server lets the viewer do (in C#: `RequestsFeed`). A request that starts a download is never sent twice by itself: `writes.rs`.
+//! What the Requests pages of native/bale-app read and change (docs/ui/behavior-spec.md PM-Req and PM-ReqList), and what the server
+//! lets the viewer do. A request that starts a download is never sent twice by itself: `writes.rs`.
 
 mod answers;
 mod card;
@@ -37,7 +37,8 @@ pub use writes::{
     is_uncertain, remove,
 };
 
-/// Whose call it is: C# counts the viewers, and the memory knows whose it is by that number.
+/// Whose call it is: the caller counts the viewers, and the memory knows whose it is by that
+/// number.
 #[derive(Deserialize)]
 pub struct ViewerArguments {
     pub viewer: u64,

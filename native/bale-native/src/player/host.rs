@@ -35,7 +35,7 @@ struct HostFacts {
     reserved: u32,
 }
 
-// C# declares them again (Native/PlayerHost.cs in Bale.Core).
+// The host declares them again.
 const _: () = assert!(size_of::<HostCalls>() == 24 && size_of::<HostFacts>() == 16);
 
 const ANIMATIONS: u32 = 1;

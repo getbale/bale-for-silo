@@ -29,9 +29,7 @@ last-focused card, TvMainShell focusRestorer").
 ## 2. Build and install
 
 ```sh
-export PATH=$HOME/.dotnet:$PATH
-dotnet test tests/Bale.Core.Tests            # Core must pass first
-scripts/push-main.sh                         # the pre-push hook runs the checks; no GitHub CI
+scripts/push-main.sh                         # the pre-push hook runs the checks and tests; no GitHub CI
 xbox-lock claim Bale "<what>" <minutes>      # shared console; release with xbox-lock release Bale "<state>"
 ./scripts/deploy-xbox.sh <package folder>    # installs a test build (newer version) and launches it
 ```
@@ -70,10 +68,8 @@ The console runs the user's real account against their real Silo server.
 
 ## 4. Drive the exact scenario
 
-Use `./scripts/bale-debug.sh targets` and `./scripts/bale-debug.sh goto "Unwatched#2"` to get into
-position for setup only. goto only focuses; press `enter` yourself. It exits non-zero when nothing
-matches or focus still lands elsewhere, so chain the following keys with `&&` (an unchecked Enter after
-a miss opens whatever had focus). Then drive the behavior under test with real `key`/`press` input, never `goto`.
+Get into position with `./scripts/bale-debug.sh home` and `open <content-id>`, and look at `targets`, which marks what has
+the focus. Then drive the behavior under test with real `key`/`press` input.
 
 Reproduce what the user did, or the interaction you changed, with real input:
 

@@ -1,5 +1,5 @@
-//! A title's files as `catalog/wire/files.rs` reads them from the server's answer, and the JSON shapes that the C# side
-//! sends: the plan as `playback_plan.rs` has it, and Bale's own records in snake_case. Only the fields that the logic
+//! A title's files as `catalog/wire/files.rs` reads them from the server's answer, and the JSON shapes that callers
+//! send: the plan as `playback_plan.rs` has it, and Bale's own records in snake_case. Only the fields that the logic
 //! here reads are declared; serde ignores the rest. Never log these: plans carry stream URLs and headers, and files the
 //! server's paths.
 
@@ -179,7 +179,7 @@ pub struct VideoTrack {
 }
 
 /// Bale's `DeviceCapabilities` record, the fields the ported logic reads. Bale's own records have
-/// no serde defaults: a field the C# side names differently is a loud error, not a silent false.
+/// no serde defaults: a field with another name is a loud error, not a silent false.
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct DeviceCapabilities {
     pub video_codecs: Vec<String>,
@@ -195,7 +195,7 @@ pub struct DeviceCapabilities {
     pub software_dynamic_range_mapping_supported: bool,
 }
 
-/// Bale's `VideoDecodeCapability`, complete (C# always writes every field).
+/// What a decoder takes, complete: every field is always written.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub struct DecodeClaim {
     pub codec: String,
@@ -224,7 +224,7 @@ impl From<&crate::player_session::contract::VideoDecoder> for DecodeClaim {
     }
 }
 
-/// The fields of a `VideoDecodeCapability` the capability filters read.
+/// What the capability filters read of a decoder.
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct VideoDecode {
     pub codec: String,
@@ -243,8 +243,7 @@ pub struct HdrCapabilities {
     pub dolby_vision_profiles: Vec<i32>,
 }
 
-/// Bale's `DisplayModeFacts`. Equality is the C# record's: doubles compare with `Equals`, so NaN
-/// equals NaN.
+/// One mode of the display. In a comparison NaN equals NaN.
 #[derive(Debug, Default, Clone, Copy, Deserialize)]
 pub struct DisplayMode {
     pub smpte2084: bool,

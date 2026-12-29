@@ -1,6 +1,5 @@
-//! One forward-only `server_remux_progressive` response (C# wrapper:
-//! src/Bale.Core/Playback/RustProgressiveStream.cs). It never sends a Range; only a 200 from the
-//! plan's origin is accepted (409 is a refused range). A pump thread reads 64 KiB chunks up to
+//! One forward-only `server_remux_progressive` response. It never sends a Range; only a 200 from
+//! the plan's origin is accepted (409 is a refused range). A pump thread reads 64 KiB chunks up to
 //! 16 MiB ahead of the demuxer to absorb network jitter.
 //!
 //! Reads never fail. FFmpeg's non-seekable input can't take an error, so a transport failure or
@@ -27,7 +26,7 @@ const FREE_CHUNKS: usize = 8;
 /// A body that received for less than this gives no transfer reading ([`ProgressiveStats::transfer_us`]).
 pub const MIN_TRANSFER_US: u64 = 1_000_000;
 
-/// Diagnostics (C# `MediaProgressiveStream`). Times are microseconds; flags are 0 or 1.
+/// Diagnostics. Times are microseconds; flags are 0 or 1.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ProgressiveStats {

@@ -1,5 +1,4 @@
-//! Port of `src/Bale.Core/Connection/ServerAddress.cs` and
-//! `src/Bale.Core/Connection/SavedServerRegistry.cs` (slice 13 of `docs/rust-port.md`).
+//! A server's address as the viewer types it, and the saved servers (docs/rust-port.md, slice 13).
 
 use std::collections::HashSet;
 
@@ -192,7 +191,7 @@ pub struct RemoveAccountlessResult {
     pub removed_count: i32,
 }
 
-/// Parses and normalizes a Silo server address like `ServerAddress.TryParse`.
+/// Parses and normalizes a Silo server address.
 ///
 /// Accepts `"silo.example.com"`, `"https://silo.example.com/"` or `"http://192.168.1.10:8080"`.
 /// A missing scheme means `https`. The result never ends in a slash.
@@ -224,7 +223,7 @@ pub fn to_base_url(url: &str) -> String {
     url.trim_end_matches('/').to_owned()
 }
 
-/// Matches `.NET new Uri(url).Authority` (host + optional `:port` when non-default).
+/// The host, and the port when it isn't the scheme's own.
 pub fn authority(url: &str) -> Option<String> {
     parse_http_url(url).map(|p| p.authority)
 }
@@ -260,7 +259,7 @@ pub fn account_display_name(username: Option<&str>) -> String {
     }
 }
 
-/// `SavedServerRegistry.IdFor`: unpadded base64url of UTF-8 bytes of `ToBaseUrl(server)`.
+/// A server's id: unpadded base64url of its base address in UTF-8.
 pub fn id_for(url: &str) -> String {
     let base = to_base_url(url);
     base64url_encode_no_pad(base.as_bytes())

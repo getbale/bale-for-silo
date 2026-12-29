@@ -557,7 +557,7 @@ fn auto_follows_the_tv_and_the_setting_at_once() {
     assert!(ui.is_idle() && !fake.has("told"));
 }
 
-// ---- The questions of the C# side
+// ---- The questions of a caller in C
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("../../../tests/data/console.json")).unwrap()

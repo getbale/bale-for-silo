@@ -6,9 +6,9 @@ use crate::formatting;
 use crate::models::{DeviceCapabilities, FileVersion, HdrCapabilities, PlaybackPlan};
 use crate::software_decode::{SOFTWARE_FALLBACK_VIDEO_CODECS, fallback_admits, normalize_codec};
 
-/// `PlaybackProtocol.ClientDolbyVision8BaseLayerReason`.
+/// The decision reason of a plan that plays Dolby Vision 8 by its base layer.
 pub const DOLBY_VISION8_BASE_LAYER_REASON: &str = "client_dv8_base_layer";
-/// `PlaybackProtocol.ClientManagedDynamicRangeReason`.
+/// The decision reason of a plan whose range the client maps itself.
 pub(crate) const MANAGED_DYNAMIC_RANGE_REASON: &str = "client_managed_dynamic_range";
 
 pub fn has_hdr_output(hdr: &HdrCapabilities) -> bool {

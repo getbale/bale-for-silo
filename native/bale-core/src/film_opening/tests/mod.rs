@@ -10,7 +10,7 @@ use super::{Opening, Question};
 use crate::formatting::test_files::files;
 use crate::models::FileVersion;
 
-/// The answer to a question written as C# writes it.
+/// The answer to a question given as JSON.
 fn open(question: Value, files: &[FileVersion]) -> Opening {
     let question: Question = serde_json::from_value(question).expect("a question");
     question.answer(files)

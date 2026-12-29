@@ -879,7 +879,6 @@ pub struct MenuRow {
 mod tests {
     use super::*;
 
-    /// The .NET tests hold the host to the same samples (AppPageTests).
     #[test]
     fn what_the_host_says_is_understood() {
         #[derive(Deserialize)]

@@ -92,7 +92,7 @@ const _: () = {
 };
 
 /// The source peak the most recently created stage applies (additive export `bale_tonemap_peak_read`,
-/// 2026-11-24, in every build). Layout is checked against C and C#.
+/// 2026-11-24, in every build). Layout is checked against C.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BaleToneMapPeakInfo {
@@ -129,7 +129,7 @@ const _: () = {
     assert!(offset_of!(BaleToneMapPeakInfo, flags) == 36);
 };
 
-/// Optional debug snapshot, additive to ABI 1. Layout is checked against C and C#.
+/// Optional debug snapshot, additive to ABI 1. Layout is checked against C.
 /// avg_ms/max_ms: total (upper bound), end resolution, 0, 0 since the event queries (2026-11-24;
 /// were total, input copy, luma, chroma); `disjoint` stays 0. Counters describe one completed window.
 #[repr(C)]

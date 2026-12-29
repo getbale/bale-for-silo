@@ -1,4 +1,4 @@
-//! What the program in Rust (native/bale-xbox) goes by where the app in C# had XAML: a key's way through the window, who has
+//! What Bale's program (native/bale-xbox) goes by, without a call of Windows: a key's way through the window, who has
 //! the focus, what isn't drawn, what a screen reader hears, what the system waits for, the player's place, and what a film does to the TV's mode. The
 //! program itself has the calls of Windows.
 

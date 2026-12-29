@@ -12,8 +12,7 @@ use crate::card::Face;
 use crate::icon::Glyph;
 use crate::layout::{Layout, Slots, color, timing};
 
-/// The card's look (Themes/Skyline.xaml SkylineExploreAllCardStyle): white over the page at rest and focused, its
-/// circle, and its label's opacity.
+/// The card's look: white over the page at rest and focused, its circle, and its label's opacity.
 mod look {
     pub const SURFACE: (f32, f32) = (0x14 as f32 / 255.0, 0x29 as f32 / 255.0);
     pub const CIRCLE: (f32, f32) = (0x24 as f32 / 255.0, 0x3D as f32 / 255.0);

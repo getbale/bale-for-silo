@@ -6,7 +6,7 @@
 //!
 //! `--ass` prints the ASS script the overlay would draw (the converters' default style) instead of
 //! the cues; `--box` prints it in Bale's default subtitle appearance (Large, white on a 75% black
-//! box: Bale.Core `SubtitleTextStyle.For(SubtitleAppearance.Default)`), whose backgrounds are box
+//! box: the default subtitle look), whose backgrounds are box
 //! events. Render either over a picture with `ffmpeg -vf ass=<script>` to look at it.
 
 #[path = "../tests/common/ffprobe.rs"]
@@ -19,7 +19,7 @@ use bale_gpu::subs::cc::cue::{Cue, CueRow};
 use bale_gpu::subs::cc::{Captions, ass};
 use bale_gpu::subs::convert::{ConvertOptions, TextStyle};
 
-/// Bale.Core `SubtitleTextStyle.For(SubtitleAppearance.Default)`: Large (60), white, a black box at
+/// The default subtitle look: Large (60), white, a black box at
 /// 75% padded by an eighth of the size, no outline.
 const DEFAULT_APPEARANCE: TextStyle = TextStyle {
     font_size: 60,

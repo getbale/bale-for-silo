@@ -1,5 +1,4 @@
-//! A library's Sort and Filter as the server's query (what C# hands over is `LibraryBrowsePreferences.Serialize`'s; the
-//! rules were `LibraryLoaderReference.QueryGroups`).
+//! A library's Sort and Filter as the server's query. They come as `catalog_browse.rs` keeps them.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::dotnet::{ordinal_cmp, parse_long};
 
-/// As `LibraryBrowsePreferences.Serialize` writes it.
+/// As it is stored for a library (app_storage/profile.rs).
 #[derive(Clone, Debug, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
@@ -15,7 +14,7 @@ pub struct Filter {
     pub sort: String,
     pub descending: bool,
     pub match_all: bool,
-    /// The chosen values by the name of their `LibraryFacet`. A facet without one is left out.
+    /// The chosen values by the name of their facet. A facet without one is left out.
     pub facets: BTreeMap<String, Vec<String>>,
 }
 

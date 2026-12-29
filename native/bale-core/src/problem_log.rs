@@ -1,4 +1,4 @@
-//! `PlaybackProblemLog`: a playback failure's log text from v2 Problem metadata, never free-text details
+//! A playback failure's log text from v2 Problem metadata, never free-text details
 //! (slice 27 of `docs/rust-port.md`).
 
 use serde::Deserialize;

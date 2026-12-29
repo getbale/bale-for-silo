@@ -13,12 +13,12 @@ pub const MIN_RECEIVING_MS: f64 = 1_000.0;
 pub const PLAN_WINDOW_MS: i64 = 1_000;
 /// A window longer than this stays out of the rate (Apple's `maxTickIntervalMs`).
 pub const PLAN_MAX_WINDOW_MS: i64 = 3_000;
-/// .NET `TimeSpan.TicksPerMicrosecond`.
+/// Ticks are 100 ns long.
 pub const TICKS_PER_MICROSECOND: i64 = 10;
 
-/// Fixed-layout state for `PlanThroughput` (owned by the C# wrapper).
+/// Fixed-layout state for `PlanThroughput`, which its owner keeps.
 ///
-/// Design, kept from the C# it was ported from:
+/// Design:
 ///
 /// One plan's media throughput, the `plan_summary` `throughput_kbps` and a lowering's
 /// `observed_throughput_kbps` (silo-server buffering-quality design, "Playback samples"). The server keeps the highest
@@ -56,9 +56,9 @@ pub struct PlanThroughputState {
     pub _pad: [u8; 7],
 }
 
-/// Fixed-layout state for `SegmentThroughput` (owned by the C# wrapper).
+/// Fixed-layout state for `SegmentThroughput`, which its owner keeps.
 ///
-/// Design, kept from the C# it was ported from:
+/// Design:
 ///
 /// On HLS, the rate the playing plan's segments arrived at while they were arriving: the buffering controller's evidence
 /// of a slow link there, and the figure a lowering sends as `observed_throughput_kbps` (silo-server buffering-quality
@@ -68,7 +68,7 @@ pub struct PlanThroughputState {
 ///
 /// `PlanThroughput`'s one-second windows read HLS wrong: a Silo transcode answers a segment only once its
 /// encoder has written all of it, so a slow encoder looks like a slow link to any clock that runs while the request
-/// waits. The Rust reader instead times each segment body inside its reads (`MediaProgressiveStream.BodyTransfer`):
+/// waits. The Rust reader instead times each segment body inside its reads:
 /// a body's first read, which waited for the server, the time between bodies and a pause on its full buffer never count,
 /// and a body that received for under a second counts nothing. This takes the plan's share of those running totals. It
 /// holds no clock and performs no I/O.

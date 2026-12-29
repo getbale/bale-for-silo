@@ -203,7 +203,7 @@ fn engine_frames(frames: EngineFrames) -> String {
     )
 }
 
-/// .NET's `0.###`.
+/// At most three decimals, without zeros at the end.
 fn without_zeros(text: String) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
@@ -252,7 +252,7 @@ fn film_reader(reads: &RangeStats) -> String {
 /// The log's line of what the film's reader fetched so far.
 pub fn reads_line(reads: &RangeStats) -> String {
     let ms = |us: u64| format_fixed(us as f64 / 1000.0, 0);
-    // No read yet: .NET's largest number.
+    // No read yet: the largest number.
     let smallest = reads.smallest_read.min(i64::MAX.cast_unsigned());
     format!(
         "player: range reads={} fetches={} hits={} prefetchhits={} bytes={} minread={smallest} waits={} waitms={} maxwaitms={} down={} ahead={} h3={} retries={} reconnects={}",

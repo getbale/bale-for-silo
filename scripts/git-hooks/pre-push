@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Bale pre-push check: the Linux checks (GitHub CI runs only on a manual production dispatch since 2026-12-04). Lints every Rust crate exactly as CI does
 # (cargo fmt --check, cargo clippy --all-targets -D warnings, which also lints test code; bale-gpu, bale-ui, bale-ui-test
-# and, through cargo-xwin, bale-core, bale-native and bale-xbox a second time for the Windows target when that target is installed), rebuilds the Rust library the tests load
-# (a stale libbale_native.so makes tests run old logic), then builds and runs the .NET tests with
-# warnings as errors (Directory.Build.props). The Xbox package is not built here:
-# native/bale-xbox/package/build.sh does that, and checks it. scripts/check-cswinrt.sh runs when C# inputs changed and catches CsWinRT
-# errors, scripts/check-fxc.sh when shaders changed (real fxc.exe under Wine). Skip once with `git push --no-verify`.
+# and, through cargo-xwin, bale-core, bale-native and bale-xbox a second time for the Windows target when that target is installed), then runs the
+# tests of the crates that changed. The Xbox package is not built here: native/bale-xbox/package/build.sh does that, and checks it.
+# scripts/check-fxc.sh runs when shaders changed (real fxc.exe under Wine). Skip once with `git push --no-verify`.
 # cargo deny (deny.toml) checks dependency advisories, licences and sources when cargo-deny is installed.
 # Enable with: scripts/install-git-hooks.sh
 set -euo pipefail
@@ -16,9 +14,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_INCREMENTAL=0
 
 # Pushing only deletions or tags: nothing to check.
-needed=0 cswinrt=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tests=0 ui_tokens=0
+needed=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tests=0 ui_tokens=0
 # The UI spec is the getbale/bale-spec submodule at docs/ui: a change to it is a new submodule commit, so any change
-# there reruns the token check and the .NET tests (they compare the code with the spec's tokens and text).
+# there reruns the token check and the tests of the crates that read it.
 token_paths=(docs/ui)
 if [[ ! -f docs/ui/ui-spec.md ]]; then
   echo "pre-push: the UI spec submodule (docs/ui) is missing; run: git submodule update --init" >&2
@@ -27,9 +25,9 @@ fi
 while read -r _local_ref local_sha _remote_ref remote_sha; do
   [[ "$local_sha" =~ ^0+$ ]] && continue
   needed=1
-  # CsWinRT/FXC pre-checks only when the pushed commits touch their inputs (or the remote ref is new).
+  # The FXC pre-check only when the pushed commits touch its inputs (or the remote ref is new).
   if [[ "$remote_sha" =~ ^0+$ ]] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    cswinrt=1 fxc=1 docs_only=0 core_tests=1 gpu_tests=1 ui_tests=1
+    fxc=1 docs_only=0 core_tests=1 gpu_tests=1 ui_tests=1
     # With no old tip, look for token changes in commits new to the remote.
     token_commit=$(git log -1 --format=%H "$local_sha" --not --remotes="${1:-*}" -- "${token_paths[@]}")
     [[ -n "$token_commit" ]] && ui_tokens=1
@@ -42,10 +40,9 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     echo "pre-push: whitespace errors above; push stopped (git push --no-verify to override)." >&2
     exit 1
   fi
-  # Same paths CI ignores (.github/workflows/ci.yml paths-ignore): Markdown, docs/ and .claude/.
+  # Markdown, docs/ and .claude/ need no checks.
   grep -qvE '(\.md$|^docs/|^\.claude/)' <<<"$changed" && docs_only=0
-  grep -qxE 'docs/ui' <<<"$changed" && docs_only=0
-  grep -qE '^(src/|Directory\.Build\.|NuGet\.Config|global\.json|scripts/check-cswinrt\.sh)' <<<"$changed" && cswinrt=1
+  grep -qxE 'docs/ui' <<<"$changed" && docs_only=0 core_tests=1 ui_tests=1
   # Rust unit tests (GitHub CI's former Linux jobs, owner 2026-12-04): per crate, when its inputs changed.
   grep -qE '^(native/bale-core/|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
   grep -qE '^(native/bale-gpu/|scripts/libass-native\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && gpu_tests=1
@@ -131,11 +128,10 @@ if grep -qx x86_64-pc-windows-msvc <<<"$(rustup target list --installed 2>/dev/n
   # The test app's debug server (port 8791) is a feature, off in the default build.
   (cd native/bale-ui-test && cargo clippy --all-targets --locked -q --target x86_64-pc-windows-msvc --features debug-server -- -D warnings)
 else
-  echo "pre-push: x86_64-pc-windows-msvc target not installed; Windows-target lint left to CI." >&2
+  echo "pre-push: x86_64-pc-windows-msvc target not installed; Windows-target lint skipped (rustup target add x86_64-pc-windows-msvc)." >&2
 fi
 
-# The Rust core's debug JSON calls (media faults, HTTP probes) are absent from production but linted the same way, and
-# the .NET tests load the debug-probes library: they run debug-server code.
+# The Rust core's debug code (media faults, HTTP probes) is absent from production but linted the same way.
 (cd native/bale-core && cargo clippy --all-targets --locked -q --features debug-probes -- -D warnings)
 # Dependency advisories, licences (permissive only, no GPL/LGPL/AGPL dependencies) and sources, policy in deny.toml.
 # Licences, bans and sources run offline from Cargo.lock; advisories fetch the RustSec database. When that fetch fails
@@ -167,12 +163,7 @@ else
   echo "pre-push: cargo-deny not installed; dependency check skipped (cargo install --locked cargo-deny)." >&2
 fi
 
-echo "pre-push: building the Rust library..." >&2
-(cd native/bale-native && cargo build --release --locked -q --features debug-probes)
-
 # The checks GitHub CI's Linux jobs ran on every push until 2026-12-04 (owner: CI only for production builds).
-echo "pre-push: checking the bale_ui ABI number on both sides..." >&2
-python3 scripts/check-bale-ui-abi.py >&2
 if [[ $core_tests -eq 1 ]]; then
   echo "pre-push: testing native/bale-core (release, with and without debug-probes)..." >&2
   (cd native/bale-core && cargo test --release --locked -q && cargo test --release --locked -q --features debug-probes) >&2
@@ -190,41 +181,15 @@ if [[ $ui_tests -eq 1 ]]; then
   done
 fi
 
-echo "pre-push: running .NET tests..." >&2
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-if ! dotnet test tests/Bale.Core.Tests --nologo >"$log" 2>&1; then
-  grep -E "error|Failed |Failed!|warning" "$log" | grep -vE "https?://|token|api_key" | head -40 >&2
-  # Keep the whole log: a failure that does not repeat (timing under load) can still be read afterwards.
-  kept="$(git rev-parse --git-common-dir)/bale-test-failures/$(date +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD).log"
-  mkdir -p "$(dirname "$kept")" && cp "$log" "$kept" && echo "pre-push: full test log kept in $kept" >&2
-  echo "pre-push: tests or build failed; push stopped (git push --no-verify to override)." >&2
-  exit 1
-fi
-grep -E "Passed!" "$log" >&2 || true
-
-# CsWinRT analyzer errors (e.g. CsWinRT1028) in the C# app: nothing else compiles it. Exit 1 = errors (stop), 2 = setup problem
-# such as no network/gh (warn).
-if [[ $cswinrt -eq 1 ]]; then
-  echo "pre-push: CsWinRT pre-check (scripts/check-cswinrt.sh)..." >&2
-  set +e; scripts/check-cswinrt.sh >&2; rc=$?; set -e
-  if [[ $rc -eq 1 ]]; then
-    echo "pre-push: CsWinRT errors would fail CI's Xbox build; push stopped (git push --no-verify to override)." >&2
-    exit 1
-  elif [[ $rc -ne 0 ]]; then
-    echo "pre-push: CsWinRT pre-check could not run (exit $rc); left to CI." >&2
-  fi
-fi
-
 # FXC-only shader diagnostics (e.g. X3571 under /WX) fail the package's build; scripts/check-fxc.sh runs the same
 # fxc.exe under Wine, sooner. Exit 1 = fxc errors (stop), 2 = setup problem such as a failed download or wineboot (warn).
 if [[ $fxc -eq 1 ]]; then
   echo "pre-push: FXC shader pre-check (scripts/check-fxc.sh)..." >&2
   set +e; scripts/check-fxc.sh >&2; rc=$?; set -e
   if [[ $rc -eq 1 ]]; then
-    echo "pre-push: fxc errors would fail CI's Windows build; push stopped (git push --no-verify to override)." >&2
+    echo "pre-push: fxc errors would fail the package's build; push stopped (git push --no-verify to override)." >&2
     exit 1
   elif [[ $rc -ne 0 ]]; then
-    echo "pre-push: WARNING: FXC pre-check could not run (exit $rc); shaders left to CI." >&2
+    echo "pre-push: WARNING: FXC pre-check could not run (exit $rc); the package's build compiles the shaders." >&2
   fi
 fi

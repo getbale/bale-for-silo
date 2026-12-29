@@ -146,17 +146,17 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "subtitles.in_brief" => with_json(name, input, |a: PlanOfServer| {
             crate::player_subtitles::drawn::in_brief(&a.plan, &a.server)
         }),
-        // Test hook: BaleCoreNativeTests checks the formatter against double.ToString.
+        // A hook for tests, which none uses any more.
         "dotnet.format_fixed" => with_json(name, input, |a: FormatArgs| {
             crate::dotnet::format_fixed(a.value, a.decimals.min(6))
         }),
-        // Test hook: RustPortDetailLabelsDifferentialTests checks it against string.ToUpperInvariant.
+        // A hook for tests, which none uses any more.
         "dotnet.upper" => with_json(name, input, |v: String| crate::dotnet::upper(&v)),
         // Test hook. The bit pattern, because serde_json writes a non-finite double as null.
         "dotnet.parse_float" => with_json(name, input, |v: String| {
             crate::dotnet::parse_float(&v).map(f64::to_bits)
         }),
-        // Test hook: the HLS reader's child-URI rule against PlaybackMediaUrl.IsAllowedChild.
+        // Test hook: the HLS reader's child-URI rule.
         "hls.resolve_child" => with_json(name, input, |c: Child| {
             crate::hls::resolve_child(&c.base, &c.reference, &c.server)
         }),
@@ -166,7 +166,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         "display.pick_mode" => with_json(name, input, |a: display::PickModeArgs| {
             display::pick_mode(&a)
         }),
-        // Debug only (bale-debug.sh language-names): what a label and a badge say for each tag, to compare with .NET.
+        // Debug only: what a label and a badge say for each tag.
         #[cfg(feature = "debug-probes")]
         "language.names" => with_json(name, input, |tags: Vec<String>| {
             use crate::language;
@@ -179,7 +179,7 @@ fn dispatch(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
         _ if name.starts_with("app.") || name.starts_with("saved_list.") => {
             crate::app_session::call(name, input)
         }
-        // For the .NET tests: a play's bodies without a server.
+        // For tests: a play's bodies without a server.
         #[cfg(feature = "debug-probes")]
         "player_session.probe" => {
             use crate::player_session::body_probe::{Probe, probe};

@@ -3,14 +3,14 @@
 
 use crate::icon::Icon;
 
-/// What kind of text a field takes: the on-screen keyboard's layout (XAML's `InputScope`).
+/// What kind of text a field takes: the on-screen keyboard's layout.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scope {
     #[default]
     Text,
     Search,
     Url,
-    /// A person's name or a username (XAML `PersonalFullName`).
+    /// A person's name or a username.
     Name,
     Number,
     Password,

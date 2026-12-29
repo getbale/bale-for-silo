@@ -1,5 +1,4 @@
-//! The badges on cards: the profile's own choices, and what the server gives everyone (in C#:
-//! `SiloClient.ReadCardOverlaysAsync`).
+//! The badges on cards: the profile's own choices, and what the server gives everyone.
 
 use std::panic::resume_unwind;
 

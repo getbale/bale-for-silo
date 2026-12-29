@@ -1,4 +1,4 @@
-//! The rules of a season; how the answers read is compared with C# (TitleFeedTests.cs).
+//! The rules of a season.
 
 use serde_json::{Value, json};
 

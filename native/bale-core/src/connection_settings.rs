@@ -1,7 +1,6 @@
-//! Port of `src/Bale.Core/Settings/ConnectionSettings.cs` (slice 13 of `docs/rust-port.md`).
-//!
 //! Settings → Playback's Streaming and Connection groups (TvSettingsScreen.kt "Streaming",
 //! TvConnectionSettings.kt; the buffering-quality design's "Reporting and display").
+//! docs/rust-port.md, slice 13.
 
 use serde::{Deserialize, Serialize};
 
@@ -316,7 +315,7 @@ mod tests {
         );
     }
 
-    /// What the first version of Settings (ConnectionSettings.cs) got, and what it showed of it.
+    /// What the first version of Settings got, and what it showed of it.
     #[derive(Deserialize)]
     struct Recorded {
         mode_supported: bool,

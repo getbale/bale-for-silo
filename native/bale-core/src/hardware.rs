@@ -45,7 +45,7 @@ pub struct DecodeSize {
     pub height: i32,
 }
 
-/// `HardwareDecodeLimits`: the largest picture each decoder profile accepts, `None` when missing.
+/// The largest picture each decoder profile accepts, `None` when missing.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Limits {
     pub h264: Option<DecodeSize>,

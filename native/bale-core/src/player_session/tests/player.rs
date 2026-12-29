@@ -1,4 +1,4 @@
-//! A viewer's player on a server of the test's own, and C#'s side of it.
+//! A viewer's player on a server of the test's own, and what it hears.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -92,7 +92,7 @@ impl Player {
         Some((plan.plan_id.clone(), asked))
     }
 
-    /// The viewer's picks that play now, as C# reads them.
+    /// The viewer's picks that play now, as the player reads them.
     pub fn played_tracks(&self, attempt: u64, title: &Title) -> Value {
         let played = self.viewer.played_tracks(attempt, &title.played());
         serde_json::to_value(played).unwrap()

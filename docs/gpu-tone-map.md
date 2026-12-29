@@ -44,8 +44,8 @@ NV12 output from the tone map and the area downscale is computed in fp32 exactly
 final 8-bit quantisation changes: plain rounding `floor(x + 0.5)` becomes `floor(x + t)`, with a threshold
 `t` in (0, 1) of mean 0.5 that depends only on the output position. **Since 2026-11-26 `t` is rav1g's R2
 threshold** (next section), so Bale's stage writes the 8-bit codes rav1g's display pass writes for the same
-value. From 2026-11-19 it was a static 8x8 Bayer (ordered-dither) matrix, which debug
-`scripts/bale-debug.sh tonemap-debug bayerdither` still selects: `t = (bayer8(x, y) + 0.5) / 64` at the
+value. From 2026-11-19 it was a static 8x8 Bayer (ordered-dither) matrix, which bale_gpu's
+debug word `bayerdither` still selects ("Debug switches"): `t = (bayer8(x, y) + 0.5) / 64` at the
 output pixel, for luma and chroma (Cr on the mirrored index `63 - bayer8`, so Cb and Cr do not step together;
 chroma uses its own half-size plane position), 64 evenly spaced thresholds. With either threshold a flat
 area keeps its mean level, each code is under one code from the exact value, and a slow 10-bit ramp becomes
@@ -67,8 +67,8 @@ Owner (2026-11-26): Bale's stage writes the same 8-bit codes as rav1g's display 
 route and Bale's routes vary less. R2 came in as the debug word `r2dither` so that its cost could be
 measured on the console first; the stage's bench found none (Series X, Bale 0.1.795, three runs of 240 applies
 per arm: R2 − Bayer on NV12, against P010, which never dithers, about −0.03 ms on the 2:1 routes and about 0 at
-1:1), and the owner made R2 the default the same day. `r2dither` is retired; `scripts/bale-debug.sh tonemap-debug
-bayerdither` brings the Bayer threshold back from the next tone-map create (debug builds). Nothing else
+1:1), and the owner made R2 the default the same day. `r2dither` is retired; the debug word
+`bayerdither` brings the Bayer threshold back from the next tone-map create (debug builds). Nothing else
 differs between the two: the same value `v` (`16 + 219 Y'` for luma, `128 + 224 C` for chroma, from the one
 fp32 encode after the tone map or downscale), the same `floor(v + t)` and clamps, and P010 stays plainly
 rounded.
@@ -562,13 +562,14 @@ upscalers (Jinc, vendor Super Resolution); 1080p to 4K stays with the console's 
 
 ## Debug switches
 
-- `scripts/bale-debug.sh tonemap-size W H` overrides the display-sized target for the next open
-  (no args = automatic, from the HDMI mode).
-- `scripts/bale-debug.sh tonemap-churn [N] [control]` runs bale_gpu's tone map alone N times on a
-  fresh hardware device (create, five 4K applies, destroy; no MF or FFmpeg). It ran 40/40 on
-  2026-11-17 and isolated the crash from bale_gpu.
-- `scripts/bale-debug.sh tonemap-debug [noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither,pixelstage]`
-  skips the self-test, replaces the private ID3DDeviceContextState swap with explicit save/restore
+The commands `tonemap-size`, `tonemap-churn` and `tonemap-debug` went with the app in C# (2026-12-28). bale_gpu's debug
+build still has the churn test (`bale_tonemap_debug_churn`) and reads the words from the environment variable
+`BALE_TONEMAP_DEBUG` when it makes a stage, so a command that is needed again only has to reach them.
+
+- `tonemap-churn` ran bale_gpu's tone map alone N times on a fresh hardware device (create, five 4K applies, destroy; no MF
+  or FFmpeg). It ran 40/40 on 2026-11-17 and isolated the crash from bale_gpu.
+- The words of `tonemap-debug` (`noselftest,nostate,gammachroma,fixedpeak,bilinearchroma,bayerdither,pixelstage`), which the
+  rest of this document names: `noselftest` skips the self-test, `nostate` replaces the private ID3DDeviceContextState swap with explicit save/restore
   of what the draw touches, (`gammachroma`) runs the pre-2026-11-22
   math: encoded chroma filter, left input siting, per-pixel clip (quality/cost A/B; the self-test checks
   that math), (`fixedpeak`) tone-maps PQ from the config peak (1000 nits) instead of the stream's MaxCLL /

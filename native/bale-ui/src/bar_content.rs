@@ -132,7 +132,7 @@ const TAGLINE: &str = "a client for Silo";
 /// Back's name, drawn and read out.
 pub const BACK: &str = "Back";
 
-/// The line of a text in the body size, as XAML measured Inter's at the console's scale of 2.
+/// The line of a text in the body size: Inter's at the console's scale of 2.
 pub const LINE: f32 = 15.0;
 
 const INITIAL: u32 = 0xFFED_EDED;
@@ -159,7 +159,7 @@ pub fn place(l: &Layout) -> [f32; 4] {
     [l.content_left, l.safe_top(), width, l.bar_height]
 }
 
-/// After each of the wordmark's letters: XAML keeps it in thousandths of the size.
+/// After each of the wordmark's letters, kept in thousandths of the size.
 pub fn spacing(l: &Layout) -> f32 {
     let size = l.body.size;
     (1000.0 * (l.gap_s / 2.0) / size).round() / 1000.0 * size

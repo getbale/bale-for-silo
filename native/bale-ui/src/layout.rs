@@ -92,7 +92,7 @@ pub struct Layout {
     pub caption: TextSize,
     pub body: TextSize,
     pub heading: TextSize,
-    /// tokens `text.page_title`: the hero title without logo art (TitleBlock's LayoutV2 PageTitle).
+    /// tokens `text.page_title`: the hero title without logo art.
     pub page_title: TextSize,
     pub bar_height: f32,
     pub focus_line: f32,
@@ -344,8 +344,8 @@ pub fn last_scale() -> f32 {
     LAST_SCALE.with(std::cell::Cell::get)
 }
 
-/// Inter's optical size for a font size in epx: the size in points (XAML's choice, measured: "Choose a picture" and
-/// "Edit profile" in Bold at the page title size match XAML's ink widths at opsz = 0.75 x epx), within the axis' 14-32.
+/// Inter's optical size for a font size in epx: the size in points (0.75 x epx), as Windows itself chooses it, within
+/// the axis' 14-32.
 pub fn optical_size(size_epx: f32) -> f32 {
     (size_epx * 0.75).clamp(14.0, 32.0)
 }

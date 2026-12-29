@@ -11,7 +11,7 @@ use crate::catalog::title::Title;
 use crate::catalog::wire::{CatalogItemDetail, ItemExtra, ItemVideo};
 use crate::dotnet::{eq_ignore_case, is_blank, lower, non_empty, title_case};
 
-/// `TrailerCard`.
+/// A trailer's card.
 #[derive(Clone, Debug, Serialize)]
 pub struct Trailer {
     pub key: String,
@@ -182,9 +182,9 @@ fn title(title: Option<&str>, kind: Option<&str>) -> String {
     }
 }
 
-/// `PlayLabel.Clock`: "1:02:05" over an hour, "12:34" under.
+/// "1:02:05" over an hour, "12:34" under.
 fn clock(seconds: i64) -> String {
-    // Through a double, as C# does: it can't hold every number that long.
+    // Through a double, as the server's numbers are read: it can't hold every number that long.
     let seconds = seconds as f64 as i64;
     let (hours, minutes, seconds) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
     if hours > 0 {

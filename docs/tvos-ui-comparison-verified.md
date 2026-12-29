@@ -1,5 +1,8 @@
 # Verification of docs/tvos-ui-comparison.md (Bale vs Silo tvOS)
 
+> **Record.** This check is of 2026-12-01. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
+> until 2026-12-28; its code is deleted.
+
 Checked 2026-12-01, read-only. Sources: silo-apple `b4da090b` (paths below are relative to `iosApp/iosApp/`), Bale `src/Bale.Xbox` at HEAD `a21af50`/`1efb5ae`. The report was written at Bale `08fe604`. The 19 commits since then are memory and debug work, and no row below depends on them. Units: tvOS points ÷ 2 = Bale epx. The App Store screenshots `project-images/app-store/apple-tv/01–04.jpg` were used as ground truth for Home, movie Detail, series Detail and Who's Watching.
 
 ## Summary

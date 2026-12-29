@@ -828,8 +828,8 @@ fn shift() -> bool {
         .is_ok_and(|state| (state.0 & CoreVirtualKeyStates::Down.0) != 0)
 }
 
-/// Gives a virtual key (XAML's `OriginalKey`, pressed) to the active field. Letters are not among them: those come as
-/// text.
+/// Gives a pressed virtual key, the key itself and not what it stands for, to the active field. Letters are not among
+/// them: those come as text.
 pub fn key(key: i32, repeat: bool) -> Key {
     let Some((spec, keyboard, just_hidden, text)) = state(|s| {
         let just_hidden = s.hidden_at.is_some_and(|at| at.elapsed() < BACK_GUARD);

@@ -106,7 +106,6 @@ fn adapted(delta: u32, count: u32, is_first: bool) -> u32 {
 mod tests {
     use super::*;
 
-    /// tests/Bale.Core.Tests/NativeAddressTests.cs has the same for the requests that the player sends.
     #[test]
     fn a_host_with_other_letters_gets_its_ascii_form() {
         for (address, expected) in [

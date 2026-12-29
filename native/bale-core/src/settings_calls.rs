@@ -1,5 +1,4 @@
-//! What Settings reads and changes, as calls of `abi_api.rs` (in C#: `PlaybackSettingsFeed`, `SubtitleSettingsFeed`),
-//! what Customize Home does, and the badges on cards.
+//! What Settings reads and changes, as calls of `abi_api.rs`, what Customize Home does, and the badges on cards.
 
 mod card_overlays;
 mod fields;

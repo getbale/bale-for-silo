@@ -1,5 +1,5 @@
-//! Why something the flows asked for didn't happen: what the log, the server and the viewer are told of it. The log and the
-//! server go on hearing .NET's names and numbers, which their readers know.
+//! Why something the flows asked for didn't happen: what the log, the server and the viewer are told of it. The names and
+//! numbers are those of .NET, in which the app began: the readers of the log and the server know them.
 
 use bale_core::api::{ApiError, Refusal};
 use bale_core::film_order::Failure as FilmFailure;
@@ -33,7 +33,7 @@ pub enum SessionOver {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trouble {
-    /// What .NET calls it.
+    /// Its name for the log and the server.
     pub name: &'static str,
     pub hresult: i32,
     /// What the log may say of a server's refusal: known codes only.
@@ -78,7 +78,7 @@ impl Trouble {
         }
     }
 
-    /// What .NET makes of a number that Windows gives. A number that says nothing failed is Bale's own mistake.
+    /// What a number that Windows gives is called. A number that says nothing failed is Bale's own mistake.
     pub fn of_hresult(number: i32) -> Self {
         let name = match number.cast_unsigned() {
             0..0x8000_0000 => return Self::new("InvalidOperationException", INVALID_OPERATION),
@@ -202,7 +202,7 @@ impl From<SessionError> for Trouble {
         let trouble = match error {
             SessionError::Api(error) => error.into(),
             SessionError::Journal(error) => {
-                // .NET names the system's error so.
+                // The name of the system's error.
                 let system = error.raw_os_error().map(|code| hresult(0x8007_0000) | code);
                 Self {
                     is_network: true,

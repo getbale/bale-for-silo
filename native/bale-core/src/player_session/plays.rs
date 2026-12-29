@@ -86,7 +86,7 @@ pub enum Note {
     Forget {
         attempt: u64,
     },
-    /// For the .NET tests: a play that no server was asked for. Answers its number.
+    /// For tests: a play that no server was asked for. Answers its number.
     #[cfg(feature = "debug-probes")]
     Assume(Box<Assumed>),
 }

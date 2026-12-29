@@ -396,7 +396,7 @@ mod tests {
             Relevance::only(SCOPE_SERIES)
         );
         assert_eq!(for_library(None, Some("music")), Relevance::ALL_VIDEO);
-        // .NET leaves U+0130 as is, so it never lowercases into "movie".
+        // U+0130 has no lowercase of one character, so it never becomes the "i" of "movie".
         assert_eq!(for_library(Some("mov\u{130}e"), None), Relevance::ALL_VIDEO);
     }
 
