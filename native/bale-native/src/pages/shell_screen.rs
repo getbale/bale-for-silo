@@ -7,6 +7,7 @@ use ui::win::UiThread;
 use ui::win::shell::{self, ShellView};
 use windows_core::Result;
 
+use super::overlays;
 use super::screens::{Says, Screen, View};
 use crate::drawn_page::{Host, Kind};
 
@@ -35,14 +36,16 @@ impl View for ShellView {
     const KIND: Kind = Kind::Shell;
 
     fn install(host: &Host, _title: String, says: Says<Drawn>) -> Result<()> {
-        shell::install(Self::new(
+        let mut view = Self::new(
             &host.compositor,
             &host.root,
             host.size,
             host.assets.join("Fonts"),
             UiThread::current()?,
             says,
-        )?);
+        )?;
+        view.set_toast(overlays::has_toast())?;
+        shell::install(view);
         Ok(())
     }
 

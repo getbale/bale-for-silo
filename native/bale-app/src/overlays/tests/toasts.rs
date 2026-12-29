@@ -79,7 +79,7 @@ fn a_toast_shows_beside_the_bar_is_read_out_once_and_goes_by_itself() {
     };
     assert_eq!(steps, [announces("Request sent. Soon".into()), wait]);
     assert_eq!(layer.toast(), Some((&sent, "bar")));
-    assert!(layer.is_showing(toast));
+    assert!(layer.is_showing(toast) && layer.has_toast());
 
     let over = Event::TimeUp {
         timer: Timer::Toast,
@@ -88,6 +88,7 @@ fn a_toast_shows_beside_the_bar_is_read_out_once_and_goes_by_itself() {
     let gone = [announces(String::new()), Step::ClearToast];
     assert_eq!(layer.step(over), gone);
     assert!(!layer.is_showing(toast) && layer.toast().is_none());
+    assert!(!layer.has_toast());
 }
 
 #[test]

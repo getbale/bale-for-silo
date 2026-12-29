@@ -20,6 +20,7 @@ use ui::win::UiThread;
 use ui::win::detail;
 use ui::win::dialog::Event as DialogEvent;
 use ui::win::panel::Event as PanelEvent;
+use ui::win::shell;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::E_UNEXPECTED;
 
@@ -250,6 +251,7 @@ fn carry_out(step: Step) {
         } => {
             let drawn = with(|layer| layer.draw_toast(&content, scale));
             let is_drawn = is_done("toast", drawn);
+            tell_shell(is_drawn);
             self::step(Event::ToastDrawn { toast, is_drawn });
         }
         Step::ClearToast => {
@@ -258,6 +260,7 @@ fn carry_out(step: Step) {
                 None => Ok(()),
             });
             is_done("toast", cleared);
+            tell_shell(false);
         }
         Step::DrawStatus { text, window } => {
             let drawn = with(|layer| layer.draw_status(&text, window));
@@ -348,6 +351,18 @@ fn on_view(work: impl FnOnce(View)) {
     if let Some(view) = view.flatten() {
         work(view);
     }
+}
+
+/// A toast has the offline pill's place in the bar.
+fn tell_shell(has_toast: bool) {
+    if shell::installed() {
+        shell::with("offline pill", |view| view.set_toast(has_toast));
+    }
+}
+
+/// A shell that opens asks it itself.
+pub fn has_toast() -> bool {
+    with(|layer| layer.state.has_toast()).unwrap_or_default()
 }
 
 fn is_done(what: &str, done: Option<windows_core::Result<()>>) -> bool {

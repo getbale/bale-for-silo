@@ -385,6 +385,12 @@ impl Part {
                         children.InsertAtTop(&ring)?;
                     }
                 }
+                Piece::Icon { icon, rect, color } => {
+                    let shape = gfx.icon(*icon, px(rect[2]), *color)?;
+                    shape.place(px(rect[0]), px(rect[1]))?;
+                    children.InsertAtTop(&shape.visual)?;
+                    self.drawn.push(shape);
+                }
                 Piece::Text {
                     rect,
                     text,

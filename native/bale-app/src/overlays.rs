@@ -263,6 +263,11 @@ impl Overlays {
         self.issued
     }
 
+    /// One shows: the offline pill in the bar is away meanwhile (ui-components.md B.3 item 8).
+    pub fn has_toast(&self) -> bool {
+        !self.toasts.is_empty()
+    }
+
     /// Whether this toast is still the one that shows.
     pub fn is_showing(&self, toast: u64) -> bool {
         self.toasts.is_showing(toast)

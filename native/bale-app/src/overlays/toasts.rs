@@ -50,6 +50,10 @@ fn lifetime() -> Duration {
 }
 
 impl Toasts {
+    pub fn is_empty(&self) -> bool {
+        self.shown.is_none()
+    }
+
     pub fn is_showing(&self, number: u64) -> bool {
         self.shown
             .as_ref()

@@ -16,6 +16,7 @@ pub enum Icon {
     CalendarX,
     Check,
     Clock,
+    CloudOff,
     Download,
     ChevronsUpDown,
     Ellipsis,
@@ -93,6 +94,7 @@ impl Icon {
             Self::Bell => lucide!("bell"),
             Self::BellOff => lucide!("bell-off"),
             Self::Clock => lucide!("clock"),
+            Self::CloudOff => lucide!("cloud-off"),
             Self::Download => lucide!("download"),
             Self::X => lucide!("x"),
         }
@@ -478,6 +480,7 @@ mod tests {
             (Icon::Bell, 2, 7),
             (Icon::BellOff, 4, 8),
             (Icon::Clock, 2, 4),
+            (Icon::CloudOff, 3, 7),
             (Icon::Download, 3, 8),
             (Icon::X, 2, 2),
         ] {

@@ -74,6 +74,8 @@ fn words(piece: &Piece) -> Value {
             json!({ "kind": "text", "rect": rect, "text": text, "weight": weight, "size": size, "line": line,
             "color": color, "lines": lines, "centered": centered, "right": right, "spacing": spacing })
         }
+        // Only the shell draws one.
+        Piece::Icon { icon, .. } => panic!("the player draws {icon:?}"),
         Piece::Clip(rect) => json!({ "kind": "clip", "rect": rect }),
         Piece::Fill(fill) => json!({ "kind": "fill", "rect": fill.rect, "radius": fill.radius,
             "color": fill.color, "grow": fill.grow, "from": fill.from, "to": fill.to, "ms": fill.ms }),

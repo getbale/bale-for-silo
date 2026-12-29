@@ -1,15 +1,17 @@
-//! The shell over the page on screen (`crate::shell_content`), from the bottom up: the bar, the offline pill, the Library and
-//! For You menus, the profile menu. Each but the pill is drawn by a slot of its own (`topbar`, `pieces`, `profilemenu`), so that
-//! one that fails takes nothing else with it. A menu's slot is there while the menu is, and its surfaces go with it.
+//! The shell over the page on screen (`crate::shell_content`), from the bottom up: the bar, the offline pill in its row, the
+//! Library and For You menus, the profile menu. Each but the pill is drawn by a slot of its own (`topbar`, `pieces`,
+//! `profilemenu`), so that one that fails takes nothing else with it. A menu's slot is there while the menu is, and its
+//! surfaces go with it.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows_core::Result;
+use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
+use windows_core::{Interface, Result};
 
 use super::gfx::point;
-use super::overlay::{Piece, Surface};
+use super::motion::Motion;
+use super::overlay::Surface;
 #[cfg(feature = "debug-probes")]
 use super::shell_stats;
 use super::text::{Font, Text};
@@ -17,6 +19,7 @@ use super::{UiThread, pieces, profilemenu, topbar};
 use crate::layout::{Layout, XBOX, color, scale_for};
 use crate::offline_pill as pill;
 use crate::shell_content::{self, Bar, Event, Menu, Profile};
+use crate::toast::FADE_MS;
 use crate::{bar_content, log};
 
 super::slot::page_slot!(ShellView);
@@ -48,6 +51,10 @@ pub struct ShellView {
     /// The viewer's accent, or the system's text colour in high contrast.
     mark: u32,
     pill: Option<Surface>,
+    moves: Motion,
+    is_offline: bool,
+    /// A toast has the pill's place.
+    has_toast: bool,
 }
 
 impl ShellView {
@@ -84,7 +91,11 @@ impl ShellView {
             picture: String::new(),
             mark: color::ACCENT_FALLBACK,
             pill: None,
+            moves: Motion::new(compositor)?,
+            is_offline: false,
+            has_toast: false,
         };
+        view.places.pill.SetOpacity(0.0)?;
         view.put_in_place()?;
         Ok(view)
     }
@@ -138,6 +149,9 @@ impl ShellView {
         }
         if !topbar::installed() {
             self.lose_bar();
+        }
+        if let Err(error) = self.draw_pill() {
+            log::write(&format!("no offline pill: {error}"));
         }
     }
 
@@ -284,52 +298,51 @@ impl ShellView {
     // ---- The offline pill
 
     pub fn set_offline(&mut self, is_offline: bool) -> Result<()> {
-        if !is_offline {
-            self.pill = None;
-            return self.places.pill.Children()?.RemoveAll();
-        }
-        if self.pill.is_none() {
-            let surface = Surface::new(&self.compositor, &self.places.pill, &self.fonts)?;
-            self.pill = Some(surface);
-        }
-        self.draw_pill()
+        self.is_offline = is_offline;
+        self.show_pill()
     }
 
+    /// A toast shows, or went. It has the pill's place, and the pill is away meanwhile.
+    pub fn set_toast(&mut self, has_toast: bool) -> Result<()> {
+        self.has_toast = has_toast;
+        self.show_pill()
+    }
+
+    fn show_pill(&mut self) -> Result<()> {
+        let is_shown = self.is_offline && !self.has_toast;
+        if is_shown {
+            if self.pill.is_none() {
+                let surface = Surface::new(&self.compositor, &self.places.pill, &self.fonts)?;
+                self.pill = Some(surface);
+            }
+            self.draw_pill()?;
+        }
+        let pill: Visual = self.places.pill.cast()?;
+        let opacity = if is_shown { 1.0 } else { 0.0 };
+        self.moves.fade(&pill, opacity, FADE_MS as u64)
+    }
+
+    /// Again after each change of the bar, whose tabs say how much room there is.
     fn draw_pill(&mut self) -> Result<()> {
+        if !self.is_offline {
+            return Ok(());
+        }
+        let limit = self.toast_room().map(|(_, limit)| limit);
         let Some(surface) = &mut self.pill else {
             return Ok(());
         };
         let advance = surface.advance(&Text {
             text: pill::TEXT,
             font: Font::Semibold,
-            size: pill::SIZE * self.scale,
-            line: (pill::LINE * self.scale).round(),
+            size: self.layout.body.size * self.scale,
+            line: (bar_content::LINE * self.scale).round(),
             color: pill::INK,
             max_width: 0.0,
             max_lines: 1,
             spacing: 0.0,
         })?;
-        let place = pill::place(self.window.0 / self.scale, advance.ceil() / self.scale);
-        let ground = Piece::Box {
-            rect: place.pill,
-            radius: pill::RADIUS,
-            fill: pill::FILL,
-            border: pill::BORDER,
-            border_width: pill::BORDER_WIDTH,
-        };
-        let words = Piece::Text {
-            rect: place.text,
-            text: pill::TEXT.to_owned(),
-            weight: 600,
-            size: pill::SIZE,
-            line: pill::LINE,
-            color: pill::INK,
-            lines: 1,
-            centered: false,
-            right: false,
-            spacing: 0.0,
-        };
-        surface.set(self.scale, vec![ground, words])
+        let words = advance.ceil() / self.scale;
+        surface.set(self.scale, pill::pieces(&self.layout, words, limit))
     }
 
     // ---- What every drawn page has
@@ -397,7 +410,7 @@ impl ShellView {
     pub fn recover(&mut self) {
         if self.pill.take().is_some() {
             _ = self.places.pill.Children().and_then(|all| all.RemoveAll());
-            _ = self.set_offline(true);
+            _ = self.show_pill();
         }
     }
 }

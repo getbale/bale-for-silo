@@ -34,6 +34,12 @@ pub enum Piece {
         border: u32,
         border_width: f32,
     },
+    /// A Lucide icon in a `rect` square.
+    Icon {
+        icon: crate::icon::Icon,
+        rect: [f32; 4],
+        color: u32,
+    },
     /// Text in its box: `weight` 400 to 700; `centered` lines are centred on the widest.
     Text {
         rect: [f32; 4],
