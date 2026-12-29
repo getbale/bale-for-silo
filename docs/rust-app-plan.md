@@ -305,12 +305,14 @@ an update over the C# app (0.2.9032.465 over 464) it kept both servers and all t
 | Reading | C# (0.2.9032.463) | Rust (0.2.9032.465) |
 |---|---|---|
 | App memory: Home, in the film, Home again | 172 → 600 → 187 MiB | 120 → 556 → 133 MiB |
+| From the launch to the first page, asked over the network | 0.74 s (0.2.9032.466) | 0.57 s (0.2.9032.468) |
 | A key on Home | 1.0 ms | 1.0 ms |
 | Four films | nothing missed, no stall | nothing missed, no stall |
 | The bar after a profile is chosen; Home's last picture | 0.16 to 0.54 s; 0.59 to 1.25 s (0.2.9032.462) | 0.15 to 0.49 s; 0.75 to 1.14 s |
 
-18 kinds of films log the same, line by line, but for the two lines that describe the window. Not heard yet: Narrator, which can only be
-turned on with a controller in hand.
+A walk through 82 views of the pages gave the same pictures from both, but for what had changed on the server meanwhile, the running
+titles and the text cursor. 18 kinds of films log the same, line by line, but for the two lines that describe the window. Not heard yet:
+Narrator, which can only be turned on with a controller in hand.
 
 In the C# app a page doesn't fade as one picture: for a moment its backdrop shows a hard left edge, as composition inside XAML's window
 fades each part on its own. In the Rust program it does (seen in pictures from the middle of a fade, 2026-12-28).
