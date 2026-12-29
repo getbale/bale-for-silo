@@ -37,7 +37,8 @@
         "-DUSE_VALIDATION_PARSER=ON",
         "-DSKIP_BUNDLES=ON",
         "-DMSIX_TESTS=OFF",
-        "-DMSIX_SAMPLES=OFF"
+        "-DMSIX_SAMPLES=OFF",
+        "-Dtranscoder=gnuiconv"
       ]
     },
     "osslsigncode": {

@@ -77,6 +77,10 @@ once() {
   status=$?
   set -e
   if ((status != 0)); then
+    # A parallel build goes on for hundreds of lines after the one that failed.
+    echo "setup-xbox-tools: the first errors in the log of $name:" >&2
+    grep -n -i -m 20 -E 'error|fatal' "$WORK/log" >&2 || true
+    echo "setup-xbox-tools: its last lines:" >&2
     tail -n 40 "$WORK/log" >&2
     fail "installing $name failed"
   fi

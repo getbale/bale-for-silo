@@ -2,3 +2,5 @@
 scripts/ffmpeg-native-patches/*.patch -text
 # Golden test lists compared byte for byte in Rust tests (include_str!): keep LF on Windows checkouts.
 native/bale-gpu/src/audio_out/variants_golden.txt text eol=lf
+# A Rust test reads its lists line by line (native/bale-gpu/tests/debug_exports.rs), on Windows too.
+native/bale-xbox/package/gpu_exports.py text eol=lf

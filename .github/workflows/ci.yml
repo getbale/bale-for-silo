@@ -102,9 +102,12 @@ jobs:
   core:
     name: Core (Linux)
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
+      # With docs/ui: tests compare the code with the spec's own tables.
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       # Both configurations are linted and tested: production, and debug-probes (the debug server's).
       - name: Check and test bale-core
         working-directory: native/bale-core
