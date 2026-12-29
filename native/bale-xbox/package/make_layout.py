@@ -23,13 +23,15 @@ NAMESPACES = {
 }
 MANIFEST = Path(__file__).with_name("AppxManifest.xml")
 DEBUG_CAPABILITY = "inputInjectionBrokered"
-# Pictures, fonts and a licence: Assets/ in the package.
+# Pictures and fonts: Assets/ in the package. A licence lies there too.
 ASSETS = pins.ROOT / "assets/app"
 # In the packages of FFmpeg and FFmpegInteropX. Beside the libraries lie .lib and .pdb files, which stay out.
 LIBRARIES = "runtimes/win-x64/native"
 # Without a resource index each picture has one size. 200 is a console's at 1080p.
 SCALE = ".scale-200"
 SIZED = re.compile(r"\.(scale|targetsize)-")
+# It goes to Licenses/ alone.
+WRAPPER_LICENSE = ASSETS / "FFmpegInteropX-LICENSE.txt"
 
 
 def write(path: Path, content: bytes) -> None:
@@ -77,7 +79,7 @@ def picture_in_layout(name: str) -> str | None:
 
 def copy_assets(layout: Path) -> None:
     for path in sorted(ASSETS.rglob("*")):
-        if path.is_file() and (name := picture_in_layout(path.name)):
+        if path.is_file() and path != WRAPPER_LICENSE and (name := picture_in_layout(path.name)):
             copy(path, layout / "Assets" / path.relative_to(ASSETS).with_name(name))
 
 
@@ -86,7 +88,7 @@ def copy_licenses(parts: pins.Parts, options: argparse.Namespace) -> None:
     licenses = options.layout / "Licenses"
     copy(pins.ROOT / "LICENSE", licenses / "Bale-LICENSE.txt")
     copy(pins.ROOT / "THIRD_PARTY_NOTICES.md", licenses / "THIRD_PARTY_NOTICES.md")
-    copy(ASSETS / "FFmpegInteropX-LICENSE.txt", licenses / "FFmpegInteropX.txt")
+    copy(WRAPPER_LICENSE, licenses / "FFmpegInteropX.txt")
     ffmpeg = parts.ffmpeg.path(options.cache)
     unpack_all(ffmpeg, "licenses", ".txt", licenses / "FFmpeg")
     unpack(ffmpeg, "SOURCES.txt", licenses / "FFmpeg/SOURCES.txt")

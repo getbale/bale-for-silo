@@ -324,6 +324,16 @@ class Manifest(unittest.TestCase):
         ):
             self.assertEqual(make_layout.picture_in_layout(name), expected)
 
+    def test_the_wrappers_licence_is_no_asset(self) -> None:
+        self.assertTrue(make_layout.WRAPPER_LICENSE.is_file())
+        with tempfile.TemporaryDirectory() as folder:
+            make_layout.copy_assets(Path(folder))
+            names = {path.name for path in Path(folder).rglob("*") if path.is_file()}
+        self.assertNotIn(make_layout.WRAPPER_LICENSE.name, names)
+        # The fonts keep theirs beside them.
+        self.assertIn("StartupWordmark.png", names)
+        self.assertTrue([name for name in names if name.endswith(".txt")])
+
     def test_every_picture_that_the_manifest_names_is_there(self) -> None:
         there = {make_layout.picture_in_layout(path.name) for path in make_layout.ASSETS.glob("*.png")}
         named = {each.removesuffix('"').rpartition("\\")[2] for each in TEMPLATE.split() if "Assets\\" in each}
