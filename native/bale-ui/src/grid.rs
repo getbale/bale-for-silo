@@ -63,6 +63,20 @@ impl GridLines {
     }
 }
 
+/// Search's line: one L under the top bar (ui-tokens `pages.search.header_top`).
+pub fn search_line_top(layout: &Layout) -> f32 {
+    layout.bar_top + layout.bar_height + layout.gap_l
+}
+
+/// Between which lines Search's message is centred when titles to request rest below it without a result: the header's
+/// bottom and their heading.
+pub fn message_band(layout: &Layout) -> (f32, f32) {
+    (
+        search_line_top(layout) + layout.button_height,
+        layout.first_row_line,
+    )
+}
+
 /// What an input did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {
@@ -1665,6 +1679,16 @@ mod tests {
         assert_eq!(at_rest(&grid), (314.5, 350.5));
         grid.focus_request(0, 0);
         assert_eq!(at_rest(&grid), (314.5, 350.5));
+    }
+
+    #[test]
+    fn the_message_over_the_titles_to_request_is_where_the_render_has_it() {
+        // ui-layout-search.py page(): `middle`, `top`.
+        let layout = Layout::new(XBOX);
+        let (top, bottom) = message_band(&layout);
+        assert_eq!((top, bottom), (119.0, 314.5));
+        let block = layout.heading.line + layout.gap_s + layout.caption.line;
+        assert_eq!((top + bottom - block) / 2.0, 194.75);
     }
 
     #[test]

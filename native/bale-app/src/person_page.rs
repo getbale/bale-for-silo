@@ -353,7 +353,9 @@ impl PersonPage {
             Event::Action
             | Event::Letter { .. }
             | Event::Person { .. }
-            | Event::PersonFocus { .. } => {}
+            | Event::PersonFocus { .. }
+            | Event::Request { .. }
+            | Event::RequestFocus { .. } => {}
         }
     }
 

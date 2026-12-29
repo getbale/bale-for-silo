@@ -35,6 +35,7 @@ pub mod pieces;
 pub mod player;
 pub mod profilemenu;
 pub mod profiles;
+mod request_rail;
 mod round;
 mod rows;
 #[cfg(feature = "debug-probes")]

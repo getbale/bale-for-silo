@@ -22,6 +22,8 @@ mod status {
     pub const LEFT: u32 = 0xA600_0000;
     pub const LEFT_EDGE: u32 = 0x33FF_FFFF;
     pub const PLAY: u32 = 0x8C00_0000;
+    /// Black 72 % (ui-pages.md B.2 item 5).
+    pub const REQUESTED: u32 = 0xB800_0000;
     /// A band's separator and scrim.
     pub const SEPARATOR: u32 = 0x40FF_FFFF;
     pub const SCRIM: u32 = 0xBF00_0000;
@@ -39,7 +41,7 @@ pub struct CardView {
     /// Where the progress bar's track and the badges (box, then label) are on the art, in pixels: for Trueline.
     progress_at: Option<[f32; 4]>,
     badges_at: Vec<BadgeAt>,
-    /// The watch-status corner's box and its mark, and whether the mark is text (a count) or the check.
+    /// The watch-status corner's, or a requested title's, box and its mark, and whether the mark is text (a count) or the check.
     status_at: Option<(BadgeAt, bool)>,
     /// The play sign's circle and its triangle.
     play_at: Option<BadgeAt>,
@@ -102,7 +104,7 @@ impl CardView {
         if let Some(mark) = face.mark {
             let at = draw_mark(gfx, &art, layout, scale, slots, mark, &mut marks)?;
             match mark {
-                Mark::Watched => status_at = Some((at, false)),
+                Mark::Watched | Mark::Requested => status_at = Some((at, false)),
                 Mark::Play => play_at = Some(at),
             }
         } else if slots.height >= slots.width {
@@ -459,7 +461,7 @@ fn draw_status(
     Ok(Some((at, is_text)))
 }
 
-/// The title page's mark on a wide card (ui-components.md "Watched mark", "Play sign").
+/// A card's [`Mark`] (ui-components.md "Watched mark", "Play sign"; ui-pages.md B.2 item 5).
 fn draw_mark(
     gfx: &Graphics,
     art: &ContainerVisual,
@@ -477,6 +479,11 @@ fn draw_mark(
             status::WATCHED,
             Some((status::WATCHED_EDGE, px(1.0))),
             gfx.icon(Icon::Check, icon, color::PRIMARY)?,
+        ),
+        Mark::Requested => (
+            status::REQUESTED,
+            None,
+            gfx.icon(Icon::Clock, icon, color::PRIMARY)?,
         ),
         Mark::Play => (
             status::PLAY,

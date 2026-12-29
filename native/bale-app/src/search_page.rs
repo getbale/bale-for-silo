@@ -576,6 +576,8 @@ impl SearchPage {
             | Event::Action
             | Event::Letter { .. }
             | Event::Above
+            | Event::Request { .. }
+            | Event::RequestFocus { .. }
             | Event::AboveFocus { .. } => {}
         }
     }
