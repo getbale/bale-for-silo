@@ -201,6 +201,10 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
      codecs, a film that they refuse, and one without the sound or the subtitle that the viewer chose. A film that breaks in
      the middle on its data goes on there with FFmpeg, once. `bale-debug.sh packet-source off` leaves every film to FFmpeg, to
      compare; the log says `film packets open` or `film packets refused status=…`.
+     On the Xbox (0.2.9032.471, 2026-12-28, medians, HuitzilAV against FFmpeg): starting a film in its middle takes 0.95 s against
+     1.38 (MKV 1080p), 0.95 against 1.18 (MKV 4K) and 0.80 against 1.14 (an episode in MP4); a two-hour MP4 took 1.45 against
+     1.42 in three rounds, 1.22 against 1.59 in twelve earlier ones. Starts from the beginning and skips are within 45 ms of
+     each other or quicker.
    - Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again.
    - Bale's older reader, described in the rest of this slice, stays for one version behind the debug builds' `ffmpeg-tune
      prefetch=N`.
