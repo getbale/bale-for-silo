@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::visit::*;
 use crate::player_face::PlayerFace;
 use crate::player_face::calls::{Answer, Call, NextEpisode};
-use crate::player_face::facts::Facts;
+use crate::player_face::facts::{Facts, Media};
 
 pub fn next_episode(season: i64, more: Value) -> Episode {
     let mut item = json!({ "content_id": "e-next", "title": "What follows", "season_number": season,
@@ -536,6 +536,216 @@ fn the_next_one_takes_along_what_the_page_behind_goes_on_with() {
     visit.answer(Ok(Answer::Auto(AutoSettings::default())));
     let played = visit.next_play.take().unwrap().played.unwrap();
     assert_eq!(played.episode_id, "e-next");
+}
+
+/// The question for the next episode that waits the longest gets this answer.
+fn tell_next(visit: &mut Visit, next: Result<Option<Episode>, ApiError>) {
+    let is_question = |call: &Call| matches!(call, Call::NextEpisode(_));
+    let place = visit.calls.iter().position(is_question);
+    let call = visit.calls.remove(place.expect("it is asked for"));
+    visit.with(|face, now| face.answered(call, next.map(Answer::NextEpisode), now));
+}
+
+fn questions(visit: &Visit) -> usize {
+    let is_question = |call: &&Call| matches!(call, Call::NextEpisode(_));
+    visit.calls.iter().filter(is_question).count()
+}
+
+const WAITS: &str = "log up next not known at the end; waiting";
+
+/// The question for the next one is under way as the episode ends.
+fn ended_too_soon(values: &[(&str, Value)]) -> Visit {
+    let mut visit = Visit::plays_with(opened(&episode()), values);
+    visit.at(1000.0);
+    assert_eq!(questions(&visit), 1);
+    visit.take();
+    visit.with(PlayerFace::film_ends);
+    visit
+}
+
+#[test]
+fn an_episode_that_ends_before_the_next_one_is_known_waits_for_it() {
+    for (plays, count) in [(true, Some("Starts in 10")), (false, None)] {
+        let mut visit = ended_too_soon(&[("auto_play_next", json!(plays))]);
+        assert_eq!(visit.take_deeds(), [WAITS]);
+        visit.wait(100);
+        visit.wait(500);
+        assert!(visit.face.start.waits && visit.screen.texts().is_empty());
+        visit.wait(2_000);
+        assert!(visit.take_deeds().is_empty());
+        // From here on it is an end like any other.
+        tell_next(&mut visit, Ok(Some(next_episode(1, json!({})))));
+        assert_eq!(visit.take_deeds(), ["log up next shown"]);
+        assert_eq!(countdown(&visit), count);
+        visit.wait(100);
+        assert!(!visit.face.start.waits);
+        visit.wait(9_900);
+        let deeds = visit.take_deeds();
+        assert_eq!(deeds.contains(&"begin start".to_owned()), plays);
+        assert!(!deeds.contains(&"leave".to_owned()));
+    }
+}
+
+#[test]
+fn it_closes_when_there_is_none_or_nothing_comes_for_five_seconds() {
+    let mut visit = ended_too_soon(&[]);
+    visit.take();
+    tell_next(&mut visit, Ok(None));
+    assert_eq!(visit.take_deeds(), ["leave"]);
+
+    let mut visit = ended_too_soon(&[]);
+    visit.wait(3_000);
+    // Told once more, the time doesn't begin anew.
+    visit.with(PlayerFace::film_ends);
+    visit.wait(1_999);
+    assert_eq!(visit.take_deeds(), [WAITS]);
+    visit.wait(1);
+    assert_eq!(visit.take_deeds(), ["leave"]);
+    tell_next(&mut visit, Ok(Some(next_episode(1, json!({})))));
+    visit.wait(5_000);
+    assert!(visit.take_deeds().is_empty());
+}
+
+#[test]
+fn a_question_that_failed_is_asked_once_more_at_the_end() {
+    let next = || Ok(Some(next_episode(1, json!({}))));
+    let failed = || {
+        let mut visit = Visit::plays(&episode());
+        visit.at(100.0);
+        tell_next(&mut visit, Err(ApiError::Unreadable));
+        // Nothing asks while it plays.
+        visit.at(1000.0);
+        assert_eq!(questions(&visit), 0);
+        visit.take();
+        visit.with(PlayerFace::film_ends);
+        assert_eq!(questions(&visit), 1);
+        assert_eq!(visit.take_deeds(), [WAITS]);
+        visit
+    };
+    let mut visit = failed();
+    tell_next(&mut visit, next());
+    assert_eq!(visit.take_deeds(), ["log up next shown"]);
+
+    let mut visit = failed();
+    tell_next(&mut visit, Err(ApiError::Unreadable));
+    assert_eq!(
+        (questions(&visit), visit.take_deeds()),
+        (0, vec!["leave".to_owned()])
+    );
+
+    // It fails while the episode waits for it.
+    let mut visit = ended_too_soon(&[]);
+    visit.take();
+    tell_next(&mut visit, Err(ApiError::Unreadable));
+    assert!(questions(&visit) == 1 && visit.take_deeds().is_empty());
+    tell_next(&mut visit, next());
+    assert_eq!(visit.take_deeds(), ["log up next shown"]);
+
+    // One that came for an earlier attempt was dropped.
+    let mut visit = Visit::plays(&episode());
+    visit.at(100.0);
+    visit.start(2, &plan());
+    tell_next(&mut visit, next());
+    visit.with(PlayerFace::film_ends);
+    tell_next(&mut visit, next());
+    assert_eq!(visit.take_deeds().last().unwrap(), "log up next shown");
+}
+
+#[test]
+fn an_episode_that_ends_at_once_asks_at_its_end() {
+    let mut visit = Visit::plays(&episode());
+    visit.with(PlayerFace::film_ends);
+    assert_eq!(visit.take_deeds(), [WAITS]);
+    tell_next(&mut visit, Ok(Some(next_episode(1, json!({})))));
+    assert_eq!(visit.take_deeds(), ["log up next shown"]);
+    // The tick after doesn't ask again.
+    visit.wait(100);
+    assert_eq!(questions(&visit), 0);
+}
+
+#[test]
+fn an_end_that_nothing_can_follow_waits_for_nothing() {
+    let leaves = |mut visit: Visit| {
+        visit.take();
+        visit.with(PlayerFace::film_ends);
+        assert_eq!(visit.take_deeds(), ["leave"]);
+    };
+    leaves(ended_none());
+    leaves(Visit::plays(&film()));
+    let mut alone = episode();
+    alone["series_id"] = Value::Null;
+    leaves(Visit::plays(&alone));
+    let off = [("next_up_enabled", json!(false))];
+    leaves(Visit::plays_with(opened(&episode()), &off));
+    let mut address = opened(&episode());
+    address.is_debug_url = true;
+    leaves(Visit::plays_with(address, &[]));
+    // Nothing was ever on screen.
+    let mut visit = Visit::plays(&episode());
+    visit.set(Facts::STARTED, false);
+    leaves(visit);
+}
+
+/// The server said that nothing follows.
+fn ended_none() -> Visit {
+    let mut visit = Visit::plays(&episode());
+    visit.at(100.0);
+    tell_next(&mut visit, Ok(None));
+    visit
+}
+
+#[test]
+fn back_leaves_at_once_while_an_ended_episode_waits() {
+    let mut visit = ended_too_soon(&[]);
+    visit.take();
+    visit.back();
+    assert_eq!(visit.take_deeds(), ["leave"]);
+    let mut visit = ended_too_soon(&[]);
+    visit.tap(PAD_MENU);
+    visit.take();
+    visit.back();
+    assert_eq!(visit.take_deeds(), ["leave"]);
+}
+
+#[test]
+fn a_seek_back_ends_the_wait_and_the_next_end_has_its_own() {
+    let mut visit = ended_too_soon(&[]);
+    visit.tap(LEFT_TRIGGER);
+    visit.facts.skip_target = f64::NAN;
+    visit.at(990.0);
+    visit.wait(6_000);
+    visit.take();
+    visit.at(1000.0);
+    visit.with(PlayerFace::film_ends);
+    assert_eq!(visit.take_deeds(), [WAITS]);
+    // One that didn't come from the controls.
+    visit.at(500.0);
+    visit.wait(6_000);
+    assert!(visit.take_deeds().is_empty());
+    tell_next(&mut visit, Ok(Some(next_episode(1, json!({})))));
+    assert!(visit.take_deeds().is_empty());
+}
+
+#[test]
+fn a_player_that_lets_go_of_the_place_at_the_end_still_closes() {
+    let mut visit = ended_too_soon(&[]);
+    visit.facts.media = Media::Paused;
+    visit.at(0.0);
+    visit.wait(4_900);
+    assert_eq!(visit.take_deeds(), [WAITS, "leave"]);
+}
+
+#[test]
+fn next_episode_that_is_turned_off_meanwhile_closes_the_player() {
+    let mut visit = ended_too_soon(&[]);
+    visit.take();
+    change_settings(&visit.settings, &[("next_up_enabled", json!(false))]);
+    let read = Call::ReadSettings {
+        attempt: 1,
+        viewer: 0,
+    };
+    visit.with(|face, now| face.answered(read, Ok(Answer::Settings), now));
+    assert_eq!(visit.take_deeds(), ["leave"]);
 }
 
 fn returned(visit: &mut Visit) -> String {

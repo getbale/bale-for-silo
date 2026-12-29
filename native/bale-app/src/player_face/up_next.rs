@@ -11,8 +11,10 @@ use bale_core::playback_up_next::{UpNextEnd, UpNextState};
 use bale_core::title_choice::{AutoSettings, Viewer};
 use bale_core::viewer_settings::NextEpisodeMode;
 
-use super::calls::{Call, NextEpisode};
+use super::calls::Call;
+use super::facts::{Facts, Media};
 use super::focus::{Focus, Move};
+use super::next_search::NextSearch;
 use super::pieces::CardLook;
 use super::request::{NextPlay, Picture, Request, Step};
 use super::{Cx, PlayerFace};
@@ -34,8 +36,7 @@ struct Next {
 pub struct UpNext {
     pub rules: UpNextState,
     next: Option<Next>,
-    /// It was asked for once in this visit to the player. Not again for a later attempt.
-    was_asked: bool,
+    pub search: NextSearch,
     /// The next episode is on its way, and nothing else happens here.
     pub is_advancing: bool,
     /// Counts how often one was chosen, so that an answer for one that was stopped does nothing.
@@ -55,7 +56,7 @@ impl Default for UpNext {
         Self {
             rules: UpNextState::new(true),
             next: None,
-            was_asked: false,
+            search: NextSearch::default(),
             is_advancing: false,
             advance: 0,
             ended_at: None,
@@ -89,11 +90,26 @@ impl UpNext {
     /// The film goes somewhere else, or starts again.
     pub fn film_goes_on(&mut self) {
         self.ended_at = None;
+        self.search.stop_waiting();
     }
 
-    /// Nothing is left to play. The place counts too: a seek can come from elsewhere.
-    fn is_film_over(&self, position: f64) -> bool {
-        self.has_film_ended() || self.ended_at.is_some_and(|end| position >= end - 1.0)
+    pub fn set_next(&mut self, episode: Option<Episode>) {
+        self.next = episode.map(|episode| {
+            let (season, number) = (episode.season_number, episode.episode_number);
+            let code = episode_code(Some(season), number, episode.episode_number_end);
+            Next {
+                title: format!("{code} · {}", episode.title).into(),
+                still: None,
+                episode,
+            }
+        });
+    }
+
+    /// Nothing is left to play. A seek from elsewhere shows by the film that plays before its end again; the place alone
+    /// doesn't say it, as a player may let go of it at the end.
+    pub fn is_film_over(&self, facts: &Facts) -> bool {
+        let plays_before = |end: f64| facts.media == Media::Playing && facts.position < end - 1.0;
+        self.has_film_ended() || self.ended_at.is_some_and(|end| !plays_before(end))
     }
 
     pub fn look(&self, focus: Focus) -> Option<CardLook> {
@@ -110,15 +126,15 @@ impl UpNext {
 impl PlayerFace {
     /// Of the tick: finds the next episode, raises the card, and lets its time run.
     pub(super) fn update_up_next(&mut self, cx: &mut Cx) {
+        if self.up_next.search.is_waiting() {
+            return self.update_end_wait(cx);
+        }
         let facts = cx.facts;
         let is_playing = facts.is_open() && facts.has_attempt() && facts.is_started();
         if !is_playing || self.up_next.is_advancing || self.opened.is_debug_url {
             return;
         }
-        if !std::mem::replace(&mut self.up_next.was_asked, true) {
-            self.apply_next_episode(self.next_episode_mode(), cx);
-            self.ask_for_next_episode(cx);
-        }
+        self.begin_next_search(cx);
         if self.opened.title.kind != "episode" {
             return;
         }
@@ -149,47 +165,6 @@ impl PlayerFace {
         }
     }
 
-    fn ask_for_next_episode(&mut self, cx: &mut Cx) {
-        let Some(attempt) = self.attempt.as_ref().map(|attempt| attempt.number) else {
-            return;
-        };
-        let title = &self.opened.title;
-        let series = title.series_id.clone().filter(|id| !id.is_empty());
-        if title.kind == "episode"
-            && let Some(series) = series
-            && let Some((season, episode)) = title.season_number.zip(title.episode_number)
-        {
-            cx.step(Step::Call(Call::NextEpisode(NextEpisode {
-                attempt,
-                series,
-                season,
-                episode,
-                id: title.content_id.clone(),
-                library: self.opened.library.clone(),
-            })));
-        }
-        cx.step(Step::Call(Call::ReadSettings {
-            attempt,
-            viewer: self.settings.viewer,
-        }));
-    }
-
-    pub(super) fn take_next_episode(&mut self, episode: Option<Episode>, cx: &mut Cx) {
-        if !cx.facts.is_open() {
-            return;
-        }
-        self.up_next.next = episode.map(|episode| {
-            let (season, number) = (episode.season_number, episode.episode_number);
-            let code = episode_code(Some(season), number, episode.episode_number_end);
-            Next {
-                title: format!("{code} · {}", episode.title).into(),
-                still: None,
-                episode,
-            }
-        });
-        self.update_up_next_button(cx);
-    }
-
     pub(super) fn next_episode_mode(&self) -> NextEpisodeMode {
         let playback = &self.settings.playback;
         if !playback.next_up_enabled.value {
@@ -218,6 +193,7 @@ impl PlayerFace {
         if closes {
             self.close_card(cx);
         }
+        self.end_wait_by_mode(mode, cx);
     }
 
     /// The film's end, or a skip to it: Up Next, or back to where the player was opened from.
@@ -228,6 +204,12 @@ impl PlayerFace {
         if self.up_next.is_advancing {
             return;
         }
+        if self.up_next.next.is_some() || !self.wait_for_next_episode(cx) {
+            self.go_on_at_the_end(cx);
+        }
+    }
+
+    pub(super) fn go_on_at_the_end(&mut self, cx: &mut Cx) {
         if self.up_next.next.is_none() {
             return cx.ask(Request::Leave);
         }
@@ -302,7 +284,7 @@ impl PlayerFace {
         up_next.is_advancing = false;
         up_next.title = None;
         up_next.rules.dismiss();
-        let is_over = up_next.is_film_over(cx.facts.position);
+        let is_over = up_next.is_film_over(&cx.facts);
         cx.log("player: up next stopped");
         cx.ask(Request::DropStart);
         self.hide_card();

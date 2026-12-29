@@ -11,6 +11,8 @@ impl PlayerFace {
         } else if self.up_next.is_advancing {
             // Whatever is open over it: what the viewer waits for comes first.
             self.stop_advance(cx);
+        } else if self.up_next.search.is_waiting() {
+            self.leave_end_wait(cx);
         } else if !self.close_something(cx) {
             self.leave(cx);
         }
