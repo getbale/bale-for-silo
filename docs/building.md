@@ -46,7 +46,7 @@ scripts/deploy-xbox.sh <output folder>
 identity of its own (`Bale.RustTest`) and installs beside Bale, with its own sign-in.
 
 `build.sh` checks each package before it hands it out (`check_package.py`; docs/store-readiness.md has the rules). After a change to
-a script in `native/bale-xbox/package`, run its tests and `shellcheck`: the pre-push hook doesn't.
+a script in `native/bale-xbox/package`, run its tests and `shellcheck`. The pre-push hook runs the tests too, not `shellcheck`:
 
 ```sh
 uv run --no-project python -m unittest discover -s native/bale-xbox/package

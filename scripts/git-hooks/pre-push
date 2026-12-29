@@ -14,7 +14,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_INCREMENTAL=0
 
 # Pushing only deletions or tags: nothing to check.
-needed=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tests=0 ui_tokens=0
+needed=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tests=0 ui_tokens=0 package_tests=0
 # The UI spec is the getbale/bale-spec submodule at docs/ui: a change to it is a new submodule commit, so any change
 # there reruns the token check and the tests of the crates that read it.
 token_paths=(docs/ui)
@@ -27,7 +27,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   needed=1
   # The FXC pre-check only when the pushed commits touch its inputs (or the remote ref is new).
   if [[ "$remote_sha" =~ ^0+$ ]] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    fxc=1 docs_only=0 core_tests=1 gpu_tests=1 ui_tests=1
+    fxc=1 docs_only=0 core_tests=1 gpu_tests=1 ui_tests=1 package_tests=1
     # With no old tip, look for token changes in commits new to the remote.
     token_commit=$(git log -1 --format=%H "$local_sha" --not --remotes="${1:-*}" -- "${token_paths[@]}")
     [[ -n "$token_commit" ]] && ui_tokens=1
@@ -47,6 +47,8 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   grep -qE '^(native/bale-core/|native/bale-xbox/package/pins\.py|THIRD_PARTY_NOTICES\.md|scripts/[^/]*\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && core_tests=1
   grep -qE '^(native/bale-gpu/|scripts/libass-native\.json|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && gpu_tests=1
   grep -qE '^(native/bale-ui/|native/bale-app/|native/bale-native/|native/bale-cli/|native/bale-core/|assets/app/|scripts/(bale-debug|xbox-logs|xbox-host)\.sh|native/rust-toolchain|native/\.cargo/|rust-toolchain)' <<<"$changed" && ui_tests=1
+  # The tests of the package's scripts (owner 2026-12-29): when a script or a file that they read changed.
+  grep -qE '^(native/bale-xbox/(package/|Cargo)|native/bale-gpu/Cargo|native/bale-core/src/ffmpeginteropx_bindings\.rs|assets/app/|THIRD_PARTY_NOTICES\.md|scripts/(rav1g|ffmpeg-native|ffmpeginteropx-wrapper)\.json)' <<<"$changed" && package_tests=1
   grep -qE '^(native/bale-gpu/(shaders/|tests/shaders/|build\.rs)|scripts/(check-fxc\.sh|fxc-wine\.sh|fxc-tool\.json|fxc/))' <<<"$changed" && fxc=1
 done
 [[ $needed -eq 1 ]] || exit 0
@@ -59,6 +61,17 @@ if [[ $ui_tokens -eq 1 ]]; then
     fi
   else
     echo "pre-push: uv not installed; UI token check skipped." >&2
+  fi
+fi
+if [[ $package_tests -eq 1 ]]; then
+  if command -v uv >/dev/null 2>&1; then
+    echo "pre-push: testing the package's scripts..." >&2
+    if ! uv run --no-project python -m unittest discover -s native/bale-xbox/package >&2; then
+      echo "pre-push: tests of the package's scripts failed; push stopped (git push --no-verify to override)." >&2
+      exit 1
+    fi
+  else
+    echo "pre-push: uv not installed; tests of the package's scripts skipped." >&2
   fi
 fi
 if [[ $docs_only -eq 1 ]]; then
