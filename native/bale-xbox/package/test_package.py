@@ -347,6 +347,16 @@ class Manifest(unittest.TestCase):
             made = (make_layout.ASSETS / f"{name}.scale-200.png").read_bytes()
             self.assertEqual(check_package.png_size(made), (2 * width, 2 * height), name)
 
+    def test_the_wrappers_licence_is_no_asset(self) -> None:
+        self.assertTrue(make_layout.WRAPPER_LICENSE.is_file())
+        with tempfile.TemporaryDirectory() as folder:
+            make_layout.copy_assets(Path(folder))
+            names = {path.name for path in Path(folder).rglob("*") if path.is_file()}
+        self.assertNotIn(make_layout.WRAPPER_LICENSE.name, names)
+        # The fonts keep theirs beside them.
+        self.assertIn("StartupWordmark.png", names)
+        self.assertTrue([name for name in names if name.endswith(".txt")])
+
 
 class Notices(unittest.TestCase):
     def test_every_crate_is_named(self) -> None:

@@ -4,10 +4,10 @@
 use bale_app::window::gradient::{CENTRE, CLEAR_AT, RADII, centre_color, picture_size};
 use bale_gradient::{Stop, render_radial};
 use ui::layout::color;
-use ui::log;
 use ui::win::ground::GroundPicture;
 
 use super::{is_failure, later, with};
+use crate::app_log;
 
 /// What a picture is of.
 #[derive(Clone, Copy, PartialEq)]
@@ -74,7 +74,7 @@ fn make(recipe: Recipe) {
     };
     let thread = std::thread::Builder::new().name("bale-gradient".into());
     if let Err(error) = thread.spawn(run) {
-        log::write(&format!("no gradient: {error}"));
+        app_log::failed("no gradient", &error);
         later(false, "gradient", || {
             with(|window| window.gradient.recipe = None);
         });
@@ -108,7 +108,7 @@ fn came(recipe: Recipe, pixels: Vec<u8>) {
         match GroundPicture::new(&window.compositor, &fonts, recipe.size, pixels) {
             Ok(picture) => window.gradient.picture = Some(picture),
             Err(error) => {
-                log::write(&format!("no gradient: {error}"));
+                app_log::failed("no gradient", &error);
                 window.gradient.recipe = None;
             }
         }

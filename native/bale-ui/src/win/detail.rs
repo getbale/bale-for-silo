@@ -601,7 +601,7 @@ impl DetailView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the detail page");
+            log::failure("graphics device lost: rebuilding the detail page");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", DetailView::rebuild);

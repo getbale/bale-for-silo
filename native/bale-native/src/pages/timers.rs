@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use ui::log;
+use crate::app_log;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 
@@ -37,7 +37,7 @@ impl Waiting {
 impl Drop for Waiting {
     fn drop(&mut self) {
         if let Err(error) = self.timer.Stop() {
-            log::write(&format!("a timer doesn't stop: {error}"));
+            app_log::failed("a timer doesn't stop", &error);
         }
     }
 }

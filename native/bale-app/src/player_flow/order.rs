@@ -5,12 +5,10 @@ use bale_core::player_session::attempt::{Asked, NewPlan};
 use bale_core::player_session::replan_body::QualityStep;
 use bale_core::track_preferences::TrackPreferenceWrite;
 
-use super::debug::ProbedFile;
 use super::errors::Trouble;
 use super::films::{FilmNews, FilmStart};
 use super::request::PlayRequest;
 use crate::player_face::request::{NextPlay, Request};
-use crate::player_host::DisplayWish;
 
 /// Names an order whose answer is waited for. 0 is none.
 pub type Number = u64;
@@ -67,6 +65,7 @@ pub enum Order {
     /// What the figures said of the last film doesn't count for the next.
     ForgetFigures,
     /// A debug build says which HDR output it leaves out.
+    #[cfg(any(test, feature = "debug-probes"))]
     LogPretendedHdr,
     /// The attempt's later films are opened by FFmpeg's demuxer alone.
     RefusePackets,
@@ -90,13 +89,16 @@ pub enum Order {
         shows: bool,
     },
     /// A debug build's log has what the film's reader fetched.
+    #[cfg(any(test, feature = "debug-probes"))]
     LogReads(u64),
     /// A seek runs in this film, or is over: a debug build's frame log leaves out what it does to the picture.
+    #[cfg(any(test, feature = "debug-probes"))]
     NoteSeek {
         film: u64,
         runs: bool,
     },
     /// A debug command has its answer.
+    #[cfg(any(test, feature = "debug-probes"))]
     Reply(Number, String, String),
 }
 
@@ -142,6 +144,7 @@ pub enum Question {
     /// What the console can play, and which file that makes it.
     Claims(PlayRequest),
     /// What a file is that no server knows. Its reader is open.
+    #[cfg(any(test, feature = "debug-probes"))]
     Probe(u64),
     Start(StartQuestion),
     NewPlan {
@@ -167,7 +170,8 @@ pub enum Question {
     /// HDMI switches to HDR10 for this film.
     EnableHdr,
     /// A debug build has HDMI go by the film's frame rate too.
-    MatchDisplay(DisplayWish),
+    #[cfg(any(test, feature = "debug-probes"))]
+    MatchDisplay(crate::player_host::DisplayWish),
     RestoreDisplay,
 }
 
@@ -194,10 +198,12 @@ pub enum Answer {
         /// The file that the start will name.
         file: String,
         /// What a play has asked for that has no server.
+        #[cfg(any(test, feature = "debug-probes"))]
         without_server: Option<Box<Asked>>,
     },
     /// Or why a debug file can't be played.
-    Probed(Result<Box<ProbedFile>, String>),
+    #[cfg(any(test, feature = "debug-probes"))]
+    Probed(Result<Box<super::debug_file::ProbedFile>, String>),
     Started(Box<Started>),
     NewPlan(Box<NewPlanAnswer>),
     /// The server's reason, or None for a lost session.
@@ -262,5 +268,6 @@ pub enum Event {
     LeaveScreen,
     /// The server answers, and nobody knew that it does.
     ServerBack,
+    #[cfg(any(test, feature = "debug-probes"))]
     Debug(Number, super::debug::Command),
 }

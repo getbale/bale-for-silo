@@ -11,7 +11,7 @@ use super::errors::Trouble;
 use super::films::FilmStart;
 use super::order::{FilmOrder, Order};
 use super::world::{OpeningQuestion, SubtitleStart};
-use super::{PlayerFlow, Turn};
+use super::{PlayerFlow, Turn, build};
 
 /// A resumed film may begin this far after its place, if a keyframe lies there (`film_opening`).
 const RESUMES_WITHIN: f64 = 3.0;
@@ -85,8 +85,8 @@ impl PlayerFlow {
         starts_paused: bool,
         early: Option<EarlyFilm>,
     ) {
-        let hangs = turn.world.take_hang();
-        let budget = turn.world.debug().start_budget_ms;
+        self.note_new_mount(turn, number);
+        let budget = build::start_budget_ms(turn);
         let server = self.server.clone().unwrap_or_default();
         let Some(attempt) = self.attempt.as_mut() else {
             return;
@@ -122,28 +122,9 @@ impl PlayerFlow {
             is_reconnecting: false,
             paused_at: None,
             pictures: None,
-            engine_refused: false,
-            hangs,
             seek: None,
             audio: None,
         });
-    }
-
-    /// What a debug file turned out to be, in the mount that read it.
-    pub(super) fn take_debug_stream(&mut self, film: u64) {
-        let server = self.server.clone().unwrap_or_default();
-        let Some(attempt) = self.attempt.as_mut() else {
-            return;
-        };
-        let duration = match attempt.stream(&server) {
-            Some(stream) => stream.duration,
-            None => (attempt.plan()).and_then(|plan| plan.source.as_ref()?.duration_seconds),
-        };
-        let delivery = attempt.plan().and_then(|plan| plan.delivery.clone());
-        let timeline = attempt.timeline();
-        if let Some(media) = attempt.media.as_mut().filter(|media| media.number == film) {
-            (media.duration, media.delivery, media.timeline) = (duration, delivery, timeline);
-        }
     }
 
     /// Where the reader begins, and how much of the film it needs there. Only a resume may open beside its place.
@@ -163,7 +144,7 @@ impl PlayerFlow {
 
     fn resumes_at(&self, place: f64) -> bool {
         let resumes = self.attempt.as_ref().and_then(|a| a.resumes_at) == Some(place);
-        self.debug.switches.opens_near.unwrap_or(resumes)
+        self.opens_near().unwrap_or(resumes)
     }
 
     pub(super) fn opening_question(

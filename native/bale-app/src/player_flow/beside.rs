@@ -66,12 +66,6 @@ impl PlayerFlow {
         self.pending.retain(|_, pending| pending.what != what);
     }
 
-    /// A place is on its way to the server.
-    pub(super) fn is_posting(&self) -> bool {
-        let mut pending = self.pending.values();
-        pending.any(|pending| matches!(pending.what, Beside::Post(_)))
-    }
-
     pub(super) fn hear_answer(&mut self, turn: &mut Turn<'_>, number: Number, answer: Answer) {
         if self.pipeline.waits_for(number) {
             self.asked = None;

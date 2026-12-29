@@ -21,7 +21,10 @@ impl Visit {
             Order::Film(film, order) => self.tell_film(film, order),
             Order::NotePlace(place) => self.note_place(place),
             Order::Controls(request) => self.do_for_controls(request),
-            Order::Reply(number, status, body) => self.reply(number, &status, &body),
+            #[cfg(feature = "debug-probes")]
+            Order::Reply(number, status, body) => {
+                super::debug_commands::replied(number, &status, &body);
+            }
             order => self.carry_plain_order(order),
         }
     }
@@ -134,16 +137,10 @@ impl Visit {
             _ => {}
         }
     }
-
-    fn reply(&self, number: u64, status: &str, body: &str) {
-        super::debug_commands::replied(number, status, body);
-    }
 }
 
 /// Only the debug server has more.
 #[cfg(not(feature = "debug-probes"))]
 impl Visit {
     fn carry_debug_order(&self, _: &Order) {}
-
-    fn reply(&self, _: u64, _: &str, _: &str) {}
 }

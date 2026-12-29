@@ -7,7 +7,6 @@ use bale_core::film_order::Failure;
 use bale_core::tone_map::requires_tone_map;
 
 use super::attempt::OpenFailure;
-use super::debug::{Hang, ProbeFile};
 use super::errors::Trouble;
 use super::order::{Answer, FilmOrder, FilmParts, Order, Question};
 use super::pipeline::{Ended, Flow, Input, Next, Until, Wait, Who};
@@ -15,7 +14,6 @@ use super::reanchoring::RemountRefusedRange;
 use super::recovering::{Failed, Recover};
 use super::world::{Opens, SubtitleAnswer, SubtitleCall};
 use super::{PlayerFlow, Turn, timeline};
-use crate::player_host::DisplayWish;
 
 /// Decoders of the films before are gone by then, or won't be: a close that hangs must not keep the player.
 pub const CLOSE_TIME: i64 = 5_000;
@@ -99,9 +97,10 @@ impl OpenFilm {
             }
             Step::LastFilmClosed => {
                 flows.note_slow_close(turn, &input, "mount");
-                if flows.is_debug_file() {
+                if let Some((film, probe)) = flows.probe_debug_file(turn, self.is_paused) {
+                    self.film = film;
                     self.step = Step::Probed;
-                    return self.probe(flows, turn);
+                    return Next::Call(probe);
                 }
                 self.prepare_display(flows, turn)
             }
@@ -135,12 +134,6 @@ impl OpenFilm {
         }
     }
 
-    fn probe(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>) -> Next {
-        self.film = flows.new_film(turn);
-        flows.begin_mount(turn, self.film, self.is_paused, None);
-        Next::Call(ProbeFile::of(self.film))
-    }
-
     /// Originals that the console maps itself keep HDMI as it is.
     fn prepare_display(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>) -> Next {
         let Some(play) = flows.attempt.as_ref().and_then(|a| a.play.as_ref()) else {
@@ -149,10 +142,8 @@ impl OpenFilm {
         let versions = flows.title.versions();
         let is_mapped = requires_tone_map(&play.plan, !play.asked.has_hdr_output, versions, true);
         let needs_hdr = !is_mapped && requires_hdr10(&play.plan);
-        let wish = DisplayWish::of(&play.plan);
-        let switches = flows.debug.switches;
-        if switches.pretends_hdr {
-            turn.world.order(Order::LogPretendedHdr);
+        let match_display = flows.match_display(&play.plan);
+        if flows.pretends_hdr(turn) {
             return self.make_film(flows, turn);
         }
         self.step = if needs_hdr {
@@ -160,11 +151,11 @@ impl OpenFilm {
         } else {
             Step::DisplayReady
         };
-        let question = match (needs_hdr, switches.matches_frame_rate) {
-            (_, true) => Question::MatchDisplay(wish),
-            (true, false) => Question::EnableHdr,
-            (false, false) => Question::RestoreDisplay,
-        };
+        let question = match_display.unwrap_or(if needs_hdr {
+            Question::EnableHdr
+        } else {
+            Question::RestoreDisplay
+        });
         Next::Wait(Wait::answer(flows.ask(turn, question)))
     }
 
@@ -189,8 +180,7 @@ impl OpenFilm {
             return Next::End(Err(Trouble::invalid(refused)));
         }
         flows.show_what_opens(turn, self.film);
-        if (flows.mount(self.film)).is_some_and(|m| m.hangs == Some(Hang::Open)) {
-            flows.say(turn, "player: debug start-budget hang: open waits");
+        if flows.opening_hangs(turn, self.film) {
             self.step = Step::Hangs;
             return Next::Wait(Wait::new(Until::Time).while_mount(self.film));
         }
@@ -347,7 +337,7 @@ impl PlayerFlow {
             media.has_source = opens.has_source;
             media.opens_at_start = media.is_forward_only() || opens.opens_at_start;
         }
-        self.note_debug_route(opens.debug.clone());
+        self.note_debug_route(&opens);
         opens
     }
 
@@ -366,9 +356,7 @@ impl PlayerFlow {
             }
             Failure::Engine { hresult } => {
                 self.say(turn, "player: engine could not open this stream");
-                if let Some(media) = self.mount_mut(film) {
-                    media.engine_refused = true;
-                }
+                self.note_engine_refusal(film);
                 let failed = Failed {
                     hresult,
                     ..Failed::default()

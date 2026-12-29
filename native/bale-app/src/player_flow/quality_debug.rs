@@ -1,10 +1,10 @@
 //! What the debug server does with the quality controller, and what it says of it.
 
-use bale_core::buffering::{Mode, PillKind, Summary, WaitCause};
+use bale_core::buffering::{Controller, Mode, PillKind, Summary, WaitCause};
 
-use super::debug::{CONFLICT, OK};
 use super::order::Number;
-use super::quality::{TimerEnds, action_word, or_dash};
+use super::playback_control::{CONFLICT, OK};
+use super::quality::{action_word, or_dash};
 use super::{PlayerFlow, Turn};
 
 const PLAN_SUMMARY: &str = "playback_plan_summary_v1";
@@ -20,10 +20,17 @@ impl PlayerFlow {
         self.say(turn, format!("player: debug buffering stall ms={ms}"));
         self.decide(turn, |controller| controller.waiting(WaitCause::Network, 0));
         let at = turn.ms + ms.max(0);
-        self.quality.timers.add(at, TimerEnds::PretendedStall);
+        self.quality.timers.add(at, None);
         self.show_quality_pill(turn, false);
         let state = self.describe_quality(turn);
         self.reply(number, OK, format!("stall injected for {ms} ms\n{state}"));
+    }
+
+    /// The pretended wait is over.
+    pub(super) fn end_pretended_stall(&mut self, turn: &mut Turn<'_>) {
+        self.decide(turn, Controller::playing);
+        // What the film really does is reported anew.
+        self.quality.signals.invalidate();
     }
 
     /// `bale-debug.sh buffering`

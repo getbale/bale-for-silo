@@ -6,19 +6,42 @@ use bale_core::catalog::title::Title;
 use bale_core::dotnet::is_blank;
 use bale_core::playback_closed_captions as captions;
 use bale_core::playback_plan::PlaybackPlan;
+use bale_core::playback_stats::labels::trimmed_number;
 use bale_core::{seek_watchdog, start_budget};
 
 use super::adoption::check_playable;
-use super::error_screen::ShowError;
-use super::errors::Trouble;
+use super::beside::Beside;
+use super::debug_file::DebugRoute;
 use super::leaving::AfterEnd;
-use super::order::{Answer, FilmOrder, Number, Order, Question};
-use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
-use super::playback_control::Control;
+use super::order::{Number, Order, Question};
+use super::playback_control::{self, BUSY, CONFLICT, Control, OK};
 use super::recovering::Failed;
-use super::seeking::Seek;
+use super::seeking::{self, Outcome, Seek};
 use super::world::{SubtitleAnswer, SubtitleCall};
 use super::{PlayerFlow, Turn};
+use crate::player_face::facts::Media;
+use crate::player_host::DisplayWish;
+
+const LOGS_READS_EVERY: i64 = 5_000;
+
+/// Who waits for a command's answer.
+pub(super) type Asker = Number;
+
+/// What only a debug build's flows ask of the player.
+pub trait DebugWorld {
+    /// What the debug server has set. An attempt keeps those that it began with.
+    fn debug(&self) -> Switches;
+    /// A hang that the debug server asked for once.
+    fn take_hang(&mut self) -> Option<Hang>;
+    /// The next seek never lands, once.
+    fn take_seek_hang(&mut self) -> bool;
+    /// A debug file has told what it is.
+    fn take_debug_title(&mut self, title: Arc<Title>);
+    /// `; rav1g=…` for a debug file in AV1.
+    fn rav1g_trouble(&self) -> Option<String>;
+    /// The closed captions' readout.
+    fn describe_captions(&self, film: Option<String>) -> String;
+}
 
 /// What the debug server has set.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,44 +97,6 @@ pub enum Command {
     Stop,
 }
 
-/// What stands for the id of a file that no server knows, and for its title's.
-pub const DEBUG_FILE: &str = "debug-file";
-
-/// A file that plays without a server.
-pub struct DebugFile {
-    pub plan: PlaybackPlan,
-    /// The subtitle stream that is shown.
-    pub subtitle: Option<i32>,
-}
-
-impl std::fmt::Debug for DebugFile {
-    /// Without the plan, which has the file's address.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DebugFile").finish_non_exhaustive()
-    }
-}
-
-/// What it turned out to be.
-pub struct ProbedFile {
-    pub title: Arc<Title>,
-    pub plan: PlaybackPlan,
-    pub words: String,
-}
-
-impl std::fmt::Debug for ProbedFile {
-    /// Without the plan, which has the file's address.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProbedFile").finish_non_exhaustive()
-    }
-}
-
-/// How a debug file is played, which no server can change.
-#[derive(Clone, Debug, Default)]
-pub struct DebugRoute {
-    pub words: String,
-    pub refused: Option<String>,
-}
-
 #[derive(Default)]
 pub struct DebugState {
     /// As they were when the attempt began.
@@ -121,12 +106,19 @@ pub struct DebugState {
     /// Why a start by the debug server failed.
     pub failure: Option<(&'static str, String)>,
     /// What became of a pick of an audio track: local, feed, reopened or replanned.
-    pub track_outcome: Option<&'static str>,
+    track_outcome: Option<&'static str>,
     /// The track that was picked, in words, and whether it played already.
     picked: Option<(String, bool)>,
     /// Why a debug file doesn't play although it opened.
-    refused: Option<String>,
-    route: Option<DebugRoute>,
+    pub refused: Option<String>,
+    /// The film that the engine refused.
+    pub refused_film: Option<u64>,
+    pub route: Option<DebugRoute>,
+    /// The newest film's, if it hangs.
+    hang: Option<(u64, Hang)>,
+    /// The film whose frames aren't counted, because a seek runs.
+    seeking_film: Option<u64>,
+    ranges_logged_at: i64,
     replies: Vec<Reply>,
 }
 
@@ -137,27 +129,17 @@ struct Reply {
     body: String,
 }
 
-pub const OK: &str = "200 OK";
-pub const CONFLICT: &str = "409 Conflict";
-pub const BUSY: &str = "player is changing its playback pipeline\n";
 pub const NO_PIPELINE: &str = "no active player pipeline\n";
 const NO_FAILURE_SAID: &str = "Playback failed\n";
 
 impl PlayerFlow {
-    pub(super) fn is_debug_file(&self) -> bool {
-        self.debug_file().is_some()
-    }
-
-    pub(super) fn debug_file(&self) -> Option<&Arc<DebugFile>> {
-        let request = self.attempt.as_ref().map(|attempt| &attempt.request);
-        request.unwrap_or(&self.request).debug_file.as_ref()
-    }
-
     pub(super) fn debug_command(&mut self, turn: &mut Turn<'_>, number: Number, command: Command) {
         match command {
-            Command::Control(control) => self.debug_control(turn, number, control),
+            Command::Control(control) => {
+                self.enter_control(turn, control, playback_control::By::DebugServer(number));
+            }
             Command::Seek { seconds, pauses } => {
-                let seek = Seek::by_debug_server(seconds, pauses, number);
+                let seek = Seek::new(seconds, pauses, seeking::By::DebugServer(number));
                 self.enter_seek(turn, seek);
             }
             Command::PickAudio(track) => self.debug_pick_audio(turn, number, track),
@@ -175,6 +157,12 @@ impl PlayerFlow {
             status,
             body,
         });
+    }
+
+    /// A place is on its way to the server.
+    fn is_posting(&self) -> bool {
+        let mut pending = self.pending.values();
+        pending.any(|pending| matches!(pending.what, Beside::Post(_)))
     }
 
     pub(super) fn send_debug_replies(&mut self, turn: &mut Turn<'_>) {
@@ -297,6 +285,20 @@ impl PlayerFlow {
         self.debug_change_audio(turn, number, audio);
     }
 
+    pub(super) fn note_track_outcome(&mut self, outcome: &'static str) {
+        self.debug.track_outcome = Some(outcome);
+    }
+
+    pub(super) fn reply_captions(&mut self, turn: &Turn<'_>, number: Number) {
+        let body = format!("Captions: {}\n", self.describe_captions(turn));
+        self.reply(number, OK, body);
+    }
+
+    pub(super) fn reply_seek(&mut self, number: Number, outcome: Outcome) {
+        let (status, body) = answer_to_seek(outcome);
+        self.reply(number, status, body);
+    }
+
     /// What became of the pick. One of the track that plays switches nothing.
     pub(super) fn reply_audio(&mut self, number: Number) {
         let (line, was_current) = self.debug.picked.take().unwrap_or_default();
@@ -324,78 +326,8 @@ impl PlayerFlow {
         self.debug.failure.clone().unwrap_or_else(unknown)
     }
 
-    pub(super) fn note_debug_route(&mut self, route: Option<DebugRoute>) {
-        self.debug.route = route;
-    }
-
-    /// No server can give a debug file in another form: what this console can't play is said instead.
-    pub(super) fn check_debug_route(&mut self) -> Result<(), Trouble> {
-        if let Some(refused) = self.debug.route.as_mut().and_then(|r| r.refused.take()) {
-            self.debug.refused = Some(refused);
-        }
-        self.debug_refusal()
-    }
-
-    pub(super) fn debug_refusal(&self) -> Result<(), Trouble> {
-        match self.debug.refused {
-            Some(_) => Err(Trouble::refused_by_debug()),
-            None => Ok(()),
-        }
-    }
-
-    pub(super) fn describe_debug_route(&mut self, turn: &mut Turn<'_>) {
-        if let Some(route) = self.debug.route.take() {
-            self.note_debug_file(turn, &route.words);
-        }
-    }
-
-    fn note_debug_file(&mut self, turn: &mut Turn<'_>, words: &str) {
-        self.debug.diagnostics += &format!("Debug file: {words}\n");
-        self.say(turn, format!("player: debug file {words}"));
-    }
-
-    /// rav1g's answer for a debug file, which nothing else can give an HDR picture. True: the film must not play.
-    pub(super) fn debug_file_refuses(&mut self, turn: &Turn<'_>, film: u64) -> bool {
-        let Some(media) = self.mount(film).filter(|media| media.is_rav1g_route) else {
-            return false;
-        };
-        if !self.is_debug_file() {
-            return false;
-        }
-        let maps_range = media.route.console_tone_map;
-        let is_rav1g = turn.world.film(film).is_rav1g;
-        let used = if is_rav1g {
-            "rav1g"
-        } else {
-            "dav1d; rav1g declined (see Bale rav1g log)"
-        };
-        self.debug.diagnostics += &format!("Debug file: AV1 open used {used}\n");
-        if is_rav1g || !maps_range {
-            return false;
-        }
-        let reason = "rav1g declined; dav1d cannot provide this HDR stage";
-        self.debug.refused = Some(reason.to_owned());
-        true
-    }
-
-    /// The error of a debug file: only fixed words and numbers.
-    pub(super) fn debug_file_failed(
-        &mut self,
-        turn: &mut Turn<'_>,
-        reason: &str,
-        hresult: i32,
-    ) -> Box<dyn Flow> {
-        let rav1g = turn.world.rav1g_trouble().unwrap_or_default();
-        let message = format!("Debug file: {reason}; hr=0x{hresult:08X}{rav1g}");
-        self.say(turn, format!("player: {message}"));
-        self.debug.failure = Some((CONFLICT, format!("{message}\n")));
-        ShowError::of(message)
-    }
-
-    /// Why a debug file's own flow failed, in words.
-    pub(super) fn debug_reason(&mut self, trouble: &Trouble) -> Option<String> {
-        let refused = self.debug.refused.take()?;
-        trouble.is_debug_refusal().then_some(refused)
+    pub(super) fn forget_debug_failure(&mut self) {
+        self.debug.failure = None;
     }
 
     pub(super) fn begin_debug_attempt(&mut self, turn: &Turn<'_>) {
@@ -403,76 +335,140 @@ impl PlayerFlow {
         self.debug.refused = None;
         self.debug.route = None;
     }
-}
 
-/// What a debug file is gets read from the file itself, by the reader that then plays it.
-pub struct ProbeFile {
-    film: u64,
-    step: ProbeStep,
-}
+    // ---- What hangs, once
 
-enum ProbeStep {
-    Begin,
-    Opened,
-    Asked,
-}
-
-impl ProbeFile {
-    pub fn of(film: u64) -> Box<Self> {
-        let step = ProbeStep::Begin;
-        Box::new(Self { film, step })
-    }
-}
-
-impl Flow for ProbeFile {
-    fn who(&self) -> Who {
-        Who::Starting
+    /// A film is about to be mounted: a hang that was asked for is this one's.
+    pub(super) fn note_new_mount(&mut self, turn: &mut Turn<'_>, film: u64) {
+        self.debug.hang = turn.world.take_hang().map(|hang| (film, hang));
     }
 
-    fn go(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>, input: Input) -> Next {
-        match std::mem::replace(&mut self.step, ProbeStep::Asked) {
-            ProbeStep::Begin => {
-                self.step = ProbeStep::Opened;
-                let place = flows.request.place.unwrap_or(0.0);
-                let start = flows.film_start(place);
-                if let Some(media) = flows.mount_mut(self.film) {
-                    media.is_reading = true;
-                }
-                (turn.world).order(Order::Film(self.film, FilmOrder::Read(start)));
-                let opened = Wait::new(Until::ReaderOpened(self.film));
-                return Next::Wait(opened.while_mount(self.film));
-            }
-            ProbeStep::Opened => {
-                let opened = flows.mount(self.film).and_then(|media| media.reader_opened);
-                return match opened {
-                    Some(Ok(_)) => {
-                        let probed = flows.ask(turn, Question::Probe(self.film));
-                        Next::Wait(Wait::answer(probed).while_mount(self.film))
-                    }
-                    Some(Err(why)) => Next::End(Err(Trouble::of_film(why.failure))),
-                    None => Next::End(Err(Trouble::cancelled())),
-                };
-            }
-            ProbeStep::Asked => {}
+    pub(super) fn hangs(&self, film: u64, how: Hang) -> bool {
+        self.debug.hang == Some((film, how))
+    }
+
+    /// It never finishes opening.
+    pub(super) fn opening_hangs(&self, turn: &mut Turn<'_>, film: u64) -> bool {
+        let hangs = self.hangs(film, Hang::Open);
+        if hangs {
+            self.say(turn, "player: debug start-budget hang: open waits");
         }
-        let probed = match input {
-            Input::Answer(Answer::Probed(Ok(probed))) => probed,
-            Input::Answer(Answer::Probed(Err(reason))) => {
-                flows.debug.refused = Some(reason);
-                return Next::End(flows.debug_refusal());
-            }
-            Input::Answer(Answer::Failed(trouble)) => return Next::End(Err(trouble)),
-            _ => return Next::End(Err(Trouble::cancelled())),
-        };
-        let ProbedFile { title, plan, words } = *probed;
-        flows.title = title.clone();
-        if let Some(play) = flows.attempt.as_mut().and_then(|a| a.play.as_mut()) {
-            play.plan = plan;
-        }
-        turn.world.take_debug_title(title);
-        flows.tell_plan(turn);
-        flows.take_debug_stream(self.film);
-        flows.note_debug_file(turn, &words);
-        Next::DONE
+        hangs
     }
+
+    /// Its word that it has opened doesn't count: the film hangs, or a debug file must not play.
+    pub(super) fn ignores_opened_film(&mut self, turn: &mut Turn<'_>, film: u64) -> bool {
+        if self.hangs(film, Hang::Ready) {
+            let line = "player: debug start-budget hang: MediaOpened ignored";
+            self.say(turn, line);
+            return true;
+        }
+        self.debug_file_refuses(turn, film)
+    }
+
+    /// The seek that was just begun never reaches the film.
+    pub(super) fn seek_hangs(&self, turn: &mut Turn<'_>) -> bool {
+        let hangs = turn.world.take_seek_hang();
+        if hangs {
+            let line = "player: debug seek-watchdog hang: this seek never reaches the source";
+            self.say(turn, line);
+        }
+        hangs
+    }
+
+    // ---- What the switches change
+
+    /// Whether films may open beside their place, if that is set.
+    pub(super) fn opens_near(&self) -> Option<bool> {
+        self.debug.switches.opens_near
+    }
+
+    /// The film plays without the display's HDR10 mode.
+    pub(super) fn pretends_hdr(&self, turn: &mut Turn<'_>) -> bool {
+        let pretends = self.debug.switches.pretends_hdr;
+        if pretends {
+            turn.world.order(Order::LogPretendedHdr);
+        }
+        pretends
+    }
+
+    /// HDMI goes by the film's frame rate too.
+    pub(super) fn match_display(&self, plan: &PlaybackPlan) -> Option<Question> {
+        let matches = self.debug.switches.matches_frame_rate;
+        matches.then(|| Question::MatchDisplay(DisplayWish::of(plan)))
+    }
+
+    // ---- What the scripts read
+
+    /// The figures, which are read after everything that changes them.
+    pub(super) fn read_debug_figures(&mut self, turn: &mut Turn<'_>) {
+        if self.attempt.is_some() {
+            let (samples, shows) = (true, false);
+            turn.world.order(Order::ReadFigures { samples, shows });
+        }
+    }
+
+    /// Now and then, what the film's reader fetched.
+    pub(super) fn log_reads(&mut self, turn: &mut Turn<'_>, film: u64) {
+        let reads_ranges = turn.world.reads(film).forward.is_none();
+        if reads_ranges && turn.ms - self.debug.ranges_logged_at >= LOGS_READS_EVERY {
+            self.debug.ranges_logged_at = turn.ms;
+            turn.world.order(Order::LogReads(film));
+        }
+    }
+
+    /// The frame log leaves out what a seek does to the picture.
+    pub(super) fn note_seek_runs(&mut self, turn: &mut Turn<'_>, film: u64, runs: bool) {
+        if self.debug.seeking_film.is_some() != runs {
+            self.debug.seeking_film = runs.then_some(film);
+            turn.world.order(Order::NoteSeek { film, runs });
+        }
+    }
+}
+
+pub(super) fn start_budget_ms(turn: &Turn<'_>) -> i64 {
+    turn.world.debug().start_budget_ms
+}
+
+pub(super) fn seek_watchdog_ms(turn: &Turn<'_>) -> i64 {
+    turn.world.debug().seek_watchdog_ms
+}
+
+fn answer_to_seek(outcome: Outcome) -> (&'static str, String) {
+    let (status, body) = match outcome {
+        Outcome::Completed {
+            source,
+            player,
+            media,
+        } => return (OK, describe_place(source, player, media)),
+        Outcome::Busy => (CONFLICT, BUSY),
+        Outcome::Deferred => (
+            "202 Accepted",
+            "a quality or track change is in flight; its stream starts at this seek or the seek follows it\n",
+        ),
+        Outcome::Unavailable => (
+            CONFLICT,
+            "no active seekable player pipeline or supported reanchor\n",
+        ),
+        Outcome::InvalidPosition => (
+            "400 Bad Request",
+            "position is outside the current source timeline\n",
+        ),
+        Outcome::TimedOut => (
+            "408 Request Timeout",
+            "player seek did not complete within 10 seconds\n",
+        ),
+        Outcome::Stopped => (CONFLICT, "player stopped during seek\n"),
+        Outcome::Failed(hresult) => {
+            let body = format!("seek failed hr=0x{hresult:08X}\n");
+            return ("500 Internal Server Error", body);
+        }
+    };
+    (status, body.to_owned())
+}
+
+/// What the debug server says after a seek, play or pause.
+pub(super) fn describe_place(source: f64, player: f64, media: Media) -> String {
+    let [source, player] = [source, player].map(trimmed_number);
+    format!("Position: source={source}s player={player}s state={media:?}\n")
 }

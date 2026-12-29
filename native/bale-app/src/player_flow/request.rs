@@ -1,10 +1,7 @@
 //! What the player was opened with.
 
-use std::sync::Arc;
-
 use bale_core::title_choice::Launch;
 
-use super::debug::DebugFile;
 use super::order::Number;
 
 /// One wish to play the visit's title. A retry or a renewed session changes it.
@@ -20,7 +17,8 @@ pub struct PlayRequest {
     /// What went out for this play when the viewer asked for it. The first start uses it up.
     pub head_start: Option<Number>,
     /// A file that the debug server plays without a server.
-    pub debug_file: Option<Arc<DebugFile>>,
+    #[cfg(any(test, feature = "debug-probes"))]
+    pub debug_file: Option<std::sync::Arc<super::debug_file::DebugFile>>,
 }
 
 impl PlayRequest {
@@ -31,6 +29,7 @@ impl PlayRequest {
             keeps_place: false,
             starts_paused: false,
             head_start: None,
+            #[cfg(any(test, feature = "debug-probes"))]
             debug_file: None,
         }
     }

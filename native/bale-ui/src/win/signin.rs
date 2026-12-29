@@ -464,7 +464,7 @@ impl SignInView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding sign-in");
+            log::failure("graphics device lost: rebuilding sign-in");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", SignInView::rebuild);

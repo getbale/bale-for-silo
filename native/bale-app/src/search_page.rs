@@ -3,10 +3,13 @@
 //! page itself takes the keys there.
 
 mod filter;
+#[cfg(any(test, feature = "debug-probes"))]
 mod sample;
 mod show;
 mod text;
 mod to_request;
+#[cfg(not(any(test, feature = "debug-probes")))]
+mod viewer_build;
 
 use std::time::Duration;
 
@@ -32,8 +35,13 @@ use crate::page::{self, Page, Tickets};
 use crate::text_fields::TextFields;
 
 use filter::{Filter, offered};
+#[cfg(any(test, feature = "debug-probes"))]
 pub use sample::Sample;
+#[cfg(any(test, feature = "debug-probes"))]
+use sample::unwrapped;
 use to_request::ToRequest;
+#[cfg(not(any(test, feature = "debug-probes")))]
+use viewer_build::unwrapped;
 
 pub type Event = page::Event<grid_content::Event, Call>;
 pub type Step = page::Step<Draw, Call>;
@@ -206,6 +214,7 @@ pub struct SearchPage {
     has_host_focus: bool,
     is_open: bool,
     /// The debug server's page: what is found is made up, and nothing opens.
+    #[cfg(any(test, feature = "debug-probes"))]
     sample: Option<Sample>,
     steps: Vec<Step>,
 }
@@ -240,6 +249,7 @@ impl Default for SearchPage {
             at: At::Field,
             has_host_focus: false,
             is_open: false,
+            #[cfg(any(test, feature = "debug-probes"))]
             sample: None,
             steps: Vec::new(),
         }
@@ -903,7 +913,7 @@ impl Page for SearchPage {
     type Call = Call;
 
     fn step(&mut self, event: Event) -> Vec<Step> {
-        match sample::unwrapped(event) {
+        match unwrapped(event) {
             Event::Open { attach, scale } => self.open(*attach, scale),
             Event::Close => self.close(),
             Event::HostFocus(has_focus) => self.on_host_focus(has_focus),

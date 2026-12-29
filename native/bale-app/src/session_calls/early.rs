@@ -78,12 +78,11 @@ fn later(
 }
 
 fn said(what: &str, end: Result<(), ApiError>) -> Done {
-    let end = match &end {
-        Ok(()) => "read",
-        Err(ApiError::Stopped) => return Done::well(),
-        Err(error) => &failure_kind(error),
-    };
-    Done::well().note(format!("Early, {what}: {end}"))
+    match &end {
+        Ok(()) => Done::well().note(format!("Early, {what}: read")),
+        Err(ApiError::Stopped) => Done::well(),
+        Err(error) => Done::well().failure(format!("Early, {what}: {}", failure_kind(error))),
+    }
 }
 
 /// A page is made. Before Home is there, the viewer can open one from the avatar's menu and change there what Home shows: then

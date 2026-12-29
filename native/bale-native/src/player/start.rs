@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 #[cfg(feature = "debug-probes")]
 use bale_app::debug_server::player_switches::delivery_word;
-use bale_app::player_flow::debug::DEBUG_FILE;
+#[cfg(feature = "debug-probes")]
+use bale_app::player_flow::debug_file::DEBUG_FILE;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number, StartQuestion, Started};
 use bale_app::player_flow::request::PlayRequest;
@@ -12,6 +13,7 @@ use bale_app::player_start::{Claims, Wish, times};
 use bale_core::connection_speed;
 use bale_core::evidence::{Asked as AskedOfConsole, ClaimsOfConsole};
 use bale_core::home_layout::new_id;
+#[cfg(feature = "debug-probes")]
 use bale_core::player_session::attempt::Asked;
 #[cfg(feature = "debug-probes")]
 use bale_core::player_session::delivery_choice::DeliveryChoice;
@@ -19,6 +21,7 @@ use bale_core::player_session::error::SessionError;
 use bale_core::player_session::keeper::{HeadStart, Prepared};
 use bale_core::player_session::plays::{StartQuestion as PlayQuestion, Starting};
 use bale_core::player_session::start_body::StartArguments;
+#[cfg(feature = "debug-probes")]
 use bale_core::tone_map::has_hdr_output;
 
 use super::attempt::Attempt;
@@ -82,7 +85,8 @@ impl Visit {
         request: &PlayRequest,
         attempt: &mut Attempt,
     ) -> Result<Answer, Trouble> {
-        if request.debug_file.is_some() {
+        #[cfg(feature = "debug-probes")]
+        if request.is_debug_file() {
             let device = claims.device();
             return Ok(Answer::Claims {
                 file: DEBUG_FILE.to_owned(),
@@ -113,6 +117,7 @@ impl Visit {
         attempt.start = Some(start);
         Ok(Answer::Claims {
             file,
+            #[cfg(feature = "debug-probes")]
             without_server: None,
         })
     }

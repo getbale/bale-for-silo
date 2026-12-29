@@ -1,9 +1,12 @@
 //! Sign-in with made-up servers, for the debug server: what is chosen changes only what is made up, and nothing is sent.
 
+use bale_core::account_calls::device::Code;
 use bale_core::lan_search::FoundServer;
 
 use super::SignInPage;
+use super::address::Chosen;
 use super::password::PasswordForm;
+use crate::host::NewServer;
 
 pub(super) const SAMPLE_NAME: &str = "Example server";
 /// An address without encryption, from the range that is for examples.
@@ -21,6 +24,18 @@ pub enum Sample {
     /// The server ended the login.
     Expired,
     Password,
+}
+
+impl Sample {
+    /// With an address to type.
+    pub fn of_address() -> Option<Self> {
+        Some(Self::Address)
+    }
+
+    /// With a code to scan.
+    pub fn of_code() -> Option<Self> {
+        Some(Self::Code)
+    }
 }
 
 impl SignInPage {
@@ -54,5 +69,30 @@ impl SignInPage {
                 }
             }
         }
+    }
+
+    /// The sample's question, as after Connect.
+    fn ask_about(&mut self, address: &str) {
+        self.ask_for_consent(Chosen {
+            address: address.to_owned(),
+            new: Some(NewServer::default()),
+            opener: None,
+        });
+    }
+
+    /// The sample's code, which nothing waits for.
+    pub(super) fn show_sample_code(&mut self) {
+        if let Some(login) = &mut self.login {
+            SAMPLE_NAME.clone_into(&mut login.name);
+        }
+        self.show_code(&Code {
+            device_code: Some("preview".to_owned()),
+            user_code: Some("K7Q2XMRT".to_owned()),
+            verification_uri: Some("https://example.com/activate".to_owned()),
+            verification_uri_complete: Some(
+                "https://example.com/activate?code=K7Q2XMRT".to_owned(),
+            ),
+            ..Code::default()
+        });
     }
 }

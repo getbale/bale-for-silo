@@ -1,18 +1,13 @@
 //! The debug server's Search (`POST /show/search-request/…`): each state with titles to request, on any server. The page is
 //! the real one; only what its calls find is made up, and nothing opens from it.
 
-#[cfg(any(test, feature = "debug-probes"))]
 use bale_core::api::ApiError;
-#[cfg(any(test, feature = "debug-probes"))]
 use bale_core::grid_calls::{self, Cards, FoundPerson};
-#[cfg(any(test, feature = "debug-probes"))]
 use bale_core::request_calls;
 
 use super::filter::Filter;
-#[cfg(any(test, feature = "debug-probes"))]
 use super::{Answer, Call};
 use super::{Event, SearchPage, Step};
-#[cfg(any(test, feature = "debug-probes"))]
 use crate::host::{Request, ToastKind};
 
 /// What it finds besides titles to request.
@@ -49,7 +44,6 @@ impl SearchPage {
         self.sample.map(|_| VIEWER).or(viewer)
     }
 
-    #[cfg(any(test, feature = "debug-probes"))]
     pub(super) fn take_steps(&mut self) -> Vec<Step> {
         let steps = std::mem::take(&mut self.steps);
         let Some(of) = self.sample else {
@@ -71,15 +65,9 @@ impl SearchPage {
         });
         steps.collect()
     }
-
-    #[cfg(not(any(test, feature = "debug-probes")))]
-    pub(super) fn take_steps(&mut self) -> Vec<Step> {
-        std::mem::take(&mut self.steps)
-    }
 }
 
 /// The answer to a sample's call is one to the call in it.
-#[cfg(any(test, feature = "debug-probes"))]
 pub(super) fn unwrapped(event: Event) -> Event {
     match event {
         Event::Answered {
@@ -93,13 +81,7 @@ pub(super) fn unwrapped(event: Event) -> Event {
     }
 }
 
-#[cfg(not(any(test, feature = "debug-probes")))]
-pub(super) fn unwrapped(event: Event) -> Event {
-    event
-}
-
 /// What a sample finds. A change of a card is refused.
-#[cfg(any(test, feature = "debug-probes"))]
 pub(super) fn answer(sample: Sample, call: &Call) -> Result<Answer, ApiError> {
     let has_results = matches!(sample, Sample::Some | Sample::Filter);
     match call {

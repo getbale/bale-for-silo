@@ -5,7 +5,7 @@
 
 use std::ffi::c_void;
 
-use ui::log;
+use crate::app_log;
 use windows::UI::Composition::{CompositionStretch, ContainerVisual};
 use windows::Win32::System::WinRT::Composition::ICompositorInterop;
 use windows_core::{HRESULT, IUnknown, IUnknown_Vtbl, Interface, Result, implement, interface};
@@ -48,7 +48,7 @@ impl ISwapChainPanelNative_Impl for StandsIn_Impl {
         };
         done.map_or_else(
             |error| {
-                log::write(&format!("the subtitles' surface: {error}"));
+                app_log::failed("the subtitles' surface", &error);
                 error.code()
             },
             |()| HRESULT(0),

@@ -18,7 +18,7 @@ use super::pretended::{Film, PickedTrack, Pretended};
 use super::words::name_of;
 use crate::player_face::facts::{Facts, Media};
 use crate::player_face::request::Request;
-use crate::player_flow::debug::{Hang, Switches};
+use crate::player_flow::debug::{DebugWorld, Hang, Switches};
 use crate::player_flow::errors::Trouble;
 use crate::player_flow::films::{FilmNow, Reads};
 use crate::player_flow::order::{Number, Order};
@@ -293,7 +293,9 @@ impl World for Pretended {
     fn network_changes(&self) -> u32 {
         self.network_changes
     }
+}
 
+impl DebugWorld for Pretended {
     fn debug(&self) -> Switches {
         self.switches
     }

@@ -9,7 +9,6 @@
 use std::rc::Rc;
 
 use bale_app::text_fields::Change;
-use ui::log;
 use ui::text_entry::{Field, Notice};
 use ui::win::UiThread;
 use ui::win::entry::{self, Hooks};
@@ -18,6 +17,7 @@ use windows::UI::Composition::Compositor;
 use windows_core::{Interface, Result};
 
 use super::screens::View;
+use crate::app_log;
 use crate::drawn_page::{Open, STATE, hresult, page};
 
 /// The fields of the page on screen.
@@ -69,7 +69,7 @@ fn open_layer(open: &Open, notify: Rc<dyn Fn(Notice)>) -> Result<()> {
             open.scale,
         )
     })();
-    let layer = made.inspect_err(|error| ui::log::write(&format!("no fields: {error}")))?;
+    let layer = made.inspect_err(|error| app_log::failed("no fields", error))?;
     fields::install(layer);
     entry::set_hooks(Some(Hooks {
         redraw: Rc::new(|| {
@@ -118,7 +118,7 @@ pub fn place<V: View>(fields: impl FnOnce(&mut dyn FnMut(&mut Fields))) {
     if let Some(looks) = looks {
         let drawn = fields::with("fields", |layer| layer.set(looks));
         if drawn.is_none() {
-            log::write("the page's fields are not drawn");
+            app_log::failure("the page's fields are not drawn");
         }
     }
 }

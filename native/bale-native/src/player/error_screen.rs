@@ -5,12 +5,12 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use bale_app::player_host::Ask;
-use ui::log;
 use ui::win::overlay::Surface;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::Result;
 
 use super::visit::Visit;
+use crate::app_log;
 use crate::drawn_page::{pixels, to_host_units};
 
 const RETRY: &str = "Retry";
@@ -34,7 +34,7 @@ impl Drop for Place {
             .Children()
             .and_then(|children| children.RemoveAll());
         if let Err(error) = gone {
-            log::write(&format!("the player's error doesn't go: {error}"));
+            app_log::failed("the player's error doesn't go", &error);
         }
     }
 }

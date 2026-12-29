@@ -1,15 +1,15 @@
 //! What the player asks of the program, which has its place on screen: the places of what it draws and their sizes, the focus,
 //! the switch of HDMI, and the memory for films.
 
-use bale_core::display::requires_hdr10;
-use bale_core::playback_plan::{EffectiveRecipe, PlaybackPlan, PlaybackSource};
-
-use crate::player_stats::plan_frame_rate;
-
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod debug;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod debug_file;
+#[cfg(any(test, feature = "debug-probes"))]
+mod display_wish;
+
+#[cfg(any(test, feature = "debug-probes"))]
+pub use display_wish::DisplayWish;
 
 /// What it asks with a number, which comes back with the [`Answer`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +20,7 @@ pub enum Question {
     /// HDMI goes to HDR10. `true`: it did.
     EnableHdr,
     /// A debug build has it go by the film.
+    #[cfg(any(test, feature = "debug-probes"))]
     MatchDisplay(DisplayWish),
     /// It goes back to what it was before the player switched it.
     RestoreDisplay,
@@ -70,33 +71,6 @@ pub enum Ask<'a> {
     FinishSuspend,
     /// Nothing more comes from this player.
     Over,
-}
-
-/// What the display is to be switched to.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DisplayWish {
-    pub hdr10: bool,
-    /// None: the plan doesn't say.
-    pub frame_rate: Option<f64>,
-    pub width: Option<i64>,
-    pub height: Option<i64>,
-}
-
-impl DisplayWish {
-    pub fn of(plan: &PlaybackPlan) -> Self {
-        let is_original = (plan.delivery.as_deref())
-            .is_some_and(|delivery| delivery.eq_ignore_ascii_case("original_http"));
-        let made = plan.effective_recipe.as_ref().filter(|_| !is_original);
-        let source = plan.source.as_ref();
-        let of_made = |read: fn(&EffectiveRecipe) -> Option<i64>| made.and_then(read);
-        let of_source = |read: fn(&PlaybackSource) -> Option<i64>| source.and_then(read);
-        Self {
-            hdr10: requires_hdr10(plan),
-            frame_rate: plan_frame_rate(plan).filter(|rate| rate.is_finite()),
-            width: of_made(|made| made.width).or_else(|| of_source(|source| source.width)),
-            height: of_made(|made| made.height).or_else(|| of_source(|source| source.height)),
-        }
-    }
 }
 
 /// What became of the wish for a layer.

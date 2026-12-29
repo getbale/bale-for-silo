@@ -567,7 +567,7 @@ impl PlayerView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the player controls");
+            log::failure("graphics device lost: rebuilding the player controls");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", PlayerView::rebuild);

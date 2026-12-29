@@ -20,11 +20,11 @@ use bale_core::models::DecodeClaim;
 use bale_core::picture_folder;
 use bale_core::playback_stats::rows::ShelfArgs;
 use bale_core::title_choice::AudioCapabilities;
-use ui::log;
 
 use super::drawing::{Drawn, LayerState};
 use super::visit::{Happened, Visit};
 use super::with;
+use crate::app_log;
 use crate::console;
 use crate::pages::calls;
 use crate::pages::timers::Waiting;
@@ -120,7 +120,7 @@ impl Visit {
     /// The flows' own news of something. What it makes the controls ask for goes back to the flows.
     pub fn tell_controls_in_step(&self, facts: Facts, news: ControlsNews) -> (bool, Vec<Request>) {
         if let ControlsNews::TakePlan(news) = news {
-            let tracks = if self.request.debug_file.is_some() {
+            let tracks = if self.request.is_debug_file() {
                 (None, None)
             } else {
                 let asked = &news.asked;
@@ -286,7 +286,7 @@ impl Visit {
             Ok(())
         });
         if let Err(error) = started {
-            log::write(&format!("no timer: {error}"));
+            app_log::failed("no timer", &error);
         }
     }
 }

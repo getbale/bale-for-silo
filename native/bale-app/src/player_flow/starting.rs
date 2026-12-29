@@ -50,7 +50,7 @@ impl PlayerFlow {
 
     /// The first question goes out before anything else is known, unless the page before asked it already.
     fn begin_head_start(&mut self, turn: &mut Turn<'_>) {
-        if !self.is_here() || self.request.debug_file.is_some() || self.server.is_none() {
+        if !self.is_here() || self.request.is_debug_file() || self.server.is_none() {
             return;
         }
         // A retry asks anew.
@@ -85,7 +85,7 @@ impl PlayerFlow {
         turn.world.order(Order::ClearPageName);
         (self.delivery, self.duration, self.position) = (None, None, 0.0);
         self.has_played = false;
-        self.debug.failure = None;
+        self.forget_debug_failure();
         turn.world.order(Order::ForgetFigures);
         self.begin_loading(turn);
         self.set_display_active(turn, true);
@@ -243,13 +243,12 @@ impl Start {
             return Next::DONE;
         }
         flows.clear_page(turn);
-        if flows.server.is_none() && flows.request.debug_file.is_none() {
+        if flows.server.is_none() && !flows.request.is_debug_file() {
             return Next::Call(ShowError::of(NO_VIEWER));
         }
         flows.begin_attempt(turn);
-        if flows.is_debug_file() {
-            flows.say(turn, "player: start");
-            return Next::Call(Box::new(StartDebugFile::default()));
+        if let Some(start) = flows.start_debug_file(turn) {
+            return Next::Call(start);
         }
         self.prepare_began = turn.ms;
         self.step = StartStep::Prepared;
@@ -387,111 +386,5 @@ impl PlayerFlow {
     /// It failed because the attempt is over: nobody has to hear of it.
     pub(super) fn is_called_off(&self, trouble: &Trouble) -> bool {
         trouble.is_cancelled && self.is_attempt_over()
-    }
-}
-
-/// A file that the debug server plays by its address. There is no server that could plan it anew, so that every failure is an
-/// error.
-#[derive(Default)]
-struct StartDebugFile {
-    step: DebugStep,
-}
-
-#[derive(Default)]
-enum DebugStep {
-    #[default]
-    Begin,
-    Claimed,
-    Mounted,
-}
-
-impl Flow for StartDebugFile {
-    fn who(&self) -> Who {
-        Who::Starting
-    }
-
-    fn go(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>, input: Input) -> Next {
-        match self.step {
-            DebugStep::Begin => {
-                self.step = DebugStep::Claimed;
-                let request = flows.request.clone();
-                Next::Wait(Wait::answer(flows.ask(turn, Question::Claims(request))))
-            }
-            DebugStep::Claimed => match no_failure(input) {
-                Ok(_) if flows.is_attempt_over() => Next::DONE,
-                Ok(Some(Answer::Claims {
-                    file,
-                    without_server: Some(asked),
-                })) => {
-                    self.step = DebugStep::Mounted;
-                    let start = flows.begin_debug_play(turn, file, *asked);
-                    Next::Call(OpenFilm::at(start, false))
-                }
-                Ok(_) => debug_failed(
-                    flows,
-                    turn,
-                    &Trouble::impossible("A debug file has no claims."),
-                ),
-                Err(trouble) => debug_failed(flows, turn, &trouble),
-            },
-            DebugStep::Mounted => match no_failure(input) {
-                Ok(_) => Next::DONE,
-                Err(trouble) => debug_failed(flows, turn, &trouble),
-            },
-        }
-    }
-}
-
-fn debug_failed(flows: &mut PlayerFlow, turn: &mut Turn<'_>, trouble: &Trouble) -> Next {
-    if flows.is_attempt_over() {
-        return Next::DONE;
-    }
-    if let Some(reason) = flows.debug_reason(trouble) {
-        return Next::Become(flows.debug_file_failed(turn, &reason, trouble.hresult));
-    }
-    flows.say_trouble(turn, "debug file open", trouble);
-    let media = flows.attempt.as_ref().and_then(|a| a.media.as_ref());
-    let reason = if media.is_some_and(|media| media.start_budget_ran_out) {
-        "playback start budget expired"
-    } else {
-        "file open or playback failed; no server recovery"
-    };
-    Next::Become(flows.debug_file_failed(turn, reason, trouble.hresult))
-}
-
-impl PlayerFlow {
-    fn begin_debug_play(
-        &mut self,
-        turn: &mut Turn<'_>,
-        file: String,
-        asked: bale_core::player_session::attempt::Asked,
-    ) -> f64 {
-        let Some(debug_file) = self.debug_file().cloned() else {
-            return 0.0;
-        };
-        let place = self.request.place.unwrap_or(0.0);
-        if let Some(attempt) = self.attempt.as_mut() {
-            attempt.file = Some(file);
-            attempt.play = Some(Play {
-                number: 0,
-                plan: debug_file.plan.clone(),
-                asked,
-                server_features: Vec::new(),
-                plans: 1,
-            });
-            // Its film can be sought and paused like a session's.
-            attempt.is_attached = true;
-        }
-        self.tell_plan(turn);
-        self.set_position(place);
-        self.debug.diagnostics = format!(
-            "Debug file: [redacted-url]; no Silo session; av1-claim={}; server claim limits are not negotiated\n",
-            self.debug.switches.av1_claim
-        );
-        self.say(
-            turn,
-            "player: debug file [redacted-url]; no Silo session; probing through the normal range reader",
-        );
-        place
     }
 }

@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use super::settings::above_1080p;
-use super::{FfmpegSource, Question, Settings};
+use super::{FfmpegSource, Overrides, Question, Settings};
 use crate::av1_decoder::{self, SourceFacts};
 use crate::engine_output::{self, EngineOutput, EngineRoute};
 use crate::models::FileVersion;
@@ -170,7 +170,7 @@ impl Question {
         stage_dithers: bool,
         files: &[FileVersion],
     ) -> EngineOutput {
-        let ceiling = self.overrides.as_ref().map(|debug| debug.output_depth);
+        let ceiling = self.overrides.as_ref().map(Overrides::output_depth);
         let args = engine_output::DecideArgs {
             plan: self.plan.clone(),
             route: EngineRoute::from(route),
@@ -189,12 +189,9 @@ impl Question {
             lines.push("player: engine output depth unknown; bgra kept".to_owned());
         }
         let debug = self.overrides.as_ref();
-        let forced = debug.and_then(|debug| debug.engine_target.as_ref());
+        let forced = debug.and_then(Overrides::engine_target);
         let (code, name) = match forced {
-            Some(forced) => (
-                forced.code,
-                format!("{} (debug engine-target)", forced.name),
-            ),
+            Some(forced) => forced,
             None => (
                 if output.target == "rgb10" { 2 } else { 0 },
                 output.target.to_owned(),
@@ -219,7 +216,7 @@ impl Question {
         rav1g: bool,
         software_video: bool,
     ) -> Option<i32> {
-        let debug = self.overrides.as_ref().and_then(|debug| debug.buffer_ms);
+        let debug = self.overrides.as_ref().and_then(Overrides::buffer_ms);
         let software = || {
             let large = above_1080p(route.video_width, route.video_height);
             software_video.then_some(if large { 500 } else { 1000 })
@@ -244,7 +241,7 @@ impl Question {
             }));
         }
         let base_layer = route.dolby_vision7_base_layer;
-        let removed = |debug: &super::Overrides| debug.removes_stage();
+        let removed = Overrides::removes_stage;
         let tone_map =
             route.console_stage() && (base_layer || !self.overrides.as_ref().is_some_and(removed));
         (tone_map || base_layer).then_some(Guard::Stage(StageGuard {

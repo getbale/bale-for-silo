@@ -73,10 +73,7 @@ impl Question {
         settings
             .options
             .set("bale_system_decoder_dolby", (route as i32).to_string());
-        let debug = self
-            .overrides
-            .as_ref()
-            .and_then(|debug| debug.dolby_level_match);
+        let debug = self.overrides.as_ref().and_then(Overrides::matches_level);
         // FFmpeg is as loud as Windows' decoder then.
         let match_level = debug.unwrap_or(route != DolbyRoute::System);
         if match_level {
@@ -132,25 +129,9 @@ impl Question {
             ..OwnDecoders::default()
         };
         if let Some(debug) = &self.overrides {
-            if in_place && debug.audio_switch_in_place_off {
-                in_place = false;
-                lines.push("player: ffmpeg-tune switchinplace=off leaves bale_audio_switch_in_place unset (no feed switch)".into());
-            }
-            if let Some(kind) = debug.dolby_uniform_type {
-                dolby_type = kind;
-                let kind = if kind > 0 {
-                    kind.to_string()
-                } else {
-                    "off".into()
-                };
-                lines.push(format!("player: ffmpeg-tune dolbytype={kind}"));
-            }
-            if debug.pcm_uniform_type_off {
-                one_pcm_type = false;
-                lines.push(
-                    "player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset".into(),
-                );
-            }
+            in_place = in_place && !debug.keeps_from_switching(lines);
+            dolby_type = debug.dolby_type(lines).unwrap_or(dolby_type);
+            one_pcm_type = !debug.has_many_pcm_types(lines);
             debug.choose_decoders(&mut own, lines);
         }
         let options = &mut settings.options;
@@ -164,23 +145,16 @@ impl Question {
                 options.set("bale_pcm_uniform_type", "1");
             }
         }
-        let debug = self.overrides.as_ref();
-        let asked = |key| debug.is_some_and(|debug| debug.extra_decoder(key));
         for (key, wanted) in [
             ("bale_truehd_decoder", own.truehd),
             ("bale_flac_decoder", own.flac),
-            ("bale_swr", asked("bale_swr")),
-            ("bale_opus_decoder", own.opus),
-            ("bale_vorbis_decoder", own.vorbis),
-            ("bale_sub_dvd_decoder", asked("bale_sub_dvd_decoder")),
-            ("bale_sub_dvb_decoder", asked("bale_sub_dvb_decoder")),
-            ("bale_alac_decoder", own.alac),
-            ("bale_mp2_decoder", own.mp2),
-            ("bale_pcm_decoder", own.pcm),
         ] {
             if wanted {
                 options.set(key, "1");
             }
+        }
+        if let Some(debug) = &self.overrides {
+            debug.turn_on_decoders(options);
         }
         (in_place, own)
     }

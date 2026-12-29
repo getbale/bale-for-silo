@@ -62,7 +62,7 @@ impl SignInPage {
         }
     }
 
-    pub(super) fn show_code(&mut self, code: &Code) {
+    pub(in crate::sign_in_page) fn show_code(&mut self, code: &Code) {
         let Some(login) = &mut self.login else {
             return;
         };

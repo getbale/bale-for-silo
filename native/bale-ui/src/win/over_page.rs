@@ -89,11 +89,11 @@ impl OverPageView {
 
     pub fn recover(&mut self) {
         if self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding what is over the page");
+            log::failure("graphics device lost: rebuilding what is over the page");
             if self.gfx.recreate_device().is_ok()
                 && let Err(error) = self.draw()
             {
-                log::write(&format!("over the page: {error}"));
+                log::failed("over the page", &error);
             }
         }
     }
@@ -235,7 +235,7 @@ impl Ground<'_> {
         match self.wordmark(wordmark, over_page::wordmark(window)) {
             Ok(drawn) => Ok(Some(drawn)),
             Err(error) => {
-                log::write(&format!("start screen: no wordmark: {error}"));
+                log::failed("start screen: no wordmark", &error);
                 Ok(None)
             }
         }

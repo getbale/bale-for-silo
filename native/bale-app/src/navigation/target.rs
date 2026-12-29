@@ -8,8 +8,11 @@ use crate::shell::root::Root;
 use crate::sign_in_page::{Opens, Sample};
 use crate::{
     calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
-    profiles_page, request_title_page, requests_page, search_page, shell, sign_in_page, title_page,
+    profiles_page, request_title_page, requests_page, shell, sign_in_page, title_page,
 };
+
+/// Only the debug server opens pages with made-up content: in a viewer's build every `is_sample` is false.
+const HAS_SAMPLES: bool = cfg!(any(test, feature = "debug-probes"));
 
 /// A page of a title. An episode's and a season's page shows their series.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,7 +44,8 @@ pub enum Target {
     },
     Search,
     /// Search with made-up results (debug server).
-    SearchSample(search_page::Sample),
+    #[cfg(any(test, feature = "debug-probes"))]
+    SearchSample(crate::search_page::Sample),
     Calendar,
     Home,
     Recommended {
@@ -146,8 +150,10 @@ impl Target {
             Root::ForYou => Self::ForYou,
             Root::Calendar => Self::Calendar,
             Root::Search => Self::Search,
+            #[cfg(any(test, feature = "debug-probes"))]
             Root::SearchSample(sample) => Self::SearchSample(sample),
             Root::Requests => Self::Requests { is_sample: false },
+            #[cfg(any(test, feature = "debug-probes"))]
             Root::RequestsSample => Self::Requests { is_sample: true },
         }
     }
@@ -206,6 +212,7 @@ impl Target {
             }),
             Self::Person { id } => Start::Person(person_page::Start { person_id: id }),
             Self::Search => Start::Search,
+            #[cfg(any(test, feature = "debug-probes"))]
             Self::SearchSample(sample) => Start::SearchSample(sample),
             Self::Calendar => Start::Calendar(calendar_page::Start {
                 filter: facts.filter,
@@ -272,7 +279,12 @@ impl Target {
     /// The page says when it takes the focus, and on what ([`Request::FocusPage`](crate::host::Request::FocusPage)); the
     /// others take it as they open.
     pub fn places_focus(&self) -> bool {
-        self.has_own_bar() || matches!(self, Self::Search | Self::SearchSample(_) | Self::Calendar)
+        match self {
+            Self::Search | Self::Calendar => true,
+            #[cfg(any(test, feature = "debug-probes"))]
+            Self::SearchSample(_) => true,
+            _ => self.has_own_bar(),
+        }
     }
 
     /// The page is never under the shell's bar. Who's watching, a profile's form and its pictures are the account's,
@@ -317,32 +329,34 @@ impl Target {
 
     /// Its profiles are made up.
     pub fn is_sample_household(&self) -> bool {
-        matches!(
-            self,
-            Self::Profiles {
-                is_sample: true,
-                ..
-            } | Self::ProfileEditor {
-                is_sample: true,
-                ..
-            } | Self::ProfilePicture {
-                is_sample: true,
-                ..
-            }
-        )
+        HAS_SAMPLES
+            && matches!(
+                self,
+                Self::Profiles {
+                    is_sample: true,
+                    ..
+                } | Self::ProfileEditor {
+                    is_sample: true,
+                    ..
+                } | Self::ProfilePicture {
+                    is_sample: true,
+                    ..
+                }
+            )
     }
 
     /// Its servers and accounts are made up.
     pub fn is_sample_connection(&self) -> bool {
-        matches!(
-            self,
-            Self::Accounts { is_sample: true }
-                | Self::ChangeAccount { is_sample: true }
-                | Self::SignIn {
-                    sample: Some(_),
-                    ..
-                }
-        )
+        HAS_SAMPLES
+            && matches!(
+                self,
+                Self::Accounts { is_sample: true }
+                    | Self::ChangeAccount { is_sample: true }
+                    | Self::SignIn {
+                        sample: Some(_),
+                        ..
+                    }
+            )
     }
 
     pub fn is_sample(&self) -> bool {
@@ -356,13 +370,15 @@ impl Target {
             Self::Grid { .. } => "grid",
             Self::Person { .. } => "person",
             Self::Search => "search",
+            #[cfg(any(test, feature = "debug-probes"))]
             Self::SearchSample(_) => "search-sample",
             Self::Calendar => "calendar",
             Self::Home => "home",
             Self::Recommended { .. } => "recommended",
             Self::ForYou => "foryou",
-            Self::Requests { is_sample: false } => "requests",
+            #[cfg(any(test, feature = "debug-probes"))]
             Self::Requests { is_sample: true } => "requests-sample",
+            Self::Requests { .. } => "requests",
             Self::RequestTitle {
                 media_type,
                 tmdb_id,

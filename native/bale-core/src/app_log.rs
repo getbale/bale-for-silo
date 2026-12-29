@@ -7,6 +7,7 @@
 
 #[cfg(any(test, feature = "debug-probes"))]
 mod recent;
+mod repeats;
 #[cfg(test)]
 mod tests;
 
@@ -18,6 +19,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
+pub use self::repeats::Repeats;
 use crate::calendar_view::civil;
 use crate::log_redaction::{for_production, mask_credentials};
 

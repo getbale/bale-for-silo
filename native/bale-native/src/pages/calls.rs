@@ -3,6 +3,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
+use crate::app_log;
 pub use bale_app::failure_text::failure_kind as kind_of;
 use bale_app::page::Call;
 use bale_core::api::{Api, ApiError, Stop};
@@ -35,12 +36,14 @@ pub fn ask<C: Call>(
         if stop.is_stopped() {
             return;
         }
-        let report = match &answer {
-            Ok(answer) => call.report(answer),
-            Err(error) => Some(kind_of(error)),
-        };
-        if let Some(report) = report {
-            log::write(&format!("{name}: {report}"));
+        match &answer {
+            // It may have the server's own words.
+            Ok(answer) => {
+                if let Some(report) = call.report(answer) {
+                    log::write(&format!("{name}: {report}"));
+                }
+            }
+            Err(error) => app_log::failure(&format!("{name}: {}", kind_of(error))),
         }
         ui.post(move || {
             // It may have been ended while this was on its way to the thread.
@@ -51,7 +54,7 @@ pub fn ask<C: Call>(
     };
     if let Err(error) = on_a_thread(run) {
         // Who asked goes on without an answer. Out of threads, the app has other troubles.
-        log::write(&format!("{name}: no thread: {error}"));
+        app_log::failed(&format!("{name}: no thread"), &error);
     }
 }
 

@@ -7,6 +7,7 @@ use super::{Call, RequestsPage};
 use crate::host::{Button, Request, ToastKind};
 use crate::request_texts::{self, CANCEL, REMOVE, REMOVED};
 
+#[cfg(any(test, feature = "debug-probes"))]
 const NOTHING_SENT: &str = "Sample page: nothing was sent";
 const REMOVE_REQUEST: &str = "Remove request";
 
@@ -47,6 +48,7 @@ impl RequestsPage {
         if self.is_leaving || self.question.is_some() {
             return;
         }
+        #[cfg(any(test, feature = "debug-probes"))]
         if self.is_sample {
             self.say(NOTHING_SENT);
             return;
@@ -134,9 +136,12 @@ impl RequestsPage {
 
     /// Sends a change once, unless it became impossible since it was offered.
     fn send(&mut self, id: String, change: fn(RequestArguments) -> Call) {
+        #[cfg(any(test, feature = "debug-probes"))]
         if self.is_sample {
             self.say(NOTHING_SENT);
-        } else if self.list.offer_for(&id).is_some() {
+            return;
+        }
+        if self.list.offer_for(&id).is_some() {
             let viewer = self.viewer;
             self.call(change(RequestArguments { viewer, id }));
         }

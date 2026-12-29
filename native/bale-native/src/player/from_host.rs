@@ -59,7 +59,7 @@ fn begin(
         override_position: request.place,
         keeps_place: request.keeps_place,
         episode_number_end: prepared.episode_number_end,
-        is_debug_url: request.debug_file.is_some(),
+        is_debug_url: request.is_debug_file(),
     };
     let console = Console {
         clock: opening.clock,

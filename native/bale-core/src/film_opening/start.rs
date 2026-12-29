@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use super::{MediaOptions, Question, Settings, overrides::OpenAt};
+use super::{Overrides, Question, Settings};
 
 /// In player seconds: the last keyframe between `from` and `to`, or exactly `place` when there is none. From a keyframe
 /// the picture comes at once. Anywhere else the decoder first works through the film since the last one: 1.5 s instead of
@@ -42,13 +42,8 @@ pub fn rest_of(title: Option<f64>, begins: f64) -> Option<f64> {
 
 impl Question {
     pub(super) fn window(&self) -> StartWindow {
-        let open_at = self.overrides.as_ref().and_then(|debug| debug.open_at);
-        let resumes = match open_at {
-            Some(OpenAt::Window) => true,
-            Some(OpenAt::Exact) => false,
-            _ => self.resumes,
-        };
-        if resumes {
+        let debug = self.overrides.as_ref().and_then(Overrides::opens_near);
+        if debug.unwrap_or(self.resumes) {
             StartWindow::resume(self.place)
         } else {
             StartWindow::exact(self.place)
@@ -74,18 +69,8 @@ impl Question {
         options.set("bale_start_ms", milliseconds(window.place));
         options.set("bale_start_from_ms", milliseconds(from));
         options.set("bale_start_to_ms", milliseconds(window.to));
-        match self.overrides.as_ref().and_then(|debug| debug.open_at) {
-            Some(OpenAt::Seek) => options.set("bale_start_mode", "1"),
-            Some(OpenAt::Off) => forget_start(options),
-            _ => return true,
-        }
-        false
-    }
-}
-
-fn forget_start(options: &mut MediaOptions) {
-    for key in ["bale_start_ms", "bale_start_from_ms", "bale_start_to_ms"] {
-        options.remove(key);
+        let debug = self.overrides.as_ref();
+        !debug.is_some_and(|debug| debug.starts_by_seeking(options))
     }
 }
 

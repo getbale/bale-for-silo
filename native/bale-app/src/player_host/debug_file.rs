@@ -7,7 +7,7 @@ use bale_core::playback_plan::{PlaybackPlan, PlaybackSource, StreamInfo, Timelin
 use bale_core::playback_stats::labels::trimmed_number;
 use serde_json::json;
 
-use crate::player_flow::debug::DEBUG_FILE;
+use crate::player_flow::debug_file::DEBUG_FILE;
 
 /// What FFmpeg found the file to be, in its names. Never its address, its name or a title in it.
 #[derive(Clone, Debug)]

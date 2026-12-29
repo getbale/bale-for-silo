@@ -2,8 +2,7 @@
 
 use serde::{Serialize, Serializer};
 
-use super::Question;
-use super::overrides::{Decoder, Overrides};
+use super::{Overrides, Question};
 use crate::av1_decoder;
 use crate::route::RouteDecision;
 use crate::software_decode::{SYSTEM_VIDEO_CODECS, VIDEO_CODECS, contains};
@@ -234,10 +233,9 @@ impl Question {
 
     /// A debug choice of decoder takes the film off software video or puts it there.
     pub(super) fn is_software_video(&self, route: &RouteDecision) -> bool {
-        match self.overrides.as_ref().and_then(|debug| debug.decoder) {
-            None => route.software_video,
-            Some(decoder) => decoder == Decoder::Software,
-        }
+        let of_route = route.software_video;
+        let debug = self.overrides.as_ref();
+        debug.map_or(of_route, |debug| debug.software_video(of_route))
     }
 
     /// A hardware codec's software route plays only as the bounded fallback that the attempt claims; otherwise the open
@@ -294,10 +292,7 @@ impl Question {
     /// Settings › Playback › SDR Brightness: the white that the tone map maps HDR to, for Bale's stage and rav1g's. The
     /// default and what the fork wouldn't take leave its 100 nits, so that it can never fail an open.
     fn set_sdr_white(&self, options: &mut MediaOptions, lines: &mut Vec<String>) {
-        let debug = self
-            .overrides
-            .as_ref()
-            .and_then(|debug| debug.sdr_white_nits);
+        let debug = self.overrides.as_ref().and_then(Overrides::sdr_white);
         let nits = debug.unwrap_or(self.attempt.sdr_white_nits);
         if nits != 100 && (80..=400).contains(&nits) && options.has("bale_tonemap") {
             options.set("bale_tonemap_white_nits", nits.to_string());

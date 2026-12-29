@@ -201,7 +201,7 @@ super::slot::page_slot!(HomeView);
 impl Drop for HomeView {
     fn drop(&mut self) {
         if let Err(error) = self.clear() {
-            log::write(&format!("closing the page: {error}"));
+            log::failed("closing the page", &error);
         }
     }
 }
@@ -641,7 +641,7 @@ impl HomeView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the page");
+            log::failure("graphics device lost: rebuilding the page");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", HomeView::rebuild);

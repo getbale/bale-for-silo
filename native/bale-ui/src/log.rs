@@ -1,66 +1,50 @@
-//! The app's log: a ring in memory (the debug server's `/log`) and, once it is known where, a file.
+//! The UI's lines for whoever tests it. In a viewer's build nobody could read them, so nothing keeps them; what fails is told to
+//! the app as well ([`failure`]).
 
-use std::collections::VecDeque;
-use std::fs::File;
-use std::io::Write;
-use std::path::Path;
-use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+#[cfg(any(test, feature = "debug-probes"))]
+mod ring;
 
-const RING: usize = 500;
+use std::sync::OnceLock;
 
-static START: LazyLock<Instant> = LazyLock::new(Instant::now);
-static LOG: Mutex<Log> = Mutex::new(Log {
-    lines: VecDeque::new(),
-    file: None,
-});
+#[cfg(any(test, feature = "debug-probes"))]
+pub use ring::{lines, open};
 
-struct Log {
-    lines: VecDeque<String>,
-    file: Option<File>,
-}
-
-impl Log {
-    fn push(&mut self, line: String) {
-        if let Some(file) = &mut self.file {
-            let _ = writeln!(file, "{line}");
-        }
-        if self.lines.len() == RING {
-            self.lines.pop_front();
-        }
-        self.lines.push_back(line);
-    }
-}
-
-fn log() -> MutexGuard<'static, Log> {
-    // A panic while a line was being written must not silence the log that reports it.
-    LOG.lock().unwrap_or_else(PoisonError::into_inner)
-}
+/// The app's own log, for what failed.
+static ALSO: OnceLock<fn(&str)> = OnceLock::new();
 
 pub fn write(message: &str) {
-    let seconds = START.elapsed().as_secs_f64();
-    log().push(format!("{seconds:9.3} {message}"));
+    #[cfg(any(test, feature = "debug-probes"))]
+    ring::write(message);
+    #[cfg(not(any(test, feature = "debug-probes")))]
+    let _ = message;
 }
 
-/// Writes to `path` from now on, starting with the lines so far.
-pub fn open(path: &Path) -> std::io::Result<()> {
-    let mut file = File::create(path)?;
-    let mut log = log();
-    for line in &log.lines {
-        writeln!(file, "{line}")?;
+/// Something that should be on screen isn't, or was lost. The app hears of it each time: how often that is worth a line is its
+/// business.
+pub fn failure(message: &str) {
+    write(message);
+    if let Some(also) = ALSO.get() {
+        also(message);
     }
-    log.file = Some(file);
-    Ok(())
 }
 
-pub fn lines() -> Vec<String> {
-    log().lines.iter().cloned().collect()
+/// [`failure`] with the error's code, and without the system's own words, which may name a file.
+#[cfg(windows)]
+pub fn failed(what: &str, error: &windows_core::Error) {
+    failure(&format!("{what}: hr=0x{:08X}", error.code().0));
+}
+
+/// Every [`failure`] goes to `also` from now on.
+pub fn tell_failures(also: fn(&str)) {
+    // Only the first one counts: there is one app.
+    _ = ALSO.set(also);
 }
 
 /// Logs every panic, here and with `also`. In Bale the message is only for the UI's own: another crate's (bale-core, the network
 /// crates) may quote what a server sent.
 pub fn install_panic_hook(also: fn(&str)) {
-    LazyLock::force(&START);
+    #[cfg(any(test, feature = "debug-probes"))]
+    ring::start();
     std::panic::set_hook(Box::new(move |info| {
         let line = match info.location() {
             Some(place) if !is_ours(place.file()) => format!("PANIC: panicked at {place}"),
@@ -90,21 +74,5 @@ mod tests {
         assert!(!is_ours(
             "/registry/src/index/serde_json-1.0.0/src/value/index.rs"
         ));
-    }
-
-    #[test]
-    fn keeps_a_bounded_ring_and_copies_it_to_the_file() {
-        let path = std::env::temp_dir().join(format!("bale-ui-log-{}.txt", std::process::id()));
-        for i in 0..RING + 5 {
-            write(&format!("line {i}"));
-        }
-        open(&path).unwrap();
-        write("after");
-        let text = std::fs::read_to_string(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
-        assert_eq!(lines().len(), RING);
-        assert!(text.ends_with("after\n"));
-        assert!(!text.contains("line 4\n"));
-        assert!(text.contains("line 5\n"));
     }
 }

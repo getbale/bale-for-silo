@@ -4,9 +4,8 @@
 use bale_core::film_opening::StreamKind;
 use bale_core::playback_stats::labels::trimmed_number;
 
-use super::debug::{BUSY, CONFLICT, OK};
 use super::errors::Trouble;
-use super::order::{FilmOrder, Number, Order};
+use super::order::{FilmOrder, Order};
 use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
 use super::reanchoring::{ReanchorSeek, RemountHls};
 use super::starting::no_failure;
@@ -55,10 +54,11 @@ impl Outcome {
 
 /// Who hears of its end.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum By {
+pub(super) enum By {
     /// The queue of skips.
     Skips,
-    DebugServer(Number),
+    #[cfg(any(test, feature = "debug-probes"))]
+    DebugServer(super::order::Number),
 }
 
 pub struct Seek {
@@ -84,11 +84,7 @@ impl Seek {
         Self::new(target, false, By::Skips)
     }
 
-    pub fn by_debug_server(target: f64, pauses: bool, number: Number) -> Self {
-        Self::new(target, pauses, By::DebugServer(number))
-    }
-
-    fn new(target: f64, pauses: bool, by: By) -> Self {
+    pub(super) fn new(target: f64, pauses: bool, by: By) -> Self {
         Self {
             target,
             pauses,
@@ -333,57 +329,8 @@ impl PlayerFlow {
     fn seek_ended(&mut self, turn: &mut Turn<'_>, by: By, outcome: Outcome) {
         match by {
             By::Skips => self.skip_ended(turn, outcome),
-            By::DebugServer(number) => {
-                let (status, body) = debug_answer(outcome);
-                self.reply(number, status, body);
-            }
+            #[cfg(any(test, feature = "debug-probes"))]
+            By::DebugServer(number) => self.reply_seek(number, outcome),
         }
     }
-
-    /// The debug server's frame log leaves out what a seek does to the picture.
-    fn note_seek_runs(&mut self, turn: &mut Turn<'_>, film: u64, runs: bool) {
-        if is_debug_build() && self.seeking_film.is_some() != runs {
-            self.seeking_film = runs.then_some(film);
-            turn.world.order(Order::NoteSeek { film, runs });
-        }
-    }
-}
-
-fn debug_answer(outcome: Outcome) -> (&'static str, String) {
-    let (status, body) = match outcome {
-        Outcome::Completed {
-            source,
-            player,
-            media,
-        } => return (OK, describe_place(source, player, media)),
-        Outcome::Busy => (CONFLICT, BUSY),
-        Outcome::Deferred => (
-            "202 Accepted",
-            "a quality or track change is in flight; its stream starts at this seek or the seek follows it\n",
-        ),
-        Outcome::Unavailable => (
-            CONFLICT,
-            "no active seekable player pipeline or supported reanchor\n",
-        ),
-        Outcome::InvalidPosition => (
-            "400 Bad Request",
-            "position is outside the current source timeline\n",
-        ),
-        Outcome::TimedOut => (
-            "408 Request Timeout",
-            "player seek did not complete within 10 seconds\n",
-        ),
-        Outcome::Stopped => (CONFLICT, "player stopped during seek\n"),
-        Outcome::Failed(hresult) => {
-            let body = format!("seek failed hr=0x{hresult:08X}\n");
-            return ("500 Internal Server Error", body);
-        }
-    };
-    (status, body.to_owned())
-}
-
-/// What the debug server says after a seek, play or pause.
-pub fn describe_place(source: f64, player: f64, media: Media) -> String {
-    let [source, player] = [source, player].map(trimmed_number);
-    format!("Position: source={source}s player={player}s state={media:?}\n")
 }

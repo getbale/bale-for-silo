@@ -23,6 +23,7 @@ use ui::win::UiThread;
 use super::{
     ask, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way, with,
 };
+use crate::app_log;
 use crate::console;
 use crate::pages::{calls, create, tell};
 use crate::player;
@@ -78,7 +79,7 @@ impl Host for Session {
         household::start(target, &mut facts, &session, app);
         let profile = viewer().and_then(|viewer| viewer.profile);
         let made = create(session, target.start(profile.as_deref(), facts));
-        made.inspect_err(|error| log::write(&format!("no page {}: {error}", target.kind())))
+        made.inspect_err(|error| app_log::failed(&format!("no page {}", target.kind()), error))
             .ok()
     }
 
@@ -187,6 +188,9 @@ pub fn finish(done: Done) -> Answer {
     for note in &done.notes {
         log::write(note);
     }
+    for failure in &done.failures {
+        app_log::failure(failure);
+    }
     for (page, told) in done.tells {
         tell(page, told);
     }
@@ -199,7 +203,7 @@ pub fn finish(done: Done) -> Answer {
             ui.post(move || _ = guarded("what a server said", || finish(done)));
         };
         if let Err(error) = calls::on_a_thread(run) {
-            log::write(&format!("the session: no thread: {error}"));
+            app_log::failed("the session: no thread", &error);
         }
     }
     done.answer
@@ -249,7 +253,7 @@ fn login_over(sign_in: &Arc<SignIn>) {
     match is_over {
         Ok(true) => happen(Event::LoginOver),
         Ok(false) => {}
-        Err(error) => log::write(&format!("Session expiry navigation: {error}")),
+        Err(error) => app_log::failure(&format!("Session expiry navigation: {error}")),
     }
 }
 

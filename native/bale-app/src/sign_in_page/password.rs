@@ -125,6 +125,7 @@ impl SignInPage {
             self.password_failed(missing.to_owned());
             return;
         }
+        #[cfg(any(test, feature = "debug-probes"))]
         if self.is_sample() {
             self.password_failed(WRONG_PASSWORD.to_owned());
             return;

@@ -9,7 +9,7 @@ use super::pipeline::{Flow, Input, Next, Who};
 use super::recovering::{Failed, Recover, show_failure};
 use super::starting::no_failure;
 use super::world::ControlsNews;
-use super::{PlayerFlow, Turn, capital, timeline};
+use super::{PlayerFlow, Turn, build, timeline};
 use crate::player_face::facts::Media;
 
 /// A seek of the player's own.
@@ -17,13 +17,13 @@ pub struct WatchedSeek {
     attempt: u64,
     film: u64,
     /// A second of the film.
-    target: f64,
+    pub(super) target: f64,
     is_paused: bool,
     has_landed: bool,
 }
 
 impl PlayerFlow {
-    /// The player's clock is about to move. A seek that is still watched gives way. False: a debug switch swallows this one.
+    /// The player's clock is about to move. A seek that is still watched gives way. False: this one is not to reach the film.
     pub(super) fn begin_watching_seek(
         &mut self,
         turn: &mut Turn<'_>,
@@ -33,7 +33,7 @@ impl PlayerFlow {
         is_paused: bool,
     ) -> bool {
         let from = turn.world.film(film).position;
-        let budget = turn.world.debug().seek_watchdog_ms;
+        let budget = build::seek_watchdog_ms(turn);
         let Some(attempt) = self.attempt.as_mut() else {
             return true;
         };
@@ -45,12 +45,7 @@ impl PlayerFlow {
             is_paused,
             has_landed: false,
         });
-        if turn.world.take_seek_hang() {
-            let line = "player: debug seek-watchdog hang: this seek never reaches the source";
-            self.say(turn, line);
-            return false;
-        }
-        true
+        !self.seek_hangs(turn)
     }
 
     pub(super) fn watched_seek_landed(&mut self, film: u64) {
@@ -133,21 +128,6 @@ impl PlayerFlow {
             attempt.stuck_seek = Some(target);
         }
         self.queue_failure(turn, film, Failed::because(errors::stuck_seek(is_ffmpeg)));
-    }
-
-    /// `bale-debug.sh seek-watchdog`
-    pub fn describe_seek_watchdog(&self, ms: i64) -> String {
-        let Some(dog) = self.attempt.as_ref().map(|attempt| &attempt.seek_watchdog) else {
-            return "seek: none remount_spent=False\n".to_owned();
-        };
-        let spent = capital(dog.remount_spent());
-        match (dog.remaining_ms(ms), &self.watched_seek) {
-            (Some(left), Some(watched)) => {
-                let target = bale_core::playback_stats::labels::trimmed_number(watched.target);
-                format!("seek: remaining={left} ms target={target} remount_spent={spent}\n")
-            }
-            _ => format!("seek: none remount_spent={spent}\n"),
-        }
     }
 }
 

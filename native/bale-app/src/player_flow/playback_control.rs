@@ -1,13 +1,16 @@
 //! Play and pause, whichever way they come: a key, the controls, the system's media controls or the debug server.
 
-use super::debug::{BUSY, CONFLICT, OK};
-use super::order::Number;
+use super::build::describe_place;
 use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
-use super::seeking::describe_place;
 use super::{PlayerFlow, Turn};
 use crate::player_face::facts::Media;
 
 const CHANGES_WITHIN: i64 = 10_000;
+
+// What became of it, for the log and the debug server.
+pub const OK: &str = "200 OK";
+pub const CONFLICT: &str = "409 Conflict";
+pub const BUSY: &str = "player is changing its playback pipeline\n";
 
 const STOPPED: &str = "player stopped during playback control\n";
 
@@ -29,10 +32,11 @@ impl Control {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum By {
+pub(super) enum By {
     /// The log says which way it came.
     Viewer(&'static str),
-    DebugServer(Number),
+    #[cfg(any(test, feature = "debug-probes"))]
+    DebugServer(super::order::Number),
 }
 
 impl PlayerFlow {
@@ -45,12 +49,8 @@ impl PlayerFlow {
         self.enter_control(turn, control, By::Viewer(route));
     }
 
-    pub(super) fn debug_control(&mut self, turn: &mut Turn<'_>, number: Number, control: Control) {
-        self.enter_control(turn, control, By::DebugServer(number));
-    }
-
     /// It never waits behind an opening, another plan or a seek, nor races a remount.
-    fn enter_control(&mut self, turn: &mut Turn<'_>, control: Control, by: By) {
+    pub(super) fn enter_control(&mut self, turn: &mut Turn<'_>, control: Control, by: By) {
         if self.pipeline.is_busy() {
             return self.control_ended(turn, control, by, (CONFLICT, BUSY.to_owned()));
         }
@@ -75,6 +75,7 @@ impl PlayerFlow {
         (status, body): (&'static str, String),
     ) {
         match by {
+            #[cfg(any(test, feature = "debug-probes"))]
             By::DebugServer(number) => self.reply(number, status, body),
             By::Viewer(_) if status == OK => {}
             By::Viewer(route) => {

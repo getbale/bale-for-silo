@@ -141,6 +141,69 @@ impl Overrides {
         }
     }
 
+    /// `openat=seek` and `openat=off`: the engine seeks to the film's place. False: the source opens there.
+    pub(super) fn starts_by_seeking(&self, options: &mut MediaOptions) -> bool {
+        match self.open_at {
+            Some(OpenAt::Seek) => options.set("bale_start_mode", "1"),
+            Some(OpenAt::Off) => {
+                for key in ["bale_start_ms", "bale_start_from_ms", "bale_start_to_ms"] {
+                    options.remove(key);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    pub(super) fn matches_level(&self) -> Option<bool> {
+        self.dolby_level_match
+    }
+
+    pub(super) fn sdr_white(&self) -> Option<i32> {
+        self.sdr_white_nits
+    }
+
+    pub(super) fn buffer_ms(&self) -> Option<i32> {
+        self.buffer_ms
+    }
+
+    pub(super) fn output_depth(&self) -> Ceiling {
+        self.output_depth
+    }
+
+    /// The engine's format and its name for the log.
+    pub(super) fn engine_target(&self) -> Option<(u32, String)> {
+        let forced = self.engine_target.as_ref()?;
+        let name = format!("{} (debug engine-target)", forced.name);
+        Some((forced.code, name))
+    }
+
+    /// Picks of audio tracks aren't fed into the stream that plays.
+    pub(super) fn keeps_from_switching(&self, lines: &mut Vec<String>) -> bool {
+        if self.audio_switch_in_place_off {
+            lines.push("player: ffmpeg-tune switchinplace=off leaves bale_audio_switch_in_place unset (no feed switch)".into());
+        }
+        self.audio_switch_in_place_off
+    }
+
+    pub(super) fn dolby_type(&self, lines: &mut Vec<String>) -> Option<i32> {
+        let kind = self.dolby_uniform_type?;
+        let word = if kind > 0 {
+            kind.to_string()
+        } else {
+            "off".into()
+        };
+        lines.push(format!("player: ffmpeg-tune dolbytype={word}"));
+        Some(kind)
+    }
+
+    pub(super) fn has_many_pcm_types(&self, lines: &mut Vec<String>) -> bool {
+        if self.pcm_uniform_type_off {
+            lines.push("player: ffmpeg-tune pcmtype=off leaves bale_pcm_uniform_type unset".into());
+        }
+        self.pcm_uniform_type_off
+    }
+
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {
         self.dolby_route.map(|route| match route {
             0 => DolbyRoute::Ffmpeg,
@@ -206,9 +269,16 @@ impl Overrides {
             && contains(SOFTWARE_FALLBACK_VIDEO_CODECS, route.video_codec.as_deref())
     }
 
-    pub(super) fn extra_decoder(&self, option: &str) -> bool {
-        let word = EXTRA_DECODERS.iter().find(|(_, key)| *key == option);
-        word.is_some_and(|(word, _)| self.has_decoder(word))
+    /// Bale's other decoders that were asked for.
+    pub(super) fn turn_on_decoders(&self, options: &mut MediaOptions) {
+        // swr has always been the first of these options.
+        let mut decoders = EXTRA_DECODERS;
+        decoders.rotate_right(1);
+        for (word, option) in decoders {
+            if self.has_decoder(word) {
+                options.set(option, "1");
+            }
+        }
     }
 
     fn has_decoder(&self, word: &str) -> bool {

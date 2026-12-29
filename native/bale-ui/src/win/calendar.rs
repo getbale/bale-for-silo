@@ -402,7 +402,7 @@ impl CalendarView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the calendar header");
+            log::failure("graphics device lost: rebuilding the calendar header");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", CalendarView::rebuild);

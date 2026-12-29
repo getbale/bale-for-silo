@@ -63,20 +63,32 @@ PICTURES = {
     "SplashScreen": (620, 300),
 }
 # Text that only debug code holds (Cargo feature debug-probes): in bale.exe refusals and answers of the debug server
-# (native/bale-app/src/debug_server) and the class with which it presses keys, in bale_gpu.dll reports of the probes and names
-# of exports. Of 17 characters or more: the compiler can take a shorter text apart into numbers.
+# (native/bale-app/src/debug_server), the class with which it presses keys, lines of the player's hangs, options of a film that only
+# its switches set and a sample page's words; in bale_gpu.dll reports of the probes, names of exports and the variable with the
+# tone map's switches. native/bale-app/tests/debug_code.rs finds a whole module that lost its gate. A text with a value in it lies
+# here in pieces. Of 17 characters or more: the compiler can take a shorter text apart into numbers.
 DEBUG_MARKERS = {
     "bale.exe": (
         "query keys must appear at most once",
         "artwork-loads: no page loads",
         "artwork-loads: cache cleared",
         "Windows.UI.Input.Preview.Injection.InputInjector",
+        "debug seek-watchdog hang",
+        "debug start-budget hang",
+        "stall injected for ",
+        "bale_d3d12va_probe",
+        "bale_debug_start_stack",
+        "bale_rav1g_display_bilinear_chroma",
+        "bale_rav1g_display_fixed_peak",
+        "Sample page: nothing was opened",
+        "Sample page: nothing was sent",
     ),
     "bale_gpu.dll": (
         "Audio passthrough probe: default render endpoint",
         "bale_gpu_debug_heap_bytes",
         "bale_frame_observer_create",
         "bale_memprobe_create",
+        "BALE_TONEMAP_DEBUG",
     ),
 }
 # The bindings that windows-bindgen wrote from the .winmd: a class whose factory the program can ask Windows for has a cache of
@@ -175,8 +187,9 @@ def check_pictures(package: Package) -> None:
 
 
 def has_marker(content: bytes, marker: str) -> bool:
-    # The name of an export ends in NUL: a debug one must not be found in a longer one that every build has.
-    return marker.encode() + (b"\0" if marker.startswith("bale_") else b"") in content
+    # The name of an export ends in NUL: a debug one must not be found in a longer one that every build has. Other texts lie
+    # against the next one.
+    return marker.encode() + (b"\0" if marker in GPU_DEBUG_EXPORTS else b"") in content
 
 
 def check_markers(package: Package, kind: Kind) -> None:

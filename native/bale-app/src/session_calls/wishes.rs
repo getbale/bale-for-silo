@@ -154,7 +154,7 @@ fn forget_server(sessions: &Sessions, server: &str, is_sample: bool) -> Done {
     };
     match list.remove_server(server) {
         Ok(_) => Done::well().note("Change server: forgot a server without an account"),
-        Err(error) => Done::default().note(format!("Change server forget failed: {error}")),
+        Err(error) => Done::default().failure(format!("Change server forget failed: {error}")),
     }
 }
 
@@ -224,7 +224,9 @@ fn read_account_if(may: bool, from: &From, sessions: &Sessions) -> Done {
             // The page stays without the account's name, such as when there is no connection. Of a login that is over the
             // viewer hears otherwise.
             Err(ApiError::Refused(refusal)) if refusal.status == 401 => Done::default(),
-            Err(error) => Done::default().note(format!("Account name: {}", failure_kind(&error))),
+            Err(error) => {
+                Done::default().failure(format!("Account name: {}", failure_kind(&error)))
+            }
         }
     })
 }

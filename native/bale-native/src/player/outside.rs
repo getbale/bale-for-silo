@@ -17,6 +17,7 @@ use windows::System::Display::DisplayRequest;
 
 use super::visit::Visit;
 use super::{closed, is_on_screen, prepared};
+use crate::app_log;
 use crate::pages::overlays;
 use crate::pages::window::happen as tell_window;
 
@@ -71,7 +72,7 @@ impl Drop for Outside {
     /// Windows counts the requests of the whole app: one that stayed would keep the screen on.
     fn drop(&mut self) {
         if let Err(error) = self.set_display_active(false) {
-            ui::log::write(&format!("the player's display request stays: {error}"));
+            app_log::failed("the player's display request stays", &error);
         }
     }
 }

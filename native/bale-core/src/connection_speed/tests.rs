@@ -46,6 +46,10 @@ impl App for Arc<Around> {
     fn log(&self, line: &str) {
         self.log.lock().unwrap().push(line.to_owned());
     }
+
+    fn failed(&self, line: &str) {
+        self.log(line);
+    }
 }
 
 /// A server, somebody who is signed in there, and the app around.

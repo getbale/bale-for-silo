@@ -1,6 +1,7 @@
 //! The switch of HDMI, over a TV that only pretends.
 
 use super::*;
+use crate::player_host::DisplayWish;
 
 const SDR: DisplayMode = DisplayMode {
     smpte2084: false,

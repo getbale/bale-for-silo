@@ -3,7 +3,7 @@
 
 mod pairing;
 
-use bale_core::account_calls::device::{Code, CodeArguments, Poll};
+use bale_core::account_calls::device::{CodeArguments, Poll};
 use bale_core::account_calls::session::Tokens;
 use bale_core::account_calls::sign_in::SignInOptions;
 use bale_core::api::ApiError;
@@ -16,7 +16,6 @@ use ui::qr::QrCode;
 
 use super::calls::{Answer, LOGIN, PAIRING, PASSWORD, Task};
 use super::focus::At;
-use super::sample::SAMPLE_NAME;
 use super::texts::NOT_KEPT;
 use super::{Screen, SignInPage, Step};
 use crate::host::Request;
@@ -191,6 +190,7 @@ impl SignInPage {
         } else {
             self.show_code_page();
         }
+        #[cfg(any(test, feature = "debug-probes"))]
         if self.is_sample() {
             self.show_sample_code();
             return;
@@ -200,22 +200,6 @@ impl SignInPage {
         });
         self.call(Task::Branding, &address, ticket);
         self.call(Task::Options, &address, ticket);
-    }
-
-    /// The sample's code, which nothing waits for.
-    fn show_sample_code(&mut self) {
-        if let Some(login) = &mut self.login {
-            SAMPLE_NAME.clone_into(&mut login.name);
-        }
-        self.show_code(&Code {
-            device_code: Some("preview".to_owned()),
-            user_code: Some("K7Q2XMRT".to_owned()),
-            verification_uri: Some("https://example.com/activate".to_owned()),
-            verification_uri_complete: Some(
-                "https://example.com/activate?code=K7Q2XMRT".to_owned(),
-            ),
-            ..Code::default()
-        });
     }
 
     /// Nothing of it goes on: no question, no password on its way, and no code that could still be approved.

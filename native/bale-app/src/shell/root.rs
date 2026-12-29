@@ -5,7 +5,6 @@ use bale_core::grid_calls::PersonalList;
 use super::library_menu::Section;
 use super::tabs::{Library, LibraryTab};
 use crate::grid_page::source::Source;
-use crate::search_page;
 
 /// The page under the bar.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,9 +24,11 @@ pub enum Root {
     Calendar,
     Search,
     /// Search with made-up results, of which nothing opens (debug server).
-    SearchSample(search_page::Sample),
+    #[cfg(any(test, feature = "debug-probes"))]
+    SearchSample(crate::search_page::Sample),
     Requests,
     /// Requests with built-in rows, of which nothing is sent (debug server).
+    #[cfg(any(test, feature = "debug-probes"))]
     RequestsSample,
 }
 
@@ -88,19 +89,31 @@ impl Root {
             Self::ForYou => "foryou",
             Self::Calendar => "calendar",
             Self::Search => "search",
+            #[cfg(any(test, feature = "debug-probes"))]
             Self::SearchSample(_) => "search-sample",
             Self::Requests => "requests",
+            #[cfg(any(test, feature = "debug-probes"))]
             Self::RequestsSample => "requests-sample",
         }
     }
 
     pub fn is_search(&self) -> bool {
-        matches!(self, Self::Search | Self::SearchSample(_))
+        match self {
+            Self::Search => true,
+            #[cfg(any(test, feature = "debug-probes"))]
+            Self::SearchSample(_) => true,
+            _ => false,
+        }
     }
 
     /// It was opened from the avatar.
     pub fn is_requests(&self) -> bool {
-        matches!(self, Self::Requests | Self::RequestsSample)
+        match self {
+            Self::Requests => true,
+            #[cfg(any(test, feature = "debug-probes"))]
+            Self::RequestsSample => true,
+            _ => false,
+        }
     }
 }
 

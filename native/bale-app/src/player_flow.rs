@@ -12,7 +12,10 @@ mod beside;
 mod closing;
 mod connection_lost;
 mod controls;
+#[cfg(any(test, feature = "debug-probes"))]
 pub mod debug;
+#[cfg(any(test, feature = "debug-probes"))]
+pub mod debug_file;
 #[cfg(any(test, feature = "debug-probes"))]
 pub mod described;
 mod ending;
@@ -30,6 +33,7 @@ mod place;
 pub mod playback_control;
 mod quality;
 mod quality_change;
+#[cfg(any(test, feature = "debug-probes"))]
 mod quality_debug;
 mod quality_meters;
 mod reanchoring;
@@ -48,10 +52,18 @@ mod tick;
 pub mod timeline;
 mod tracks;
 mod tracks_mount;
+#[cfg(not(any(test, feature = "debug-probes")))]
+pub mod viewer_build;
 pub mod world;
 
 #[cfg(test)]
 mod tests;
+
+// What only the debug server needs, under one name with the fixed answers that stand for it in a viewer's build.
+#[cfg(any(test, feature = "debug-probes"))]
+use debug as build;
+#[cfg(not(any(test, feature = "debug-probes")))]
+use viewer_build as build;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -165,14 +177,11 @@ pub struct PlayerFlow {
     skips: Skips,
     /// The film that a seek or a change mounted, once it can be used.
     replacement: Option<u64>,
-    /// The film whose frames a debug build doesn't count, because a seek runs.
-    seeking_film: Option<u64>,
     watched_seek: Option<WatchedSeek>,
     quality: Quality,
     audio_reports: Vec<AudioReport>,
     renewals: Renewals,
     sampled_at: i64,
-    ranges_logged_at: i64,
     last_number: Number,
     /// What the flow that has the pipeline asked for and waits for.
     asked: Option<Number>,
@@ -180,6 +189,7 @@ pub struct PlayerFlow {
     /// Questions whose answer nobody waits for any more.
     called_off: HashSet<Number>,
     later: VecDeque<Later>,
+    #[cfg(any(test, feature = "debug-probes"))]
     debug: debug::DebugState,
     /// How often something in here panicked.
     panics: u32,
@@ -232,17 +242,16 @@ impl PlayerFlow {
             next_head_start: None,
             skips: Skips::default(),
             replacement: None,
-            seeking_film: None,
             watched_seek: None,
             quality: Quality::default(),
             audio_reports: Vec::new(),
             renewals: Renewals::default(),
             sampled_at: 0,
-            ranges_logged_at: 0,
             asked: None,
             pending: HashMap::new(),
             called_off: HashSet::new(),
             later: VecDeque::new(),
+            #[cfg(any(test, feature = "debug-probes"))]
             debug: debug::DebugState::default(),
             panics: 0,
         }
@@ -269,6 +278,7 @@ impl PlayerFlow {
             Event::Resume { is_in_background } => self.resume(turn, is_in_background),
             Event::LeaveScreen => self.leave_screen(turn),
             Event::ServerBack => self.server_is_back(turn),
+            #[cfg(any(test, feature = "debug-probes"))]
             Event::Debug(number, command) => self.debug_command(turn, number, command),
         }
     }
