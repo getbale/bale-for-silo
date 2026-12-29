@@ -6,6 +6,7 @@ use bale_core::catalog::title_json::SectionKind;
 use bale_core::title_calls::TitleArguments;
 use bale_core::title_page::{self, CardFacts, CardSpot, Spot};
 use ui::detail_event::{About, Subject};
+use ui::detail_page::ActionKind;
 
 use super::{Step, TitlePage, drawing};
 use crate::card_menu::flags::HasFlagMenu;
@@ -15,9 +16,13 @@ use crate::page::REST;
 /// How long a season's tab keeps focus before the page shows the season (PM-Series-2, TM-10).
 const DWELL: Duration = Duration::from_millis(70);
 
+/// How long a screen reader's viewer waits for the episode in Play's name (SR-4).
+const NAME_WAIT: Duration = Duration::from_secs(1);
+
 /// The page's timers.
 pub(super) const REST_TIMER: u8 = 0;
 pub(super) const DWELL_TIMER: u8 = 1;
+pub(super) const NAME_TIMER: u8 = 2;
 
 /// What a screen reader hears of it.
 pub fn focus_on_page(subject: &Subject) -> Request {
@@ -41,7 +46,7 @@ pub fn focus_on_page(subject: &Subject) -> Request {
 
 impl TitlePage {
     pub(super) fn on_focus(&mut self, subject: Subject) {
-        self.ask(focus_on_page(&subject));
+        self.tell_reader(&subject);
         self.tell(title_page::Event::Focus(spot(&subject)));
         (self.rest, self.dwell) = (None, None);
         match &subject.about {
@@ -61,17 +66,40 @@ impl TitlePage {
         self.focused = Some(subject);
     }
 
+    /// SR-4: Play is heard once, with the episode in its name.
+    fn tell_reader(&mut self, subject: &Subject) {
+        let is_play = subject.about == About::Action(ActionKind::Play.name());
+        if !is_play || !self.title.awaits_episode() {
+            self.unnamed = None;
+            self.ask(focus_on_page(subject));
+        } else if self.unnamed.is_none() {
+            let ticket = self.tickets.issue();
+            self.unnamed = Some(ticket);
+            self.wait(NAME_TIMER, ticket, NAME_WAIT);
+        }
+    }
+
     pub(super) fn on_time_up(&mut self, timer: u8, ticket: u64) {
         if self.hold_is_over(timer, ticket) {
             return;
         }
-        if timer == DWELL_TIMER {
-            let dwell = self.dwell.take_if(|(waits_for, _)| *waits_for == ticket);
-            if let Some((_, tab)) = dwell {
-                self.tell(title_page::Event::Rested { tab });
+        match timer {
+            DWELL_TIMER => {
+                let dwell = self.dwell.take_if(|(waits_for, _)| *waits_for == ticket);
+                if let Some((_, tab)) = dwell {
+                    self.tell(title_page::Event::Rested { tab });
+                }
             }
-        } else if self.rest.take_if(|rest| *rest == ticket).is_some() {
-            self.read_ahead();
+            NAME_TIMER => {
+                let waits = self.unnamed.take_if(|unnamed| *unnamed == ticket);
+                let play = waits.and(self.focused.as_ref()).map(focus_on_page);
+                self.steps.extend(play.map(Step::Ask));
+            }
+            _ => {
+                if self.rest.take_if(|rest| *rest == ticket).is_some() {
+                    self.read_ahead();
+                }
+            }
         }
     }
 

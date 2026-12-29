@@ -84,6 +84,8 @@ pub struct TitlePage {
     rest: Option<u64>,
     /// The season of the tab with focus is shown when this comes.
     dwell: Option<(u64, i64)>,
+    /// Play has the focus, and its whole name is waited for so long.
+    unnamed: Option<u64>,
 
     // ---- What opens
     /// Something is on its way to open: until then another press does nothing.
@@ -128,6 +130,7 @@ impl TitlePage {
             focused: None,
             rest: None,
             dwell: None,
+            unnamed: None,
             is_opening: false,
             playing: None,
             warmed: None,
@@ -231,7 +234,7 @@ impl TitlePage {
         self.held
             .retain(|(_, call)| page::Call::outlives_the_visit(call));
         self.focused = None;
-        (self.rest, self.dwell) = (None, None);
+        (self.rest, self.dwell, self.unnamed) = (None, None, None);
         self.is_opening = false;
         self.menu = None;
         self.card_menu.leave();

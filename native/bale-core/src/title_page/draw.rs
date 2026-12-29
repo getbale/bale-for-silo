@@ -65,12 +65,17 @@ impl TitlePage {
     }
 
     fn outlook(&self, has_rows: bool) -> Outlook {
-        let is_loading = self.series_id().is_some() && self.seasons.is_loading();
         Outlook {
             is_series: self.title().is_some_and(|title| title.is_series()),
             rows_to_come: has_rows.then(|| self.rows_to_come()),
-            buttons_to_come: is_loading && self.play_episode().is_none(),
+            buttons_to_come: self.awaits_episode(),
         }
+    }
+
+    /// Whether the episode that Play is for, and is called by, is still being read.
+    pub fn awaits_episode(&self) -> bool {
+        let is_loading = self.series_id().is_some() && self.seasons.is_loading();
+        is_loading && self.play_episode().is_none()
     }
 
     pub(super) fn top<'a>(&'a self, said: &'a Said, today: Date) -> Option<Top<'a>> {

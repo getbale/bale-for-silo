@@ -120,9 +120,11 @@ impl Narrator {
         let tree = reading.tree();
         let moves_focus = moves_focus(part, said);
         if self.is_elsewhere(part, &tree, moves_focus) {
+            // A page that just comes has nothing with the focus: said now, its name would be cut off by what gets it.
+            let is_to_come = part == Part::Page && tree.focus == ROOT;
             // As when focus goes from one element to the next: first what all of it is called.
-            hears.push(Hears::Focus(ROOT));
-            self.heard = Some((part, title(&tree).to_owned()));
+            hears.extend((!is_to_come).then_some(Hears::Focus(ROOT)));
+            self.heard = (!is_to_come).then(|| (part, title(&tree).to_owned()));
             self.field = None;
         }
         let field = tree.node(tree.focus).filter(|node| node.role == Role::Edit);

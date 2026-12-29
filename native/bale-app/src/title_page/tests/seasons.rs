@@ -142,3 +142,52 @@ fn a_run_of_missing_episodes_unfolds_and_a_single_one_does_nothing() {
     assert_eq!(asked(&mut visit), []);
     assert_eq!(visit.offered(), None);
 }
+
+/// Before the episode is known, Play is called "Play" alone.
+fn opened_slowly() -> Visit {
+    let mut visit = before(Silo::default(), start("show", "series"));
+    visit.is_slow = true;
+    visit.enter_as(attach());
+    while play_label(&visit) != "Play" {
+        visit.answer();
+    }
+    visit
+}
+
+fn names(visit: &Visit) -> Vec<&str> {
+    let mut names: Vec<_> = visit.said.iter().map(|(_, name)| name.as_str()).collect();
+    names.dedup();
+    names
+}
+
+/// SR-4: a screen reader says the button once, by its whole name.
+#[test]
+fn play_is_heard_once_it_has_its_episode() {
+    let mut visit = opened_slowly();
+    assert_eq!(visit.on(), "Play");
+    assert!(names(&visit).is_empty(), "{:?}", visit.said);
+    answer_all(&mut visit);
+    assert_eq!(visit.on(), "Resume S01E01");
+    assert_eq!(names(&visit), ["Resume S01E01"]);
+}
+
+#[test]
+fn play_is_heard_without_its_episode_when_that_takes_long() {
+    let mut visit = opened_slowly();
+    visit.time_up_of(NAME_TIMER);
+    assert_eq!(names(&visit), ["Play"]);
+    answer_all(&mut visit);
+    assert_eq!(names(&visit), ["Play", "Resume S01E01"]);
+}
+
+#[test]
+fn a_move_away_from_play_is_heard_at_once() {
+    let mut visit = opened_slowly();
+    visit.key(Action::Up);
+    let on = visit.on().to_owned();
+    assert_ne!(on, "Play");
+    assert_eq!(names(&visit), [on.as_str()]);
+    // The time of the button is over: it hasn't the focus any more.
+    visit.time_up_of(NAME_TIMER);
+    assert_eq!(names(&visit), [on.as_str()]);
+}

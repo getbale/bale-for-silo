@@ -252,6 +252,24 @@ fn a_new_page_is_heard_by_its_name_with_the_first_that_has_the_focus() {
     assert_eq!(visit.focuses(5, "More").len(), 1);
 }
 
+/// The page is there before anything on it is: its name would be cut off by what comes.
+#[test]
+fn a_page_opened_from_the_bar_is_heard_with_the_first_that_has_the_focus() {
+    let mut visit = Visit::on_a_page();
+    visit.reads(Holder::Bar);
+    visit.asks(&Ask::Attach {
+        page: 4,
+        kind: "grid",
+    });
+    assert_eq!(visit.reads(Holder::Page), []);
+    let title = "History".to_owned();
+    assert_eq!(visit.says(&Request::Page { title }), []);
+    let heard = visit.focuses(0, "One");
+    assert!(matches!(heard[..], [Hears::Focus(ROOT), Hears::Focus(_)]));
+    assert_eq!(visit.tree().nodes[0].name, "History");
+    assert_eq!(visit.focuses(1, "Two").len(), 1);
+}
+
 #[test]
 fn a_field_is_heard_once_and_then_its_text() {
     let mut visit = Visit::on_a_page();
