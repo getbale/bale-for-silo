@@ -33,6 +33,8 @@ pub struct Reads {
     pub begin: Begin,
     /// The library that reads the film in Bale's place, and how far before the film's place it may start.
     pub packets: Option<(Pointer, f64)>,
+    /// HuitzilAV's demuxers read a file, if they can (`film_packets.rs`).
+    pub from_film_packets: bool,
 }
 
 /// What a film is opened with, but for its reader.

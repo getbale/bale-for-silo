@@ -40,8 +40,7 @@ pub struct Attempt {
     /// The log has its settings of FFmpeg.
     #[cfg(feature = "debug-probes")]
     pub is_tuning_told: bool,
-    /// The library that hands over a film's packets has failed it, or can't be had.
-    #[cfg(feature = "debug-probes")]
+    /// Whoever hands over a film's packets has failed it, or can't be had: FFmpeg reads its later films.
     pub refuses_packets: bool,
     /// A film of it went through that library: the next ones are seeks, skips or reconnects.
     #[cfg(feature = "debug-probes")]
@@ -62,7 +61,6 @@ impl Attempt {
             settings,
             #[cfg(feature = "debug-probes")]
             is_tuning_told: false,
-            #[cfg(feature = "debug-probes")]
             refuses_packets: false,
             #[cfg(feature = "debug-probes")]
             had_packets: false,
@@ -92,6 +90,10 @@ impl Attempt {
     pub fn ignores_limits(&self) -> bool {
         self.settings.ignores_limits
     }
+
+    pub fn ffmpeg_reads_files(&self) -> bool {
+        self.settings.ffmpeg_reads_files
+    }
 }
 
 #[cfg(not(feature = "debug-probes"))]
@@ -105,6 +107,10 @@ impl Attempt {
     }
 
     pub fn ignores_limits(&self) -> bool {
+        false
+    }
+
+    pub fn ffmpeg_reads_files(&self) -> bool {
         false
     }
 }

@@ -30,8 +30,7 @@ pub struct PlayerSwitches {
 #[derive(Clone, Copy, Debug, Default)]
 struct Set {
     delivery: DeliveryChoice,
-    /// Another library reads the playlists.
-    has_packets: bool,
+    packets: PacketsOf,
     /// None: as in a viewer's build.
     start_budget_ms: Option<i64>,
     /// For the next mount alone, so that the one after a failure opens.
@@ -41,12 +40,41 @@ struct Set {
     seek_hangs: bool,
 }
 
+/// `packet-source`: which films come as packets from somebody else than FFmpeg's demuxer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PacketsOf {
+    /// As in a viewer's build: HuitzilAV reads MKV and MP4.
+    #[default]
+    Files,
+    /// Another library reads the playlists as well.
+    FilesAndHls,
+    None,
+}
+
+impl PacketsOf {
+    const WORDS: [(Self, &str); 3] = [
+        (Self::Files, "files"),
+        (Self::FilesAndHls, "on"),
+        (Self::None, "off"),
+    ];
+
+    fn word(self) -> &'static str {
+        let found = Self::WORDS.iter().find(|(which, _)| *which == self);
+        found.map_or("off", |(_, word)| word)
+    }
+
+    fn of(word: &str) -> Option<Self> {
+        let found = Self::WORDS.iter().find(|(_, known)| *known == word);
+        found.map(|(which, _)| *which)
+    }
+}
+
 impl PlayerSwitches {
     pub const fn new() -> Self {
         Self {
             set: Mutex::new(Set {
                 delivery: DeliveryChoice::Auto,
-                has_packets: false,
+                packets: PacketsOf::Files,
                 start_budget_ms: None,
                 hang: None,
                 seek_watchdog_ms: None,
@@ -65,7 +93,8 @@ impl PlayerSwitches {
         settings.delivery = set.delivery;
         settings.start_budget_ms = set.start_budget_ms;
         settings.seek_watchdog_ms = set.seek_watchdog_ms;
-        settings.packets = set.has_packets.then(packets);
+        settings.packets = (set.packets == PacketsOf::FilesAndHls).then(packets);
+        settings.ffmpeg_reads_files = set.packets == PacketsOf::None;
     }
 
     pub fn take_hang(&self) -> Option<Hang> {
@@ -173,19 +202,16 @@ pub fn packet_source(request: &Request, around: &impl Around) -> Answer {
         if !query.is_empty() {
             return Answer::bad("packet-source status takes no query keys\n");
         }
-        let mode = if switches.set().has_packets {
-            "on"
-        } else {
-            "off"
-        };
+        let mode = switches.set().packets.word();
         let library = around.packet_library();
         return Answer::ok(format!("packet-source={mode}; {library}\n"));
     }
     let mode = query.get("mode").filter(|_| query.len() == 1);
-    let Some(mode @ ("on" | "off")) = mode else {
-        return Answer::bad("mode must be on or off\n");
+    let Some(packets) = mode.and_then(PacketsOf::of) else {
+        return Answer::bad("mode must be on, files or off\n");
     };
-    switches.set().has_packets = mode == "on";
+    let mode = packets.word();
+    switches.set().packets = packets;
     around.log(&format!("Debug packet-source: {mode}; {NEXT}"));
     Answer::ok(format!("packet-source={mode}; {NEXT}\n"))
 }

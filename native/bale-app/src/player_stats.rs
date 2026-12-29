@@ -241,6 +241,7 @@ fn add_streams(stats: &mut StatsArgs, film: &MountedFilm) {
         packets,
     } = &film.streams;
     let route = match packets {
+        Some(_) if !film.is_forward_only => "Bale Direct (HuitzilAV)".to_owned(),
         // Only a debug switch has a library hand over the packets.
         Some(packets) => format!("Bale HLS packets ({packets})"),
         None if !film.is_forward_only => "Bale Direct".to_owned(),

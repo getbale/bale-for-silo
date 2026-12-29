@@ -196,6 +196,11 @@ Pure decision logic in `src/Bale.Core`, in slices. Each slice:
    - Which servers have HTTP/3 is kept in the app's private folder between two starts (`known_servers.rs`, C# `FilmServers`),
      never logged, and deleted with every sign-in that leaves the device. Another network drops the kept connections.
    - The look-ahead below (`resume_ahead.rs`) tells the engine what the demuxer will want next (`film_reader/place.rs`).
+   - Its demuxers read MKV and MP4 with H.264 or HEVC in every build (`film_reader/packets.rs`, `film/film_packets.rs`; owner,
+     2026-12-28), and FFmpegInteropX takes their packets. FFmpeg's demuxer opens the rest from the same reader: other containers and
+     codecs, a film that they refuse, and one without the sound or the subtitle that the viewer chose. A film that breaks in
+     the middle on its data goes on there with FFmpeg, once. `bale-debug.sh packet-source off` leaves every film to FFmpeg, to
+     compare; the log says `film packets open` or `film packets refused status=…`.
    - Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again.
    - Bale's older reader, described in the rest of this slice, stays for one version behind the debug builds' `ffmpeg-tune
      prefetch=N`.

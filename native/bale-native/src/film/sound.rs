@@ -184,7 +184,9 @@ impl FilmParts {
 
     fn heard<T>(&self, work: impl FnOnce(Heard<'_>) -> T) -> Result<T, Failure> {
         let engine = self.tracks()?.audio;
-        let source = self.source.as_ref().map(audio_tracks).transpose();
+        let source = (self.source.as_ref())
+            .map(|source| audio_tracks(source, self.has_unnamed_tracks()))
+            .transpose();
         let source = source.map_err(|_| NO_TRACK)?;
         Ok(work(Heard {
             engine: &engine,

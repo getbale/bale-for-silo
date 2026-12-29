@@ -272,6 +272,19 @@ fn rav1g_gives_way_to_dav1d_once_where_that_can_follow() {
     }
 }
 
+#[test]
+fn a_film_of_packets_gives_way_to_ffmpegs_demuxer() {
+    for is_theirs in [true, false] {
+        let mut bench = Bench::playing(Delivery::Original);
+        bench.film().now.packets_may_be_the_reason = is_theirs;
+        bench.hear(FilmNews::Broke);
+        let line = "player: film packets failed; remounting the same plan on FFmpeg's demuxer";
+        assert_eq!(bench.did(line), is_theirs);
+        assert_eq!(bench.did("RefusePackets"), is_theirs);
+        assert_eq!(plans(&bench).is_empty(), is_theirs);
+    }
+}
+
 /// None of them says anything about what the console can do.
 #[test]
 fn a_subtitle_or_a_connection_costs_no_route() {

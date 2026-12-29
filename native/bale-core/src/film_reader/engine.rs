@@ -7,6 +7,7 @@ use std::time::Duration;
 use huitzil_core::ByteSource;
 use huitzil_transport_http::{HttpConfig, HttpErrorKind, RetryPolicy, SharedReader};
 
+use super::packets::Packets;
 use super::{Film, client, known_servers, place};
 use crate::auth_client::{REFRESH_WAIT, Refresher};
 use crate::range_stream::{RangeStats, StreamError};
@@ -21,9 +22,36 @@ pub struct EngineFile {
     length: u64,
     supports_ranges: bool,
     login: Arc<Login>,
+    counts: Arc<ReadCounts>,
+    packets: Mutex<Option<Arc<Packets>>>,
+}
+
+/// What the player, or whoever makes its packets, reads of the film.
+pub struct ReadCounts {
     reads: AtomicU64,
-    bytes_read: AtomicU64,
-    smallest_read: AtomicU64,
+    bytes: AtomicU64,
+    smallest: AtomicU64,
+}
+
+impl Default for ReadCounts {
+    fn default() -> Self {
+        Self {
+            reads: AtomicU64::new(0),
+            bytes: AtomicU64::new(0),
+            smallest: AtomicU64::new(u64::MAX),
+        }
+    }
+}
+
+impl ReadCounts {
+    pub fn asked(&self, len: usize) {
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.smallest.fetch_min(len as u64, Ordering::Relaxed);
+    }
+
+    pub fn got(&self, count: usize) {
+        self.bytes.fetch_add(count as u64, Ordering::Relaxed);
+    }
 }
 
 fn settings(film: &Film) -> HttpConfig {
@@ -68,9 +96,11 @@ fn error(kind: HttpErrorKind) -> StreamError {
         UnexpectedRange | RangeNotSatisfiable | SourceChanged => StreamError::InvalidRange,
         NoLength => StreamError::NoLength,
         Truncated { .. } => StreamError::ShortBody,
-        InvalidInput | StreamLost { .. } | RetryExhausted { last_status: None } | Tls => {
-            StreamError::Network
-        }
+        InvalidInput
+        | StreamLost { .. }
+        | RetryExhausted { last_status: None }
+        | Tls
+        | Interrupted => StreamError::Network,
     }
 }
 
@@ -89,6 +119,7 @@ impl EngineFile {
             }
         });
         let supports_ranges = reader.view(0).seekable();
+        let counts = Arc::<ReadCounts>::default();
         if supports_ranges {
             place::announce(&reader, length, film.place);
         }
@@ -97,9 +128,8 @@ impl EngineFile {
             length,
             supports_ranges,
             login,
-            reads: AtomicU64::new(0),
-            bytes_read: AtomicU64::new(0),
-            smallest_read: AtomicU64::new(u64::MAX),
+            counts,
+            packets: Mutex::default(),
         })
     }
 
@@ -128,11 +158,9 @@ impl EngineFile {
         if buffer.is_empty() {
             return Ok(0);
         }
-        self.reads.fetch_add(1, Ordering::Relaxed);
-        self.smallest_read
-            .fetch_min(buffer.len() as u64, Ordering::Relaxed);
+        self.counts.asked(buffer.len());
         let count = self.reader.read_at(position, buffer).map_err(error)?;
-        self.bytes_read.fetch_add(count as u64, Ordering::Relaxed);
+        self.counts.got(count);
         Ok(count)
     }
 
@@ -140,9 +168,9 @@ impl EngineFile {
         let stats = self.reader.stats();
         let micros = |time: Duration| time.as_micros().min(u128::from(u64::MAX)) as u64;
         RangeStats {
-            reads: self.reads.load(Ordering::Relaxed),
-            bytes_read: self.bytes_read.load(Ordering::Relaxed),
-            smallest_read: self.smallest_read.load(Ordering::Relaxed),
+            reads: self.counts.reads.load(Ordering::Relaxed),
+            bytes_read: self.counts.bytes.load(Ordering::Relaxed),
+            smallest_read: self.counts.smallest.load(Ordering::Relaxed),
             block_fetches: stats.requests,
             cache_hits: stats.cache_hits,
             demand_waits: stats.waited_reads,
@@ -158,7 +186,44 @@ impl EngineFile {
         }
     }
 
+    /// See [`super::FilmReader::open_packets`]. A film that ends meanwhile ends the wait.
+    pub fn open_packets(
+        &self,
+        start: Duration,
+        subtitle_track: Option<u32>,
+        sound_tracks: Option<u32>,
+    ) -> Result<super::PacketAddresses, i32> {
+        let opened = if self.supports_ranges {
+            let packets = Packets::new(&self.reader, &self.counts, start, subtitle_track);
+            packets.and_then(|packets| {
+                *self.packets() = Some(Arc::clone(&packets));
+                packets.open(sound_tracks)
+            })
+        } else {
+            Err(huitzil_packet_source::types::UNSUPPORTED)
+        };
+        if opened.is_err() {
+            *self.packets() = None;
+            // FFmpeg's demuxer opens the film next.
+            if self.supports_ranges {
+                place::announce(&self.reader, self.length, start);
+            }
+        }
+        opened
+    }
+
+    pub fn packet_status(&self) -> Option<i32> {
+        self.packets().as_ref().map(|packets| packets.status())
+    }
+
+    fn packets(&self) -> MutexGuard<'_, Option<Arc<Packets>>> {
+        self.packets.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn close(&self) {
+        if let Some(packets) = &*self.packets() {
+            packets.cancel();
+        }
         self.reader.close();
         self.login.close();
         // This film may have found out that its server has HTTP/3.

@@ -24,6 +24,8 @@ pub struct FilmNow {
     pub width: u32,
     pub height: u32,
     pub is_rav1g: bool,
+    /// It comes as packets from HuitzilAV, and the connection didn't end them.
+    pub packets_may_be_the_reason: bool,
 }
 
 impl Default for FilmNow {
@@ -35,6 +37,7 @@ impl Default for FilmNow {
             width: 0,
             height: 0,
             is_rav1g: false,
+            packets_may_be_the_reason: false,
         }
     }
 }

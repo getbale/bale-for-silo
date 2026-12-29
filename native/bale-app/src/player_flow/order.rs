@@ -70,7 +70,7 @@ pub enum Order {
     ForgetFigures,
     /// A debug build says which HDR output it leaves out.
     LogPretendedHdr,
-    /// The attempt's later films are opened without the packets' library.
+    /// The attempt's later films are opened by FFmpeg's demuxer alone.
     RefusePackets,
     Toast(&'static str),
     /// The title's page hears what was played.

@@ -100,6 +100,12 @@ fn an_open_film_names_its_route_streams_and_state() {
     assert_eq!(stats.phase.as_deref(), Some("Playing"));
     assert_eq!(stats.playback_rate, Some(1.0));
 
+    film.streams.packets = Some("status 0".to_owned());
+    let stats = sources(&plan, Some(&film)).figures();
+    let route = "Bale Direct (HuitzilAV)";
+    assert_eq!(stats.backend_route.as_deref(), Some(route));
+    film.streams.packets = None;
+
     film.is_forward_only = true;
     let stats = sources(&plan, Some(&film)).figures();
     assert_eq!(stats.backend_route.as_deref(), Some("Bale Progressive"));

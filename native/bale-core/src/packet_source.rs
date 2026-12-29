@@ -10,6 +10,8 @@ use crate::outage_budget::Policy;
 use crate::packet_source_net::Host;
 use crate::progressive_stream::ProgressiveStats;
 
+/// Of the library's interface (huitzil_packet_source.h); FFmpegInteropX takes only this one too.
+pub const VERSION: u32 = 2;
 pub(crate) const OK: i32 = 0;
 pub(crate) const END: i32 = 1;
 pub(crate) const END_EMPTY: i32 = 2;
@@ -60,9 +62,12 @@ struct Config {
 struct LibraryInfo {
     size: u32,
     track_count: u32,
+    container: u32,
+    reserved32: u32,
     landed_us: i64,
     list_position_us: i64,
     duration_us: i64,
+    zero_us: i64,
     reserved: [u64; 2],
 }
 
@@ -112,7 +117,7 @@ impl Api {
         }
         // SAFETY: the declared size includes the table and the caller supplies valid C pointers.
         let api = unsafe { *raw.cast::<Self>() };
-        if api.version != 1 {
+        if api.version != VERSION {
             return None;
         }
         api.create?;
@@ -404,7 +409,7 @@ mod tests {
 
     const API: Api = Api {
         size: size_of::<Api>() as u32,
-        version: 1,
+        version: VERSION,
         create: Some(create),
         wait_open: Some(wait_open),
         track: Some(track),
@@ -478,7 +483,7 @@ mod tests {
                 offset_of!(LibraryInfo, landed_us),
                 offset_of!(LibraryInfo, duration_us)
             ),
-            (48, 8, 24)
+            (64, 16, 32)
         );
         assert_eq!(
             (

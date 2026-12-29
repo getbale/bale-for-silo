@@ -75,6 +75,10 @@ impl Visit {
             Order::EndGcLease => Ask::EndGcLease,
             Order::FreePlaybackMemory => Ask::FreePlaybackMemory,
             Order::ReleaseIdleMemory => Ask::ReleaseIdleMemory,
+            Order::RefusePackets => {
+                self.attempts.with(|attempt| attempt.refuses_packets = true);
+                return;
+            }
             order => return self.carry_debug_order(order),
         };
         self.host.ask(&ask);
@@ -123,9 +127,6 @@ impl Visit {
         match *order {
             Order::ForgetFigures => self.reset_debug_rows(),
             Order::LogPretendedHdr => self.log_pretended_hdr(),
-            Order::RefusePackets => {
-                self.attempts.with(|attempt| attempt.refuses_packets = true);
-            }
             Order::LogReads(film) => self.log_reads(film),
             Order::NoteSeek { film, runs } => {
                 if let Some(frames) = film::film(film).and_then(|film| film.frames()) {

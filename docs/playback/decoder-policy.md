@@ -173,7 +173,8 @@
   reader retries a failed request, or a body cut mid-way, with the web's reconnect backoff (server `40c093c`,
   `outage_budget.rs`); the stream faults only once that budget is spent. Direct AV1/MPEG-4 Part 2
   forces FFmpeg software video; audio-only fallback forces the system video decoder and validates
-  reported engines before playback. Direct MKV/WebM/AVI uses the FFmpeg demuxer with system
+  reported engines before playback. Direct MKV/WebM/AVI uses the FFmpeg demuxer (HuitzilAV's for MKV
+  and MP4 with H.264 or HEVC, docs/rust-port.md slice 7) with system
   video (Windows' MKV source over-reads ~2.2x and stalls on sparse subtitle tracks); MP4 stays on
   Windows' source (measured equal on both). AAC/MP3 use the pinned winmd's system audio switches;
   Dolby follows the [per-file and endpoint policy](audio-switch.md#dolby-is-decoded-by-ffmpeg-unless-the-output-does-more-2026-12-22).

@@ -15,7 +15,7 @@ use super::shared::{Closed, Shared};
 
 pub enum Command {
     /// The reader first, before the host knows everything else.
-    Read(Reads),
+    Read(Box<Reads>),
     Open(Box<Wants>),
     Play(Asked),
     Pause(Asked),
@@ -101,7 +101,7 @@ impl Worker {
     fn obey(&mut self, command: Option<Command>) {
         let is_open = self.order.is_open();
         match command {
-            Some(Command::Read(reads)) => self.read(reads),
+            Some(Command::Read(reads)) => self.read(*reads),
             Some(Command::Open(wants)) => self.open(wants),
             Some(Command::Fed { index, is_fed }) if is_open => self.parts.was_fed(index, is_fed),
             Some(Command::Audio(planned)) if is_open => self.parts.choose_audio(planned),

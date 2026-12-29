@@ -16,7 +16,7 @@ use super::closing::{AttachSession, StopSession};
 use super::error_screen::ShowError;
 use super::errors::{self, FailureKind, Trouble, kind_of};
 use super::opening::OpenFilm;
-use super::order::{Answer, NewPlanAnswer, Question};
+use super::order::{Answer, NewPlanAnswer, Order, Question};
 use super::pipeline::{Flow, Input, Next, Wait, Who};
 use super::remounting::RemountSamePlan;
 use super::renewing::Loss;
@@ -105,7 +105,7 @@ impl PlayerFlow {
     }
 
     /// The next mount of the same plan takes another way through the console, and which.
-    fn same_plan_again(&mut self, turn: &Turn<'_>, failed: &Failed) -> Option<&'static str> {
+    fn same_plan_again(&mut self, turn: &mut Turn<'_>, failed: &Failed) -> Option<&'static str> {
         let attempt = self.attempt.as_mut()?;
         let kind = failed.kind();
         if kind == FailureKind::TransportStall {
@@ -144,6 +144,12 @@ impl PlayerFlow {
         if is_dav1ds {
             attempt.rav1g_withdrawn = true;
             return Some("player: rav1g failed; remounting the same plan on dav1d");
+        }
+        if turn.world.film(media.number).packets_may_be_the_reason && is_other {
+            turn.world.order(Order::RefusePackets);
+            return Some(
+                "player: film packets failed; remounting the same plan on FFmpeg's demuxer",
+            );
         }
         None
     }

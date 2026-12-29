@@ -6,6 +6,7 @@ mod header_keeper;
 mod login;
 mod reader;
 
+pub use crate::packet_source::VERSION as PACKETS_VERSION;
 pub use address::resolve;
 pub use header_keeper::HeaderKeeper;
 pub use login::{Login, NoOwner};
@@ -31,6 +32,8 @@ pub struct Media {
     /// How long the file lasts, in seconds.
     pub duration: Option<f64>,
     pub mime_type: Option<String>,
+    /// As the server names it (ffprobe's name).
+    pub video_codec: Option<String>,
 }
 
 impl Media {
@@ -71,6 +74,7 @@ impl Media {
             kind: StreamKind::File,
             duration: source.and_then(|source| source.duration_seconds),
             mime_type: stream.and_then(|stream| stream.mime_type.clone()),
+            video_codec: source.and_then(|source| source.video_codec.clone()),
         }
     }
 }

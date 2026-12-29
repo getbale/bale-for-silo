@@ -172,6 +172,8 @@ pub fn now(film: u64) -> FilmNow {
         width,
         height,
         is_rav1g: is_rav1g != 0,
+        packets_may_be_the_reason: (film.reader())
+            .is_some_and(|reader| reader.packets_may_be_the_reason()),
     }
 }
 
@@ -253,6 +255,17 @@ impl Visit {
 
     // ---- Opening
 
+    /// HuitzilAV's demuxers read this file, until one of the attempt's films was refused or failed. H.264 and HEVC only: the
+    /// engine refuses the rest, and FFmpeg would open those films later than it could.
+    fn reads_film_packets(&self, media: &Media) -> bool {
+        let wanted = self
+            .attempts
+            .with(|attempt| !attempt.refuses_packets && !attempt.ffmpeg_reads_files());
+        wanted == Some(true)
+            && media.kind == StreamKind::File
+            && matches!(media.video_codec.as_deref(), Some("h264" | "hevc"))
+    }
+
     fn read_film(&self, number: u64, film: &Film, start: &FilmStart) {
         let Some((media, login)) = self.media(start) else {
             return self.film_fails(number, NOTHING_TO_READ);
@@ -265,6 +278,7 @@ impl Visit {
         );
         #[cfg(not(feature = "debug-probes"))]
         let (packets, older) = (None::<(Pointer, f64)>, None);
+        let from_film_packets = older.flatten().is_none() && self.reads_film_packets(&media);
         film.read(film::Reads {
             begin: Begin {
                 media,
@@ -274,6 +288,7 @@ impl Visit {
                 older: older.flatten(),
             },
             packets,
+            from_film_packets,
         });
     }
 
@@ -365,7 +380,6 @@ impl Visit {
         }
         self.films.closing.update(|closing| closing + 1);
         let refuses_packets = film::close(number);
-        #[cfg(feature = "debug-probes")]
         if refuses_packets == Some(true) {
             self.attempts.with(|attempt| attempt.refuses_packets = true);
         }

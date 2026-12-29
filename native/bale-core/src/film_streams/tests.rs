@@ -22,6 +22,7 @@ fn source(stream: i32, codec: &str, by: DecodedBy) -> SourceAudio {
         channels: Some(6),
         name: None,
         by,
+        is_unnamed: false,
     }
 }
 
@@ -113,6 +114,19 @@ fn the_engines_language_tag_counts_before_the_wrappers_name() {
     // Without a tag there is only the name, and it is another language's.
     film.engine[1].language = Some("  ".to_owned());
     assert_eq!(film.opens(Some(0)), Err(UNKNOWN));
+}
+
+#[test]
+fn a_name_made_up_for_a_film_of_packets_says_nothing() {
+    let mut film = Film::new();
+    // The catalog's languages and what the film's tracks are called don't agree.
+    film.catalog = catalog(&["en", "de", "fr"]);
+    assert_eq!(film.opens(Some(0)), Err(UNKNOWN));
+    for source in &mut film.source {
+        source.is_unnamed = true;
+        source.name = Some("Audio Stream".to_owned());
+    }
+    assert_eq!(film.opens(Some(0)).map(|audio| audio.select), Ok(Some(1)));
 }
 
 #[test]

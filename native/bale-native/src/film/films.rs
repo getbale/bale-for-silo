@@ -113,7 +113,7 @@ pub fn close(number: u64) -> Option<bool> {
 impl Film {
     /// Opens the reader at once, before the host knows everything else.
     pub fn read(&self, reads: Reads) {
-        self.send(Command::Read(reads));
+        self.send(Command::Read(Box::new(reads)));
     }
 
     /// Settles what the film will be opened with, and gives what `read` finds in that.

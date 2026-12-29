@@ -35,8 +35,9 @@ ureq = { version = "~3.6", default-features = false, features = ["rustls-no-prov
 # Gives ureq its TLS provider (ring), and names the precise certificate error that allows a retry.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The player's reader for films the server has as a file, with HTTP/3 (film_reader.rs).
-huitzil-transport-http = { git = "https://github.com/huitzilav/huitzilav", rev = "c08312c21049696c802be6e985399c18ce8db743", features = ["http3"] }
-huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "c08312c21049696c802be6e985399c18ce8db743" }
+huitzil-transport-http = { git = "https://github.com/huitzilav/huitzilav", rev = "217f52fda37600dffc9e7047ecee1dd1eca0876d", features = ["http3"] }
+huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "217f52fda37600dffc9e7047ecee1dd1eca0876d" }
+huitzil-packet-source = { git = "https://github.com/huitzilav/huitzilav", rev = "217f52fda37600dffc9e7047ecee1dd1eca0876d", default-features = false }
 # Windows' word on certificates the bundled roots refuse, for the same reader. ureq brings it along anyway.
 rustls-platform-verifier = "0.7"
 # File names of the picture cache (pictures.rs).

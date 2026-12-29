@@ -243,7 +243,8 @@ FFmpeg decodes AC-3/E-AC-3 on a plain output, Atmos files included. Windows hand
 with a spatial format, and all Dolby for passthrough or unknown endpoints. Atmos output itself is unverified. TrueHD uses its separate decoder
 and loses its objects.
 
-**Direct MKV/WebM always uses the FFmpeg demuxer** with system video and audio decoders. Windows'
+**Direct MKV/WebM always uses the FFmpeg demuxer** (since 2026-12-28 HuitzilAV's where it can, docs/rust-port.md slice 7)
+with system video and audio decoders. Windows'
 MKV source over-read the 1080p H.264 Shrek MKV (~385 MB burst at start, then ~2.2x the bitrate)
 and blocked on the network: 60 s A/B at the same point, native 211 waits / 33.7 s / 359 MB versus
 FFmpeg 5 waits / 1.15 s / 110 MB, and visibly smoother on the console. The likely trigger is sparse

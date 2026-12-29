@@ -18,6 +18,8 @@ pub struct SourceAudio {
     pub channels: Option<i64>,
     pub name: Option<String>,
     pub by: DecodedBy,
+    /// The film comes as packets, which have neither a language nor a title: whatever is said of either is made up.
+    pub is_unnamed: bool,
 }
 
 /// What there is to choose from.
@@ -83,6 +85,16 @@ impl Heard<'_> {
         }
         let track = |(index, engine): (usize, &EngineTrack)| {
             let source = source.map(|source| &source[index]);
+            if let Some(source) = source.filter(|source| source.is_unnamed) {
+                return MountedTrack {
+                    stream_index: Some(source.stream),
+                    language: None,
+                    codec: source.codec.clone().or(engine.codec.clone()),
+                    channels: source.channels.or(engine.channels),
+                    embedded_title: None,
+                    decodable: true,
+                };
+            }
             let tag = engine.language_tag();
             let language = tag.or(source.map_or(engine.language.as_ref(), |s| s.language.as_ref()));
             MountedTrack {

@@ -26,6 +26,8 @@ pub struct Settings {
     pub ignores_limits: bool,
     /// `packet-source on`
     pub packets: Option<Packets>,
+    /// `packet-source off`: FFmpeg's demuxer reads the films that the server has as files, and not HuitzilAV's.
+    pub ffmpeg_reads_files: bool,
 }
 
 /// The host's own switches.

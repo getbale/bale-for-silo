@@ -21,6 +21,8 @@ mod ffmpeg_log_tests;
 mod figures;
 #[cfg(all(feature = "debug-probes", any(windows, test)))]
 pub mod file_probe;
+#[cfg(windows)]
+mod film_packets;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod frame_reader;
 #[cfg(windows)]

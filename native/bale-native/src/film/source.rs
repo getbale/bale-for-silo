@@ -71,7 +71,8 @@ impl FilmParts {
         if let Some(reason) = plan.refused {
             return Err(Failure::Unplayable(reason));
         }
-        let options = self.options(wants, plan);
+        let mut options = self.options(wants, plan);
+        let is_from_packets = self.read_film_packets(wants, plan, &mut options)?;
         let config = config::of(&plan.settings, &options).map_err(refused)?;
         #[cfg(feature = "debug-probes")]
         self.tell_tuning(wants, &config);
@@ -86,6 +87,14 @@ impl FilmParts {
         };
         // Only FFmpeg itself can end this: a cancel makes the reads fail that it waits for.
         let source = opening.and_then(|opening| opening.join());
+        if let (Err(error), true) = (&source, is_from_packets) {
+            // Only one way to the film: this isn't the film's own failure.
+            film.log(&format!(
+                "player: film packets can't be opened hr=0x{:08X}",
+                error.code().0
+            ));
+            return Err(Failure::PacketsRefused);
+        }
         self.source = Some(source.map_err(refused)?);
         Ok(())
     }
@@ -104,6 +113,13 @@ impl FilmParts {
             options.read_packets(functions.0 as u64, source as u64);
         }
         options
+    }
+
+    /// The film's packets state neither a language nor a title.
+    pub fn has_unnamed_tracks(&self) -> bool {
+        let reader = self.reader();
+        let file = reader.as_ref().and_then(|reader| reader.file());
+        file.is_some_and(|file| file.packet_status().is_some())
     }
 
     pub fn source(&self) -> std::result::Result<&FFmpegMediaSource, Failure> {
@@ -250,7 +266,7 @@ fn videos(source: &FFmpegMediaSource) -> Result<Vec<FoundVideo>> {
 }
 
 /// The audio tracks in the engine's order. An empty text is one all the same: the engine's own doesn't take its place.
-pub fn audio_tracks(source: &FFmpegMediaSource) -> Result<Vec<SourceAudio>> {
+pub fn audio_tracks(source: &FFmpegMediaSource, is_unnamed: bool) -> Result<Vec<SourceAudio>> {
     let streams = source.AudioStreams()?.into_iter();
     let audio = |stream: bale_core::ffmpeginteropx_bindings::AudioStreamInfo| {
         Ok(SourceAudio {
@@ -260,6 +276,7 @@ pub fn audio_tracks(source: &FFmpegMediaSource) -> Result<Vec<SourceAudio>> {
             channels: Some(stream.Channels()?.into()),
             name: Some(stream.Name()?.to_string_lossy()),
             by: decoded_by(stream.DecoderEngine()?),
+            is_unnamed,
         })
     };
     streams.map(audio).collect()

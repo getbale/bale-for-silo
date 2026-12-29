@@ -9,6 +9,7 @@ mod client;
 mod debug_line;
 mod engine;
 pub mod known_servers;
+mod packets;
 mod place;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,7 @@ use std::time::Duration;
 pub use client::network_changed;
 #[cfg(feature = "debug-probes")]
 pub use debug_line::follow as follow_debug_line;
+pub use packets::{Addresses as PacketAddresses, is_fault_of_the_film};
 
 use crate::auth_client::Refresher;
 use crate::range_stream::{RangeStats, RangeStream, StreamError};
@@ -93,6 +95,28 @@ impl FilmReader {
         match self {
             Self::Engine(file) => file.read(position, buffer),
             Self::Older(stream) => stream.read(position, buffer),
+        }
+    }
+
+    /// The film as packets that start near `start`, for FFmpegInteropX. Waits for the network. An error is a code of
+    /// huitzil_packet_source.h; FFmpeg can then open the film. `sound_tracks` is how many the server knows of, when it does.
+    pub fn open_packets(
+        &self,
+        start: Duration,
+        subtitle_track: Option<u32>,
+        sound_tracks: Option<u32>,
+    ) -> Result<PacketAddresses, i32> {
+        match self {
+            Self::Engine(file) => file.open_packets(start, subtitle_track, sound_tracks),
+            Self::Older(_) => Err(huitzil_packet_source::types::UNSUPPORTED),
+        }
+    }
+
+    /// What ended the reading of the packets; 0 while there is nothing. None: the film doesn't come as packets.
+    pub fn packet_status(&self) -> Option<i32> {
+        match self {
+            Self::Engine(file) => file.packet_status(),
+            Self::Older(_) => None,
         }
     }
 

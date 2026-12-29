@@ -302,7 +302,7 @@ fn the_delivery_is_forced_until_it_is_auto_again() {
 }
 
 #[test]
-fn another_library_reads_the_playlists_once_it_is_switched_on() {
+fn huitzilav_reads_the_files_and_another_library_the_playlists_once_it_is_switched_on() {
     let around = Fake::default();
     let status = |mode: &str| {
         said(
@@ -310,8 +310,8 @@ fn another_library_reads_the_playlists_once_it_is_switched_on() {
             &format!("packet-source={mode}; library.dll not packaged\n"),
         )
     };
-    assert_eq!(ask(&around, "GET /packet-source"), status("off"));
-    assert_eq!(settings(&around).packets, None);
+    assert_eq!(ask(&around, "GET /packet-source"), status("files"));
+    assert!(!settings(&around).ffmpeg_reads_files && settings(&around).packets.is_none());
     let set = "packet-source=on; applies to the next playback attempt";
     assert_eq!(
         ask(&around, "POST /packet-source?mode=on"),
@@ -321,7 +321,7 @@ fn another_library_reads_the_playlists_once_it_is_switched_on() {
         log(&around),
         ["Debug packet-source: on; applies to the next playback attempt"]
     );
-    let refused = said(BAD_REQUEST, "mode must be on or off\n");
+    let refused = said(BAD_REQUEST, "mode must be on, files or off\n");
     for query in ["", "mode=", "mode=On", "mode=auto", "mode=off&x=1"] {
         assert_eq!(
             ask(&around, &format!("POST /packet-source?{query}")),
@@ -330,8 +330,12 @@ fn another_library_reads_the_playlists_once_it_is_switched_on() {
     }
     assert_eq!(ask(&around, "GET /packet-source"), status("on"));
     assert_eq!(settings(&around).packets.unwrap().functions, 7);
+    assert!(!settings(&around).ffmpeg_reads_files);
     ask(&around, "POST /packet-source?mode=off");
-    assert_eq!(settings(&around).packets, None);
+    assert_eq!(ask(&around, "GET /packet-source"), status("off"));
+    assert!(settings(&around).ffmpeg_reads_files && settings(&around).packets.is_none());
+    ask(&around, "POST /packet-source?mode=files");
+    assert!(!settings(&around).ffmpeg_reads_files && settings(&around).packets.is_none());
     assert_eq!(
         ask(&around, "GET /packet-source?x=1"),
         said(BAD_REQUEST, "packet-source status takes no query keys\n")

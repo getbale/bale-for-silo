@@ -17,7 +17,6 @@ pub mod abi_calendar_locale;
 pub mod abi_card_overlay;
 pub mod abi_layout;
 pub mod abi_meters;
-pub mod abi_packet_source;
 pub mod abi_page;
 pub mod abi_pictures;
 pub mod abi_player;

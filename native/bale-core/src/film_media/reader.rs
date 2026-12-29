@@ -11,7 +11,7 @@ use crate::api::Stop;
 use crate::auth_client::Refresher;
 use crate::film_opening::StreamKind;
 use crate::film_order::{Cancel, Failure};
-use crate::film_reader::{Film, FilmReader};
+use crate::film_reader::{self, Film, FilmReader};
 use crate::hls::split_url;
 use crate::packet_source::{self, Api, PacketSource};
 use crate::progressive_stream::{ProgressiveStats, ProgressiveStream};
@@ -175,6 +175,9 @@ impl MediaReader {
 
     /// The library's state in a line for the statistics.
     pub fn packets_state(&self) -> Option<String> {
+        if let Some(status) = self.file().and_then(|file| file.packet_status()) {
+            return Some(format!("status {status}"));
+        }
         let Reads::Packets { source, .. } = &self.reads else {
             return None;
         };
@@ -190,10 +193,19 @@ impl MediaReader {
 
     /// The library couldn't read what the server gave it: another mount goes without it.
     pub fn packets_failed(&self) -> bool {
+        if let Some(status) = self.file().and_then(|file| file.packet_status()) {
+            return film_reader::is_fault_of_the_film(status);
+        }
         let Reads::Packets { source, .. } = &self.reads else {
             return false;
         };
         packet_source::is_content_failure(source.stats().status)
+    }
+
+    /// This file comes as packets, and it wasn't the connection that ended them: FFmpeg's demuxer may do better.
+    pub fn packets_may_be_the_reason(&self) -> bool {
+        let status = self.file().and_then(|file| file.packet_status());
+        status.is_some_and(|status| status == 0 || film_reader::is_fault_of_the_film(status))
     }
 
     /// No request and no read of it follows.

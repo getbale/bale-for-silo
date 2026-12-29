@@ -243,7 +243,7 @@ impl OpenFilm {
             let (film, is_paused) = (self.film, self.is_paused);
             return Next::Become(RemountRefusedRange::of(film, is_paused, why));
         }
-        if why.failure == Failure::PacketsRefused && super::is_debug_build() {
+        if why.failure == Failure::PacketsRefused {
             let trouble = Trouble::of_film(why.failure);
             flows.say_trouble(turn, "FFmpeg open of the packet source", &trouble);
             turn.world.order(Order::RefusePackets);

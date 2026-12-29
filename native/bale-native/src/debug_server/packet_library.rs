@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use bale_app::player_host::debug::Packets;
+use bale_core::film_media::PACKETS_VERSION as VERSION;
 use windows::ApplicationModel::Package;
 use windows::Win32::Foundation::{HMODULE, WIN32_ERROR};
 use windows::Win32::System::LibraryLoader::LoadPackagedLibrary;
@@ -17,7 +18,6 @@ use crate::gpu_layer::Export;
 use crate::gpu_library::export;
 
 pub const FILE: &str = "huitzil_packet_source.dll";
-const VERSION: u32 = 1;
 
 /// Gives the table of its functions for a version, or null.
 type GetApi = unsafe extern "C" fn(version: u32) -> *const c_void;
