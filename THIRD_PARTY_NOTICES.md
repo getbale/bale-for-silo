@@ -524,7 +524,7 @@ v3 and extracted with Babel 2.18.0.
 
 The English names of languages, scripts and regions in
 `native/bale-core/src/language_names_table.rs` come from Unicode CLDR 48 under the
-same license, through ICU 78 and .NET (`scripts/generate-language-names.cs`).
+same license (`scripts/generate-language-names.py`).
 
 ```text
 UNICODE LICENSE V3
