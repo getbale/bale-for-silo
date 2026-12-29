@@ -10,6 +10,7 @@ mod requested_title;
 mod rows;
 #[cfg(feature = "debug-probes")]
 mod sample;
+mod search;
 mod writes;
 
 use std::panic::resume_unwind;
@@ -32,6 +33,7 @@ pub use memory::{RequestsMemory, TitleId};
 pub use requested_title::{Doing, RequestedTitle, Shown};
 #[cfg(feature = "debug-probes")]
 pub use sample::sample;
+pub use search::{FoundTitles, RequestableTitles, SearchArguments, search};
 pub use writes::{
     CreateArguments, FollowArguments, Followed, Outcome, RequestArguments, cancel, create, follow,
     is_uncertain, remove,
