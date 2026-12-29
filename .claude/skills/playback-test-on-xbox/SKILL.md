@@ -36,13 +36,12 @@ $C play-plan <id> [--file <fileId>]      # source line: codec, profile, bits, ra
 
 ```sh
 scripts/bale-debug.sh hdr pretend|off          # pretend = claim HDR10, skip HDMI switch (console tone map)
-scripts/bale-debug.sh ffmpeg policy|direct|off # off = native MediaPlayer route (MKV goes FFmpeg by default)
 scripts/bale-debug.sh ffmpeg-tune hdr=on|off|default
 scripts/bale-debug.sh delivery hls|auto        # force HLS
 ```
 
 Set them **before** pressing Play; changing them mid-play doesn't affect the running attempt.
-Always reset to defaults when done: `hdr off`, `ffmpeg policy`, `ffmpeg-tune hdr=default`, `delivery auto`.
+Always reset to defaults when done: `hdr off`, `ffmpeg-tune hdr=default`, `delivery auto`.
 
 ## 3. Navigate by content id for playback tests
 

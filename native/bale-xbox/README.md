@@ -1,8 +1,7 @@
 # Bale as a program in Rust
 
 `bale.exe` is the Xbox app. It has the window, the keys and Back, says when Bale leaves the screen and comes back, gives the player
-its place, switches the TV's mode and answers Narrator; the pages, the player's rules and the requests are the crates beside it in `native/`. There
-is no .NET and no XAML in it. It replaced the app in C# (`src/Bale.Xbox`), whose code is deleted next.
+its place, switches the TV's mode and answers Narrator; the pages, the player's rules and the requests are the crates beside it in `native/`.
 
 | Where | What |
 | --- | --- |
@@ -12,7 +11,7 @@ is no .NET and no XAML in it. It replaced the app in C# (`src/Bale.Xbox`), whose
 | `src/players.rs`, `player*.rs`, `film_*.rs`, `hdmi.rs` | the players' places, the film's picture and memory, the TV's mode |
 | `src/narrator.rs` | what a screen reader finds and hears |
 | `native/bale-app/src/program` | the rules behind all of this, with their tests on Linux |
-| `native/bale-native/src/program.rs` | what it calls of the library, where the app in C# has the C functions |
+| `native/bale-native/src/program.rs` | what it calls of the library |
 
 A new rule belongs in `bale-app`, with a test; this crate has the calls of Windows.
 
@@ -23,8 +22,8 @@ A new rule belongs in `bale-app`, with a test; this crate has the calls of Windo
     native/bale-xbox/package/build.sh --as-bale 0.2.1.0 <output folder>
 
 It leaves a signed `.msix` and its `.cer`. Use a new version for every build. Everything in the package comes from this repository
-and from pinned downloads, checked with their SHA-256 on every build; nothing of the C# app's build is needed. After the first
-build it needs no network.
+and from pinned downloads, checked with their SHA-256 on every build. After the first build it needs no
+network.
 
 - `--as-bale` gives it Bale's own identity: it is installed over Bale, as an update, when its version is higher. Without it the
   package is `Bale.RustTest`, "Bale Rust", which installs beside Bale and keeps its own sign-in and settings.
@@ -82,9 +81,8 @@ The package needs the C++ runtime (`Microsoft.VCLibs.140.00`), which is on every
 
 ## Log and debug server
 
-`LocalState/bale.log`, as the app in C# has it (native/bale-core/src/app_log.rs): a line for each step of the start, for each time
+`LocalState/bale.log` (native/bale-core/src/app_log.rs): a line for each step of the start, for each time
 that the system says something, for whatever fails with its number, and what the player and the pages write. It has no names and no
 addresses.
 
-A debug build has the debug server on port 8790 (scripts/bale-debug.sh). The tools that are still written in C# are missing here,
-and say so.
+A debug build has the debug server on port 8790 (scripts/bale-debug.sh; docs/debug-tools.md).

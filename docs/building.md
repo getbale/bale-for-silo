@@ -2,21 +2,19 @@
 
 # Build checks, CI and test packages
 
-Warnings are errors in every project (Directory.Build.props). Run
+Warnings are errors in every crate. Run
 `scripts/install-git-hooks.sh` once per clone. GitHub CI runs only when dispatched by hand (owner 2026-12-04:
 production builds or a one-off check), so the pre-push hook is the check on every push: it lints every Rust crate
 (`cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`, so test code is linted too, plus
-bale-gpu for `x86_64-pc-windows-msvc` when that target is installed), rebuilds the Rust library and runs the
-.NET tests, the Rust unit tests of each crate whose inputs changed (bale-core
+the crates with Windows code for `x86_64-pc-windows-msvc` when that target is installed) and runs the
+unit tests of the crates whose inputs changed (bale-core
 with and without `debug-probes`, bale-gpu with `stage-timing,debug-probes`, bale-ui, bale-app, bale-native and bale-cli), and stops the
 push on any failure or warning that Linux can see (`--no-verify` skips it). A push that changes only Markdown, `docs/`
 or `.claude/` skips all of it. Agents push with `scripts/push-main.sh` (stops at the first failure with its reason,
 then prints the pushed commit). Lint by
 hand with the same `--all-targets` flags; plain `cargo clippy` skips tests.
-Nothing builds the C# app (`src/Bale.Xbox`) as a package any more. While its code is here, `scripts/check-cswinrt.sh` (skill
-`cswinrt-check`) compiles it for CsWinRT analyzer errors such as CsWinRT1028; the pre-push hook runs it when C# inputs changed. FXC-only shader
-errors (e.g. X3571 under `/WX`) show up in the package's build, and sooner with `scripts/check-fxc.sh` (`--self-test`
-proves it fails) runs Microsoft's real fxc.exe, pinned with its SHA256 in `scripts/fxc-tool.json` and cached in
+FXC-only shader errors (e.g. X3571 under `/WX`) show up in the package's build, and sooner with `scripts/check-fxc.sh`
+(`--self-test` proves it fails). It runs Microsoft's real fxc.exe, pinned with its SHA256 in `scripts/fxc-tool.json` and cached in
 `~/.cache/bale-fxc`, under a pinned portable host Wine (same file; cached in `~/.cache/bale-wine`, no container, run
 offline via `unshare -rcn`) through `build.rs` with `FXC=scripts/fxc-wine.sh`
 (~30 s warm). The pre-push hook runs it when `native/bale-gpu/shaders/`, `build.rs` or the check's files changed, stops
@@ -32,7 +30,7 @@ screenshots, logs, debug switches). Full command reference and navigation advice
 
 ## The package
 
-`native/bale-xbox/package/build.sh` makes Bale's package (`bale.exe`, without .NET and XAML) on Linux, from this repository and pinned
+`native/bale-xbox/package/build.sh` makes Bale's package on Linux, from this repository and pinned
 downloads alone. CI runs the same script. What it does and all its switches are in `native/bale-xbox/README.md`.
 
 ```sh

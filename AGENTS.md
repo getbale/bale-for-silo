@@ -9,7 +9,7 @@ Bale's layout and look follow its own spec, indexed by `docs/ui/ui-spec.md`. Rea
 workflow, before you change anything the user sees.
 
 - **Spec first:** a UI change starts in the spec, is rendered and approved by the owner, then built. Code reads sizes
-  from the spec's tokens (`LayoutTokens` in C#), never literal layout numbers.
+  from the spec's tokens (`native/bale-core/src/layout_tokens.rs`), never literal layout numbers.
 - **The spec is written by the main Bale thread with the owner.** Delegated agents and subagents don't edit it
   unless the brief gives the exact wording; they report proposed changes instead.
 - **Ask before deviating:** if anything seems to require deviating from the spec or your brief (a size, gap,
@@ -39,40 +39,35 @@ reference (owner, 2026-12-01)**; use Android TV as the second source, and for D-
 
 | Path | What |
 |---|---|
-| `src/Bale.Core` | Sign-in, sessions, browse/search models, C# wrappers of the Rust logic |
-| `tests/Bale.Core.Tests` | xUnit tests for Core. `Reference/`: what Rust is compared with, such as the generated C# client (Kiota) of the Silo API |
-| `src/Bale.Xbox` | The app in C# that `native/bale-xbox` replaced: no longer packaged, deleted in step 10 of `docs/rust-app-plan.md` |
-| `native/bale-ui` | The UI, drawn in Rust on the system compositor |
-| `native/bale-core` | Every request to the server, and logic, in Rust (`docs/rust-port.md`) |
+| `native/bale-xbox` | The Xbox app: a Windows program (`bale.exe`), and the scripts of its package (its `README.md`) |
+| `native/bale-native` | What the program is made of: the window of the pages, the player and the debug server, with their calls of Windows. Also a C interface that nothing calls any more |
+| `native/bale-app` | The logic of the pages, the player and the debug server, without a call of Windows |
+| `native/bale-ui` | The UI, drawn on the system compositor |
+| `native/bale-core` | Every request to the server, sign-in, and the rules of playback (`docs/rust-port.md`) |
+| `native/bale-gpu` | GPU/media layer (`bale_gpu.dll`, C ABI, static CRT) |
 | `native/bale-cli` | `bale-cli`: runs Bale's requests against a real server from a terminal (keeps a dev session) |
-| `native/bale-native` | The one Rust library of the C# app, made of those two (`bale_native.dll` / `libbale_native.so`), and the C ABI of the pages |
-| `native/bale-xbox` | The Xbox app: a program in Rust (`bale.exe`), without .NET and XAML, and the scripts of its package (its `README.md`) |
-| `native/bale-gpu` | Rust GPU/media layer (`bale_gpu.dll`, C ABI, static CRT) |
-| `scripts/` | Build tools, deploy, logs, screenshots, remote control, generating the tests' API client |
+| `native/bale-ui-test` | A test app for the console: the UI alone, and films without Bale |
+| `assets/app` | The pictures and fonts of the package |
+| `scripts/` | Build tools, deploy, logs, screenshots, remote control |
 
-Keep logic where it can be tested on Linux: `native/bale-core` or `Bale.Core`. Write a new endpoint in Rust
-(`native/bale-core/src`; `docs/rust-port.md`, "Page data") against silo-server's `contracts/api/v2/openapi.json`. The
-client in `tests/Bale.Core.Tests/Reference/Api` is only the tests' reference: don't edit it by hand,
-`scripts/generate-api.sh` writes it from the contract at a pinned silo-server commit.
+Keep logic where it can be tested on Linux: `native/bale-core` or `native/bale-app`. Write a new endpoint in
+`native/bale-core/src` (`docs/rust-port.md`, "Page data") against silo-server's `contracts/api/v2/openapi.json`.
 
 ## Developing (Linux only; nobody here has Windows)
 
 ```sh
-export PATH=$HOME/.dotnet:$PATH          # .NET 11 SDK
-(cd native/bale-native && cargo build --release --locked --features debug-probes)   # the tests load it
-dotnet test tests/Bale.Core.Tests
+(cd native/bale-core && cargo test --release --locked --features debug-probes)   # and the same in the other crates
 cargo run --release --manifest-path native/bale-cli/Cargo.toml -- home   # real home rows (after `login <server>`)
 ```
 
-- Warnings are errors in every project. Lint Rust with `cargo clippy --all-targets --locked -- -D warnings`; plain
+- Warnings are errors in every crate. Lint Rust with `cargo clippy --all-targets --locked -- -D warnings`; plain
   `cargo clippy` skips tests.
-- `src/Bale.Xbox` doesn't build with `dotnet` on Linux. `scripts/check-cswinrt.sh` (skill `cswinrt-check`) catches CsWinRT
-  errors and `scripts/check-fxc.sh` shader errors. Shaders stay SM5/FXC; a DXC pass is no evidence.
+- `scripts/check-fxc.sh` catches shader errors. Shaders stay SM5/FXC; a DXC pass is no evidence.
 - `native/bale-xbox/package/build.sh --as-bale <version> <output folder>` makes a test package on Linux, with `--release` the one
   for users; `scripts/setup-xbox-tools.sh` installs its tools (`docs/building.md`). The main thread builds the packages for the console.
 - Run `scripts/install-git-hooks.sh` once per clone. The pre-push hook is the only check on a push: push with
   `scripts/push-main.sh`. GitHub CI runs only when dispatched by hand, with `production=true` only when the owner asks.
-- Before you change the hook, CI, the FXC or CsWinRT checks, or the packaging, read `docs/building.md`.
+- Before you change the hook, CI, the FXC check, or the packaging, read `docs/building.md`.
 
 **Verify every UI or behavior change on the console** by driving it with `scripts/bale-debug.sh` and taking a screenshot
 (a delegated agent leaves this to its parent unless the brief says otherwise). Don't report a change as working from a
@@ -86,18 +81,12 @@ successful build alone.
   built without `--release`. The one with `--release` ships; never install a debug-server build on someone else's
   console. Store items: `docs/store-readiness.md`.
 
-## UWP and Native AOT
+## Windows on the Xbox
 
-Read `docs/uwp-pitfalls.md` before you change C# or XAML in `src/Bale.Xbox`, or when the app crashes or a control
-misbehaves only on the console: code that compiles fine has often crashed there. The most important ones:
-
-- Don't read XAML resources from code (`Application.Current.Resources["..."]`): `InvalidCastException`.
-- WinRT objects may come back as a base type (`ContentControl`, `FrameworkElement`): match on that, don't cast.
-- An exception thrown from a handler attached with `AddHandler(..., handledEventsToo: true)` ends the app without a log
-  line. Wrap those handlers in try/catch and log.
-- When the app dies with nothing logged, it's native: add `Log.Info` breadcrumbs, redeploy and read `xbox-logs.sh`.
-
-Look up UWP media and Xbox behaviour in Microsoft's docs before guessing (links in the same file).
+- Look up UWP media and Xbox behaviour in Microsoft's docs before guessing: `docs/uwp-pitfalls.md` has the links, and
+  what surprised us on the console.
+- When the app dies with nothing logged, look for a crash dump (`scripts/bale-debug.sh alive`), or add lines to the log,
+  redeploy and read `scripts/xbox-logs.sh` to see the last step it reached.
 
 ## Console resource limits (check every design decision against them)
 
@@ -118,9 +107,8 @@ headroom there):
 ## Playback
 
 **The rules in `docs/playback/` are binding. Read the relevant file before you change anything** under
-`src/Bale.Core/Playback/`, the player, engine, FFmpeg, tone-map, subtitle or audio code in `src/Bale.Xbox/`
-(`PlayerPage*`, `Services/*Engine*`, `*Ffmpeg*`, `*ToneMap*`, `*Subtitle*`, `*Audio*`, `*Playback*`), `native/`
-playback code, `scripts/ffmpeg-native.json` or `scripts/rav1g.json`: `decoder-policy.md` (decoder routes, claims,
+the player, engine, FFmpeg, tone-map, subtitle or audio code in `native/` (`player*`, `playback*` and `film*` in bale-core,
+bale-app, bale-native and bale-xbox; bale-gpu), `scripts/ffmpeg-native.json` or `scripts/rav1g.json`: `decoder-policy.md` (decoder routes, claims,
 HDR/Dolby Vision, bit depth, FFmpeg, AV1/rav1g, subtitles, audio, start budget, seek watchdog), `skip-transport.md`
 (LT/RT and J/L skips), `audio-switch.md` and `diagnostics.md` (console throttling, debug probes, memory readings).
 Always in force:
