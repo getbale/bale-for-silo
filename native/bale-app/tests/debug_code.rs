@@ -42,8 +42,10 @@ fn holds(predicate: &str) -> Holds {
     if let Some(inner) = inside("all") {
         return one_of(inner, false);
     }
-    let is_debug = |feature: &&str| predicate == format!("feature = \"{feature}\"");
-    let is_absent = predicate == "test" || DEBUG_FEATURES.iter().any(|name| is_debug(&name));
+    let is_absent = predicate == "test"
+        || DEBUG_FEATURES
+            .iter()
+            .any(|feature| predicate == format!("feature = \"{feature}\""));
     is_absent.then_some(false)
 }
 
@@ -112,7 +114,7 @@ fn last_line(lines: &[&str], from: usize) -> usize {
         let end = line.trim_end();
         indent(line) == indent(lines[from]) && end.ends_with([';', ',', '}'])
     };
-    let end = lines[from..].iter().position(|line| ends(&line));
+    let end = lines[from..].iter().position(ends);
     end.map_or(from, |end| from + end)
 }
 
