@@ -221,7 +221,8 @@ write_sources() {
   jq -r '.sources | to_entries[] | "\(.key) \(.value.version) (\(.value.license))\n  source: \(.value.url)\n  sha256: \(.value.sha256)"' "$PIN"
   echo "$COMPILER"
   "$WORK/python/bin/ninja" --version
-  nasm -v
+  # Not the day on which it was compiled: that differs from machine to machine.
+  nasm -v | sed 's/ compiled on .*//'
   printf 'Meson %s\n' "$(jq -r .tools.meson.version "$PIN")"
   printf '  %s\n' "${OPTIONS[@]}"
 }
