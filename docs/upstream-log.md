@@ -18,10 +18,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `3e549e2c1e3b` | 2026-12-28 |
-| silo-apple | `8c755682b95e` | 2026-12-28 |
-| silo-server | `eed1fe42edc3` | 2026-12-28 |
-| silo-roku | `8e1370f4c94f` | 2026-12-25 |
+| silo-android | `10ae3b214a85` | 2026-12-29 |
+| silo-apple | `3f6c57a62ed8` | 2026-12-29 |
+| silo-server | `99a7e168d6c2` | 2026-12-29 |
+| silo-roku | `4ced8ec309c5` | 2026-12-29 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -444,6 +444,66 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
 
 ## Reviews
+
+### 2026-12-29
+
+No act items. Live TV on tvOS and the server now plays channels directly from the source's stream (`live_direct`),
+and tvOS drops its small Live player; both extend the held Live TV line. The server turns Watch Companion on from admin
+settings and renames it Understory there (held). Roku stops sending a playback sample alone as the start estimate;
+Apple and Android still do, as Bale does (held). The rest is admin, web and scanner work.
+
+#### silo-android (`3e549e2c1e3b..10ae3b214a85`, 1 commit, 0 act, 0 later, 0 consider, 1 none)
+
+- None for Bale: Home rows remember their focused card by key so Up moves one row and Down returns to it (`10ae3b214`).
+  It replaces Compose's `focusRestorer`; Bale's focus router already enters a row on its remembered card
+  (`behavior-spec.md` PM-Home-1).
+
+#### silo-apple (`8c755682b95e..3f6c57a62ed8`, 6 commits, 0 act, 4 later, 0 deviation, 2 none)
+
+- `2dc79efa`, `f320ce1d`, `cf8367ff` later (held): Live TV channels play straight from the source's stream in Aether
+  on a server with `live_direct` (rewind kept on the device, back to a playlist when a stream shows no picture or keeps
+  breaking, HDR10/HLG matched to the TV, HEVC declared so the server no longer converts it), 4K H.264 channels on the
+  4K HEVC decode route, and a plain filter panel on older Apple TVs (its glass dropped frames beside a 4K channel).
+  Extends the held Live TV line.
+- `3f6c57a6` later (held): Back, Close and the player's Guide button end the channel on Apple TV; the small player on
+  the Live page is gone (its docked and guide states, On Now's three columns, the playing marks). Stated reason: none
+  beyond simplifying; iPhone, iPad and Mac keep theirs. Focus returns to the last channel. Extends the held Live TV
+  line (it replaces "Back to the small player", `8c755682`).
+- None for Bale: tvOS rendering performance (lazy grid rows, artwork decode budget, `0a90e4e7`) and tvOS 26 focus
+  fixes when Home rows come and go (`970bfb02`).
+
+#### silo-roku (`8e1370f4c94f..4ced8ec309c5`, 4 commits, 0 act, 1 later, 1 consider, 2 none)
+
+- `bbb038a` later (held): an initial Auto start sends `bandwidth_estimate_kbps` (source `probe`) only with a current
+  speed test for this device, server and network; a playback sample alone is left out, since it can reflect the
+  stream's pace. Roku's own doc notes Apple and Android still send the sample. Bale sends the higher of the two
+  (`connection_speed/reading.rs`). Waits until Apple or Android does the same.
+- `4ced8ec` consider: Home reads the layout with up to four rows included (2 MiB response budget), then each row
+  near focus by itself, and keeps loaded rows and focus through a refresh or a failed read. Apple and Android read
+  the aggregate sections, as Bale does.
+- None for Bale: an Auto lowering names `observed_rebuffer` only when segments arrived slowly (`a75771a`; Bale already
+  sends it only with a measured figure below the plan's rate, `buffering.rs`), and translated row titles from
+  `home.recipe.*.name` keys (`c960026`; Bale has no app language).
+
+#### silo-server (`eed1fe42edc3..99a7e168d6c2`, 50 commits, 0 act, 13 later, 0 consider, 37 none)
+
+- `f7b90e59c` later (held, contract): live channels passed on as their own transport stream (`live_direct`, session
+  `delivery` `hls`/`direct`, `playback`, `start_buffer_ms`, `startup_ms`). Extends the held Live TV line.
+- `7bf76ef38`, `f6d53bfbe`, `c6531befd`, `f73154db9`, `56b27427b`, `0a3721bc1`, `76cad0daa` later (held): Watch
+  Companion turned on from admin settings and renamed Understory there (descriptions change), a separate AI model for
+  it, clearer and faster recaps (with a wait and arrival animation on web), one shared compression worker, and English
+  PGS picture subtitles read for it. Extends the held Watch Companion line.
+- `9accb3437`, `c728345bc`, `f7e667ed3`, `a88e8f17f` later (contract): `host_gpus` (`HostGPU`) in first-run setup,
+  `GET /api/v2/libraries/unlinked-episode-files` with its capability flag, watch-history hiding extended to
+  audiobooks, manga and podcasts (missing targets skipped; stated reason: a ticked audiobook stayed in history), and
+  ebook progress times up to 2 minutes ahead accepted. Bale calls none of them. Regenerate and check.
+- `5508fa163` later (held): web no longer shows the English "Episode N" for untitled episodes. Extends the held
+  Untitled episodes line.
+- None for Bale: the web player's audio track and version fixes (`35e2e57a9` sends a browser the original only when
+  the planned track is the default and the first; for platform `web` only), web disk buffering, IPv6 link-local
+  clients counted as local, the PGS track-number backfill, scanner, subtitle-file matching, recommendations ranking,
+  webhook sync, shuffle, downloads, backup, notifications, reader, mail, Watch Party, Jellyfin compatibility,
+  database and scan performance, and tests.
 
 ### 2026-12-28
 
