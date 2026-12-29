@@ -69,7 +69,7 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 6b (done 2026-12-27) | The way between pages, Back, one place in the window for everything Rust draws, and the last things XAML draws: the start screen, a page that couldn't open, errors with Retry | XAML holds one element and the player |
 | 6c (done 2026-12-27) | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
 | 7 (done 2026-12-28) | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
-| 8 | The debug server, with the same commands, so the scripts keep working. In two parts: first the log, the listener and the commands that stay in any case; then the tools for films, sound and memory, once the owner has said which of them may go | |
+| 8 (done 2026-12-28) | The debug server, with the same commands, so the scripts keep working. In two parts: first the log, the listener and the commands that stay in any case; then the tools for films, sound and memory. One-off probes that have answered their question stay in C# and go with it, if the owner agrees | the same answers as before, in both programs |
 | 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
 | 10 | Clean-up: the C# code and its tests go, building and documents follow. `bale-cli` is Rust since 2026-12-28 (`native/bale-cli`) | no C# in the repository |
 
@@ -284,6 +284,13 @@ XAML, are gone, `where` names what lies over the page, and a window that is busy
 one refusal. Pages, dialogs and the player were made to fail and showed their messages. Bale left for Edge and brought back answers again.
 An outage of 20 s in a film passed without a stall. Found on the way: a search field lost the focus's name when its results came, which
 Narrator would have noticed in the Rust program; fixed, with a test. The app has 3,600 lines of C# less.
+
+The second part of 8 (0.2.9032.463 and 464) moved the tools for films, sound and memory: what the Xbox can do, statistics and their hidden
+rows, late pictures, recordings of the sound, the tone map's bench, memory pressure and the memory probe, the CPU by thread, subtitles by
+hand, the refresh rate. On Home and in a film they answer what 0.2.9032.449 did, except for what only .NET knew. The probes that stay in C#
+share one gate with Rust's: the second of two at once is refused. Readings: four films without a missed frame or a stall; the tour 172 →
+600 → 187 MiB; 1.0 ms for a key on Home. The app has 6,700 lines of C# less; 15,700 are left, most of them declarations, records and XAML's
+helpers that go with the switch.
 
 The Rust program (9c, test package 0.1.10.1, 2026-12-28) starts, shows every page and plays films on the Xbox without .NET and XAML in the
 package. Tried with a controller: typing on the on-screen keyboard, one step for each press of Back, "Leave Bale?", the menus, a tone mapped
