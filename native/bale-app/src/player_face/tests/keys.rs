@@ -255,7 +255,8 @@ fn a_key_that_comes_again_from_the_layer_presses_nothing_twice() {
     assert_eq!(visit.facts.media(), Media::Paused);
 }
 
-/// What the C# page did: its controls read `OriginalKey`, its shelf and what lies over the film read `Key`.
+/// The controls go by the key itself, the shelf and what lies over the film by what the key stands
+/// for.
 #[test]
 fn only_the_controls_go_by_the_key_that_the_device_sent() {
     const REMOTE_SELECT: i32 = 142;

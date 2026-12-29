@@ -212,7 +212,7 @@ fn pick(film: Match, rate: f64, display: &dyn Display) -> Option<(usize, String)
     Some((picked, format!("{}x{}@{rate}", mode.width, mode.height)))
 }
 
-/// As .NET writes it, which the scripts read.
+/// With a capital, as the scripts read it.
 fn yes(is: bool) -> &'static str {
     if is { "True" } else { "False" }
 }

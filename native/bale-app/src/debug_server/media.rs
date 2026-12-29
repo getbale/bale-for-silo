@@ -51,7 +51,8 @@ pub trait Media {
 
     fn machine(&self) -> &dyn Machine;
     fn pressure(&self) -> &Pressure;
-    /// What .NET holds, after it has collected everything with `collects`. None: this program has no .NET.
+    /// What a host with collected memory holds, after a collection with `collects`. None: this
+    /// program has no such memory.
     fn managed_memory(&self, collects: bool) -> Result<Option<Managed>, Answer>;
     /// Err: an HRESULT.
     fn xbox_memory(&self) -> Result<XboxMemory, i32>;

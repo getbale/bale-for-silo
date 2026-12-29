@@ -18,7 +18,7 @@ const RING_MS: u32 = 500;
 const SYNCS_PER_SECOND: i64 = 10;
 /// Between two looks at the ring.
 const PAUSE_MS: u64 = 5;
-/// The state of XAML's sounds in which there are none.
+/// The state of the interface's sounds in a program that has none.
 const NO_SOUNDS: &str = "Off";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

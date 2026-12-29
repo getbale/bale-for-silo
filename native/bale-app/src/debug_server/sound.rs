@@ -18,7 +18,8 @@ pub trait Sound {
     fn open_output(&self, format: &Format, ring_ms: u32) -> Result<Opened, NoGpu>;
     /// bale_gpu's report of the ways to open an output, none of which plays: up to a minute.
     fn output_variants(&self) -> Result<String, NoGpu>;
-    /// The state of XAML's own sounds, after which it is this one. None: this program has no XAML.
+    /// The state of the interface's own sounds, after which it is this one. None: the interface has
+    /// none.
     fn ui_sounds(&self, set: Option<&str>) -> Result<Option<String>, Answer>;
     fn tap(&self) -> Result<&dyn Tap, NoGpu>;
 }

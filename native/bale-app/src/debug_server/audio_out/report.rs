@@ -131,7 +131,8 @@ pub fn header(options: &Options) -> String {
     )
 }
 
-/// XAML's own sounds may hold a stream on the output, which an exclusive one doesn't get then. None: there is no XAML.
+/// The interface's own sounds may hold a stream on the output, which an exclusive one doesn't get
+/// then. None: the interface has no sounds.
 pub fn ui_sounds(state: Option<&str>, is_switched_off: bool) -> String {
     let Some(state) = state else {
         return "App: no XAML UI sounds\n".to_owned();

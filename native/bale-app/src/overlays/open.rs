@@ -1,7 +1,7 @@
 //! What is open over the page and has every key: a dialog, the PIN pad or a menu. There is one at a time, and another one takes its
 //! place.
 //!
-//! It goes in one order (`OverlayLayer.cs`): the focus is back where it was before the drawing is gone, so that nothing else
+//! It goes in one order: the focus is back where it was before the drawing is gone, so that nothing else
 //! gets it in between; then whoever asked hears the answer, which may bring the next question.
 
 use ui::dialog::{Content, Reader};

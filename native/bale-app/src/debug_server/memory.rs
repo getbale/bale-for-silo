@@ -14,7 +14,7 @@ use super::memory_split::{self, Parts};
 use super::request::Request;
 
 const PEAKS_USAGE: &str = "usage: POST /mem?action=peaks-reset\n";
-/// Scripts read these lines still: what they told of went with the pages in XAML.
+/// Scripts read these lines still: what they told of is gone.
 const NO_XAML: &str = "gone: Rust draws every page, and no menu is XAML's any more";
 const NO_REENTRY: &str =
     "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
@@ -62,7 +62,8 @@ impl AppMemory {
     }
 }
 
-/// What .NET holds, in bytes, and how often it has collected. A program without .NET has nothing of it.
+/// What a host with collected memory holds, in bytes, and how often it has collected. A program
+/// without one has nothing of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Managed {
     pub heap: u64,
@@ -140,7 +141,8 @@ pub fn answer(request: &Request, around: &impl Around) -> Answer {
     describe(query.len() == 1, media).unwrap_or_else(|answer| answer)
 }
 
-/// `collects`: first, .NET collects everything and runs its finalizers, which let go of what only they do.
+/// `collects`: first, such a host collects everything and runs its finalizers, which let go of what
+/// only they do.
 fn describe(collects: bool, media: &dyn Media) -> Result<Answer, Answer> {
     let managed = media.managed_memory(collects)?;
     let mut text = String::new();

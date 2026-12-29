@@ -28,7 +28,7 @@ fn answer(screen: Result<Screen, Answer>, says: impl FnOnce(&Screen) -> String) 
     screen.map_or_else(|refused| refused, |screen| Answer::ok(says(&screen)))
 }
 
-/// What there was before `targets`, when the pages were XAML's.
+/// Commands that `targets` took the place of.
 pub fn is_gone(command: &str) -> Answer {
     Answer::text(
         NOT_FOUND,

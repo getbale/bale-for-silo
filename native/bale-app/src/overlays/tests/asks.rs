@@ -2,7 +2,6 @@
 
 use crate::overlays::host::{Ask, Tell};
 
-/// The .NET tests hold the host to the same samples (OverlayTests).
 #[test]
 fn the_host_and_the_layer_understand_each_other() {
     #[derive(serde::Deserialize)]

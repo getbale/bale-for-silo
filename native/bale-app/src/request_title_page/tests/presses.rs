@@ -1,5 +1,5 @@
 //! What a press becomes for every answer there can be: how often it is sent, what the page says, and whether it reads the
-//! title again. The samples are what the C# page made of them.
+//! title again. The samples are what the app's first version made of them.
 
 use bale_core::session_memory::Memory;
 

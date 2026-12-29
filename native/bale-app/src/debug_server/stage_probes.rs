@@ -18,7 +18,7 @@ pub enum NoGpu {
 }
 
 impl NoGpu {
-    /// As .NET names it, which the scripts that read the answers know.
+    /// The name that the scripts that read the answers know.
     pub fn exception_name(self) -> &'static str {
         match self {
             Self::Library => "DllNotFoundException",

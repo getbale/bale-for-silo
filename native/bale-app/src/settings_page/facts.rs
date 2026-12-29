@@ -11,7 +11,7 @@ use bale_core::viewer_settings::{
 use super::subtitle_look::with_xbox_captions;
 use crate::host::{OnThisXbox, SpeedNotice};
 
-/// .NET's ticks, which the connection's times are in: 100 ns since the year 1.
+/// The connection's times are in ticks: 100 ns since the year 1.
 const TICKS_PER_SECOND: i64 = 10_000_000;
 const UNIX_EPOCH_TICKS: i64 = 621_355_968_000_000_000;
 

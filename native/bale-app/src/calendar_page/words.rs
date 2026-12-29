@@ -28,7 +28,7 @@ impl Words {
         locale::label(self.copy(), label)
     }
 
-    /// `day` is a .NET day number.
+    /// `day` is a day number (bale-core's calendar_view.rs).
     pub fn date(&self, text: DateText, day: i32) -> String {
         String::from_utf16_lossy(&locale::date_text(self.copy(), text, day))
     }

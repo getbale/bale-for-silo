@@ -257,7 +257,6 @@ fn the_start_is_a_return_from_nowhere() {
     assert_eq!(system.app.returns, 0);
 }
 
-/// The .NET tests hold the host to the same samples (AppWindowTests).
 #[test]
 fn what_the_system_says_is_as_the_host_writes_it() {
     let samples = include_str!("../../tests/data/window.json");

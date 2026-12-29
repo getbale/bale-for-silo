@@ -1,5 +1,5 @@
-//! For whom a key is. The host says of each key what it is and what it stands for: XAML reads a controller's A as Space and
-//! its D-pad as arrows.
+//! For whom a key is. The host says of each key what it is and what it stands for: a controller's A stands for Space and
+//! its D-pad for arrows.
 
 use std::collections::HashSet;
 
@@ -161,7 +161,7 @@ mod tests {
     const DOWN: i32 = 40;
     const DPAD_DOWN: i32 = 204;
 
-    /// A controller's key, which XAML reads as another one.
+    /// A controller's key, which stands for another one.
     fn down(key: i32, original: i32) -> Key {
         Key {
             key,

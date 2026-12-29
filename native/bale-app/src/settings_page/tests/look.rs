@@ -1,4 +1,4 @@
-//! The subtitle sample. The looks are those that the page in C# showed.
+//! The subtitle sample. The looks are those that the app's first version showed.
 
 use bale_core::subtitle_appearance::Appearance;
 use ui::settings::{Look, Position};

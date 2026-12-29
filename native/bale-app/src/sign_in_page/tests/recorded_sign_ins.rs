@@ -1,5 +1,5 @@
 //! What each answer to the question how to sign in, and to a name and a password, comes to: every status with every kind of
-//! body, redirects here and to another server, a lost connection, and odd fields. Recorded from the C# class that asked.
+//! body, redirects here and to another server, a lost connection, and odd fields. Recorded from the app's first version.
 
 use std::collections::BTreeMap;
 
@@ -104,7 +104,7 @@ fn without_nulls(value: Value) -> Value {
     }
 }
 
-/// The page's word for an answer that can't be read. The C# class left that to its page.
+/// The page's word for an answer that can't be read. The first version left that to its page.
 fn unreadable(call: &str) -> Value {
     match call {
         "options" => Value::Null,

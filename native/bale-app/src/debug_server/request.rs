@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 /// A longer request is taken for what has come of it.
 pub const LONGEST: usize = 16 * 1024;
 const END: &[u8] = b"\r\n\r\n";
-/// The most that a time in .NET holds, which the player's page once had: scripts are told of a slip as before.
+/// The most seconds that scripts may ask for: 64 bits of 100 ns.
 const LONGEST_SECONDS: f64 = 922_337_203_685.477_5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

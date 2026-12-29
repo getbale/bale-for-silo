@@ -1,4 +1,4 @@
-//! The cases of the app in C# (DisplayHdrOutputTests), over a TV that only pretends.
+//! The switch of HDMI, over a TV that only pretends.
 
 use super::*;
 

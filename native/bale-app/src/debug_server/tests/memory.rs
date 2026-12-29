@@ -48,7 +48,7 @@ fn app() -> FakeMedia {
     }
 }
 
-/// The lines as they were read from the console in C#, with other numbers.
+/// The lines as the app's first version gave them on the console, with other numbers.
 const LINES: &str = "\
 Managed heap: 2.1 MiB · GC heap size 1.2 MiB · GC committed 5.6 MiB · fragmented 0.2 MiB
 Collections: gen0=4 gen1=3 gen2=2

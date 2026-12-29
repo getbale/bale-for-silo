@@ -1,5 +1,5 @@
 //! What is on screen, in words: `where`, `focus`, `targets`, and what the history and an answer say of the page and the focus.
-//! Scripts look for texts in the lines `Page:` and `Focus:`, whose forms are from the time when each page was XAML's.
+//! Scripts look for texts in the lines `Page:` and `Focus:`, so their forms stay.
 
 use std::fmt::Write;
 

@@ -1,5 +1,5 @@
 //! How a subtitle look shows in the page's sample, and what the choice panels change of it. The player draws its subtitles
-//! with the same rules (`SubtitleTextStyle` and `SystemCaptionStyle` in src/Bale.Core).
+//! with the same rules (bale-core's `subtitle_appearance` and `system_captions`).
 
 use bale_core::subtitle_appearance::{Appearance, hex, rgb};
 use ui::settings::{Look, Position};

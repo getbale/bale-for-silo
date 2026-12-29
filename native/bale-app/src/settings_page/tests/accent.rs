@@ -1,4 +1,4 @@
-//! The accent chooser. The samples are those that the page in C# showed.
+//! The accent chooser. The samples are those that the app's first version showed.
 
 use ui::settings_content::Paint;
 

@@ -118,7 +118,7 @@ fn every_row_is_on_the_card_it_was_left_on() {
     assert_eq!(at("new", "gone"), [(0, 0), (0, 3)]);
 }
 
-// ---- The samples, compared with the C# rows this replaced when they were made
+// ---- The samples, which agree with what the app's first version made of the same rows
 
 /// One landing and all that is drawn of it.
 #[derive(serde::Deserialize)]
@@ -203,7 +203,7 @@ fn position_name(position: BadgePosition) -> &'static str {
     }
 }
 
-/// Members the C# rows left out are null here.
+/// Members that a sample leaves out are null here.
 fn assert_card(card: &landing_content::Card, sample: &Value, name: &str) {
     assert_eq!(
         (json!(card.id), json!(card.name), json!(card.face.title)),

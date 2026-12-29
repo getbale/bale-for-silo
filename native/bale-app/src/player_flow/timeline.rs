@@ -6,7 +6,7 @@ use bale_core::playback_plan::PlaybackPlan;
 use bale_core::playback_seek as seek;
 use bale_core::playback_stats::metadata_id;
 
-/// .NET's longest time. A place has always had to lie before it.
+/// 64 bits of 100 ns: a place has to lie before it.
 const LAST_SECOND: f64 = 922_337_203_685.477_6;
 
 /// What a resumed film goes back, so that the viewer finds their way in, and from which place on.

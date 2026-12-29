@@ -9,7 +9,6 @@ fn samples() -> Value {
     serde_json::from_str(include_str!("../../tests/data/player.json")).unwrap()
 }
 
-/// The .NET tests hold the page to the same samples (PlayerHostTests).
 #[test]
 fn what_the_player_asks_is_as_the_page_reads_it() {
     let asks = [
@@ -99,7 +98,6 @@ fn without_a_word_of_the_debug_servers_the_player_is_a_viewers() {
     assert!(settings.delivery == DeliveryChoice::Auto && !settings.ignores_limits);
 }
 
-/// The .NET tests hold the page's side of it to the same sample.
 #[test]
 fn the_hosts_own_switches_join_the_others() {
     let host: HostSettings = serde_json::from_value(samples()["debug_settings"].clone()).unwrap();
