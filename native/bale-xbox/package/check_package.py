@@ -21,6 +21,7 @@ import pins
 from gpu_exports import GPU_DEBUG_EXPORTS, GPU_EXPORTS, GPU_REMOVED_EXPORTS
 from identity import DEVELOPMENT_NAME, DEVELOPMENT_PUBLISHER
 from pe_image import PeImage
+from picture_index import NoIndex, merges_itself
 
 # AppxManifest.xml; docs/store-readiness.md has the reasons for Partner Center.
 STORE_CAPABILITIES = ("internetClient", "privateNetworkClientServer", "hevcPlayback")
@@ -184,6 +185,11 @@ def check_pictures(package: Package) -> None:
             raise Refused(f"{file} is {size[0]} x {size[1]}, not twice {width} x {height}")
         if f"Assets\\{file}\0".encode() not in index:
             raise Refused(f"resources.pri does not have {file}")
+    try:
+        if merges_itself(index):
+            raise Refused("resources.pri has AutoMerge on, which the certification kit refuses (picture_index.py)")
+    except NoIndex as error:
+        raise Refused(str(error)) from error
 
 
 def has_marker(content: bytes, marker: str) -> bool:

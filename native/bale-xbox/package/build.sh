@@ -101,6 +101,7 @@ uv run --script "$CRATE/package/make_layout.py" "${as_debug[@]}" "${as_bale[@]}"
   --libass "$BALE_LIBASS_DIR" --program "$BUILT/bale.exe" --gpu-library "$BUILT/bale_gpu.dll" "$VERSION" "$LAYOUT"
 # resources.pri: the manifest names a picture without its size, and this says which file has it.
 "$PRI" new "$LAYOUT" > /dev/null
+uv run --script "$CRATE/package/picture_index.py" "$LAYOUT/resources.pri"
 
 # A throwaway certificate, kept so that a console that trusts it accepts the next build. Its subject is the publisher in the
 # manifest, which signing requires.

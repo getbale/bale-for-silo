@@ -21,6 +21,7 @@ import fetch_parts
 import gpu_exports
 import identity
 import make_layout
+import picture_index
 import pins
 from check_package import Kind, Package, Refused
 
@@ -49,6 +50,24 @@ def binary(*texts: str) -> bytes:
 def picture(width: int, height: int) -> bytes:
     """As much of a PNG as says its size."""
     return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height)
+
+
+def index(*files: str, flags: int = 0) -> bytes:
+    """The least that a resources.pri is: a section before the one with the flags, and the files' names."""
+    names = b"".join(f"Assets\\{file}\0".encode() for file in files)
+    sections = [
+        (b"[mrm_decn_info]\0", b"\1\0" * 4),
+        (b"[mrm_pridescex]\0", struct.pack("<HH4x", flags, 0xFFFF)),
+        (b"[mrm_dataitem] \0", names),
+    ]
+    entries, data = b"", b""
+    for name, content in sections:
+        content = name + bytes(16) + content
+        entries += struct.pack("<16sHHIII", name, 0, 0, 0, len(data), len(content))
+        data += content
+    start = 32 + len(entries)
+    head = struct.pack("<8sHHIIIHHI", b"mrm_pri2", 0, 1, start + len(data), 32, start, len(sections), 0xFFFF, 0)
+    return head + entries + data
 
 
 def library(imports: list[str], exports: list[str]) -> bytes:
@@ -85,7 +104,7 @@ class PackageTest(unittest.TestCase):
             "bale.exe": binary("/api/v2/playback/start", *markers.get("bale.exe", ())),
             "bale_gpu.dll": binary("bale_memprobe_create_target", *markers.get("bale_gpu.dll", ())),
             "rav1g.dll": b"the library",
-            "resources.pri": binary(*(f"Assets\\{name}.scale-200.png" for name in check_package.PICTURES)),
+            "resources.pri": index(*(f"{name}.scale-200.png" for name in check_package.PICTURES)),
         }
         files |= {
             f"Assets/{name}.scale-200.png": picture(2 * width, 2 * height)
@@ -136,13 +155,19 @@ class StoreRules(PackageTest):
 
     def test_pictures(self) -> None:
         logo = "Assets/StoreLogo.scale-200.png"
-        others = binary(*(f"Assets\\{name}.scale-200.png" for name in check_package.PICTURES if name != "StoreLogo"))
+        files = [f"{name}.scale-200.png" for name in check_package.PICTURES]
+        merging = index(*files, flags=1)
         for changes, message in (
             ({logo: picture(50, 50)}, "StoreLogo.scale-200.png is 50 x 50, not twice 50 x 50"),
             ({logo: None, "Assets/StoreLogo.png": picture(100, 100)}, f"{logo} missing from the MSIX"),
             ({logo: b"GIF89a"}, "not a PNG"),
             ({"resources.pri": None}, "resources.pri missing from the MSIX"),
-            ({"resources.pri": others}, "resources.pri does not have StoreLogo.scale-200.png"),
+            ({"resources.pri": index(*files[1:])}, f"resources.pri does not have {files[0]}"),
+            ({"resources.pri": merging}, "AutoMerge"),
+            (
+                {"resources.pri": binary(*(f"Assets\\{file}" for file in files))},
+                "resources.pri is not an index",
+            ),
             (
                 {"AppxManifest.xml": manifest(change=("StoreLogo.png", "Logo.png"))},
                 r"PICTURES: Assets\Logo.png, Assets\StoreLogo.png",
@@ -150,6 +175,14 @@ class StoreRules(PackageTest):
         ):
             with self.subTest(message=message):
                 self.assert_refused(message, self.package(changes))
+
+    def test_the_index_loses_only_its_wish_to_merge(self) -> None:
+        self.assertEqual(picture_index.without_merging(index("a.png", flags=5)), index("a.png", flags=4))
+        self.assertEqual(picture_index.without_merging(index("a.png")), index("a.png"))
+        self.assertTrue(picture_index.merges_itself(index("a.png", flags=1)))
+        for broken in (b"mrm_pri2", index("a.png")[:90]):
+            with self.assertRaises(picture_index.NoIndex):
+                picture_index.flags_at(broken)
 
     def test_xbox_alone(self) -> None:
         message = "must target Windows.Xbox alone"

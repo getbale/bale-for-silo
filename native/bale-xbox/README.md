@@ -58,7 +58,7 @@ What `build.sh` does, step by step:
 | `scripts/build-libass-native.sh` | libass with FreeType, FriBidi and HarfBuzz, static, once for each pin and compiler |
 | `cargo xwin build` | `bale_gpu.dll` (native/bale-gpu, its shaders with Microsoft's fxc under Wine) and `bale.exe`; `package/rustc.sh` and a flag take the build machine's paths out of the panic messages |
 | `package/make_layout.py` | the package's files, and its manifest from `package/AppxManifest.xml` |
-| `pri new` | `resources.pri`, the index by which Windows finds a picture's file for a size: `StoreLogo.png` in the manifest is `StoreLogo.scale-200.png` |
+| `pri new` | `resources.pri`, the index by which Windows finds a picture's file for a size: `StoreLogo.png` in the manifest is `StoreLogo.scale-200.png`. `picture_index.py` then takes out its AutoMerge flag, which the certification kit refuses |
 | `makemsix`, `osslsigncode` | the package, signed with a throwaway certificate that is kept for the next build; its subject is the publisher that `package/identity.py` names |
 | `package/check_package.py` | the Store's rules, the classes of FFmpegInteropX, the libraries and the licences; a package that breaks one is not delivered |
 
