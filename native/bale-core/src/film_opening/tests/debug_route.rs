@@ -114,7 +114,7 @@ fn a_subtitle_stream_needs_ffmpeg() {
     film.has_subtitle = true;
     assert_eq!(film.route().refused(), None);
     film.opening.route.use_ffmpeg = false;
-    let refused = "sub= needs the FFmpeg route; this file takes the system route (debug: scripts/bale-debug.sh ffmpeg direct forces it)";
+    let refused = "sub= needs the FFmpeg route; this file takes the system route";
     assert_eq!(film.refused(), refused);
 }
 

@@ -38,7 +38,7 @@ impl DebugFileRoute<'_> {
         self.refused_codec()
             .or_else(|| {
                 (self.has_subtitle && !route.use_ffmpeg).then(|| {
-                    "sub= needs the FFmpeg route; this file takes the system route (debug: scripts/bale-debug.sh ffmpeg direct forces it)".to_owned()
+                    "sub= needs the FFmpeg route; this file takes the system route".to_owned()
                 })
             })
             .or_else(|| self.refused_stage())
