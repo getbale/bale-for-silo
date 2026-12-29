@@ -1,5 +1,5 @@
-//! "…" and its selectors (ui-pages.md B.1): Audio, Subtitles, Edition and Version, each a menu of its own that Back leaves for
-//! its row of "…", then what the page itself does.
+//! "…" and its selectors (ui-pages.md B.1): Audio, Subtitles, Edition and Version, each a menu of its own that Back and Left
+//! leave for its row of "…", then what the page itself does.
 
 use std::borrow::Cow;
 
@@ -128,6 +128,13 @@ impl TitlePage {
             Some(OpenMenu::Selector(kind, _)) => self.show_more(Some(kind)),
             Some(OpenMenu::More(_)) => self.close_menu(),
             None => {}
+        }
+    }
+
+    /// Left goes back a level like Back, and does nothing on the first one (OV-4).
+    pub(super) fn leave_selector(&mut self) {
+        if let Some(OpenMenu::Selector(kind, _)) = self.menu {
+            self.show_more(Some(kind));
         }
     }
 

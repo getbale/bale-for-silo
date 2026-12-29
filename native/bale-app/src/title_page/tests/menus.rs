@@ -74,6 +74,21 @@ fn a_selector_opens_on_its_chosen_row_and_back_leads_to_its_row_of_more() {
     assert_eq!(visit.on(), "More");
 }
 
+/// Left goes back one level like Back; on the first level it does nothing (OV-4).
+#[test]
+fn left_leads_from_a_selector_to_its_row_of_more_and_no_further() {
+    let mut visit = more();
+    for (label, focus) in [("Audio", 0), ("Subtitles", 1), ("Version", 2)] {
+        visit.choose(label);
+        visit.told(Told::MenuLeft);
+        let menu = visit.menu().unwrap();
+        assert_eq!((menu.title.as_deref(), menu.focus), (Some("More"), focus));
+        let requests = visit.asked.len();
+        visit.told(Told::MenuLeft);
+        assert_eq!(visit.asked.len(), requests, "{:?}", visit.asked);
+    }
+}
+
 #[test]
 fn a_pick_applies_at_once_and_the_player_gets_it() {
     let mut visit = more();
