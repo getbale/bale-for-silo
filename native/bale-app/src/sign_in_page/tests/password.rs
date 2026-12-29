@@ -2,6 +2,7 @@
 
 use ui::icon::Icon;
 use ui::signin_content::{Gap, Width};
+use ui::text_entry::Scope;
 
 use super::*;
 
@@ -70,6 +71,9 @@ fn it_stands_beside_the_code() {
     assert_eq!(username.icon, Some(Icon::User));
     assert_eq!(password.icon, Some(Icon::Lock));
     assert!(!username.spec.password && password.spec.password && !password.spec.revealed);
+    // The keyboard doesn't begin a username with a capital, as it does a person's name.
+    assert_eq!(username.spec.scope, Scope::UserName);
+    assert_eq!(password.spec.scope, Scope::Password);
     // Whoever signs in again is known, and focus is on the first field without the keyboard.
     assert_eq!(visit.field_text("username"), "robin");
     assert_eq!(visit.typing.as_deref(), Some("username"));

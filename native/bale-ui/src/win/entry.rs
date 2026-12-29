@@ -45,7 +45,7 @@ fn system_scope(scope: Scope) -> CoreTextInputScope {
         Scope::Text => CoreTextInputScope::Default,
         Scope::Search => CoreTextInputScope::Search,
         Scope::Url => CoreTextInputScope::Url,
-        Scope::Name => CoreTextInputScope::PersonalFullName,
+        Scope::UserName => CoreTextInputScope::UserName,
         Scope::Number => CoreTextInputScope::Number,
         Scope::Password => CoreTextInputScope::Password,
     }

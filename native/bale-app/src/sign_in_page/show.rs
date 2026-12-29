@@ -144,7 +144,7 @@ impl SignInPage {
             }
             Screen::Code => Vec::new(),
             Screen::Password => vec![
-                field(USERNAME, Scope::Name, Some(Icon::User), USERNAME_HINT),
+                field(USERNAME, Scope::UserName, Some(Icon::User), USERNAME_HINT),
                 field(PASSWORD, Scope::Password, Some(Icon::Lock), PASSWORD_HINT),
             ],
         };
