@@ -3,6 +3,8 @@
 //! Whoever leaves is gone here before their server hears of it (bale_core::app_session), and only that waits: what the viewer
 //! sees next doesn't, but for the account they signed out of.
 
+use std::sync::Arc;
+
 use bale_core::app_session::saved_list::{ListError, SavedList, open_account};
 use bale_core::app_session::{AppSession, Left, SessionError};
 use bale_core::saved_servers::to_base_url;
@@ -63,10 +65,7 @@ fn change_failed(what: &str, error: SessionError) -> String {
 /// the server has heard of it, or can't be reached; what can't be saved leaves the login as it is.
 pub fn sign_out(sessions: &Sessions, removes_server: bool) -> Done {
     match left_open(sessions, removes_server) {
-        Ok((note, rest)) => Done::well().note(note).later(move || {
-            rest();
-            Done::well().event(Event::SignedOut)
-        }),
+        Ok(leaving) => leaving.then(Event::SignedOut),
         Err(error) => {
             let note = change_failed("Sign out", error);
             Done::well().note(note).event(Event::SignedOut)
@@ -74,8 +73,39 @@ pub fn sign_out(sessions: &Sessions, removes_server: bool) -> Done {
     }
 }
 
-/// What is to be logged, and what waits for the server.
-type Leaving = (String, Box<dyn FnOnce() -> usize + Send>);
+/// Somebody signed out here, which their server doesn't know yet.
+struct Leaving {
+    note: String,
+    app: Arc<AppSession>,
+    left: Left,
+}
+
+impl Leaving {
+    /// `over` waits for the server to hear of whoever signed out, not of the others that a removed server takes along.
+    fn then(self, over: Event) -> Done {
+        let Self {
+            note,
+            app,
+            mut left,
+        } = self;
+        let others = left.split_off_others();
+        Done::well().note(note).later(move || {
+            let done = told(&app, left).event(over);
+            match others {
+                Some(others) => done.later(move || told(&app, others)),
+                None => done,
+            }
+        })
+    }
+}
+
+/// Tells the servers, and logs how many didn't hear it.
+fn told(app: &AppSession, left: Left) -> Done {
+    Done {
+        notes: not_heard(app.tell_servers(left)).into_iter().collect(),
+        ..Done::default()
+    }
+}
 
 fn left_open(sessions: &Sessions, removes_server: bool) -> Result<Leaving, SessionError> {
     let app = sessions.app()?.clone();
@@ -84,7 +114,7 @@ fn left_open(sessions: &Sessions, removes_server: bool) -> Result<Leaving, Sessi
         "Sign out committed removeServer={removes_server} accounts={}",
         left.accounts
     );
-    Ok((note, Box::new(move || app.tell_servers(left))))
+    Ok(Leaving { note, app, left })
 }
 
 /// Settings › Accounts Sign Out of any account. One that isn't open leaves this Xbox like the open one.
@@ -107,15 +137,11 @@ pub fn sign_out_of(
         let app = sessions.app()?.clone();
         let left = app.sign_out_account(&account, removes_server)?;
         let note = format!("Account signed out open=false removeServer={removes_server}");
-        Ok(Some((note, Box::new(move || app.tell_servers(left)))))
+        Ok(Some(Leaving { note, app, left }))
     };
     match sign_out() {
         Ok(None) => Done::well().event(over(true)),
-        Ok(Some((note, tell))) => Done::well().note(note).later(move || {
-            let mut done = Done::well().event(over(true));
-            done.notes.extend(not_heard(tell()));
-            done
-        }),
+        Ok(Some(leaving)) => leaving.then(over(true)),
         Err(error) => {
             let note = change_failed("Account sign-out", error);
             Done::well().note(note).event(over(false))
@@ -152,20 +178,13 @@ pub fn remove_server(sessions: &Sessions, server: &str, is_sample: bool) -> Done
     }
 }
 
-fn told_later(
-    app: std::sync::Arc<AppSession>,
-    left: Left,
-    removed: impl FnOnce(bool) -> Done,
-) -> Done {
+fn told_later(app: Arc<AppSession>, left: Left, removed: impl FnOnce(bool) -> Done) -> Done {
     let (was_active, accounts) = (left.was_active, left.accounts);
     removed(was_active)
         .note(format!(
             "Saved server removed active={was_active} accounts={accounts}"
         ))
-        .later(move || Done {
-            notes: not_heard(app.tell_servers(left)).into_iter().collect(),
-            ..Done::default()
-        })
+        .later(move || told(&app, left))
 }
 
 pub fn changed(sessions: &Sessions, page: u64, is_done: bool, is_sample: bool) -> Done {

@@ -186,16 +186,82 @@ fn a_session_that_the_server_does_not_end_is_over_here_all_the_same() {
 }
 
 #[test]
-fn whoever_is_not_signed_in_ends_nothing_on_the_server() {
+fn whoever_is_not_signed_in_ends_nothing_of_their_own_on_the_server() {
     let home = home();
-    let server = home.sam.server_id.clone();
-    home.app.session.switch_account(&server, None).unwrap();
+    let session = &home.app.session;
+    session.switch_account(&home.sam.server_id, None).unwrap();
     let client = home.app.client();
-    let left = home.app.session.sign_out(true).unwrap();
-    assert!(left.ends_client() && left.was_active);
-    home.app.session.tell_servers(left);
+    let left = session.sign_out(false).unwrap();
+    assert!(left.ends_client());
+    session.tell_servers(left);
     assert_eq!(asked(&home.server), []);
     assert!(!sign_in(&client).known().is_signed_in);
+}
+
+/// Every session that ended on the server, in any order: which of them comes first is nobody's to know.
+fn ended_on_the_server(home: &Home) -> Vec<(String, Option<String>)> {
+    let mut ended = asked(&home.server);
+    ended.sort();
+    ended
+}
+
+/// The end of so many saved sessions, and of the open one of alex's.
+fn ended_sessions(saved: usize, is_open: bool) -> Vec<(String, Option<String>)> {
+    let mut ended: Vec<_> = (0..saved).flat_map(|_| ended_session()).collect();
+    ended.extend(is_open.then(|| ("auth/logout".into(), some("alex access"))));
+    ended.sort();
+    ended
+}
+
+/// ui-pages B.2 item 8: a server that goes takes all its accounts along, the open one's sign-out or not.
+#[test]
+fn a_server_that_goes_with_the_open_account_ends_every_session_there() {
+    let home = home();
+    let session = &home.app.session;
+    let left = session.sign_out(true).unwrap();
+    assert_eq!((left.accounts, left.ends_client()), (2, true));
+    assert_eq!(session.tell_servers(left), 0);
+    assert_eq!(ended_on_the_server(&home), ended_sessions(1, true));
+    assert_eq!(home.app.stored(&home.sam), NOTHING);
+}
+
+#[test]
+fn a_server_that_goes_while_nobody_is_signed_in_ends_every_session_there() {
+    let home = home();
+    let session = &home.app.session;
+    session.switch_account(&home.sam.server_id, None).unwrap();
+    home.app.client();
+    let left = session.sign_out(true).unwrap();
+    assert!(left.ends_client() && left.was_active);
+    assert_eq!(session.tell_servers(left), 0);
+    assert_eq!(ended_on_the_server(&home), ended_sessions(2, false));
+}
+
+#[test]
+fn a_server_that_goes_with_a_saved_account_ends_every_session_there() {
+    let home = home();
+    let kim = home.app.add("kim");
+    home.app.open(&home.alex);
+    let session = &home.app.session;
+    let left = session.sign_out_account(&home.sam.id, true).unwrap();
+    assert_eq!((left.accounts, left.ends_client()), (3, true));
+    assert_eq!(session.tell_servers(left), 0);
+    assert_eq!(ended_on_the_server(&home), ended_sessions(2, true));
+    assert_eq!(home.app.stored(&kim), NOTHING);
+}
+
+/// Whoever waits for the one who signs out doesn't wait for the others.
+#[test]
+fn the_others_of_a_server_that_goes_can_be_told_later() {
+    let home = home();
+    let session = &home.app.session;
+    let mut left = session.sign_out(true).unwrap();
+    let others = left.split_off_others().unwrap();
+    assert!(left.split_off_others().is_none());
+    session.tell_servers(left);
+    assert_eq!(ended_on_the_server(&home), ended_sessions(0, true));
+    assert_eq!(session.tell_servers(others), 0);
+    assert_eq!(ended_on_the_server(&home), ended_sessions(1, true));
 }
 
 #[test]

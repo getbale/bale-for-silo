@@ -92,6 +92,27 @@ fn signing_out_goes_on_once_the_server_has_heard_of_it() {
     assert_eq!(home.server.count(is_logout), 1);
 }
 
+/// Its other accounts end there too, but the next page waits for the open one alone.
+#[test]
+fn a_server_that_goes_ends_its_other_accounts_after_the_next_page_came() {
+    let home = Home::new(silent);
+    home.add("sam");
+    home.add("alex");
+    home.connect();
+    let done = home.does(Call::SignOut {
+        removes_server: true,
+    });
+    assert!(done.says("Sign out committed removeServer=true accounts=2"));
+    let over = done.rest();
+    assert!(matches!(over.event, Some(Event::SignedOut)));
+    let tried = |request: &Request| request.path().ends_with("/auth/refresh");
+    assert_eq!(home.server.count(tried), 0);
+    let rest = over.rest();
+    assert_eq!(home.server.count(tried), 1);
+    assert!(rest.says("Background sign-out unavailable accounts=1"));
+    assert!(rest.event.is_none() && rest.later.is_none());
+}
+
 #[test]
 fn signing_out_goes_on_too_when_it_fails() {
     let done = call(
