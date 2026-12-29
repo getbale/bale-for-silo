@@ -170,10 +170,9 @@ impl LandingPage {
         }
         self.show_rows();
         self.tell_warning();
-        // What was watched since moves a library's progress rows (TvLibraryDetailViewModel.kt onRecommendedShown).
-        if matches!(self.feed, Feed::Library { .. }) {
-            self.read(true);
-        }
+        // What was watched since moves a library's progress rows (TvLibraryDetailViewModel.kt onRecommendedShown), and
+        // what is recommended (RT-4).
+        self.read(true);
     }
 
     fn close(&mut self) {
