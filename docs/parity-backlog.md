@@ -82,7 +82,7 @@ Console 0.2.841 (2026-11-30): the row, footer and picker work; with Above 1080p,
 - [x] Error: "Search is unavailable" + message + Try again (TvSearchScreen.kt; verified on the console with fault search, 0.1.155: copy, Down field → chip → Try again, retry → no-match state)
 - [x] Empty state sizes: title 18.9, body 15.5 @62%, icon 28 @34% (verified on the console, 0.1.155: blank, unavailable and no-match states)
 - [x] People row; dynamic chips (Audiobooks)
-- [ ] Titles to request (implemented 2026-12-29; Xbox check pending): `GET /api/v2/requests/search` runs beside the library's search from two characters on, where the profile menu has Requests. What the library doesn't have is the rail "Available to request" under the last row of results, or the grid of the last filter, "Request"; a clock marks a title whose request is under way. Look from Bale's own spec (docs/ui `ui-pages.md` B.2 item 5, `behavior-spec.md` PM-Search-2 and PM-Search-3). `show search-request some|none|people|filter` shows each state with made-up titles
+- [x] Titles to request (2026-12-29; seen on the Xbox in 0.2.9032.477, with made-up titles and on a real server; the clock on a real poster not yet): `GET /api/v2/requests/search` runs beside the library's search from two characters on, where the profile menu has Requests. What the library doesn't have is the rail "Available to request" under the last row of results, or the grid of the last filter, "Request"; a clock marks a title whose request is under way. Look from Bale's own spec (docs/ui `ui-pages.md` B.2 item 5, `behavior-spec.md` PM-Search-2 and PM-Search-3). `show search-request some|none|people|filter` shows each state with made-up titles
 
 ### Shell and Home (`shell/TvTopMenuBar.kt`, `shell/TvMainShell.kt`, `components/TvMediaRow.kt`, `components/TvSkylineSectionFeed.kt`)
 - [x] Avatar focus: keep 18% white fill, ring 1dp white 18% → 2dp OnSurface
@@ -232,7 +232,7 @@ A read-only comparison of every Android TV screen against Bale, leaving out item
 - [ ] Player: subtitle timing / delay (`TvPlayerHud.kt:1739`, `TvSubtitleSyncCard.kt`)
 - [ ] Player: trickplay preview frames while scrubbing (`TvPlayerScrubber.kt:456-480`)
 - [ ] Player: playback/control socket for remote commands (pause/seek/stop from web or phone, admin stop/message) and marker reconcile (`TvPlaybackRealtimeController.kt`)
-- [ ] Accessibility: media cards have no automation name, so Narrator likely reads a class name (`TvMediaCard.kt:199` sets `contentDescription`); check with Narrator on the console
+- [ ] Accessibility: heard with Narrator on the console on 2026-12-29 (0.2.9032.475): the top bar and the first card of a page are read, a move inside a page or a menu wasn't, as everything that got the focus had one number. Each thing has its own since 0.2.9032.477; to be heard again
 - [ ] Shuffle: series and season from Detail › More, plus Up Next's Pick Another / Stop shuffling (`TvItemDetailScreen.kt:2224-2250`). Its "waits for the player" condition is now met
 
 ### Minor
