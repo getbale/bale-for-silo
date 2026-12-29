@@ -107,7 +107,7 @@ fn the_audio_language() {
         "Original language",
     );
     pick(
-        "Profile setting",
+        "Use profile setting",
         "DELETE audio_language profile_device",
         "Profile setting",
     );

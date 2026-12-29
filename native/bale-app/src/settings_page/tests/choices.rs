@@ -121,7 +121,7 @@ fn audio_languages() {
     let choices = options(&mut visit, "Audio", "Audio language");
     assert_eq!(
         choices[..3],
-        ["Profile setting", "Original language", "Arabic"]
+        ["Use profile setting", "Original language", "Arabic"]
     );
     assert_eq!(choices.len(), 48);
     assert!(choices.contains(&"[English]".to_owned()));
@@ -129,7 +129,7 @@ fn audio_languages() {
     let mut old = Library::new();
     old.revision = 34;
     let choices = options(&mut open(old), "Audio", "Audio language");
-    assert_eq!(choices[..2], ["[Profile setting]", "Arabic"]);
+    assert_eq!(choices[..2], [OF_THE_PROFILE, "Arabic"]);
 }
 
 #[test]

@@ -52,7 +52,7 @@ fn reader(text: &str) -> Request {
 
 fn link() -> Request {
     Request::LinkCode {
-        title: "Privacy Policy",
+        title: "Privacy policy",
         text: "Scan this code.",
         address: "https://example.org/privacy",
         code: "Scan to read it",
@@ -507,7 +507,7 @@ fn the_open_reader_reads_on_with_another_text() {
 #[test]
 fn a_link_is_there_with_its_code() {
     let (_, content) = opens(&mut layer(), link());
-    assert_eq!(content.title, "Privacy Policy");
+    assert_eq!(content.title, "Privacy policy");
     assert_eq!(labels(&content), [("Done", false), ("Open in Edge", false)]);
     assert_eq!(content.focus, 0);
     let qr = content.qr.unwrap();
@@ -522,7 +522,7 @@ fn a_link_is_there_with_its_code() {
 fn a_link_stays_until_a_browser_has_it() {
     let mut layer = layer();
     let (number, _) = asks(&mut layer, PAGE, link());
-    is_drawn(&mut layer, number, "Privacy Policy");
+    is_drawn(&mut layer, number, "Privacy policy");
     let address = "https://example.org/privacy".to_owned();
     let launch = [Step::OpenLink { number, address }];
     assert_eq!(chooses(&mut layer, number, 1), launch);

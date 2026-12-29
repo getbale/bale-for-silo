@@ -155,7 +155,7 @@ fn the_links() {
     assert_eq!(
         link("Privacy policy"),
         (
-            "Privacy Policy",
+            "Privacy policy",
             "https://github.com/getbale/bale-for-silo/blob/main/PRIVACY.md",
             "Scan to read the privacy policy on your phone"
         )
@@ -163,9 +163,9 @@ fn the_links() {
     assert_eq!(
         link("Licences"),
         (
-            "Licenses",
+            "Licences",
             "https://github.com/getbale/bale-for-silo",
-            "Scan to open Bale's source code and licenses on your phone"
+            "Scan to open Bale's source code and licences on your phone"
         )
     );
 }
