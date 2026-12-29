@@ -7,8 +7,8 @@ use bale_core::app_storage::{self, StoreError};
 use bale_core::viewer_accent::{AccentColours, accent_colours};
 
 use super::{ground, guarded, log_refused, session, with};
-use crate::abi::set_highlight;
 use crate::console;
+use crate::drawn_page::set_highlight;
 
 thread_local! {
     pub static SERVERS: ServerAccents = ServerAccents::default();

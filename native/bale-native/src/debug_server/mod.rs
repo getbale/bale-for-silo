@@ -34,10 +34,10 @@ use bale_app::player_flow::debug::Hang;
 use bale_app::player_host::debug::Settings;
 use ui::win::{UiThread, ms_since_process_start};
 
-use crate::abi::app_abi::calls::fault;
-use crate::abi::app_abi::window::connection;
 use crate::app_log;
 use crate::film::ffmpeg_log;
+use crate::pages::calls::fault;
+use crate::pages::window::connection;
 
 /// What `navlog` tells.
 static HISTORY: History = History::new();

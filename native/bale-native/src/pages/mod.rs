@@ -47,7 +47,7 @@ use windows_core::HRESULT;
 
 use self::run::{Common, Running};
 use self::screens::OverShell;
-use super::{
+use crate::drawn_page::{
     E_HANDLE, E_UNEXPECTED, Ground, Host, Kind, Place, STATE, close_at, guard_at, hresult, open_on,
     uninstall_page,
 };

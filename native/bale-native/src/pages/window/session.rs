@@ -23,9 +23,9 @@ use ui::win::UiThread;
 use super::{
     ask, connection, guarded, happen, keys, log_refused, questions, run, this_xbox, way, with,
 };
-use crate::abi::app_abi::{calls, create, tell};
-use crate::abi::player;
 use crate::console;
+use crate::pages::{calls, create, tell};
+use crate::player;
 
 pub struct Session;
 

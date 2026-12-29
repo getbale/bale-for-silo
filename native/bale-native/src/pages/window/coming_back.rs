@@ -16,9 +16,9 @@ use bale_core::film_reader::known_servers;
 use ui::log;
 
 use super::{ask, connection, fades, ground, guarded, happen, with};
-use crate::abi::app_abi::{calls, overlays, tell};
-use crate::abi::{self as drawn_page, player};
 use crate::console;
+use crate::pages::{calls, overlays, tell};
+use crate::{drawn_page, player};
 
 thread_local! {
     /// Beside the window: the system speaks before there is one, too.

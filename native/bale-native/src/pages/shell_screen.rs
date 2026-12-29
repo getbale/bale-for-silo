@@ -7,8 +7,8 @@ use ui::win::UiThread;
 use ui::win::shell::{self, ShellView};
 use windows_core::Result;
 
-use super::super::{Host, Kind};
 use super::screens::{Says, Screen, View};
+use crate::drawn_page::{Host, Kind};
 
 impl Screen for Shell {
     type View = ShellView;

@@ -13,8 +13,9 @@ use ui::win::page_fade;
 use windows::UI::Composition::CompositionScopedBatch;
 
 use super::{focus, ground, happen, is_failure, later, now, screens, way, with};
-use crate::abi::app_abi::{tell, timers::Waiting};
-use crate::abi::{is_artwork_pending, player};
+use crate::drawn_page::is_artwork_pending;
+use crate::pages::{tell, timers::Waiting};
+use crate::player;
 
 /// How long what comes back may wait for its pictures, in milliseconds, and how often they are looked at.
 const PICTURES: u64 = 500;
@@ -212,7 +213,7 @@ pub fn end(is_under_bar: bool) {
     if was_on == Some(true) && is_settled == Some(true) {
         player::settled();
         #[cfg(feature = "debug-probes")]
-        crate::abi::debug_server::notes::settled();
+        crate::debug_server::notes::settled();
     }
 }
 

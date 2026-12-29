@@ -10,9 +10,9 @@ use bale_core::catalog::landing::Av1Title;
 use ui::log;
 
 use super::{guarded, now, run, session, way, with};
-use crate::abi::app_abi::{tell, timers::Waiting};
 use crate::console::rest::{self, Rest};
 use crate::console::{self, Console};
+use crate::pages::{tell, timers::Waiting};
 
 // ---- What they get
 

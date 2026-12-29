@@ -1,6 +1,6 @@
 //! What a page is: a state with one function, [`Page::step`]. An event goes in, and what is to be done comes out, in its
 //! order. A page reads nothing, draws nothing and keeps no time itself; native/bale-native does that for it, the same way
-//! for every page (`app_abi`). It lives as long as its place in the navigation, on screen or not, so that a return shows
+//! for every page (`pages/`). It lives as long as its place in the navigation, on screen or not, so that a return shows
 //! what it had.
 
 use std::sync::Arc;

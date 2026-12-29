@@ -71,7 +71,7 @@ impl System for Windows {
 
     fn av1(&self) -> Av1Switches {
         #[cfg(feature = "debug-probes")]
-        return crate::abi::debug_server::media::av1_switches();
+        return crate::debug_server::media::av1_switches();
         #[cfg(not(feature = "debug-probes"))]
         Av1Switches {
             uses_rav1g: true,

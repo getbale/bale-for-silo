@@ -12,8 +12,8 @@ use bale_app::window::host::Ask;
 use bale_core::app_storage::{self, StoreError};
 
 use super::{ask, colours, later, log_refused, session};
-use crate::abi::app_abi::tell;
 use crate::console::{self, Console};
+use crate::pages::tell;
 
 thread_local! {
     /// By the page's number. One that was closed stays until what it asked for before that has come.

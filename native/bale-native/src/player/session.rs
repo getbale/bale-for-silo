@@ -18,9 +18,9 @@ use bale_core::player_session::keeper::{
 };
 use ui::log;
 
-use super::super::app_abi::calls;
-use super::super::app_abi::window::session as login;
 use crate::app_log;
+use crate::pages::calls;
+use crate::pages::window::session as login;
 
 /// The film's first requests go out at once: its beginning, its index and the place it plays from.
 const CONNECTIONS_OF_A_START: usize = 3;

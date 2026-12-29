@@ -46,7 +46,7 @@ use windows::UI::Composition::ContainerVisual;
 use windows::Win32::Foundation::E_NOTIMPL;
 use windows_core::Result;
 
-use super::super::{Host, Kind};
+use crate::drawn_page::{Host, Kind};
 
 /// Gets what a drawn page tells, on the UI thread and never inside a call to it.
 pub type Says<Told> = Arc<dyn Fn(Told) + Send + Sync>;

@@ -8,9 +8,10 @@ use ui::input::Action;
 use ui::over_page::RETRY;
 use ui::win::over_page;
 
-use super::super::{Place, Reply};
 use super::run::{self, Common, Shown};
 use super::{above, overlays};
+use crate::Reply;
+use crate::drawn_page::Place;
 
 /// What a page asks to have over it.
 pub enum Wanted {

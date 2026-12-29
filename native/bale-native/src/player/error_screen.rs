@@ -10,8 +10,8 @@ use ui::win::overlay::Surface;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::Result;
 
-use super::super::{pixels, to_host_units};
 use super::visit::Visit;
+use crate::drawn_page::{pixels, to_host_units};
 
 const RETRY: &str = "Retry";
 

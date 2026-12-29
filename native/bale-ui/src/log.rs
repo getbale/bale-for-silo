@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn only_the_uis_own_panics_keep_their_message() {
-        assert!(is_ours("src/abi.rs"));
+        assert!(is_ours("src/drawn_page.rs"));
         assert!(is_ours("/checkout/native/bale-ui/src/win/grid.rs"));
         assert!(is_ours("/checkout/native/bale-native/src/film.rs"));
         assert!(!is_ours("/checkout/native/bale-core/src/http.rs"));

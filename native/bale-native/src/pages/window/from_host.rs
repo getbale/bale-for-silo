@@ -17,9 +17,9 @@ use super::{
     WINDOW, Window, colours, coming_back, connection, fades, focus, ground, guarded, happen, keys,
     screens, way,
 };
-use crate::abi::app_abi::overlays;
-use crate::abi::{E_INVALIDARG, E_UNEXPECTED, pixels};
 use crate::console::rest;
+use crate::drawn_page::{E_INVALIDARG, E_UNEXPECTED, pixels};
+use crate::pages::overlays;
 
 pub use super::coming_back::is_away;
 
@@ -92,7 +92,7 @@ pub fn key(key: Key) -> Option<Done> {
     #[cfg(feature = "debug-probes")]
     if let Some(done) = done {
         let reply = done.reply as i32;
-        crate::abi::debug_server::notes::key(key, done.whose, reply, done.is_dropped);
+        crate::debug_server::notes::key(key, done.whose, reply, done.is_dropped);
     }
     done
 }

@@ -20,10 +20,10 @@ use bale_core::player_session::reporter_queue::{Job, Reported};
 use bale_core::title_calls::{self, TrackChoiceArguments, TrackKind};
 use bale_core::track_preferences::{PlayerTrackKind, TrackPreferenceWrite};
 
-use super::super::app_abi::calls;
-use super::super::app_abi::window::way;
 use super::visit::{Happened, Visit};
 use super::{session, start, with};
+use crate::pages::calls;
+use crate::pages::window::way;
 
 /// What a question's thread comes to: an answer, or None when it comes another way.
 type Found = Result<Option<Answer>, Trouble>;

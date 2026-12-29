@@ -21,7 +21,7 @@ use super::frame_reader::FrameReader;
 use super::helper::Helper;
 use super::notice::News;
 #[cfg(feature = "debug-probes")]
-use crate::abi::debug_server::memory::count_picture;
+use crate::debug_server::memory::count_picture;
 
 /// Who hears of a film.
 pub trait Listener: Send + Sync {

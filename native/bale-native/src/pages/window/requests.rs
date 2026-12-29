@@ -13,9 +13,9 @@ use super::{
     ask, colours, connection, guarded, happen, kept_settings, log_refused, screens, session,
     this_xbox, way,
 };
-use crate::abi::app_abi::{run, tell};
-use crate::abi::player;
 use crate::console;
+use crate::pages::{run, tell};
+use crate::player;
 
 /// A page has asked for this, as it was drawn as `handle`. Its visit may be over by now.
 pub fn asked(app: u64, handle: u64, request: Arc<Request>) {

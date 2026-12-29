@@ -48,27 +48,14 @@ use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{HRESULT, Result};
 use windows_numerics::Vector3;
 
-use crate::Reply;
+use crate::{Reply, pages};
 
-#[path = "app_abi/mod.rs"]
-mod app_abi;
-
-#[path = "player/mod.rs"]
-mod player;
-
-#[cfg(feature = "debug-probes")]
-#[path = "debug_server/mod.rs"]
-pub mod debug_server;
-
-#[path = "program.rs"]
-pub mod program;
-
-const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
-const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+pub const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
+pub const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
 #[cfg(feature = "debug-probes")]
 const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
 /// The handle's page is closed.
-const E_HANDLE: i32 = 0x8007_0006_u32 as i32;
+pub const E_HANDLE: i32 = 0x8007_0006_u32 as i32;
 /// Another page is open: there is one at a time.
 const E_ILLEGAL_STATE: i32 = 0x8000_000E_u32 as i32;
 
@@ -78,7 +65,7 @@ const KEY_TIMES: usize = 1000;
 
 /// Which page a handle is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub enum Kind {
     Grid,
     Landing,
     Detail,
@@ -112,7 +99,7 @@ impl Kind {
         }
     }
 
-    fn place(self) -> Place {
+    pub fn place(self) -> Place {
         match self {
             Self::Shell => Place::Shell,
             _ => Place::Page,
@@ -122,27 +109,27 @@ impl Kind {
 
 /// Where a page is on screen: one at each at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Place {
+pub enum Place {
     Page,
     /// Over a page, which has the rest of the window.
     Shell,
 }
 
-struct Open {
-    handle: u64,
-    kind: Kind,
+pub struct Open {
+    pub handle: u64,
+    pub kind: Kind,
     /// The page's parent visual, inside the host's container: it turns the page's physical pixels into the host's units.
     root: ContainerVisual,
-    container: ContainerVisual,
+    pub container: ContainerVisual,
     /// Over what the page draws, for its bar.
-    bar: ContainerVisual,
+    pub bar: ContainerVisual,
     /// Over both, for what stands in the page's place.
-    over: ContainerVisual,
+    pub over: ContainerVisual,
     /// What is drawn stays when the page closes, for the fade that takes it off the screen.
     leave_visual: bool,
     /// Physical pixels to the host's unit, and the folder with `Fonts`: the host's text fields are drawn with them.
-    scale: f32,
-    assets: std::path::PathBuf,
+    pub scale: f32,
+    pub assets: std::path::PathBuf,
     /// Keys whose press a text field took: their release is the field's too.
     field_keys: std::collections::HashSet<i32>,
     gate: HoldGate,
@@ -172,8 +159,8 @@ impl Drop for Open {
 
 /// The calling thread's pages, and how many there have been.
 #[derive(Default)]
-struct State {
-    open: Option<Open>,
+pub struct State {
+    pub open: Option<Open>,
     shell: Option<Open>,
     opened: u64,
     #[cfg(feature = "debug-probes")]
@@ -181,7 +168,7 @@ struct State {
 }
 
 impl State {
-    fn at(&mut self, place: Place) -> &mut Option<Open> {
+    pub fn at(&mut self, place: Place) -> &mut Option<Open> {
         match place {
             Place::Page => &mut self.open,
             Place::Shell => &mut self.shell,
@@ -196,18 +183,18 @@ impl State {
 }
 
 /// Err: an HRESULT.
-type Done<T = ()> = std::result::Result<T, i32>;
+pub type Done<T = ()> = std::result::Result<T, i32>;
 
-fn hresult(error: windows_core::Error) -> i32 {
+pub fn hresult(error: windows_core::Error) -> i32 {
     error.code().0
 }
 
 thread_local! {
-    static STATE: RefCell<State> = RefCell::default();
+    pub static STATE: RefCell<State> = RefCell::default();
 }
 
 /// Runs something of what is on screen at `place`. A panic ends here, and closes that.
-fn guard_at<T>(place: Place, what: &str, work: impl FnOnce() -> Done<T>) -> Done<T> {
+pub fn guard_at<T>(place: Place, what: &str, work: impl FnOnce() -> Done<T>) -> Done<T> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
         log::write(&format!("{what} panicked"));
         let _ = catch_unwind(|| close_at(place));
@@ -216,7 +203,7 @@ fn guard_at<T>(place: Place, what: &str, work: impl FnOnce() -> Done<T>) -> Done
 }
 
 /// Runs `work` on the state of `handle`'s page, if that is still there. A panic closes the page.
-fn page<T>(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> Done<T>) -> Done<T> {
+pub fn page<T>(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> Done<T>) -> Done<T> {
     guard_at(place_of(handle), what, || {
         STATE.with_borrow_mut(|state| match state.of(handle) {
             Some(open) if open.kind.installed() => work(open),
@@ -230,7 +217,7 @@ fn place_of(handle: u64) -> Place {
     place.unwrap_or(Place::Page)
 }
 
-fn close_at(place: Place) {
+pub fn close_at(place: Place) {
     match place {
         Place::Page => {
             let page = STATE.with_borrow(|state| Some(state.open.as_ref()?.leave_visual));
@@ -252,12 +239,12 @@ fn close_at(place: Place) {
             "page closed: {:?} outgoing visual {}",
             open.kind, open.leave_visual
         ));
-        app_abi::off_screen(open.handle);
+        pages::off_screen(open.handle);
     }
 }
 
 /// `leaves_visual`: what is drawn stays.
-fn uninstall_page(leaves_visual: bool) {
+pub fn uninstall_page(leaves_visual: bool) {
     // The page's text fields go with it, first: their system parts call back.
     ui::win::entry::set_hooks(None);
     if leaves_visual {
@@ -280,14 +267,14 @@ fn uninstall_page(leaves_visual: bool) {
 }
 
 /// The size in physical pixels, if the host's numbers make one.
-fn pixels(width: f32, height: f32, scale: f32) -> Option<(f32, f32)> {
+pub fn pixels(width: f32, height: f32, scale: f32) -> Option<(f32, f32)> {
     let size = ((width * scale).round(), (height * scale).round());
     // Also false for NaN and infinities.
     let sane = |v: f32| (1.0..=16_384.0).contains(&v);
     (sane(size.0) && sane(size.1) && (0.1..=16.0).contains(&scale)).then_some(size)
 }
 
-fn to_host_units(root: &ContainerVisual, scale: f32) -> Result<()> {
+pub fn to_host_units(root: &ContainerVisual, scale: f32) -> Result<()> {
     root.SetScale(Vector3 {
         X: 1.0 / scale,
         Y: 1.0 / scale,
@@ -296,26 +283,26 @@ fn to_host_units(root: &ContainerVisual, scale: f32) -> Result<()> {
 }
 
 /// What a page's constructor gets.
-struct Host<'a> {
-    compositor: Compositor,
-    root: ContainerVisual,
+pub struct Host<'a> {
+    pub compositor: Compositor,
+    pub root: ContainerVisual,
     /// The container that `root` lies in, under the fields of the page.
-    over: ContainerVisual,
-    size: (f32, f32),
-    assets: &'a Path,
+    pub over: ContainerVisual,
+    pub size: (f32, f32),
+    pub assets: &'a Path,
     /// The handle the page will have.
-    handle: u64,
+    pub handle: u64,
 }
 
 /// Opens a page that `make` draws in the accent of the viewer who is here, and gives its handle.
-fn open_drawn(
+pub fn open_drawn(
     ground: &Ground,
     place: Place,
     make: impl FnOnce(&Host) -> Result<Kind>,
 ) -> Done<u64> {
     guard_at(place, "open", || {
         let handle = open_on(ground, place, make).map_err(hresult)?;
-        if let Some(argb) = app_abi::highlight() {
+        if let Some(argb) = pages::highlight() {
             set_accent(handle, argb);
         }
         Ok(handle)
@@ -323,17 +310,21 @@ fn open_drawn(
 }
 
 /// Where a page opens.
-struct Ground<'a> {
-    compositor: Compositor,
-    container: ContainerVisual,
+pub struct Ground<'a> {
+    pub compositor: Compositor,
+    pub container: ContainerVisual,
     /// In physical pixels, of which the host's unit has `scale`.
-    size: (f32, f32),
-    scale: f32,
-    assets: &'a Path,
+    pub size: (f32, f32),
+    pub scale: f32,
+    pub assets: &'a Path,
 }
 
 /// Opens a page that `make` draws, and gives its handle.
-fn open_on(ground: &Ground, place: Place, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<u64> {
+pub fn open_on(
+    ground: &Ground,
+    place: Place,
+    make: impl FnOnce(&Host) -> Result<Kind>,
+) -> Result<u64> {
     let open = STATE.with_borrow_mut(|state| state.at(place).as_ref().map(|open| open.kind));
     if let Some(kind) = open {
         if kind.installed() {
@@ -400,10 +391,10 @@ fn open_in(ground: &Ground, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<
 }
 
 /// The viewer pressed a key, holds it or let it go.
-fn key(handle: u64, press: Press) -> Done<Reply> {
+pub fn key(handle: u64, press: Press) -> Done<Reply> {
     match key_reply(handle, press) {
         // What is above a page isn't the program's.
-        Ok(Reply::LeaveUp) if app_abi::go_above(handle) => Ok(Reply::Handled),
+        Ok(Reply::LeaveUp) if pages::go_above(handle) => Ok(Reply::Handled),
         reply => reply,
     }
 }
@@ -414,10 +405,10 @@ fn key_reply(handle: u64, press: Press) -> Done<Reply> {
         is_down,
         is_repeat,
     } = press;
-    if let Some(reply) = app_abi::key_of_back(handle, key, is_down, is_repeat) {
+    if let Some(reply) = pages::key_of_back(handle, key, is_down, is_repeat) {
         return Ok(reply);
     }
-    if let Some(reply) = app_abi::key_over_page(handle, key, is_down, is_repeat) {
+    if let Some(reply) = pages::key_over_page(handle, key, is_down, is_repeat) {
         return Ok(reply);
     }
     // A text field with focus gets each key first, outside the page's borrow: the system calls back.
@@ -434,18 +425,18 @@ fn key_reply(handle: u64, press: Press) -> Done<Reply> {
             });
         }
     }
-    if place == Place::Page && app_abi::key_of_page(press) {
+    if place == Place::Page && pages::key_of_page(press) {
         return Ok(Reply::Handled);
     }
-    if is_down && let Some(reply) = app_abi::key_beside(handle, key, is_repeat) {
+    if is_down && let Some(reply) = pages::key_beside(handle, key, is_repeat) {
         return Ok(reply);
     }
     if is_down && Action::from_key(key).is_some_and(Action::is_direction) {
-        app_abi::direction_pressed(handle);
+        pages::direction_pressed(handle);
     }
     let reply = drawn_page_key(handle, press);
     match (reply, Action::from_key(key)) {
-        (Ok(Reply::LeaveUp | Reply::LeaveBack), Some(action)) if app_abi::leave(handle, action) => {
+        (Ok(Reply::LeaveUp | Reply::LeaveBack), Some(action)) if pages::leave(handle, action) => {
             Ok(Reply::Handled)
         }
         _ => reply,
@@ -634,7 +625,7 @@ fn landing_reply(moved: LandingMove) -> Reply {
 }
 
 /// What every page does alike: the host's focus, a resize, a suspension and a return.
-trait Common {
+pub trait Common {
     fn set_active(&mut self, active: bool) -> Result<()>;
     fn resize(&mut self, window: (f32, f32)) -> Result<()>;
     fn trim(&self);
@@ -677,7 +668,7 @@ common!(HomeSectionsView);
 common!(ShellView);
 
 /// Runs `work` on the open page, whichever it is.
-fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> Done {
+pub fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> Done {
     let done = match open.kind {
         Kind::Grid => grid::with(what, |view| work(view)),
         Kind::Landing => landing::with(what, |view| work(view)),
@@ -696,8 +687,8 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
 }
 
 /// The window's focus came to the page or left it.
-fn focus(handle: u64, is_focused: bool) -> Done {
-    if app_abi::host_focus(handle, is_focused) {
+pub fn focus(handle: u64, is_focused: bool) -> Done {
+    if pages::host_focus(handle, is_focused) {
         return page(handle, "focus", |_| Ok(()));
     }
     page(handle, "focus", |open| {
@@ -707,14 +698,14 @@ fn focus(handle: u64, is_focused: bool) -> Done {
 
 /// The accent of the viewer who is here (0xAARRGGBB, made opaque), or high contrast's colour: the page draws its focus and marks
 /// with it from now on. Until the first call a page uses `color::ACCENT_FALLBACK`.
-fn set_accent(handle: u64, argb: u32) {
+pub fn set_accent(handle: u64, argb: u32) {
     _ = page(handle, "accent", |open| {
         either(open, "accent", |view| view.set_accent(argb))
     });
 }
 
 /// The same for everything that is open, the player's layer too.
-fn set_highlight(argb: u32) {
+pub fn set_highlight(argb: u32) {
     let handles = STATE.with_borrow(|state| {
         let open = [&state.open, &state.shell].into_iter().flatten();
         open.map(|open| open.handle).collect::<Vec<_>>()
@@ -725,7 +716,7 @@ fn set_highlight(argb: u32) {
 }
 
 /// The place of the page has this size in units, of which each is `scale` pixels.
-fn resize(handle: u64, (width, height): (f32, f32), scale: f32) -> Done {
+pub fn resize(handle: u64, (width, height): (f32, f32), scale: f32) -> Done {
     let done = page(handle, "resize", |open| {
         let size = pixels(width, height, scale).ok_or(E_INVALIDARG)?;
         to_host_units(&open.root, scale).map_err(hresult)?;
@@ -737,13 +728,13 @@ fn resize(handle: u64, (width, height): (f32, f32), scale: f32) -> Done {
         }
         either(open, "resize", |view| view.resize(size))
     });
-    app_abi::resized(handle);
+    pages::resized(handle);
     done
 }
 
 /// The app is being suspended: gives back what the driver caches.
-fn suspend(handle: u64) {
-    app_abi::app_power(handle, false);
+pub fn suspend(handle: u64) {
+    pages::app_power(handle, false);
     _ = page(handle, "suspend", |open| {
         either(open, "suspend", |view| {
             view.trim();
@@ -753,8 +744,8 @@ fn suspend(handle: u64) {
 }
 
 /// The app is back: the page draws itself again if its graphics device went meanwhile.
-fn resume(handle: u64) {
-    app_abi::app_power(handle, true);
+pub fn resume(handle: u64) {
+    pages::app_power(handle, true);
     _ = page(handle, "resume", |open| {
         backbar::with("back bar check", |view| {
             view.recover();
@@ -772,7 +763,7 @@ fn resume(handle: u64) {
 }
 
 /// Pictures from the disk that a returning page shows are still being decoded or uploaded.
-fn is_artwork_pending(handle: u64) -> bool {
+pub fn is_artwork_pending(handle: u64) -> bool {
     let is_pending = page(handle, "return artwork", |open| {
         let pending = match open.kind {
             Kind::Landing => landing::with("return artwork", |v| Ok(v.artwork_pending())),
@@ -791,7 +782,7 @@ fn is_artwork_pending(handle: u64) -> bool {
 
 /// Puts the focus on the first button of a title's page, without a slide, for the debug server.
 #[cfg(feature = "debug-probes")]
-fn focus_first_action(handle: u64) {
+pub fn focus_first_action(handle: u64) {
     const WHAT: &str = "focus action";
     let focused = page(handle, WHAT, |open| {
         if open.kind != Kind::Detail {
@@ -806,7 +797,7 @@ fn focus_first_action(handle: u64) {
 
 /// The measurements, of what is open in the pages' place too.
 #[cfg(feature = "debug-probes")]
-fn stats_of_open() -> Value {
+pub fn stats_of_open() -> Value {
     stats(open_page_handle().unwrap_or_default())
 }
 
@@ -817,7 +808,7 @@ fn open_page_handle() -> Option<u64> {
 
 /// What is open in the pages' place, at rest, as Trueline screen JSON in epx from the screen's top left; or why it can't be had.
 #[cfg(feature = "debug-probes")]
-fn trueline_of_open() -> std::result::Result<String, String> {
+pub fn trueline_of_open() -> std::result::Result<String, String> {
     let handle = open_page_handle().ok_or("no Rust page is open")?;
     let found = page(handle, "trueline", |open| {
         let found = match open.kind {
@@ -845,7 +836,7 @@ fn trueline_of_open() -> std::result::Result<String, String> {
 
 /// Closes the page. A second call, or a stale handle, does nothing. `leaves_visual`: what is drawn stays, for a fade; whoever
 /// has the container drops it then. The player's never does.
-fn close(handle: u64, leaves_visual: bool) {
+pub fn close(handle: u64, leaves_visual: bool) {
     let place = place_of(handle);
     _ = guard_at(place, "close", || {
         let is_there = STATE.with_borrow_mut(|state| {
@@ -873,8 +864,8 @@ fn stats(handle: u64) -> Value {
             // Two while a page is open.
             "picture_workers": picture_workers(),
             "page": open.and_then(page_stats),
-            "over_page": open.map(|_| app_abi::over_page_stats()),
-            "field": open.map(|open| app_abi::field_stats(open.scale)),
+            "over_page": open.map(|_| pages::over_page_stats()),
+            "field": open.map(|open| pages::field_stats(open.scale)),
             "log": lines[lines.len().saturating_sub(128)..],
         })
     })

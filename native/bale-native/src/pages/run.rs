@@ -28,7 +28,6 @@ use ui::log;
 use ui::win::UiThread;
 use windows::Win32::Foundation::E_FAIL;
 
-use super::super::{Host, Kind, Place, Reply, either, guard_at, page as drawn_page};
 use super::above;
 use super::calls;
 use super::fields::{self, Fields};
@@ -38,6 +37,8 @@ use super::overlays;
 use super::screens::{OverShell, Screen, View};
 use super::timers::Waiting;
 use super::window;
+use crate::Reply;
+use crate::drawn_page::{Host, Kind, Place, either, guard_at, page as drawn_page};
 
 /// The thread the pages are on.
 static UI: OnceLock<UiThread> = OnceLock::new();
@@ -79,7 +80,7 @@ impl Drop for App {
 }
 
 /// A page on screen, for one visit.
-pub(in crate::abi) struct Shown {
+pub struct Shown {
     app: u64,
     pub(super) place: Place,
     /// The drawn page's, which no other visit has.
@@ -109,7 +110,7 @@ pub(in crate::abi) struct Shown {
     fields: Fields,
     pub(super) has_host_focus: bool,
     /// The viewer has left it, though it may still be fading out.
-    pub(in crate::abi) is_left: bool,
+    pub is_left: bool,
     /// The page's focus is beside what is drawn ([`Page::is_beside`]).
     is_beside: bool,
 }

@@ -7,11 +7,11 @@ use ui::player_content::Event;
 use ui::win::UiThread;
 use ui::win::player::{self, PlayerView};
 
-use super::super::{self as drawn_page, E_HANDLE, Ground, Kind, Place, open_drawn};
 use super::controls::FaceWork;
 use super::{visit, with};
 #[cfg(feature = "debug-probes")]
-use crate::abi::debug_server;
+use crate::debug_server;
+use crate::drawn_page::{self, E_HANDLE, Ground, Kind, Place, open_drawn};
 
 /// Opens the drawn layer on this ground, of this size in the program's units: only while the player asks for it. Gives the
 /// handle, through which suspending, the accent and closing go, as for every page.

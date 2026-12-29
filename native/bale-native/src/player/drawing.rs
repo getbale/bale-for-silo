@@ -15,11 +15,11 @@ use ui::shelf::Shelf;
 use ui::win::player::{self, PlayerView};
 use windows_core::Result;
 
-use super::super::{self as drawn_page, Done, E_HANDLE, E_UNEXPECTED, Kind, page};
 use super::host::Host;
 use crate::Reply;
 #[cfg(feature = "debug-probes")]
-use crate::abi::debug_server;
+use crate::debug_server;
+use crate::drawn_page::{self, Done, E_HANDLE, E_UNEXPECTED, Kind, page};
 
 /// The layer that is open, for as long as the player is.
 #[derive(Default)]

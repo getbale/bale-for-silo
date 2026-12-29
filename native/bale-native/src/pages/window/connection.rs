@@ -16,8 +16,8 @@ use ui::log;
 use ui::win::UiThread;
 
 use super::{coming_back, guarded, run, session, way, with};
-use crate::abi::app_abi::{calls, tell};
 use crate::console;
+use crate::pages::{calls, tell};
 
 static SPEED: OnceLock<(ConnectionSpeed, UiThread)> = OnceLock::new();
 

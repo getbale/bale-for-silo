@@ -3,9 +3,9 @@
 //!
 //! Everything is on the UI thread, but for [`window::is_away`]. A panic ends in here. An error is an HRESULT.
 
-pub use crate::abi::app_abi::overlay_host::LayerHost;
-pub use crate::abi::app_abi::window::host::WindowHost;
-pub use crate::abi::player::host::{PlaceFacts, PlayerHost};
+pub use crate::pages::overlay_host::LayerHost;
+pub use crate::pages::window::host::WindowHost;
+pub use crate::player::host::{PlaceFacts, PlayerHost};
 
 /// The app's log (`bale_core::app_log`), for the program's own lines. From any thread, from its first line on.
 pub mod log {
@@ -21,10 +21,10 @@ pub mod log {
 /// The debug server (`crate::debug_server`).
 #[cfg(feature = "debug-probes")]
 pub mod debug {
-    use crate::abi::debug_server;
+    use crate::debug_server;
 
     /// For a key that this player had no use for: a debug build's statistics have their own. True: it was one of theirs.
-    pub use crate::abi::player::pane_key;
+    pub use crate::player::pane_key;
 
     /// Once the window is there, before its first page.
     pub fn start() -> Result<(), i32> {
@@ -44,9 +44,9 @@ pub mod console {
     use bale_core::calendar_calls::clock::Region;
     use ui::win::UiThread;
 
-    use crate::abi::E_UNEXPECTED;
-    use crate::abi::app_abi::tell_display;
     use crate::console::{self, system::Windows};
+    use crate::drawn_page::E_UNEXPECTED;
+    use crate::pages::tell_display;
 
     /// The first thing at the start, before any window. `wrapper`: FFmpegInteropX's version.
     pub fn begin(wrapper: String) -> Result<(), i32> {
@@ -84,16 +84,16 @@ pub mod window {
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
     use super::LayerHost;
-    use crate::abi::E_UNEXPECTED;
-    use crate::abi::app_abi::overlays;
-    use crate::abi::app_abi::window::reads;
+    use crate::drawn_page::E_UNEXPECTED;
+    use crate::pages::overlays;
+    use crate::pages::window::reads;
 
     pub use crate::Reply;
-    pub use crate::abi::app_abi::window::from_host::{
+    pub use crate::pages::window::from_host::{
         Place, back, drops_key, focus, is_away, key, open, open_again, player_is_there, pressed,
         resized, system, tell,
     };
-    pub use crate::abi::app_abi::window::keys::Done;
+    pub use crate::pages::window::keys::Done;
 
     /// Gives what lies over everything its place: once, before the first page.
     pub fn open_layer(
@@ -114,7 +114,7 @@ pub mod window {
 
     /// A screen reader put this text in the field with the focus on this page.
     pub fn type_in_page(page: u64, text: String) {
-        crate::abi::app_abi::tell(page, Told::FieldText { text });
+        crate::pages::tell(page, Told::FieldText { text });
     }
 
     /// What a screen reader finds now. None in the middle of a change.
@@ -133,14 +133,14 @@ pub mod player {
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
     use super::PlayerHost;
-    use crate::abi::player::from_host;
-    use crate::abi::player::host::Host;
-    use crate::abi::player::subtitle_place::SubtitlePlace;
-    use crate::abi::player::{keys, layer};
-    use crate::abi::{self as drawn_page, E_INVALIDARG, Ground, pixels};
+    use crate::drawn_page::{self, E_INVALIDARG, Ground, pixels};
     use crate::film;
+    use crate::player::from_host;
+    use crate::player::host::Host;
+    use crate::player::subtitle_place::SubtitlePlace;
+    use crate::player::{keys, layer};
 
-    pub use crate::abi::player::from_host::{
+    pub use crate::player::from_host::{
         answered, left, loaded, open_error, resize_subtitles, resume, show_film, suspend,
     };
 

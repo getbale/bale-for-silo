@@ -11,7 +11,7 @@ use ui::win::panel::{self, Event as PanelEvent, PanelView};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows::Win32::Foundation::E_INVALIDARG;
 
-use super::super::{pixels, to_host_units};
+use crate::drawn_page::{pixels, to_host_units};
 
 /// It goes with this, and its visuals with it.
 pub struct Drawing {

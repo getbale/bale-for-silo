@@ -12,9 +12,10 @@ use ui::log;
 use ui::win::{backbar, shell};
 use windows::UI::Composition::ContainerVisual;
 
-use super::super::{Place, Reply};
 use super::over_page;
 use super::run::{self, Common, Shown};
+use crate::Reply;
+use crate::drawn_page::Place;
 
 /// Gives a page that has just come on screen its bar, unless the shell's is over it. `place`: over the page, for the bar.
 pub fn give_bar(

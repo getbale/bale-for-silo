@@ -15,11 +15,11 @@ use windows::System::MemoryManager;
 
 use super::ui_thread::ask;
 use super::{Server, memory, screen};
-use crate::abi::app_abi::window::shown::{self, Shown};
-use crate::abi::app_abi::window::{self, session};
-use crate::abi::app_abi::{fails_opens, overlays, run, set_fails_opens, tell};
-use crate::abi::player;
-use crate::abi::{stats_of_open, trueline_of_open};
+use crate::drawn_page::{stats_of_open, trueline_of_open};
+use crate::pages::window::shown::{self, Shown};
+use crate::pages::window::{self, session};
+use crate::pages::{fails_opens, overlays, run, set_fails_opens, tell};
+use crate::player;
 
 thread_local! {
     /// The player's controls can't be drawn.

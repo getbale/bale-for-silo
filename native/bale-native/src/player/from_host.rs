@@ -14,8 +14,6 @@ use bale_core::title_choice::AudioCapabilities;
 use ui::win::UiThread;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 
-use super::super::app_abi::window::session as login;
-use super::super::{E_HANDLE, E_UNEXPECTED};
 use super::controls::Controls;
 use super::host::Host;
 use super::prepared::{self, Prepared};
@@ -24,6 +22,8 @@ use super::subtitles::Subtitles;
 use super::visit::{Beginning, Visit};
 use super::{add, guarded, happen, next_number, visit, with};
 use crate::console;
+use crate::drawn_page::{E_HANDLE, E_UNEXPECTED};
+use crate::pages::window::session as login;
 
 /// Opens the visit that the window made ready. `size`: of the place for the subtitles. None: nothing was made ready, and there
 /// is nothing to play.

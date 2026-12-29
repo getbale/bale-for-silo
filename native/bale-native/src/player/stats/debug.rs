@@ -14,11 +14,11 @@ use bale_app::player_stats::debug_rows::{
 };
 
 use super::*;
-use crate::abi::debug_server::media::{HIDDEN_ROWS, decoder_log, times_stage};
-use crate::abi::debug_server::threads::process_ticks;
-use crate::abi::debug_server::{graphics, memory};
-use crate::abi::player::controls::FaceWork;
-use crate::abi::player::with;
+use crate::debug_server::media::{HIDDEN_ROWS, decoder_log, times_stage};
+use crate::debug_server::threads::process_ticks;
+use crate::debug_server::{graphics, memory};
+use crate::player::controls::FaceWork;
+use crate::player::with;
 
 impl Visit {
     /// As the figures have it, without another look at the network.

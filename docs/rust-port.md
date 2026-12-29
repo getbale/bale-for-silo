@@ -387,18 +387,18 @@ rest runs in the Linux tests against a made-up console. Pages, the start, the pl
 
 ## What the pages need of Windows (docs/rust-app-plan.md, part 9b)
 
-The same `Console` answers it, and `native/bale-native/src/app_abi/window/` uses the answers. The rules are bale-core's and
+The same `Console` answers it, and `native/bale-native/src/pages/window/` uses the answers. The rules are bale-core's and
 bale-app's, which know nothing of Windows.
 
 | Subject | Asked of Windows | Rules |
 | --- | --- | --- |
 | numbers, times, days, the time zone | `console/region.rs` | `region_formats/`, `time_zone/` |
 | settings kept on this Xbox, the accent | (the settings store) | bale-app's `in_session/kept*.rs`, `viewer_accent.rs` |
-| high contrast | `console/look.rs` | `app_abi/window/colours.rs` |
+| high contrast | `console/look.rs` | `pages/window/colours.rs` |
 | the network | `console/network.rs` | `connection_speed.rs` |
 | the console's captions | `console/captions.rs` | `system_captions.rs` |
 | the pictures' folder | `console/pictures.rs` | `pictures.rs` |
-| links, "Leave Bale?", "Sign out?" | `app_abi/window/questions.rs` | bale-app's `overlays/`, `navigation/` |
+| links, "Leave Bale?", "Sign out?" | `pages/window/questions.rs` | bale-app's `overlays/`, `navigation/` |
 | QR codes | | bale-app's `qr_code.rs`, drawn by bale-ui's `qr.rs` |
 
 Texts are what .NET wrote: `tests/fixtures/region-formats.json` and `time-zones.json` in bale-core come from .NET's own answers for

@@ -8,7 +8,7 @@ use ui::win::status_line::StatusLineView;
 use ui::win::toast::ToastView;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 
-use super::super::to_host_units;
+use crate::drawn_page::to_host_units;
 
 /// One over the other in the host's container, from below: what they show comes and goes.
 pub struct Places {

@@ -37,7 +37,7 @@ pub fn key_in_layer(player: u64, press: Press, sent: i32) -> bool {
     let is_taken = is_taken == Some(true);
     #[cfg(feature = "debug-probes")]
     if press.is_first || !press.is_down {
-        crate::abi::debug_server::notes::controls_key(sent, press.is_down, is_taken);
+        crate::debug_server::notes::controls_key(sent, press.is_down, is_taken);
     }
     is_taken
 }

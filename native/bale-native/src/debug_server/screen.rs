@@ -6,10 +6,10 @@ use bale_app::reading::{Part, Reading, lines};
 use bale_core::app_session;
 use serde_json::Value;
 
-use crate::abi::app_abi::window::reads;
-use crate::abi::app_abi::window::shown::{self, Shown};
-use crate::abi::app_abi::{overlays, run};
-use crate::abi::player;
+use crate::pages::window::reads;
+use crate::pages::window::shown::{self, Shown};
+use crate::pages::{overlays, run};
+use crate::player;
 
 pub fn look(with_rows: bool) -> Screen {
     Screen {

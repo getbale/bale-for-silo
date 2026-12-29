@@ -9,8 +9,8 @@ use bale_app::window::focus::Moved;
 use bale_app::window::host::{Ask, Holder};
 
 use super::{ask, later, way, with};
-use crate::abi as drawn_page;
-use crate::abi::app_abi::{overlays, run, tell};
+use crate::drawn_page;
+use crate::pages::{overlays, run, tell};
 
 /// The host's element got the window's focus or lost it.
 pub fn element_changed(has_focus: bool) {
@@ -19,7 +19,7 @@ pub fn element_changed(has_focus: bool) {
         window.focus.is_layer_open()
     });
     #[cfg(feature = "debug-probes")]
-    crate::abi::debug_server::notes::element_changed(has_focus);
+    crate::debug_server::notes::element_changed(has_focus);
     if is_layer_open == Some(true) {
         // It may be in the middle of opening or closing.
         later(false, "the layer's focus", settle);

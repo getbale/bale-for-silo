@@ -17,8 +17,8 @@ use ui::win::fields::{self, FieldLayer, Look};
 use windows::UI::Composition::Compositor;
 use windows_core::{Interface, Result};
 
-use super::super::{Open, STATE, hresult, page};
 use super::screens::View;
+use crate::drawn_page::{Open, STATE, hresult, page};
 
 /// The fields of the page on screen.
 #[derive(Default)]

@@ -22,9 +22,9 @@ use windows::UI::Composition::ContainerVisual;
 
 use super::visit::{Happened, Visit};
 use super::{happen, with};
-#[cfg(feature = "debug-probes")]
-use crate::abi::debug_server::media::decoder_log;
 use crate::app_log;
+#[cfg(feature = "debug-probes")]
+use crate::debug_server::media::decoder_log;
 use crate::film::notice::{self, News, Picked};
 use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Pointer, Screen};
 

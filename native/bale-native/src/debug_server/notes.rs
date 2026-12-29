@@ -13,10 +13,10 @@ use bale_core::picture_folder;
 use ui::win::ms_since_process_start;
 
 use super::{note, screen};
-use crate::abi::app_abi::window::reads;
-use crate::abi::app_abi::window::shown;
-use crate::abi::player::prepared;
 use crate::app_log;
+use crate::pages::window::reads;
+use crate::pages::window::shown;
+use crate::player::prepared;
 
 thread_local! {
     static NOTES: RefCell<Notes> = RefCell::default();

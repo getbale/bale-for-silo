@@ -22,12 +22,12 @@ use bale_core::playback_stats::rows::ShelfArgs;
 use bale_core::title_choice::AudioCapabilities;
 use ui::log;
 
-use super::super::app_abi::calls;
-use super::super::app_abi::timers::Waiting;
 use super::drawing::{Drawn, LayerState};
 use super::visit::{Happened, Visit};
 use super::with;
 use crate::console;
+use crate::pages::calls;
+use crate::pages::timers::Waiting;
 
 /// Something that the controls hear or do.
 pub type FaceWork = Box<dyn FnOnce(&mut GuardedFace, Now) -> Vec<Step>>;

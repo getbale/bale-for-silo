@@ -7,8 +7,8 @@ use bale_app::window::keys::{Goes, Key, is_shoulder};
 use ui::input::Press;
 
 use super::{focus, now, with};
-use crate::abi::app_abi::{overlays, run};
-use crate::abi::{self as drawn_page, Reply};
+use crate::pages::{overlays, run};
+use crate::{Reply, drawn_page};
 
 const ESCAPE: i32 = 27;
 

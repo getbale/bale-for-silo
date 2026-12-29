@@ -38,7 +38,7 @@ use std::rc::Rc;
 use bale_app::player_flow::order::{Answer, Event, Leave};
 use ui::log;
 
-use super::app_abi::window::coming_back;
+use crate::pages::window::coming_back;
 #[cfg(feature = "debug-probes")]
 pub use debug::{
     coming, draw_subtitles, drawn_texts, frame_trace, pane_key, reset_layer, rows, says,

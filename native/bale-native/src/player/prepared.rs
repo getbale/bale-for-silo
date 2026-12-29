@@ -13,10 +13,10 @@ use bale_app::player_flow::order::Number;
 use bale_app::player_flow::request::PlayRequest;
 use bale_core::catalog::title::Title;
 
-use super::super::app_abi::window::{self, session as login, way};
-use super::super::app_abi::{calls, overlays, run};
 use super::session;
 use crate::console::{self, Console};
+use crate::pages::window::{self, session as login, way};
+use crate::pages::{calls, overlays, run};
 
 pub struct Prepared {
     pub title: Arc<Title>,

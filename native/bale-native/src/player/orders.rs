@@ -4,12 +4,12 @@ use bale_app::player_face::request::Request;
 use bale_app::player_flow::order::Order;
 use bale_app::player_host::Ask;
 
-use super::super::app_abi::window::connection;
 use super::session;
 use super::visit::Visit;
 #[cfg(feature = "debug-probes")]
 use crate::film;
 use crate::film::holders;
+use crate::pages::window::connection;
 
 impl Visit {
     /// Nothing here calls the flows back but with what is noted for later.

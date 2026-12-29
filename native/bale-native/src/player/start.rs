@@ -21,11 +21,11 @@ use bale_core::player_session::plays::{StartQuestion as PlayQuestion, Starting};
 use bale_core::player_session::start_body::StartArguments;
 use bale_core::tone_map::has_hdr_output;
 
-use super::super::app_abi::window::{connection, session as login};
 use super::attempt::Attempt;
 use super::visit::Visit;
 use super::{session, with};
 use crate::console::{self, Console};
+use crate::pages::window::{connection, session as login};
 
 const NO_CONSOLE: &str = "Nobody has said how to ask the console.";
 

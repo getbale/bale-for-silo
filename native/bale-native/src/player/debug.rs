@@ -24,7 +24,8 @@ use bale_core::player_subtitles::Moment;
 use super::controls::FaceWork;
 use super::visit::Visit;
 use super::{on_screen, visit, with};
-use crate::abi::{E_HANDLE, debug_server};
+use crate::debug_server;
+use crate::drawn_page::E_HANDLE;
 use crate::film;
 use crate::film::file_probe;
 

@@ -1,6 +1,6 @@
 //! What Bale, the program (native/bale-xbox), is made of on Windows; it calls [`program`] alone.
 //!
-//! - `abi.rs` has the pages that are drawn (native/bale-ui) and gives them their keys, sizes and focus; `app_abi/` has the pages'
+//! - `drawn_page.rs` has the pages that are drawn (native/bale-ui) and gives them their keys, sizes and focus; `pages/` has the pages'
 //!   state machines (native/bale-app) and the one window that they are in.
 //! - `player/` is the player as the viewer has it, and `film/` the film itself.
 //! - `console/` is what this Xbox can do and what the viewer set in Windows.
@@ -12,13 +12,15 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 #[cfg(windows)]
-mod abi;
-#[cfg(windows)]
 mod app_log;
 #[cfg(any(windows, test))]
 mod busy;
 #[cfg(any(windows, test))]
 mod console;
+#[cfg(all(windows, feature = "debug-probes"))]
+mod debug_server;
+#[cfg(windows)]
+mod drawn_page;
 #[cfg(any(windows, test))]
 mod film;
 #[cfg(any(windows, test))]
@@ -28,7 +30,11 @@ mod gpu_library;
 #[cfg(any(all(windows, feature = "debug-probes"), all(test, not(windows))))]
 mod gpu_probes;
 #[cfg(windows)]
-pub use abi::program;
+mod pages;
+#[cfg(windows)]
+mod player;
+#[cfg(windows)]
+pub mod program;
 
 /// What became of a key. The debug server's history has it as a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

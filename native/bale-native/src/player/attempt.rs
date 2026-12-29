@@ -18,7 +18,7 @@ use bale_core::viewer_settings::AskMode;
 
 use super::visit::Visit;
 #[cfg(feature = "debug-probes")]
-use crate::abi::debug_server;
+use crate::debug_server;
 
 pub struct Attempt {
     /// Settings › Playback › SDR Brightness.

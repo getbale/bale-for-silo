@@ -14,9 +14,9 @@ use bale_core::models::DecodeClaim;
 use super::attempt::Attempt;
 use super::films::Decided;
 use super::visit::Visit;
-#[cfg(feature = "debug-probes")]
-use crate::abi::debug_server;
 use crate::console::{self, Console};
+#[cfg(feature = "debug-probes")]
+use crate::debug_server;
 use crate::film;
 
 impl Visit {
