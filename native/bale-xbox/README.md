@@ -27,8 +27,9 @@ build it needs no network.
 
 - `--release` builds it without `debug-probes`, as users get it.
 - `--as-bale` gives it Bale's own identity: it is installed over Bale, as an update, when its version is higher.
-- With both it is a package for the Store, whose version ends in `.0`. The Store also needs the reserved identity
-  (docs/store-readiness.md), which these scripts don't set.
+- With both it is a package for the Store, whose version ends in `.0`. The variables `BALE_STORE_IDENTITY_NAME`,
+  `BALE_STORE_PUBLISHER` and `BALE_STORE_PUBLISHER_DISPLAY_NAME` give it the identity that Partner Center reserved
+  (docs/store-readiness.md); every other package ignores them. It is then signed with a certificate of its own.
 
 What has to be installed:
 

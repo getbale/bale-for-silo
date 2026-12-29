@@ -20,12 +20,12 @@ from xml.etree import ElementTree as Xml
 
 import pins
 from gpu_exports import GPU_DEBUG_EXPORTS, GPU_EXPORTS, GPU_REMOVED_EXPORTS
+from identity import DEVELOPMENT_NAME, DEVELOPMENT_PUBLISHER
 from pe_image import PeImage
 
 # AppxManifest.xml; docs/store-readiness.md has the reasons for Partner Center.
 STORE_CAPABILITIES = ("internetClient", "privateNetworkClientServer", "hevcPlayback")
 DEBUG_CAPABILITY = "inputInjectionBrokered"
-DEVELOPMENT_PUBLISHER = "CN=Bale Development"
 RUNTIME = "Microsoft.VCLibs.140.00"
 WRAPPER = "FFmpegInteropX.dll"
 FFMPEG = (
@@ -268,8 +268,8 @@ def report(package: Package, kind: Kind) -> str:
     lines = [f"{kind.name.capitalize()} package {package.identity('Version')}: {checked}: PASS"]
     if kind.is_for_store and package.identity("Publisher") == DEVELOPMENT_PUBLISHER:
         lines.append(
-            f"Identity: the development one ({package.identity('Name')}, {DEVELOPMENT_PUBLISHER}). A Store upload needs the "
-            "reserved one (docs/store-readiness.md)."
+            f"Identity: the development identity ({DEVELOPMENT_NAME}, {DEVELOPMENT_PUBLISHER}). A Store upload needs the "
+            "reserved one: set the BALE_STORE_* variables (docs/store-readiness.md)."
         )
     return "\n".join(lines)
 

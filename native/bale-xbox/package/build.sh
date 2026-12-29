@@ -62,6 +62,13 @@ TRIPLE=x86_64-pc-windows-msvc
 BUILT="$TARGET/$TRIPLE/release"
 LAYOUT="$TARGET/package/layout"
 CERTS="$TARGET/package/certs"
+as_store=() certificate=''
+if [[ $checked_as == store ]]; then as_store=(--store); fi
+# Now, not after the build: it refuses a half-set identity of the Store.
+PUBLISHER="$(uv run --script "$CRATE/package/identity.py" "${as_store[@]}")"
+# The Store's is another certificate, beside the development one.
+if [[ "$PUBLISHER" != 'CN=Bale Development' ]]; then certificate=store-; fi
+KEY="$CERTS/${certificate}key.pem" CERTIFICATE="$CERTS/${certificate}cert.pem"
 
 # build CRATE FEATURES...: from inside the crate, whose .cargo/config.toml (linker, static CRT) only applies there. ring has C
 # code, for which cargo xwin finds clang-cl on the PATH.
@@ -82,25 +89,26 @@ uv run --script "$CRATE/package/make_layout.py" "${as_debug[@]}" "${as_bale[@]}"
   --libass "$BALE_LIBASS_DIR" --program "$BUILT/bale.exe" --gpu-library "$BUILT/bale_gpu.dll" "$VERSION" "$LAYOUT"
 
 # A throwaway certificate, kept so that a console that trusts it accepts the next build. Its subject is the publisher in the
-# manifest.
-if [[ ! -s "$CERTS/key.pem" || ! -s "$CERTS/cert.pem" ]]; then
+# manifest, which signing requires.
+subject="$(openssl x509 -in "$CERTIFICATE" -noout -subject -nameopt RFC2253 2> /dev/null || true)"
+if [[ ! -s "$KEY" || "$subject" != "subject=$PUBLISHER" ]]; then
   mkdir -p "$CERTS"
   chmod 700 "$CERTS"
-  openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/CN=Bale Development" \
+  openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 365 -subj "/$PUBLISHER" \
     -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=codeSigning \
     -addext basicConstraints=critical,CA:FALSE \
-    -keyout "$CERTS/key.pem" -out "$CERTS/cert.pem" 2> /dev/null
+    -keyout "$KEY" -out "$CERTIFICATE" 2> /dev/null
 fi
 
 UNSIGNED="$TARGET/package/unsigned.msix"
 SIGNED="$TARGET/package/${name}_${VERSION}_x64.msix"
 rm -f "$UNSIGNED" "$SIGNED" "$OUT/$name"_*_x64.msix "$OUT/$name.cer"
 LD_LIBRARY_PATH="$MSIX_TOOLS_DIR/msix-build/lib" "$MAKEMSIX" pack -d "$LAYOUT" -p "$UNSIGNED" > /dev/null
-"$SIGN" sign -certs "$CERTS/cert.pem" -key "$CERTS/key.pem" -h sha256 -in "$UNSIGNED" -out "$SIGNED"
-"$SIGN" verify -CAfile "$CERTS/cert.pem" -in "$SIGNED" > /dev/null
+"$SIGN" sign -certs "$CERTIFICATE" -key "$KEY" -h sha256 -in "$UNSIGNED" -out "$SIGNED"
+"$SIGN" verify -CAfile "$CERTIFICATE" -in "$SIGNED" > /dev/null
 rm -f "$UNSIGNED"
 # A package that breaks a rule never reaches the output folder.
 uv run --script "$CRATE/package/check_package.py" "--$checked_as" --cache "$BALE_PARTS_CACHE" "$SIGNED"
 mv "$SIGNED" "$OUT/"
-openssl x509 -in "$CERTS/cert.pem" -outform DER -out "$OUT/$name.cer"
+openssl x509 -in "$CERTIFICATE" -outform DER -out "$OUT/$name.cer"
 echo "$OUT/${SIGNED##*/}"

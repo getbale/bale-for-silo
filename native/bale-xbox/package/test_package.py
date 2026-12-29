@@ -18,6 +18,7 @@ from xml.etree import ElementTree as Xml
 import check_package
 import fetch_parts
 import gpu_exports
+import identity
 import make_layout
 import pins
 from check_package import Kind, Package, Refused
@@ -270,6 +271,19 @@ class Manifest(unittest.TestCase):
         self.assertEqual(values(is_debug=False, as_bale=True), ("Bale.ClientForSilo", "1.2.3.4", "Bale", False))
         self.assertEqual(values(is_debug=True, as_bale=False), ("Bale.RustTest", "1.2.3.4", "Bale Rust", True))
 
+    def test_the_reserved_identity(self) -> None:
+        reserved = identity.StoreIdentity("1234Example.Bale", "CN=0-1", "An example")
+        made = make_layout.make_manifest(TEMPLATE, "1.2.3.0", is_debug=False, as_bale=True, reserved=reserved)
+        package = Xml.fromstring(made)
+        self.assertEqual(
+            dict(package.find("{*}Identity").items()),
+            dict(Xml.fromstring(TEMPLATE).find("{*}Identity").items())
+            | {"Name": "1234Example.Bale", "Publisher": "CN=0-1", "Version": "1.2.3.0"},
+        )
+        self.assertEqual(package.findtext("{*}Properties/{*}PublisherDisplayName"), "An example")
+        # What users see stays.
+        self.assertEqual(package.findtext("{*}Properties/{*}DisplayName"), "Bale")
+
     def test_pictures_have_one_size(self) -> None:
         for name, expected in (
             ("Square44x44Logo.scale-200.png", "Square44x44Logo.png"),
@@ -286,6 +300,39 @@ class Manifest(unittest.TestCase):
         named = {each.partition(".png")[0] + ".png" for each in named}
         self.assertEqual(len(named), 7)
         self.assertLessEqual(named, there)
+
+
+class Identity(unittest.TestCase):
+    NAME, PUBLISHER, SHOWN = identity.NAME[0], identity.PUBLISHER[0], identity.PUBLISHER_DISPLAY_NAME[0]
+
+    def test_the_template_has_the_development_one(self) -> None:
+        element = Xml.fromstring(TEMPLATE).find("{*}Identity")
+        self.assertEqual(
+            (element.get("Name"), element.get("Publisher")),
+            (identity.DEVELOPMENT_NAME, identity.DEVELOPMENT_PUBLISHER),
+        )
+
+    def test_read(self) -> None:
+        reserved = {self.NAME: "1234Example.Bale", self.PUBLISHER: "CN=0A1B-2C"}
+        empty = dict.fromkeys((self.NAME, self.PUBLISHER, self.SHOWN), "")
+        for environ, expected in (
+            ({}, None),
+            (empty, None),
+            (reserved, identity.StoreIdentity("1234Example.Bale", "CN=0A1B-2C", None)),
+            (reserved | {self.SHOWN: "Ex & Co"}, identity.StoreIdentity("1234Example.Bale", "CN=0A1B-2C", "Ex & Co")),
+        ):
+            with self.subTest(environ=environ):
+                self.assertEqual(identity.read_store_identity(environ), expected)
+        for change, message in (
+            ({self.NAME: ""}, "together, or neither"),
+            ({self.PUBLISHER: " "}, "together, or neither"),
+            ({self.NAME: "", self.PUBLISHER: "", self.SHOWN: "x"}, "together, or neither"),
+            ({self.NAME: "a b"}, f"{self.NAME} is not"),
+            ({self.PUBLISHER: "0A1B"}, f"{self.PUBLISHER} is not"),
+            ({self.PUBLISHER: "CN=x/O=y"}, f"{self.PUBLISHER} is not"),
+        ):
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, message):
+                identity.read_store_identity(reserved | change)
 
 
 class Pins(unittest.TestCase):
