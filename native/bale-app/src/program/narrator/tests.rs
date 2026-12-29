@@ -290,6 +290,36 @@ fn the_bar_is_a_group_of_tabs() {
     assert_eq!(visit.reads(Holder::Page), [Hears::Focus(ROOT)]);
 }
 
+/// A menu's columns take each other's place.
+#[test]
+fn each_row_of_the_bars_menus_is_another_thing() {
+    let mut visit = Visit::on_a_page();
+    visit.reads(Holder::Bar);
+    let mut rows = |names: &[&str], focused| {
+        let item = |kind, name: &str| BarItem {
+            kind,
+            name: name.into(),
+            selected: false,
+        };
+        let rows = names.iter().map(|name| item(BarItemKind::Row, name));
+        let items = [item(BarItemKind::Tab, "Library")].into_iter().chain(rows);
+        let heard = visit.says(&Request::BarItems {
+            items: items.collect(),
+            focused: Some(focused),
+        });
+        (visit.focused(&heard), heard)
+    };
+    let (name, tab) = rows(&["Movies", "Shows"], 0);
+    assert_eq!(name.as_deref(), Some("Library"));
+    let (_, movies) = rows(&["Movies", "Shows"], 1);
+    let (name, recommended) = rows(&["Recommended", "All"], 1);
+    assert_eq!(name.as_deref(), Some("Recommended"));
+    assert!(tab != movies && movies != recommended);
+    // Nothing else came with the same column again.
+    assert_eq!(rows(&["Recommended", "All"], 1).1, recommended);
+    assert_eq!(rows(&["Recommended", "All"], 0).1, tab);
+}
+
 #[test]
 fn a_menu_is_heard_by_its_name_and_then_its_rows() {
     let mut visit = Visit::on_a_page();

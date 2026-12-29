@@ -64,8 +64,7 @@ struct Items {
     /// What isn't in the list and had the focus last, such as Retry. It keeps its number while everything is drawn anew.
     other: Other,
     focused: Focused,
-    /// The number that something got last.
-    given: u32,
+    numbers: Numbers,
 }
 
 /// Something with a number of its own: a screen reader says nothing when the focus goes to the number that had it.
@@ -73,6 +72,17 @@ struct Items {
 struct Named {
     number: u32,
     name: String,
+}
+
+/// Gives each thing of a part its number. This one was the last.
+#[derive(Clone, Copy, Debug, Default)]
+struct Numbers(u32);
+
+impl Numbers {
+    fn next(&mut self) -> u32 {
+        self.0 = self.0 % LAST + 1;
+        self.0
+    }
 }
 
 #[derive(Debug, Default)]
@@ -104,8 +114,10 @@ struct Field {
 
 #[derive(Debug, Default)]
 struct Bar {
-    items: Vec<BarItem>,
+    /// Each with its number.
+    items: Vec<(u32, BarItem)>,
     focused: Option<usize>,
+    numbers: Numbers,
 }
 
 impl Reading {
@@ -128,7 +140,7 @@ impl Reading {
                 request,
             } => match request {
                 Request::BarItems { items, focused } if *is_current => {
-                    self.bar.items.clone_from(items);
+                    self.bar.set(items);
                     self.bar.focused = *focused;
                 }
                 request if self.page_id == Some(*page) => self.page.hear(request),
@@ -227,7 +239,7 @@ impl Reading {
         tree.add(0, ROOT, role, title, Frame::default());
         let focus = if part == Part::Bar {
             self.bar.add_to(&mut tree);
-            self.bar.focused().map(|(place, _)| place as u32)
+            self.bar.focused().map(|(number, _)| *number)
         } else {
             self.items().and_then(|items| items.add_to(&mut tree, part))
         };
@@ -249,15 +261,14 @@ impl Items {
     /// Other things come: no number is given again.
     fn clear(&mut self) {
         *self = Self {
-            given: self.given,
+            numbers: self.numbers,
             ..Self::default()
         };
     }
 
     fn named(&mut self, name: &str) -> Named {
-        self.given = self.given % LAST + 1;
         Named {
-            number: self.given,
+            number: self.numbers.next(),
             name: name.to_owned(),
         }
     }
@@ -364,13 +375,23 @@ impl Items {
 }
 
 impl Bar {
-    fn focused(&self) -> Option<(usize, &BarItem)> {
-        let place = self.focused?;
-        Some((place, self.items.get(place)?))
+    /// What was in the same place before keeps its number. A menu's columns take each other's place.
+    fn set(&mut self, items: &[BarItem]) {
+        let mut before = std::mem::take(&mut self.items).into_iter();
+        let is_same = |old: &BarItem, new: &BarItem| old.kind == new.kind && old.name == new.name;
+        self.items.extend(items.iter().map(|item| {
+            let known = before.next().filter(|(_, old)| is_same(old, item));
+            let number = known.map_or_else(|| self.numbers.next(), |(number, _)| number);
+            (number, item.clone())
+        }));
+    }
+
+    fn focused(&self) -> Option<&(u32, BarItem)> {
+        self.items.get(self.focused?)
     }
 
     fn add_to(&self, tree: &mut Tree) {
-        for (place, item) in (0..).zip(&self.items) {
+        for (number, item) in &self.items {
             let role = match item.kind {
                 BarItemKind::Tab => Role::Tab,
                 BarItemKind::Avatar => Role::Button,
@@ -378,7 +399,7 @@ impl Bar {
             };
             tree.nodes.push(Node {
                 selected: item.selected && item.kind == BarItemKind::Tab,
-                ..Node::new(ROOT, Part::Bar.id(place), role, &item.name)
+                ..Node::new(ROOT, Part::Bar.id(*number), role, &item.name)
             });
         }
     }
