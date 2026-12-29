@@ -24,6 +24,14 @@ impl Playing for Server {
         ask(&self.ui, player::rows)
     }
 
+    fn show_other_rows(&self) -> Result<(), Answer> {
+        ask(&self.ui, player::show_other_rows)
+    }
+
+    fn frame_trace(&self, resets: bool) -> Result<Option<String>, Answer> {
+        ask(&self.ui, move || player::frame_trace(resets))
+    }
+
     fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
         ask(&self.ui, move || player::draw_subtitles(subtitles.as_ref()))
     }

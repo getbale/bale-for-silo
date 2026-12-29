@@ -8,6 +8,37 @@ use super::focus::Focus;
 use super::request::Request;
 use super::{Cx, Now, PlayerFace};
 use crate::player_face::request::Step;
+use crate::window::keys::Key;
+
+const VIEW: i32 = 208;
+const I: i32 = 73;
+const RIGHT_STICK_UP: i32 = 215;
+const RIGHT_STICK_DOWN: i32 = 216;
+const U: i32 = 85;
+const N: i32 = 78;
+/// One press of the stick, in pixels.
+const SCROLLS: f64 = 60.0;
+
+/// What a key does with the pane.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PaneKey {
+    PutsUpOrAway,
+    Scrolls(f64),
+    /// It is the pane's all the same: a control never hears of it.
+    Nothing,
+}
+
+/// A key that the player had no use for: the controller's View (I on a keyboard) and, while the pane is up, its right stick (U
+/// and N). None: it isn't the pane's.
+pub fn pane_key(key: Key, is_up: bool) -> Option<PaneKey> {
+    match key.key {
+        VIEW | I if key.is_down && !key.is_repeat => Some(PaneKey::PutsUpOrAway),
+        VIEW | I => Some(PaneKey::Nothing),
+        RIGHT_STICK_UP | U if is_up && key.is_down => Some(PaneKey::Scrolls(-SCROLLS)),
+        RIGHT_STICK_DOWN | N if is_up && key.is_down => Some(PaneKey::Scrolls(SCROLLS)),
+        _ => None,
+    }
+}
 
 impl PlayerFace {
     /// A film of the debug server's has no title before its file was read.
@@ -60,5 +91,42 @@ impl PlayerFace {
             cx.ask(Request::FocusPage);
         })
         .1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pane_has_keys_of_its_own() {
+        let key = |key, is_down, is_repeat| Key {
+            key,
+            original: key,
+            is_down,
+            is_repeat,
+        };
+        for view in [VIEW, I] {
+            for is_up in [false, true] {
+                let said = |is_down, is_repeat| pane_key(key(view, is_down, is_repeat), is_up);
+                assert_eq!(said(true, false), Some(PaneKey::PutsUpOrAway));
+                assert_eq!(said(true, true), Some(PaneKey::Nothing));
+                assert_eq!(said(false, false), Some(PaneKey::Nothing));
+            }
+        }
+        for (stick, by) in [
+            (RIGHT_STICK_UP, -60.0),
+            (U, -60.0),
+            (RIGHT_STICK_DOWN, 60.0),
+            (N, 60.0),
+        ] {
+            for is_repeat in [false, true] {
+                let pressed = key(stick, true, is_repeat);
+                assert_eq!(pane_key(pressed, true), Some(PaneKey::Scrolls(by)));
+                assert_eq!(pane_key(pressed, false), None);
+            }
+            assert_eq!(pane_key(key(stick, false, false), true), None);
+        }
+        assert_eq!(pane_key(key(195, true, false), true), None);
     }
 }

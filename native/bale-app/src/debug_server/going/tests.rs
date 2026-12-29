@@ -279,6 +279,14 @@ impl Playing for Fake {
         panic!("going somewhere reads the scene")
     }
 
+    fn show_other_rows(&self) -> Result<(), Answer> {
+        panic!("going somewhere hides no rows")
+    }
+
+    fn frame_trace(&self, _: bool) -> Result<Option<String>, Answer> {
+        panic!("going somewhere reads the scene")
+    }
+
     fn draw_subtitles(&self, _: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
         panic!("going somewhere draws nothing")
     }

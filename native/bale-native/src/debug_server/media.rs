@@ -13,7 +13,7 @@ use bale_app::debug_server::memory_pressure::{Machine, Pressure};
 use bale_app::debug_server::probe_gate::ProbeGate;
 use bale_app::debug_server::sound::Sound;
 use bale_app::debug_server::stage_probes::NoGpu;
-use bale_app::debug_server::stats::HiddenRows;
+use bale_app::debug_server::stats_rows::HiddenRows;
 use bale_app::debug_server::threads::Thread;
 use bale_app::debug_server::ui_delay::Delay;
 use bale_app::player_host::debug::Settings;

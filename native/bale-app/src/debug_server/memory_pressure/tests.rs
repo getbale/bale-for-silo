@@ -100,7 +100,7 @@ impl Machine for FakeMachine {
         Some(Box::new(Block(Arc::clone(&self.taken), bytes)))
     }
 
-    fn open_probe(&self) -> Result<Box<dyn Probe>, i32> {
+    fn open_probe(&self, _: Graphics) -> Result<Box<dyn Probe>, i32> {
         if self.has_no_probe.get() {
             return Err(0x8007_007F_u32.cast_signed());
         }

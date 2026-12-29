@@ -33,12 +33,7 @@
     <!-- Xbox's conservative audio snapshot has no UWP/reflection dependency. -->
     <!-- The DEBUG_SERVER fixture has no UWP, network, client or storage dependency. -->
     <Compile Include="../../src/Bale.Xbox/Services/DebugScreenText.cs" Link="DebugScreenText.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugStatsRowFilter.cs" Link="DebugStatsRowFilter.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugMemprobe.cs" Link="DebugMemprobe.cs" />
-    <Compile Include="../../src/Bale.Xbox/Services/DebugMemprobeGpu.cs" Link="DebugMemprobeGpu.cs" />
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.Memprobe.cs" Link="DebugServer.Memprobe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- `mem pressure`: request forms and limit arithmetic; the UWP side is read from xbox-src. -->
-    <None Include="../../src/Bale.Xbox/Services/DebugServer.Stats.cs" Link="DebugServer.Stats.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Gc.cs" Link="DebugServer.Gc.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugNavigationHistory.cs" Link="DebugNavigationHistory.cs" />
     <!-- The debug server's file refresh/selection on a stand-in for the page. -->

@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use bale_app::debug_server::memory::AppMemory;
 use bale_app::debug_server::memory_pressure::{
-    Machine, Pressure, Probe, Segment, Step, log_watching,
+    Graphics, Machine, Pressure, Probe, Segment, Step, log_watching,
 };
 use ui::win::ms_since_process_start;
 use windows::Foundation::EventHandler;
 use windows::System::MemoryManager;
-use windows_core::Ref;
+use windows::Win32::System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+use windows_core::{Ref, w};
 
 use crate::app_log;
 use crate::gpu_layer::Missing;
@@ -57,7 +58,7 @@ impl Machine for Here {
         Some(Box::new(Block::touched(usize::try_from(bytes).ok()?)?))
     }
 
-    fn open_probe(&self) -> Result<Box<dyn Probe>, i32> {
+    fn open_probe(&self, graphics: Graphics) -> Result<Box<dyn Probe>, i32> {
         let library =
             library(c"bale_memprobe_abi_version", MEMPROBE_ABI).map_err(
                 |missing| match missing {
@@ -69,9 +70,13 @@ impl Machine for Here {
         // SAFETY: the library is bale_gpu.dll, in the version whose functions these are.
         let functions = unsafe { MemprobeFunctions::find(|name| export(library, name)) };
         let functions = functions.ok_or(NO_FUNCTION)?;
+        let (api, module) = match graphics {
+            Graphics::D3d11 => (11, null_mut()),
+            Graphics::D3d12 => (12, d3d12()?),
+        };
         let mut handle = null_mut();
-        // SAFETY: 11 is Direct3D 11, which needs no module, and the handle is written before the call returns.
-        let hr = unsafe { (functions.bale_memprobe_create)(11, null_mut(), &mut handle) };
+        // SAFETY: the module is that of Direct3D 12, 11 needs none, and the handle is written before the call returns.
+        let hr = unsafe { (functions.bale_memprobe_create)(api, module, &mut handle) };
         let probe = GpuProbe { functions, handle };
         if hr < 0 {
             return Err(hr);
@@ -126,6 +131,15 @@ impl Drop for Block {
         // SAFETY: allocated by the same allocator with this layout, and freed once.
         unsafe { System.dealloc(self.begins.as_ptr(), self.layout) };
     }
+}
+
+/// Direct3D 12's library, which stays from its first use on.
+fn d3d12() -> Result<*mut c_void, i32> {
+    // SAFETY: a system library, from the system's folder.
+    let library = unsafe { LoadLibraryExW(w!("d3d12.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) };
+    library
+        .map(|library| library.0)
+        .map_err(|error| error.code().0)
 }
 
 struct GpuProbe {

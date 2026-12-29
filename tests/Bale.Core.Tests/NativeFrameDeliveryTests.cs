@@ -76,29 +76,4 @@ public class NativeFrameDeliveryTests
         Assert.DoesNotContain("sample.Buffer", observer);
         Assert.DoesNotContain("ex.Message", observer);
     }
-
-    /// <summary>The trace itself: native/bale-app/src/film_measures/frame_reading.rs and native/bale-core/src/frames/tests.rs.</summary>
-    [Fact]
-    public void TheFrameTraceIsRustsAndDispatchedSafely()
-    {
-        var endpoint = Read("DebugServer.Stats.cs.txt");
-        Assert.StartsWith("#if DEBUG_SERVER", endpoint);
-        Assert.Contains("FrameTraceAsync(bool reset = false) => OnStatsUiAsync", endpoint);
-        Assert.Contains("ReadFrameTrace(reset) is { } trace ? (\"200 OK\", trace) : (\"409 Conflict\", \"no active player page\\n\")", endpoint);
-        Assert.Contains("bale_debug_server_frame_trace(reset ? 1u : 0u,", endpoint);
-        Assert.DoesNotContain("ex.Message", endpoint);
-        var routes = Read("DebugServer.cs.txt");
-        Assert.Contains("/frame-trace", DebugRoutes.KeysOnce);
-        var get = routes[routes.IndexOf("case (\"GET\", \"/frame-trace\")", StringComparison.Ordinal)
-            ..routes.IndexOf("case (\"POST\", \"/frame-trace\")", StringComparison.Ordinal)];
-        Assert.Contains("if (query.Count != 0)", get);
-        Assert.Contains("\"400 Bad Request\"", get);
-        Assert.Contains("return await FrameTraceAsync()", get);
-        var post = routes[routes.IndexOf("case (\"POST\", \"/frame-trace\")", StringComparison.Ordinal)
-            ..routes.IndexOf("case (\"GET\", \"/stats-rows\")", StringComparison.Ordinal)];
-        Assert.Contains("query.Keys.Any(key => key is not \"action\")", post);
-        Assert.Contains("query.GetValueOrDefault(\"action\") != \"reset\"", post);
-        Assert.Contains("\"400 Bad Request\"", post);
-        Assert.Contains("return await FrameTraceAsync(reset: true)", post);
-    }
 }

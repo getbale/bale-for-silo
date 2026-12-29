@@ -22,10 +22,9 @@ fn the_statistics_are_every_row() {
     let around = playing("4K");
     let read = || ask(&around, "GET /stats");
     assert_eq!(read(), said(OK, "Video: 4K\nCPU: 1\n"));
-    let named = |label: &str| vec![label.to_owned()];
-    around.media.hidden.set(false, named("cpu"));
+    around.media.hidden.hide("cpu");
     assert_eq!(read(), said(OK, "Video: 4K\nCPU: 1 [hidden]\n"));
-    around.media.hidden.set(true, named("cpu"));
+    around.media.hidden.show_only("cpu");
     assert_eq!(read(), said(OK, "Video: 4K [hidden]\nCPU: 1\n"));
     let without = Fake::default();
     let nobody = said(CONFLICT, "no active player page\n");
@@ -35,6 +34,77 @@ fn the_statistics_are_every_row() {
         ..Fake::default()
     };
     assert_eq!(ask(&busy, "GET /stats"), said(UNAVAILABLE, "busy\n"));
+}
+
+#[test]
+fn the_pane_leaves_rows_out() {
+    let around = playing("4K");
+    let get = |around: &Fake| ask(around, "GET /stats-rows");
+    let post = |around: &Fake, query: &str| ask(around, &format!("POST /stats-rows?{query}"));
+    let updated = "Overlay rows updated (memory only; resets on app restart)\n";
+    assert_eq!(get(&around), said(OK, "Video: on\nCPU: on\n"));
+    let hidden = format!("{updated}Video: on\nCPU: off\nUnknown labels: Later row\n");
+    assert_eq!(
+        post(&around, "action=hide&labels=cpu,Later+row"),
+        said(OK, &hidden)
+    );
+    assert_eq!(get(&around), said(OK, "Video: on\nCPU: off\n"));
+    assert_eq!(
+        ask(&around, "GET /stats"),
+        said(OK, "Video: 4K\nCPU: 1 [hidden]\n")
+    );
+    let reset = format!("{updated}Video: on\nCPU: on\nUnknown labels: none\n");
+    assert_eq!(post(&around, "action=reset"), said(OK, &reset));
+    // The pane is told after each change, and only then.
+    assert_eq!(*around.done.borrow(), ["other rows", "other rows"]);
+
+    // For the next film, without one.
+    let without = Fake::default();
+    assert_eq!(get(&without), said(OK, "no active player page\n"));
+    let later = format!("{updated}no active player page\nUnknown labels: none\n");
+    assert_eq!(
+        post(&without, "action=only&labels=Late+frames"),
+        said(OK, &later)
+    );
+    assert!(without.media.hidden.hides("CPU") && !without.media.hidden.hides("late frames"));
+
+    let usage = "expected list|hide <labels>|show <labels>|only <labels>|reset; labels are one non-empty comma-separated argument\n";
+    for query in ["", "action=hide", "action=reset&x=1", "action=list&labels="] {
+        assert_eq!(post(&around, query), said(BAD_REQUEST, usage), "{query}");
+    }
+    let twice = said(BAD_REQUEST, "query keys must appear at most once\n");
+    assert_eq!(post(&around, "action=list&action=list"), twice);
+    let busy = Fake {
+        is_busy: true,
+        ..Fake::default()
+    };
+    assert_eq!(get(&busy), said(UNAVAILABLE, "busy\n"));
+}
+
+#[test]
+fn the_late_pictures_are_told_and_counted_anew() {
+    let around = playing("late=2\n");
+    let trace = said(OK, "late=2\n");
+    assert_eq!(ask(&around, "GET /frame-trace"), trace);
+    assert_eq!(ask(&around, "POST /frame-trace?action=reset"), trace);
+    assert_eq!(
+        *around.done.borrow(),
+        ["frame trace false", "frame trace true"]
+    );
+    let usage = said(
+        BAD_REQUEST,
+        "usage: GET /frame-trace or POST /frame-trace?action=reset\n",
+    );
+    for asked in [
+        "GET /frame-trace?action=reset",
+        "POST /frame-trace",
+        "POST /frame-trace?action=clear",
+        "POST /frame-trace?action=reset&x=1",
+    ] {
+        assert_eq!(ask(&around, asked), usage, "{asked}");
+    }
+    let nobody = said(CONFLICT, "no active player page\n");
+    assert_eq!(ask(&Fake::default(), "GET /frame-trace"), nobody);
 }
 
 // ---- What the engine says

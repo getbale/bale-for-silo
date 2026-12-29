@@ -158,7 +158,17 @@ pub fn resized(size: Size) {
 /// For the player on screen, whatever has the focus.
 pub fn key(key: Key) -> bool {
     let number = current().and_then(|player| player.number());
-    number.is_some_and(|number| visits::key(number, press(key), has_modifier()))
+    number.is_some_and(|number| {
+        visits::key(number, press(key), has_modifier()) || is_for_statistics(number, key)
+    })
+}
+
+#[cfg(feature = "debug-probes")]
+use bale_native::program::debug::pane_key as is_for_statistics;
+
+#[cfg(not(feature = "debug-probes"))]
+fn is_for_statistics(_: u64, _: Key) -> bool {
+    false
 }
 
 /// For its controls, which have the focus.

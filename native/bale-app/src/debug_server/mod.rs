@@ -25,6 +25,7 @@ pub mod media;
 pub mod memory;
 pub mod memory_pressure;
 mod memory_split;
+mod memprobe;
 pub mod network_limits;
 pub mod notes;
 pub mod player_switches;
@@ -41,6 +42,7 @@ pub mod sound;
 pub mod stage;
 pub mod stage_probes;
 pub mod stats;
+pub mod stats_rows;
 pub mod suboverlay;
 #[cfg(test)]
 mod tests;
@@ -169,6 +171,9 @@ fn route(request: &Request, around: &impl Around) -> Answer {
         ("GET", "/threads") => threads::answer(&request.query, around),
         ("GET", "/ui-delay") => ui_delay::answer(&request.query, around),
         ("GET", "/stats") => stats::answer(around),
+        ("GET" | "POST", "/stats-rows") => stats_rows::answer(request, around),
+        ("GET" | "POST", "/frame-trace") => playing::frame_trace(request, around),
+        ("GET", "/memprobe") => memprobe::answer(request, around),
         ("GET" | "POST", "/suboverlay") => suboverlay::answer(request, around),
         ("GET" | "POST", "/gpu-timing") => stage_probes::timing(request, around),
         ("POST", "/tonemap-bench") => stage_probes::bench(request, around),

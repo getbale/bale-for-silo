@@ -33,6 +33,12 @@ impl EventLog {
         events.last = Some((detail.to_owned(), now_ms));
     }
 
+    pub fn limits_and_rises(&self) -> (u32, u32) {
+        let events = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let of = |kind| events.counts[kind as usize];
+        (of(Kind::Limit), of(Kind::Up))
+    }
+
     pub fn describe(&self, now_ms: u64) -> String {
         let events = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let [up, down, limit] = events.counts;

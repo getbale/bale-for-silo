@@ -25,6 +25,13 @@ const RELEASED_MEANWHILE: &str = "released meanwhile";
 /// Windows's word for no memory, as .NET has it too.
 const E_OUTOFMEMORY: i32 = 0x8007_000E_u32.cast_signed();
 
+/// What makes the textures of a probe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Graphics {
+    D3d11,
+    D3d12,
+}
+
 /// What the pressure takes memory from.
 pub trait Machine {
     /// A line for the app's log.
@@ -35,7 +42,7 @@ pub trait Machine {
     /// As many bytes, each page of them written once so that it counts. None: there is no memory. They go when this does.
     fn hold_block(&self, bytes: u64) -> Option<Box<dyn Send>>;
     /// A device of its own for textures. Err: an HRESULT.
-    fn open_probe(&self) -> Result<Box<dyn Probe>, i32>;
+    fn open_probe(&self, graphics: Graphics) -> Result<Box<dyn Probe>, i32>;
     /// Calls [`Pressure::look`] twice a second until that says no.
     fn watch_pressure(&self);
 }
@@ -126,6 +133,11 @@ impl Pressure {
         self.events.describe(now_ms)
     }
 
+    /// How often the system changed the app's limit, and said that it uses more.
+    pub fn limits_and_rises(&self) -> (u32, u32) {
+        self.events.limits_and_rises()
+    }
+
     fn status(&self, machine: &dyn Machine) -> Result<String, i32> {
         let memory = machine.app_memory()?;
         Ok(format!(
@@ -206,7 +218,7 @@ impl Pressure {
             return Ok(false);
         }
         if held.probe.is_none() {
-            held.probe = Some(machine.open_probe()?);
+            held.probe = Some(machine.open_probe(Graphics::D3d11)?);
         }
         Ok(true)
     }

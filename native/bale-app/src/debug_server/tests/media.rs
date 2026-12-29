@@ -15,7 +15,7 @@ use crate::debug_server::memory_pressure::{Machine, Pressure, tests::FakeMachine
 use crate::debug_server::probe_gate::ProbeGate;
 use crate::debug_server::sound::Sound;
 use crate::debug_server::stage_probes::NoGpu;
-use crate::debug_server::stats::HiddenRows;
+use crate::debug_server::stats_rows::HiddenRows;
 use crate::debug_server::threads::Thread;
 use crate::debug_server::ui_delay::Delay;
 

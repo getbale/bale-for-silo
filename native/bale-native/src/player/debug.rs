@@ -10,11 +10,13 @@ use bale_app::debug_server::screen;
 use bale_app::debug_server::stage::Notice;
 use bale_app::debug_server::suboverlay::{Drawn, Subtitles};
 use bale_app::player_face::PlayerFace;
+use bale_app::player_face::debug::{self as rules, PaneKey};
 use bale_app::player_flow::debug::{Hang, ProbedFile, Switches};
 use bale_app::player_flow::described::Comes;
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, Number};
 use bale_app::player_host::debug_file;
+use bale_app::window::keys::Key;
 use bale_core::api::Stop;
 use bale_core::catalog::title::Title;
 use bale_core::film_reader::FilmReader;
@@ -22,7 +24,7 @@ use bale_core::player_subtitles::Moment;
 
 use super::controls::FaceWork;
 use super::visit::Visit;
-use super::{on_screen, visit};
+use super::{on_screen, visit, with};
 use crate::abi::{E_HANDLE, debug_server};
 use crate::film;
 use crate::film::file_probe;
@@ -79,6 +81,20 @@ pub fn says(what: Reads) -> Said {
     };
     let read = visit.at_once(|visit| visit.read_text(text)).flatten();
     read.map_or(Said::Nothing, Said::This)
+}
+
+/// For a key that this player had no use for. True: it was the pane's.
+pub fn pane_key(player: u64, key: Key) -> bool {
+    let is_used = with(player, |visit| {
+        let is_up = visit.controls.read(PlayerFace::is_stats_pane_up) == Some(true);
+        match rules::pane_key(key, is_up)? {
+            PaneKey::PutsUpOrAway => _ = visit.at_once(|visit| visit.toggle_pane()),
+            PaneKey::Scrolls(by) => visit.scroll_pane(by),
+            PaneKey::Nothing => {}
+        }
+        Some(())
+    });
+    is_used.flatten().is_some()
 }
 
 /// The statistics of the player on screen, read anew. One that is at work has its last ones.
@@ -236,6 +252,12 @@ impl Visit {
         });
         self.is_pane_put_up(is_up == Some(true));
         is_up
+    }
+
+    pub(super) fn scroll_pane(self: &Rc<Self>, by: f64) {
+        self.tell_controls(Box::new(move |face, now| {
+            face.tell(now, |face, now| face.scroll_stats_pane(by, now))
+        }));
     }
 
     // ---- The subtitles

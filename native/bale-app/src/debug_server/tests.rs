@@ -104,6 +104,16 @@ impl Playing for Fake {
         })
     }
 
+    fn show_other_rows(&self) -> Result<(), Answer> {
+        self.did("other rows");
+        Ok(())
+    }
+
+    fn frame_trace(&self, resets: bool) -> Result<Option<String>, Answer> {
+        self.did(&format!("frame trace {resets}"));
+        Ok(self.read_player(Reads::Buffering)?.or_empty())
+    }
+
     fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer> {
         if self.is_busy {
             return Err(Answer::text(UNAVAILABLE, "busy\n"));

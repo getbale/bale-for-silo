@@ -12,7 +12,7 @@ use super::memory_pressure::{Machine, Pressure};
 use super::probe_gate::ProbeGate;
 use super::sound::Sound;
 use super::stage_probes::NoGpu;
-use super::stats::HiddenRows;
+use super::stats_rows::HiddenRows;
 use super::threads::Thread;
 use super::ui_delay::Delay;
 

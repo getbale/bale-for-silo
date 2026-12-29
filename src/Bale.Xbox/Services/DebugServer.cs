@@ -13,10 +13,6 @@ namespace Bale.Xbox.Services;
 /// (scripts/bale-debug.sh) instead of a controller. Rust has the server and answers what it can (native/bale-app/src/debug_server);
 /// these commands are still answered here:
 ///
-///   GET  /frame-trace     software-video late deliveries with stream/GC/gap evidence
-///   POST /frame-trace?action=reset  clear the active player's trace and totals
-///   GET  /stats-rows      current row labels with on/off overlay state
-///   POST /stats-rows?action=hide&labels=Read-ahead,Stream%20reads  hide|show|only|reset; memory only
 ///   GET  /dts-probe?core=<url>&clips=<url1>,<url2>  one-off DTS check: bale_gpu lists Media Foundation audio decoder MFTs
 ///                         (per DTS subtype, then all with input subtypes) and decodes the raw DTS core file at core through any
 ///                         DTS MFT; each clip opens through the system MediaSource/MediaPlayer (track encodings, ~3 s muted play)
@@ -32,7 +28,6 @@ namespace Bale.Xbox.Services;
 ///   GET  /layout          active and saved layout previews
 ///   POST /layout?margin=tvos|48&text=tvos|floor|default  options apply next launch; reset=1 restores defaults
 ///   GET  /reentry         says that nothing is left of the re-entry experiments (docs/ui-memory.md, "Home re-entry bisect")
-///   GET  /memprobe?mode=cpu|d3d11|d3d12|mixed&step=100&max=3400&cpu=1000  idle-only memory limit probe (MiB; cpu=mixed only)
 ///   GET  /rust-home       bale_ui's measurements (JSON), app memory and handles
 ///   POST /rust-home?action=open|close  the Rust Home page (RustHomePage) over the page shown, or back from it
 ///   GET  /gc              GC mode, playback lease, total pauses and last full-blocking/background/ephemeral collections
@@ -59,24 +54,6 @@ internal sealed partial class DebugServer
     {
         switch (method, path)
         {
-            case ("GET", "/frame-trace"):
-                if (query.Count != 0)
-                    return ("400 Bad Request", "usage: GET /frame-trace or POST /frame-trace?action=reset\n");
-                return await FrameTraceAsync();
-
-            case ("POST", "/frame-trace"):
-                if (query.Keys.Any(key => key is not "action") || query.GetValueOrDefault("action") != "reset")
-                    return ("400 Bad Request", "usage: GET /frame-trace or POST /frame-trace?action=reset\n");
-                return await FrameTraceAsync(reset: true);
-
-            case ("GET", "/stats-rows"):
-                return await StatsRowsAsync("list", null);
-
-            case ("POST", "/stats-rows"):
-                if (query.Keys.Any(key => key is not ("action" or "labels")))
-                    return ("400 Bad Request", DebugStatsRowFilter.Usage + "\n");
-                return await StatsRowsAsync(query.GetValueOrDefault("action"), query.GetValueOrDefault("labels"));
-
             case ("GET", "/dts-probe"):
                 if (query.Keys.Any(key => key is not ("core" or "clips"))) return ("400 Bad Request", DebugDtsProbe.Usage);
                 return await DebugDtsProbe.RunAsync(query.GetValueOrDefault("core"), query.GetValueOrDefault("clips"));
@@ -119,9 +96,6 @@ internal sealed partial class DebugServer
                 return await Task.Run(() => DebugRustProbe.RunAssPng(assPngMs)) is { } assPng
                     ? ("200 OK", assPng)
                     : ("500 Internal Server Error", "libass PNG render failed\n");
-
-            case ("GET", "/memprobe"):
-                return await MemprobeAsync(query);
 
             case ("GET", "/layout"):
                 if (query.Count != 0) return ("400 Bad Request", "usage: GET /layout\n");

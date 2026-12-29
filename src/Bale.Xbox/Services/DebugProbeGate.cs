@@ -11,9 +11,6 @@ internal static class DebugProbeGate
 
     internal static void End() => bale_debug_server_probe(1);
 
-    /// <summary><c>mem-pressure</c> holds memory, which every reading of it would show.</summary>
-    internal static bool HoldsPressure => bale_debug_server_probe(2) != 0;
-
     [DllImport("bale_native", ExactSpelling = true)]
     private static extern uint bale_debug_server_probe(uint what);
 }

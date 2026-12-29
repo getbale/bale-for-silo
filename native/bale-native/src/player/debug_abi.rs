@@ -4,29 +4,25 @@ use bale_app::player_host::debug::HostSettings;
 use serde::de::DeserializeOwned;
 
 use super::super::{E_HANDLE, E_INVALIDARG, OK, S_FALSE, text};
-use super::controls::FaceWork;
 use super::with;
 
 /// 0 puts the pane of figures up or away (S_FALSE: it is up), 1 scrolls it by `value`.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_player_debug_do(player: u64, action: u32, value: f64) -> i32 {
-    let work: FaceWork = match action {
+    match action {
         0 => {
             let toggled = with(player, |visit| {
                 visit.at_once(|visit| visit.toggle_pane()).flatten()
             });
-            return match toggled.flatten() {
+            match toggled.flatten() {
                 Some(true) => S_FALSE,
                 Some(false) => OK,
                 None => E_HANDLE,
-            };
+            }
         }
-        1 => Box::new(move |face, now| {
-            face.tell(now, |face, now| face.scroll_stats_pane(value, now))
-        }),
-        _ => return E_INVALIDARG,
-    };
-    with(player, |visit| visit.tell_controls(work)).map_or(E_HANDLE, |()| OK)
+        1 => with(player, |visit| visit.scroll_pane(value)).map_or(E_HANDLE, |()| OK),
+        _ => E_INVALIDARG,
+    }
 }
 
 /// # Safety

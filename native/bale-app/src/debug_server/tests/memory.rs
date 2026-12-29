@@ -211,3 +211,82 @@ fn the_window_is_measured_for_some_seconds() {
     );
     assert_eq!(ask(&around, "GET /ui-delay?second=3"), usage);
 }
+
+// ---- How much there is
+
+#[test]
+fn memory_is_taken_until_a_step_is_left() {
+    let around = Fake::default();
+    let probe = ask(&around, "GET /memprobe?mode=cpu&step=1000&max=3400");
+    let events = "limit_changes=0 usage_increased=0";
+    let step = |index: u32, own: u32| {
+        let app = 468 + own;
+        format!(
+            "step={index} phase=cpu cpu_mib={own}.0 app_mib={app}.0 limit_mib=3328.0 level=Low step_ms=5 {events}\n"
+        )
+    };
+    let report = format!(
+        "memprobe mode=cpu step_mib=1000 max_mib=3400 cpu_mib=0 copy_mib=0 working_mib=0 ledger=excluded app_mib=468.0 \
+         limit_mib=3328.0 level=Low\n{}{}STOP reason=app-limit {events}\n\
+         freed cpu_mib=0 gpu_mib=0 app_mib=468.0 limit_mib=3328.0 level=Low\n",
+        step(1, 1000),
+        step(2, 2000)
+    );
+    assert_eq!(probe, said(OK, &report));
+    let lines = around.media.machine.log.borrow().join("\n");
+    assert_eq!(format!("{lines}\n"), report);
+    let all = ask(&around, "GET /memprobe?mode=cpu&step=100&max=150");
+    let (_, text) = &all;
+    assert!(text.contains("step=2 phase=cpu cpu_mib=150.0 app_mib=618.0"));
+    assert!(text.contains(&format!("STOP reason=max {events}\n")));
+}
+
+#[test]
+fn textures_come_after_the_programs_own_memory() {
+    let around = Fake::default();
+    let (_, text) = ask(&around, "GET /memprobe?mode=mixed&step=100&max=300&cpu=100");
+    let steps: Vec<_> = text
+        .lines()
+        .filter(|line| line.starts_with("step="))
+        .map(|line| line.split(" copy_ms").next().unwrap())
+        .map(|line| line.split(" app_mib").next().unwrap())
+        .collect();
+    let expected = [
+        "step=1 phase=cpu cpu_mib=100.0",
+        "step=0 phase=gpu cpu_mib=100.0 gpu_mib=128.0",
+        "step=1 phase=gpu cpu_mib=100.0 gpu_mib=228.0",
+        "step=2 phase=gpu cpu_mib=100.0 gpu_mib=300.0",
+    ];
+    assert_eq!(steps, expected);
+    assert!(text.contains(" hr=0x00000000 stage=0 limit_changes=0 usage_increased=0\n"));
+    assert!(text.contains("STOP reason=max "));
+    assert!(text.ends_with("app_mib=468.0 limit_mib=3328.0 level=Low\n"));
+}
+
+#[test]
+fn a_probe_that_would_measure_something_else_is_refused() {
+    let around = Fake::default();
+    let probe = |around: &Fake| ask(around, "GET /memprobe?mode=cpu&step=10&max=10");
+    let running = around.media.probes.begin();
+    let busy = said(CONFLICT, "a probe is already running\n");
+    assert_eq!(probe(&around), busy);
+    drop(running);
+    assert_eq!(probe(&around).0, OK);
+    ask(&around, "POST /mem-pressure?cpu=1");
+    let held = said(
+        CONFLICT,
+        "memory pressure is held; run mem pressure release first\n",
+    );
+    assert_eq!(probe(&around), held);
+    let screen = Screen {
+        player: Some(Default::default()),
+        ..Screen::default()
+    };
+    let playing = Fake {
+        screens: RefCell::new(vec![(0, screen)]),
+        ..Fake::default()
+    };
+    assert_eq!(probe(&playing), said(CONFLICT, "leave the player first\n"));
+    let (status, usage) = ask(&around, "GET /memprobe?mode=all");
+    assert!(status == BAD_REQUEST && usage.starts_with("usage: GET /memprobe?mode="));
+}

@@ -11,7 +11,7 @@ mod buffering_pill;
 pub mod calls;
 mod controls;
 #[cfg(any(test, feature = "debug-probes"))]
-mod debug;
+pub mod debug;
 pub mod drawing;
 pub mod facts;
 mod feedback;

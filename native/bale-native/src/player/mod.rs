@@ -44,7 +44,7 @@ use ui::log;
 use super::app_abi::window::coming_back;
 #[cfg(feature = "debug-probes")]
 pub use debug::{
-    coming, draw_subtitles, drawn_texts, frame_trace, is_there, reset_layer, rows, says,
+    coming, draw_subtitles, drawn_texts, frame_trace, is_there, pane_key, reset_layer, rows, says,
     show_other_rows, show_sample_notice, shown,
 };
 use visit::Visit;

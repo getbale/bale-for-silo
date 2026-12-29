@@ -12,6 +12,7 @@ const SEEK_USAGE: &str = "seconds must be finite and non-negative; pause must be
 const PLAYBACK_USAGE: &str = "state must be play, pause or toggle\n";
 const CAPTIONS_USAGE: &str =
     "usage: GET /captions | POST /captions?action=cc|cc1|cc2|cc3|cc4|off\n";
+const FRAME_TRACE_USAGE: &str = "usage: GET /frame-trace or POST /frame-trace?action=reset\n";
 const AUDIO_USAGE: &str = "usage: GET /audio-track[?ordinal=<n>]\n";
 const STALL_USAGE: &str = "usage: POST /buffering?action=stall&ms=1..120000 (default 8000)\n";
 
@@ -47,13 +48,17 @@ pub trait Playing {
     fn order_player(&self, command: Command) -> Result<Option<Answer>, Answer>;
     /// The statistics' rows, read anew: a label and a value each. None: there is no player.
     fn player_rows(&self) -> Result<Option<Vec<(String, String)>>, Answer>;
+    /// Other rows than before are hidden: the pane on screen shows the others now.
+    fn show_other_rows(&self) -> Result<(), Answer>;
+    /// The pictures of the film that came late, which are counted anew with `resets`. None: there is no player.
+    fn frame_trace(&self, resets: bool) -> Result<Option<String>, Answer>;
     /// Draws these over the film, or none. None: there is no player.
     fn draw_subtitles(&self, subtitles: Option<Subtitles>) -> Result<Option<Drawn>, Answer>;
 }
 
 impl Said {
     /// None: there is no player. One that says nothing is an empty text.
-    fn or_empty(self) -> Option<String> {
+    pub fn or_empty(self) -> Option<String> {
         match self {
             Self::NoPlayer => None,
             Self::Nothing => Some(String::new()),
@@ -104,6 +109,25 @@ pub fn playback(query: &Query, around: &impl Around) -> Answer {
         _ => return Answer::bad(PLAYBACK_USAGE),
     };
     order(around, Command::Control(control), NO_PIPELINE)
+}
+
+/// The pictures of the film that came late. A POST begins the count anew.
+pub fn frame_trace(request: &Request, around: &impl Around) -> Answer {
+    let query = &request.query;
+    let resets = request.method != "GET";
+    let is_asked = if resets {
+        query.len() == 1 && query.get("action") == Some("reset")
+    } else {
+        query.is_empty()
+    };
+    if !is_asked {
+        return Answer::bad(FRAME_TRACE_USAGE);
+    }
+    match around.frame_trace(resets) {
+        Ok(Some(trace)) => Answer::ok(trace),
+        Ok(None) => Answer::conflict(NO_PAGE),
+        Err(refused) => refused,
+    }
 }
 
 /// The closed captions in the film, by the way that a pick in the subtitle menu goes. Never with a caption's text.

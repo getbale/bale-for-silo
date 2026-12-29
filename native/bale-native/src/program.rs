@@ -29,6 +29,9 @@ pub mod log {
 pub mod debug {
     use crate::abi::debug_server;
 
+    /// For a key that this player had no use for: a debug build's statistics have their own. True: it was one of theirs.
+    pub use crate::abi::player::pane_key;
+
     /// Once the window is there, before its first page.
     pub fn start() -> Result<(), i32> {
         debug_server::start(None).map_err(|error| error.code().0)
