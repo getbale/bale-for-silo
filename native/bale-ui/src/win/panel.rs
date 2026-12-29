@@ -507,14 +507,14 @@ impl PanelView {
         let result = self.gfx.recreate_device().and_then(|()| self.draw());
         self.rebuilding = false;
         if let Err(err) = &result {
-            log::write(&format!("panel resume failed: {err}"));
+            log::failed("panel resume failed", err);
         }
         result
     }
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the panel");
+            log::failure("graphics device lost: rebuilding the panel");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", PanelView::rebuild);

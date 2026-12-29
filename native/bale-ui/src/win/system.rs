@@ -45,8 +45,8 @@ impl UiThread {
         });
         match self.0.TryEnqueueWithPriority(priority, &handler) {
             Ok(true) => {}
-            Ok(false) => log::write("the UI thread takes no more work"),
-            Err(error) => log::write(&format!("TryEnqueue failed: {error}")),
+            Ok(false) => log::failure("the UI thread takes no more work"),
+            Err(error) => log::failed("TryEnqueue failed", &error),
         }
     }
 }

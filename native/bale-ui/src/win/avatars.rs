@@ -240,7 +240,7 @@ impl AvatarsView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the picture page");
+            log::failure("graphics device lost: rebuilding the picture page");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", AvatarsView::rebuild);

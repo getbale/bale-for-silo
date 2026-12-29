@@ -799,7 +799,7 @@ impl HomeSectionsView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding Customize Home");
+            log::failure("graphics device lost: rebuilding Customize Home");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", HomeSectionsView::rebuild);

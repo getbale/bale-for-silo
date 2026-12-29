@@ -164,7 +164,7 @@ impl PiecesView {
 
     pub fn recover(&mut self) {
         if self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the menu pieces");
+            log::failure("graphics device lost: rebuilding the menu pieces");
             if self.gfx.recreate_device().is_ok() {
                 let _ = self.draw();
             }

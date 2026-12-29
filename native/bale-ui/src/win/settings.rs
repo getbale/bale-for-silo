@@ -623,7 +623,7 @@ impl SettingsView {
 
     fn recover(&mut self) {
         if !self.rebuilding && self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding settings");
+            log::failure("graphics device lost: rebuilding settings");
             self.rebuilding = true;
             self.ui.post_idle(|| {
                 with("rebuild", SettingsView::rebuild);

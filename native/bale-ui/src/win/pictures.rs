@@ -250,7 +250,7 @@ fn work(shared: &Shared) {
     let _running = Running;
     // SAFETY: this thread's first use of COM.
     if let Err(error) = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok() {
-        return log::write(&format!("no COM: {error}"));
+        return log::failed("no COM", &error);
     }
     let _com = Com;
     // SAFETY: COM is initialised on this thread.
@@ -258,7 +258,7 @@ fn work(shared: &Shared) {
         unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) };
     let factory = match factory {
         Ok(factory) => factory,
-        Err(error) => return log::write(&format!("no picture decoder: {error}")),
+        Err(error) => return log::failed("no picture decoder", &error),
     };
     loop {
         let (id, job) = {

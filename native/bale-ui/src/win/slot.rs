@@ -20,7 +20,7 @@ macro_rules! page_slot {
             let view = VIEW.with(|slot| slot.try_borrow_mut().ok().and_then(|mut slot| slot.take()));
             let dropped = ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| drop(view)));
             if dropped.is_err() {
-                $crate::log::write("closing the page panicked");
+                $crate::log::failure("closing the page panicked");
             }
         }
 
@@ -37,7 +37,7 @@ macro_rules! page_slot {
         ) -> Option<R> {
             ::std::panic::catch_unwind(::std::panic::AssertUnwindSafe(|| run(what, work)))
                 .unwrap_or_else(|_| {
-                    $crate::log::write(&format!("{what} panicked: closing the page"));
+                    $crate::log::failure(&format!("{what} panicked: closing the page"));
                     uninstall();
                     None
                 })
@@ -56,7 +56,7 @@ macro_rules! page_slot {
                 match work(view) {
                     Ok(value) => Some(value),
                     Err(error) => {
-                        $crate::log::write(&format!("{what} failed: {error}"));
+                        $crate::log::failed(&format!("{what} failed"), &error);
                         view.recover();
                         None
                     }

@@ -72,7 +72,7 @@ impl MenuView {
 
     pub fn recover(&mut self) {
         if self.gfx.is_lost() {
-            log::write("graphics device lost: rebuilding the profile menu");
+            log::failure("graphics device lost: rebuilding the profile menu");
             if self.gfx.recreate_device().is_ok() {
                 let _ = self.draw();
             }

@@ -126,7 +126,7 @@ impl Drop for FieldLayer {
             .Children()
             .and_then(|children| children.Remove(&self.root))
         {
-            log::write(&format!("the fields' container: {error}"));
+            log::failed("the fields' container", &error);
         }
     }
 }
@@ -218,9 +218,9 @@ impl FieldLayer {
         if !self.gfx.is_lost() {
             return;
         }
-        log::write("graphics device lost: drawing the fields again");
+        log::failure("graphics device lost: drawing the fields again");
         if let Err(error) = self.gfx.recreate_device() {
-            log::write(&format!("fields device: {error}"));
+            log::failed("fields device", &error);
             return;
         }
         let looks = std::mem::take(&mut self.looks);
@@ -228,7 +228,7 @@ impl FieldLayer {
             let _ = self.root.Children().and_then(|c| c.Remove(&old.root));
         }
         if let Err(error) = self.set(looks) {
-            log::write(&format!("fields redraw: {error}"));
+            log::failed("fields redraw", &error);
         }
     }
 }

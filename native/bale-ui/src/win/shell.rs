@@ -138,7 +138,7 @@ impl ShellView {
                 Err(error) => {
                     #[cfg(feature = "debug-probes")]
                     shell_stats::failed(error.message());
-                    log::write(&format!("no bar: {error}"));
+                    log::failed("no bar", &error);
                 }
             }
             if topbar::installed() {
@@ -151,7 +151,7 @@ impl ShellView {
             self.lose_bar();
         }
         if let Err(error) = self.draw_pill() {
-            log::write(&format!("no offline pill: {error}"));
+            log::failed("no offline pill", &error);
         }
     }
 
@@ -224,7 +224,7 @@ impl ShellView {
             );
             match view {
                 Ok(view) => pieces::install(view),
-                Err(error) => log::write(&format!("no menu: {error}")),
+                Err(error) => log::failed("no menu", &error),
             }
         }
         let center = topbar::with("tab center", |view| Ok(view.tab_center(menu.tab))).flatten();
@@ -268,7 +268,7 @@ impl ShellView {
             );
             match view {
                 Ok(view) => profilemenu::install(view),
-                Err(error) => log::write(&format!("no profile menu: {error}")),
+                Err(error) => log::failed("no profile menu", &error),
             }
         }
         self.draw_profile();
