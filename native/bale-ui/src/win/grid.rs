@@ -1706,20 +1706,22 @@ impl GridView {
         };
         if let Some((index, name)) = focus {
             let told = Told::Body(index, self.grid.on_footer() || self.grid.button() > 0);
-            if self.told != Some(told) {
+            let is_new = self.told != Some(told);
+            let last_visible = self.grid.last_visible();
+            if is_new {
                 self.told = Some(told);
-                let last_visible = self.grid.last_visible();
                 self.send(Event::Focus {
                     index,
                     last_visible,
                     name,
                 });
-                if content && self.more == More::Idle && self.grid.near_end(PAGING_ROWS) {
-                    self.send(Event::NearEnd {
-                        index: self.grid.focus(),
-                        last_visible,
-                    });
-                }
+            }
+            let can_ask = content && self.more == More::Idle;
+            if can_ask && self.grid.asks_for_more(PAGING_ROWS, is_new) {
+                self.send(Event::NearEnd {
+                    index: self.grid.focus(),
+                    last_visible,
+                });
             }
         } else {
             self.told = None;
