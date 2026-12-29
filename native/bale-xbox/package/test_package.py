@@ -358,6 +358,77 @@ class Pins(unittest.TestCase):
                 read(self.pin(file) | change)
 
 
+class Rav1gTestBuild(PackageTest):
+    TAG = "v0.9.0-test.1"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.dll = b"the test build"
+        self.environ = {
+            "RAV1G_TEST_TAG": f" {self.TAG} ",
+            # Either case, as the tools print it.
+            "RAV1G_TEST_DLL_SHA256": sha256(self.dll).hexdigest().upper(),
+            "RAV1G_TEST_HEADER_SHA256": "1" * 64,
+            "RAV1G_TEST_LICENSES_SHA256": "2" * 64,
+        }
+
+    def root(self, rav1g: dict) -> Path:
+        """A repository with the real pins and this one of rav1g."""
+        scripts = self.folder / "scripts"
+        scripts.mkdir(exist_ok=True)
+        for name in ("ffmpeg-native.json", "ffmpeginteropx-wrapper.json"):
+            (scripts / name).write_bytes((pins.ROOT / "scripts" / name).read_bytes())
+        (scripts / "rav1g.json").write_text(json.dumps(rav1g), encoding="utf-8")
+        return self.folder
+
+    def test_in_place_of_the_pin(self) -> None:
+        pinned = json.loads((pins.ROOT / "scripts/rav1g.json").read_text(encoding="utf-8"))
+        self.assertEqual(pinned["release_repository"], pins.RAV1G_TEST_REPOSITORY)
+        # Over a complete pin and an empty one alike.
+        for pin in (pinned, {"release_tag": None}):
+            parts = pins.read_parts(self.root(pin), is_debug=True, environ=self.environ)
+            self.assertEqual(parts.rav1g_test_tag, self.TAG)
+            self.assertEqual(
+                [asset.url for asset in (parts.rav1g_dll, parts.rav1g_header, parts.rav1g_licenses)],
+                [
+                    f"https://github.com/getbale/rav1g/releases/download/{self.TAG}/{name}"
+                    for name in ("rav1g.dll", "rav1g.h", "rav1g-licenses.zip")
+                ],
+            )
+            self.assertEqual(parts.rav1g_dll.sha256, sha256(self.dll).hexdigest())
+
+    def test_nothing_set(self) -> None:
+        pinned = pins.read_parts(environ={})
+        self.assertIsNone(pinned.rav1g_test_tag)
+        # CI passes empty variables when the inputs are not filled in.
+        empty = dict.fromkeys(self.environ, "")
+        for is_debug in (False, True):
+            self.assertEqual(pins.read_parts(is_debug=is_debug, environ=empty), pinned)
+
+    def test_refused(self) -> None:
+        def assert_refused(message: str, change: dict[str, str], *, is_debug: bool = True) -> None:
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, message):
+                pins.read_parts(is_debug=is_debug, environ=self.environ | change)
+
+        assert_refused("for debug-server packages only", {}, is_debug=False)
+        assert_refused("without its release tag", {"RAV1G_TEST_TAG": ""})
+        for name in ("DLL", "HEADER", "LICENSES"):
+            for value in ("", "g" * 64, "1" * 63):
+                assert_refused(f"RAV1G_TEST_{name}_SHA256 must be", {f"RAV1G_TEST_{name}_SHA256": value})
+        for tag in ("../v1", "v1/x", "v1 x", "-v1", "v1\nx", "v" * 101):
+            assert_refused("must be a release tag name", {"RAV1G_TEST_TAG": tag})
+
+    def test_the_package_must_hold_it(self) -> None:
+        test = pins.read_parts(is_debug=True, environ=self.environ)
+        pinned = pins.read_parts(environ={})
+        for parts, dll, message in (
+            (test, b"another", f"does not match the TEST build from tag {self.TAG}"),
+            (pinned, self.dll, "does not match the pin"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(Refused, message):
+                check_package.check_unchanged(self.package({"rav1g.dll": dll}), parts, self.folder)
+
+
 class Downloads(PackageTest):
     CONTENT = b"the pinned file"
 

@@ -142,7 +142,7 @@ def main() -> None:
     parser.add_argument("version")
     parser.add_argument("layout", type=Path, help="a new, empty folder")
     options = parser.parse_args()
-    parts = pins.read_parts()
+    parts = pins.read_parts(is_debug=options.debug)
     copy_libraries(parts, options)
     copy_assets(options.layout)
     copy_licenses(parts, options)

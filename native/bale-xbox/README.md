@@ -31,6 +31,10 @@ build it needs no network.
   `BALE_STORE_PUBLISHER` and `BALE_STORE_PUBLISHER_DISPLAY_NAME` give it the identity that Partner Center reserved
   (docs/store-readiness.md); every other package ignores them. It is then signed with a certificate of its own.
 
+A debug package can take a test build of rav1g instead of the pinned one: `RAV1G_TEST_TAG` names a release of `getbale/rav1g`,
+`RAV1G_TEST_DLL_SHA256`, `RAV1G_TEST_HEADER_SHA256` and `RAV1G_TEST_LICENSES_SHA256` are the SHA-256 of its files. All four or none;
+a build with `--release` refuses them.
+
 What has to be installed:
 
 - Rust with the target `x86_64-pc-windows-msvc`, and `cargo xwin`.

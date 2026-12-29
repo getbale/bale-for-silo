@@ -235,7 +235,9 @@ def check_unchanged(package: Package, parts: pins.Parts, cache: Path) -> None:
     """The libraries and the wrapper's provenance are those of the pinned files, which are checked once more."""
     rav1g = hashlib.sha256(package.read("rav1g.dll")).hexdigest()
     if rav1g != parts.rav1g_dll.sha256:
-        raise Refused(f"rav1g.dll SHA256 {rav1g} does not match the pin {parts.rav1g_dll.sha256}")
+        tag = parts.rav1g_test_tag
+        source = f"TEST build from tag {tag}" if tag else "pin"
+        raise Refused(f"rav1g.dll SHA256 {rav1g} does not match the {source} {parts.rav1g_dll.sha256}")
     folder = "runtimes/win-x64/native"
     for asset, files in (
         (parts.ffmpeg, {name: f"{folder}/{name}" for name in FFMPEG}),
@@ -284,7 +286,7 @@ def main() -> None:
     parser.add_argument("package", type=Path, help="the .msix")
     options = parser.parse_args()
     kind = Kind(is_debug=options.debug, is_for_store=options.store)
-    parts = pins.read_parts()
+    parts = pins.read_parts(is_debug=options.debug)
     try:
         package = Package(options.package)
         check_store_rules(package, kind)
@@ -295,6 +297,8 @@ def main() -> None:
     except Refused as refused:
         raise SystemExit(f"{options.package.name}: {refused}") from None
     print(report(package, kind))
+    if parts.rav1g_test_tag:
+        print(f"TEST rav1g build from tag {parts.rav1g_test_tag} packaged: rav1g.dll SHA256 matches the test build")
 
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@ build() {
   (cd "$ROOT/native/$1" && cargo xwin build --release --locked --target "$TRIPLE" --target-dir "$TARGET" "${@:2}")
 }
 
-uv run --script "$CRATE/package/fetch_parts.py" "$BALE_PARTS_CACHE"
+uv run --script "$CRATE/package/fetch_parts.py" "${as_debug[@]}" "$BALE_PARTS_CACHE"
 BALE_LIBASS_DIR="$("$ROOT/scripts/build-libass-native.sh")"
 # Without FXC the library would be built with empty shaders.
 export BALE_LIBASS_DIR FXC="$ROOT/scripts/fxc-wine.sh"
