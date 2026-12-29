@@ -3,12 +3,10 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::address::Address;
 use super::card::Card;
 use super::edits;
-use super::grid_json::{GridOptions, grid_json};
 use super::rows::Row;
 use crate::rail::focus::{self, ReturnTarget, resolve_return};
 
@@ -50,11 +48,6 @@ pub struct Target {
     pub item_id: String,
     pub section_index: i32,
     pub item_index: i32,
-}
-
-#[derive(Deserialize)]
-struct PictureKeys {
-    keys: Vec<String>,
 }
 
 /// An AV1 title as the badges of its best file name it ("4K", "HDR10"; no HDR badge for SDR).
@@ -112,32 +105,6 @@ impl Landing {
         self.rows
             .iter()
             .flat_map(|row| row.cards.iter().map(|card| &**card))
-    }
-
-    /// Answers `name`; `None` when there is no such question.
-    pub fn answer(&self, name: &str, input: &[u8]) -> Option<Result<Vec<u8>, String>> {
-        use super::answer;
-        Some(match name {
-            "rows" => answer(name, input, |(): ()| {
-                self.rows.iter().map(Row::facts).collect::<Vec<Value>>()
-            }),
-            "card" => answer(name, input, |at: Position| {
-                at.card_in(&self.rows).map(Card::facts)
-            }),
-            "grid" => answer(name, input, |options: GridOptions| {
-                grid_json(&self.rows, self.layout == Layout::Shelves, &options)
-            }),
-            "index" => answer(name, input, |content_id: String| {
-                self.cards().position(|card| card.content_id == content_id)
-            }),
-            "names" => answer(name, input, |from: usize| {
-                let names = self.cards().skip(from).map(|card| card.title.as_str());
-                names.collect::<Vec<_>>()
-            }),
-            "pictures" => answer(name, input, |asked: PictureKeys| self.pictures(&asked.keys)),
-            "target" => answer(name, input, |at: Position| self.target(at)),
-            _ => return None,
-        })
     }
 
     /// The first AV1 title, from the top row on.
@@ -247,5 +214,7 @@ impl Landing {
     }
 }
 
+#[cfg(test)]
+mod by_name;
 #[cfg(test)]
 pub mod tests;

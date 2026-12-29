@@ -153,8 +153,8 @@ impl PlayerFlow {
         self.close_early_film(turn);
         self.close_mount(turn);
         self.stop_watching_seek();
-        if let Some(attempt) = self.attempt.take() {
-            turn.world.order(Order::EndAttempt(attempt.number));
+        if self.attempt.take().is_some() {
+            turn.world.order(Order::EndAttempt);
         }
     }
 }

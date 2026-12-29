@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bale_app::player_face::{Console, Opened, PlayerFace};
 use bale_app::player_flow::order::{Event, Leave};
-use bale_app::player_host::{Answer, Opening};
+use bale_app::player_host::Opening;
 use bale_core::api_session::ApiSession;
 use bale_core::player_subtitles::layout::Panel;
 use bale_core::title_choice::AudioCapabilities;
@@ -115,8 +115,8 @@ pub fn resume(player: u64, is_in_background: bool) -> Result<(), i32> {
 }
 
 /// The answer to the question with this `number`. Each gets one, from inside the question or later.
-pub fn answered(player: u64, number: u64, answer: Answer) -> Result<(), i32> {
-    with(player, |visit| visit.host_answered(number, answer)).ok_or(E_HANDLE)
+pub fn answered(player: u64, number: u64, is_so: bool) -> Result<(), i32> {
+    with(player, |visit| visit.host_answered(number, is_so)).ok_or(E_HANDLE)
 }
 
 /// The visual for the film's picture (`Ask::ShowPicture`), of this size in pixels.

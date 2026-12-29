@@ -13,7 +13,7 @@ use windows_numerics::Vector2;
 
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
-use super::system::{GpuMemory, Memory, UiThread};
+use super::system::{Memory, UiThread};
 use super::text::{Font, Text};
 use crate::dialog::{BACKSPACE, Buttons, Keypad, Move, Reader, ReaderScroll, pin_places};
 use crate::input::Action;
@@ -840,11 +840,6 @@ impl DialogView {
         Ok(())
     }
 
-    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
-        let _ = self.gfx.accent.set(argb);
-        Ok(())
-    }
-
     pub fn check_device(&mut self) {
         self.recover();
     }
@@ -872,10 +867,6 @@ impl DialogView {
 
     pub fn memory(&self) -> Memory {
         self.gfx.memory()
-    }
-
-    pub fn gpu_memory(&self) -> Result<GpuMemory> {
-        self.gfx.gpu_memory()
     }
 
     pub fn trueline(&self) -> Option<String> {

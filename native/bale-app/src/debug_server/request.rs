@@ -59,6 +59,7 @@ impl Request {
         })
     }
 
+    #[cfg(test)]
     pub fn is(&self, method: &str, path: &str) -> bool {
         self.method == method && self.path == path
     }

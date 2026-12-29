@@ -1,7 +1,7 @@
 //! What a player asks of its place (`bale_app::player_host::Ask`). It asks from inside a step, and may be called in turn.
 
 use bale_app::player_host::{Ask, Layer, Question};
-use bale_app::program::focus::{Focus, Place as FocusPlace};
+use bale_app::program::focus::Focus;
 use bale_app::program::narrator::Said;
 use bale_app::program::player_place::Part;
 use bale_native::program::{PlaceFacts, PlayerHost, player as visits};
@@ -15,11 +15,9 @@ use crate::{film_memory, host, log, narrator};
 
 impl PlayerHost for Player {
     fn facts(&self) -> PlaceFacts {
-        let has_focus = window().and_then(|window| window.focus.borrow().has());
         PlaceFacts {
             day_seconds: day_seconds(),
             animates: self.settings.AnimationsEnabled().unwrap_or(true),
-            is_host_focused: has_focus == Some(FocusPlace::Controls(self.id())),
         }
     }
 

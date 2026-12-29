@@ -75,8 +75,6 @@ flags! {
     STARTING = 16 as is_starting;
     /// The state is "error".
     FAILED = 17 as has_failed;
-    /// The host's element has the keyboard focus.
-    HOST_FOCUSED = 18 as is_host_focused;
 }
 
 impl Facts {

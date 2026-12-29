@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, NewPlanAnswer, Number, Place, PlanSummary, Question};
-use bale_app::player_host::{Answer as HostAnswer, Question as HostQuestion};
+use bale_app::player_host::Question as HostQuestion;
 use bale_core::api::Stop;
 use bale_core::player_session::attempt::NewPlan;
 use bale_core::player_session::journal;
@@ -172,13 +172,8 @@ impl Visit {
     }
 
     /// What it says to one of these.
-    pub fn host_answered(self: &std::rc::Rc<Self>, number: Number, answer: HostAnswer) {
-        let answer = match answer {
-            HostAnswer::Done => Answer::Done,
-            HostAnswer::Is(is_so) => Answer::Is(is_so),
-            HostAnswer::Failed(hresult) => Answer::Failed(Trouble::of_hresult(hresult)),
-        };
-        self.answer(number, answer);
+    pub fn host_answered(self: &std::rc::Rc<Self>, number: Number, is_so: bool) {
+        self.answer(number, Answer::Is(is_so));
     }
 
     // ---- The session

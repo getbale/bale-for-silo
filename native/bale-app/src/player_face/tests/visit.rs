@@ -40,6 +40,8 @@ pub const SERVER: &str = "https://s.example";
 pub struct Visit {
     pub face: PlayerFace,
     pub facts: Facts,
+    /// The layer has the keyboard's focus: keys that the page has no use for go to it.
+    has_host_focus: bool,
     pub screen: Screen,
     pub settings: ViewerSettings,
     /// What the face asked for, in words: see [`word`].
@@ -218,6 +220,7 @@ impl Visit {
             settings,
             asked: Vec::new(),
             next_play: None,
+            has_host_focus: false,
             calls: Vec::new(),
             pictures: Vec::new(),
             timers: Vec::new(),
@@ -311,7 +314,7 @@ impl Visit {
     }
 
     fn host_focus(&mut self, has_focus: bool) {
-        self.set(Facts::HOST_FOCUSED, has_focus);
+        self.has_host_focus = has_focus;
         self.with(|face, now| face.host_focus(has_focus, now));
     }
 
@@ -368,7 +371,7 @@ impl Visit {
 
     pub fn press(&mut self, press: Press) -> bool {
         self.ask(|face, now| face.key(press, now))
-            || self.facts.is_host_focused() && self.press_in_layer(press, press.key)
+            || self.has_host_focus && self.press_in_layer(press, press.key)
     }
 
     pub fn press_in_layer(&mut self, press: Press, sent: i32) -> bool {

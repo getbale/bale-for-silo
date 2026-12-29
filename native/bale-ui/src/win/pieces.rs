@@ -148,20 +148,6 @@ impl PiecesView {
         self.moves.scale_to(&visual, scale, MOTION_MS)
     }
 
-    /// The focused row and the row count, for the stats.
-    pub fn rows(&self) -> (usize, Option<(usize, usize)>) {
-        let count = match &self.content.model.menu {
-            Menu::None => 0,
-            Menu::Library {
-                libraries,
-                sections,
-                ..
-            } => libraries.len() + sections.len(),
-            Menu::ForYou { rows, .. } => rows.len(),
-        };
-        (count, self.content.model.focus)
-    }
-
     pub fn resize(&mut self, window: (f32, f32), scale: f32) -> Result<()> {
         if window != self.window || scale != self.scale {
             self.window = window;
@@ -183,10 +169,6 @@ impl PiecesView {
                 let _ = self.draw();
             }
         }
-    }
-
-    pub fn count(&self) -> usize {
-        self.laid.len()
     }
 
     fn draw(&mut self) -> Result<()> {

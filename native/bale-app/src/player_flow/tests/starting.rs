@@ -31,7 +31,7 @@ fn a_film_starts_in_this_order() {
         "ask settled",
         "display on",
         "media starts",
-        "BeginAttempt(1)",
+        "BeginAttempt",
         "subtitles BeginPlay",
         "controls BeginAttempt 1",
         "ask look",

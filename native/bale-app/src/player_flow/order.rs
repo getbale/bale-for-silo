@@ -33,9 +33,9 @@ pub enum Order {
     CallOff(Number),
     Film(u64, FilmOrder),
     /// A new attempt: its settings and debug switches are read once, now.
-    BeginAttempt(u64),
+    BeginAttempt,
     /// The attempt is over.
-    EndAttempt(u64),
+    EndAttempt,
     /// Another start will come: its first question goes out, and its connections open.
     BeginHeadStart(Number),
     /// The same for the next episode, whose tracks are chosen for the outputs of now.
@@ -171,7 +171,6 @@ pub enum Question {
 
 #[derive(Clone, Debug)]
 pub struct StartQuestion {
-    pub request: PlayRequest,
     pub place: Option<f64>,
     pub head_start: Option<Number>,
 }

@@ -20,14 +20,6 @@ pub fn metadata_id(value: Option<&str>) -> Option<&str> {
     ((1..=MAX_ID_LENGTH).contains(&value.len()) && value.bytes().all(allowed)).then_some(value)
 }
 
-/// [`metadata_id`] of each value in order, for a log line's one call.
-pub fn metadata_ids(values: &[Option<String>]) -> Vec<Option<String>> {
-    let ids = values
-        .iter()
-        .map(|value| metadata_id(value.as_deref()).map(str::to_owned));
-    ids.collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

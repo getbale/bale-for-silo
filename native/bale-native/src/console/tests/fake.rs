@@ -90,8 +90,6 @@ pub fn series_x() -> Facts {
         }),
         device_id: Ok("0123456789abcdef0123456789abcdef".to_owned()),
         decoders: Report {
-            feature_level: Some(0xB000),
-            profile_count: Some(2),
             profiles: vec![
                 profile("1b81be68-a0c7-11d3-b984-00c04f2e73c5", Some(3), None),
                 profile("107af0e0-ef1a-4d19-aba8-67a163073d13", None, Some(3)),

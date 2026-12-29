@@ -1,7 +1,7 @@
 //! What the pages with rows of cards under a hero share: the changes of the drawn page (`ui::win::landing::LandingView`),
 //! and bale-core's cards and heroes as it draws them. The title pages share the hero.
 
-use bale_core::catalog::grid_json;
+use bale_core::catalog::face;
 use bale_core::catalog::hero;
 use bale_core::catalog::landing_detail::Additions;
 use bale_core::catalog::ratings::ScoreBox;
@@ -74,7 +74,7 @@ impl HeroUpdate {
 }
 
 /// A poster, or a card whose picture covers it.
-pub fn drawn_card(face: grid_json::Face, hero: hero::Hero) -> Card {
+pub fn drawn_card(face: face::Face, hero: hero::Hero) -> Card {
     Card {
         art: drawn_art(face.picture),
         id: face.id.clone().into_owned(),
@@ -89,7 +89,7 @@ pub fn drawn_art(picture: Option<&str>) -> CardArt {
     picture.map_or(CardArt::None, |key| CardArt::Cover(key.to_owned()))
 }
 
-pub fn drawn_face(face: grid_json::Face) -> Face {
+pub fn drawn_face(face: face::Face) -> Face {
     Face {
         title: face.title.into_owned(),
         progress: face.progress.map(|share| share as f32),
@@ -128,18 +128,18 @@ fn rating(score: ScoreBox) -> Rating {
 
 #[cfg(test)]
 mod tests {
-    use bale_core::catalog::grid_json;
+    use bale_core::catalog::face;
 
     use super::*;
 
     #[test]
     fn a_card_shows_what_its_face_and_hero_say() {
-        let face = grid_json::Face {
+        let face = face::Face {
             name: "Harbor, 2024".into(),
             progress: Some(0.5),
             watched: true,
             episodes_left: Some(3),
-            ..grid_json::Face::plain("id", "Harbor", Some("poster"))
+            ..face::Face::plain("id", "Harbor", Some("poster"))
         };
         let hero = hero::Hero {
             subtitle: "PART TWO".into(),
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_card_without_a_picture_has_no_art() {
-        let face = grid_json::Face::plain("id", "Harbor", None);
+        let face = face::Face::plain("id", "Harbor", None);
         assert_eq!(drawn_card(face, hero::Hero::default()).art, CardArt::None);
     }
 }

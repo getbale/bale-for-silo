@@ -288,6 +288,7 @@ impl Detail {
         self.row
     }
 
+    #[cfg(test)]
     pub fn sections(&self) -> usize {
         self.sections.len()
     }

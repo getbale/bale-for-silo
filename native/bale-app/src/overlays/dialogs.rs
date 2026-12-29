@@ -140,21 +140,15 @@ impl Dialog {
             first,
         } = question;
         let alternative = alternative.filter(|label| !label.is_empty());
-        let has_alternative = alternative.is_some();
         let mut choices = vec![choice(other, Does::Dismiss)];
         choices.extend(alternative.map(|label| choice(label, Does::Answer(Answer::Alternative))));
         choices.push(destructive(confirm));
-        let focus = match first {
-            First::Other => 0,
-            First::Confirm => usize::from(has_alternative),
-            First::Alternative => 0,
-        };
         if first != First::Other {
             choices.rotate_left(1);
         }
         let text = worded(text);
         let body = Body::Text { text, scrolls };
-        Self::new(Kind::Question, title, body, choices, focus)
+        Self::new(Kind::Question, title, body, choices, 0)
     }
 
     /// `accept` is the second one and has the focus: the offer can be taken back later.

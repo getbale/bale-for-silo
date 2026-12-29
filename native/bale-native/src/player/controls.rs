@@ -160,7 +160,6 @@ impl Visit {
         facts.day_seconds = page.day_seconds;
         for (is_so, flag) in [
             (page.animates, Facts::ANIMATIONS),
-            (page.is_host_focused, Facts::HOST_FOCUSED),
             (self.outside.shows_notice(), Facts::NOTICE_SHOWS),
         ] {
             facts.flags |= if is_so { flag } else { 0 };

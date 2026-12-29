@@ -184,11 +184,6 @@ impl Shell {
         }
     }
 
-    /// The page under the bar.
-    pub fn root(&self) -> Option<&Root> {
-        self.root.as_ref()
-    }
-
     /// The shell comes on screen, for the first time or back from what covered it.
     fn open(&mut self, attach: &Attach) {
         self.is_on_screen = true;

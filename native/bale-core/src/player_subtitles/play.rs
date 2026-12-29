@@ -63,6 +63,7 @@ impl Cancel {
         self.file.trigger();
     }
 
+    #[cfg(test)]
     pub fn is_cancelled(&self) -> bool {
         self.file.is_cancelled()
     }

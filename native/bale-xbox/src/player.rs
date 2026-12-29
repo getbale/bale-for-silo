@@ -3,7 +3,6 @@
 
 use std::cell::{Cell, RefCell};
 
-use bale_app::player_host::Answer;
 use bale_app::program::hdmi::Hdmi;
 use bale_app::program::leaves::Waiting;
 use bale_app::program::player_place::{PARTS, Part, Place};
@@ -88,10 +87,6 @@ impl Player {
     }
 
     pub fn answer(&self, number: u64, answer: bool) {
-        self.reply(number, Answer::Is(answer));
-    }
-
-    pub fn reply(&self, number: u64, answer: Answer) {
         // The visit may be over: then nobody waits for it.
         _ = visits::answered(self.id(), number, answer);
     }

@@ -69,6 +69,7 @@ impl StartBudget {
         }
     }
 
+    #[cfg(test)]
     pub fn state(&self) -> State {
         self.state
     }

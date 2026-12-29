@@ -1,7 +1,7 @@
 //! What the pages of one title share: the changes of the drawn page (`ui::win::detail::DetailView`), and bale-core's cards
 //! as it draws them. Its hero is a landing's (`landing_cards::drawn_hero`).
 
-use bale_core::catalog::grid_json;
+use bale_core::catalog::face;
 use ui::detail_content::{Page, State};
 use ui::detail_page::{ActionItem, SectionCard};
 use ui::detail_place::FocusPlace;
@@ -33,7 +33,7 @@ pub enum Draw {
 }
 
 /// A poster under a title.
-pub fn section_card(face: grid_json::Face) -> SectionCard {
+pub fn section_card(face: face::Face) -> SectionCard {
     SectionCard {
         art: drawn_art(face.picture),
         id: face.id.clone().into_owned(),
@@ -52,10 +52,10 @@ mod tests {
 
     #[test]
     fn a_card_shows_its_face_alone() {
-        let face = grid_json::Face {
+        let face = face::Face {
             name: "Harbor, 2024".into(),
             watched: true,
-            ..grid_json::Face::plain("id", "Harbor", Some("poster"))
+            ..face::Face::plain("id", "Harbor", Some("poster"))
         };
         let card = SectionCard {
             id: "id".into(),
@@ -69,7 +69,7 @@ mod tests {
             ..SectionCard::default()
         };
         assert_eq!(section_card(face), card);
-        let bare = grid_json::Face::plain("id", "Harbor", None);
+        let bare = face::Face::plain("id", "Harbor", None);
         assert_eq!(section_card(bare).art, CardArt::None);
     }
 }

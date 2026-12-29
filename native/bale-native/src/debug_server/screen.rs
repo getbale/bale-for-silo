@@ -31,7 +31,7 @@ pub fn outline() -> Screen {
         is_home: window.kind.as_deref() == Some("home"),
         is_fading: window.is_fading,
         server_version: app_session::here().and_then(|app| app.known().server_version),
-        open: open(&serde_json::from_str(&overlays::describe()).unwrap_or_default()),
+        open: open(&overlays::describe()),
         focus: reads::read(focus).unwrap_or_default(),
         shell,
         ..Screen::default()

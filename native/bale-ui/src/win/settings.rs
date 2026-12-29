@@ -493,29 +493,16 @@ impl SettingsView {
         Ok(())
     }
 
-    /// The host's Back: the custom panel closes if it is open, else the chooser; false when neither was open.
-    pub fn accent_back(&mut self) -> Result<bool> {
-        let Some(view) = &mut self.accent else {
-            return Ok(false);
-        };
-        if view.back(&self.gfx, &self.root)? {
-            let name = view.focused_name();
-            self.send(Event::AccentFocus { name });
-            return Ok(true);
-        }
-        self.close_accent()
-    }
-
-    fn close_accent(&mut self) -> Result<bool> {
+    fn close_accent(&mut self) -> Result<()> {
         let Some(mut view) = self.accent.take() else {
-            return Ok(false);
+            return Ok(());
         };
         view.close(&self.root)?;
         self.show_list(true)?;
         self.refresh(false)?;
         self.told = None;
         self.tell_host();
-        Ok(true)
+        Ok(())
     }
 
     /// The list and its fades show, or give the chooser their place; the row's description stays on the bottom edge.

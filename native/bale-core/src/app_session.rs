@@ -134,8 +134,6 @@ pub struct Known {
     pub is_unreachable: bool,
     /// What the server says it runs, for logs only.
     pub server_version: Option<String>,
-    /// The open server's address, without a slash at its end.
-    pub server: Option<String>,
 }
 
 impl AppSession {
@@ -195,7 +193,6 @@ impl AppSession {
         Known {
             is_unreachable: client.is_some_and(|c| c.reachability.reached() == Reached::No),
             server_version: client.and_then(|client| client.server_version.clone()),
-            server: client.map(|client| client.session.shown_address().to_owned()),
         }
     }
 
@@ -212,17 +209,6 @@ impl AppSession {
             Some(reachability) if is_on_screen => reachability.start(),
             Some(reachability) => reachability.stop(),
             None => {}
-        }
-    }
-
-    /// Asks the server at once whether it is there.
-    pub fn retry(&self) {
-        let reachability = {
-            let open = self.open();
-            open.client.as_ref().map(|c| c.reachability.clone())
-        };
-        if let Some(reachability) = reachability {
-            reachability.retry();
         }
     }
 

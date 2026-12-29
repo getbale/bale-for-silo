@@ -16,8 +16,6 @@ pub struct PlaceFacts {
     pub day_seconds: f64,
     /// The system's animations are on.
     pub animates: bool,
-    /// The controls have the keyboard's focus.
-    pub is_host_focused: bool,
 }
 
 /// The program's side.
@@ -30,7 +28,7 @@ pub trait PlayerHost {
     /// Does it at once.
     fn does(&self, ask: &Ask<'_>);
 
-    /// The [`Answer`](bale_app::player_host::Answer) comes with this number, later or before this returns.
+    /// The answer, whether it is so, comes with this number, later or before this returns.
     fn answers(&self, number: u64, question: Question);
 }
 

@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use crate::api::ApiError;
 use crate::catalog::title::Title;
 use crate::home_layout::new_id;
-use crate::player_session::asks::{Answer, Asks};
 use crate::player_session::attempt::Asked;
+use crate::player_session::by_name::{Answer, AskedViewer, Asks};
 use crate::player_session::connection::Connection;
 use crate::player_session::error::SessionError;
 use crate::player_session::viewer::Viewer;
@@ -77,7 +77,7 @@ pub fn connection(server: &TestServer) -> (Connection, Arc<SignIn>, Renewed) {
 }
 
 pub struct Player {
-    viewer: Viewer,
+    viewer: AskedViewer,
     answers: Receiver<(u64, Answer)>,
     early: RefCell<HashMap<u64, Answer>>,
     asked: Cell<u64>,
@@ -94,7 +94,7 @@ impl Player {
 
     /// The viewer's picks that play now, as the player reads them.
     pub fn played_tracks(&self, attempt: u64, title: &Title) -> Value {
-        let played = self.viewer.played_tracks(attempt, &title.played());
+        let played = self.viewer.plays().played_tracks(attempt, &title.played());
         serde_json::to_value(played).unwrap()
     }
 
@@ -117,10 +117,9 @@ impl Player {
         let asks = Asks::new(move |number, answer| {
             let _ = sender.lock().unwrap().send((number, answer));
         });
-        let arguments = json!({ "profile_id": "profile", "viewer": sign_in.known().viewer });
-        let arguments = serde_json::from_value(arguments).unwrap();
+        let viewer = Viewer::open(connection, "profile".to_owned(), interval);
         Player {
-            viewer: Viewer::open(connection, arguments, interval, asks),
+            viewer: AskedViewer::new(viewer, asks),
             answers,
             early: RefCell::default(),
             asked: Cell::new(0),

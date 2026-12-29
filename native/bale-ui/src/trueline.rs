@@ -137,10 +137,6 @@ impl Item {
             self
         }
     }
-
-    pub fn get(&self, key: &str) -> Option<&Value> {
-        self.more.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -14,8 +14,6 @@ const SIZES: [(u8, &str, i32, i32); 3] = [
 /// What bale_gpu.dll got through.
 #[derive(Clone, Debug, Default)]
 pub struct Report {
-    pub feature_level: Option<i32>,
-    pub profile_count: Option<u32>,
     pub profiles: Vec<Profile>,
     /// What ended it all: the device, the video device or the number of profiles. What was found before it stands.
     pub error: Option<i32>,
@@ -129,8 +127,6 @@ mod tests {
 
     fn series_x() -> Report {
         Report {
-            feature_level: Some(0xB000),
-            profile_count: Some(9),
             profiles: vec![
                 profile(H264, Some(3), None),
                 profile(HEVC_MAIN, Some(7), Some(0)),

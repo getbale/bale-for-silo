@@ -53,7 +53,6 @@ pub mod profiles_content;
 pub mod qr;
 pub mod queue;
 pub mod rail;
-pub mod requests;
 pub mod settings;
 pub mod settings_content;
 pub mod shelf;

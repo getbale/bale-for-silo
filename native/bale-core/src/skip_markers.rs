@@ -57,6 +57,7 @@ impl MarkerTimeline {
     }
 
     /// No valid occurrence of any kind.
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.by_kind.iter().all(Vec::is_empty)
     }

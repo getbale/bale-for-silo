@@ -441,8 +441,8 @@ fn cards_stand_where_the_spec_has_them() {
             ("cast", tokens.cast),
             ("calendar_wide", tokens.calendar_wide),
         ] {
-            let mut lefts = vec![0.0; slots.count as usize];
-            fill_card_positions(slots.first_left, slots.pitch, &mut lefts);
+            let lefts = (0..slots.count).map(|i| slots.first_left + f64::from(i) * slots.pitch);
+            let lefts: Vec<_> = lefts.collect();
             let expected = numbers(&spec(name)["derived"]["slots"][kind]["left_positions"]);
             assert_eq!(lefts, expected, "{name} {kind}");
         }

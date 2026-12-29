@@ -108,15 +108,6 @@ pub enum Layer {
     Failed,
 }
 
-/// What the program says to a [`Question`]. Each gets one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Answer {
-    Done,
-    Is(bool),
-    /// With its number.
-    Failed(i32),
-}
-
 /// What only the program knows of a visit as it opens.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opening {

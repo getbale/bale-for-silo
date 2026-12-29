@@ -731,7 +731,6 @@ pub enum ToastKind {
 /// Of a [`Request::Question`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Button {
-    Confirm,
     Alternative,
     Other,
 }

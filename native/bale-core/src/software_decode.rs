@@ -390,15 +390,12 @@ pub struct DeviceLists {
 }
 
 /// What survives a filter. `video_decode` holds the indices of the kept entries, in order.
-/// `drop_ffmpeg_executors` clears the executor flags that need FFmpeg (base layers, dynamic range
-/// mapping, progressive).
 #[derive(Debug, PartialEq)]
 pub struct FilteredDevice {
     pub video_codecs: Vec<String>,
     pub video_decode: Vec<usize>,
     pub audio_decode_codecs: Vec<String>,
     pub containers: Vec<String>,
-    drop_ffmpeg_executors: bool,
 }
 
 pub enum DeviceFilter {
@@ -408,10 +405,6 @@ pub enum DeviceFilter {
     /// Without the stage on software frames (wrapper bale.80+ and bale_gpu's SDR downscale), drops
     /// the software entries above 1080p (`needs_software_stage`); everything else stays.
     ForSoftwareStage { supported: bool },
-    /// Drops every claim that needs FFmpeg: software video, demuxer-only video and fallback audio,
-    /// plus the base-layer, dynamic-range and progressive executors (FFmpeg's demuxer, tone map and
-    /// non-seekable input; Windows' sources need a length).
-    WithoutFallbacks,
 }
 
 pub struct FilterDeviceArgs {
@@ -426,7 +419,6 @@ pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
         video_codecs: device.video_codecs,
         audio_decode_codecs: device.audio_decode_codecs,
         containers: device.containers,
-        drop_ffmpeg_executors: false,
     };
     let filter =
         |device: DeviceLists,
@@ -446,7 +438,6 @@ pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
                 .collect(),
             audio_decode_codecs: device.audio_decode_codecs,
             containers: device.containers,
-            drop_ffmpeg_executors: false,
         };
     // Without software video a flat codec stays only while a hardware entry still names it: the
     // software fallbacks (VP9/VC-1/MPEG-2 on a failed probe, every FFmpeg-only codec) go with it.
@@ -470,26 +461,6 @@ pub fn filter_device(args: FilterDeviceArgs) -> FilteredDevice {
         DeviceFilter::ForSoftwareStage { supported: false } => filter(device, &|_| true, &|d| {
             !needs_software_stage(&d.codec, d.hardware, d.max_width, d.max_height)
         }),
-        DeviceFilter::WithoutFallbacks => FilteredDevice {
-            audio_decode_codecs: device
-                .audio_decode_codecs
-                .iter()
-                .filter(|c| !AUDIO_CODECS.contains(&c.as_str()))
-                .cloned()
-                .collect(),
-            containers: device
-                .containers
-                .iter()
-                .filter(|c| !FFMPEG_ONLY_CONTAINERS.contains(&c.as_str()))
-                .cloned()
-                .collect(),
-            drop_ffmpeg_executors: true,
-            ..filter(
-                device,
-                &|c| !VIDEO_CODECS.contains(&c) && !DEMUXED_VIDEO_CODECS.contains(&c),
-                &|d| d.hardware && !DEMUXED_VIDEO_CODECS.contains(&d.codec.as_str()),
-            )
-        },
     }
 }
 

@@ -4,7 +4,6 @@
 //! A change counts once it is written: a failed write leaves the list as it was, here and in the file. Reading the list never
 //! waits for a write.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -51,7 +50,6 @@ pub struct SavedList {
     /// Held while a change is written, so that no other one is lost. Nobody who only reads waits for it.
     changing: Mutex<()>,
     state: Mutex<Arc<SavedServerState>>,
-    version: AtomicU64,
     changed: OnceLock<Changed>,
 }
 
@@ -91,7 +89,6 @@ impl SavedList {
             clock,
             changing: Mutex::default(),
             state: Mutex::new(Arc::new(state)),
-            version: AtomicU64::new(1),
             changed: OnceLock::new(),
         })
     }
@@ -106,11 +103,6 @@ impl SavedList {
         lock(&self.state).clone()
     }
 
-    /// Changes with every change of the list.
-    pub fn version(&self) -> u64 {
-        self.version.load(Ordering::Acquire)
-    }
-
     /// Writes what `change` makes of the list, and only then lets everybody see it. None: there is nothing to change.
     fn change<T>(
         &self,
@@ -122,7 +114,6 @@ impl SavedList {
         };
         write(&*self.place, &next)?;
         *lock(&self.state) = Arc::new(next);
-        self.version.fetch_add(1, Ordering::AcqRel);
         if let Some(changed) = self.changed.get() {
             changed();
         }

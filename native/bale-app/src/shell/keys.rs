@@ -49,8 +49,6 @@ pub enum Key {
     Up,
     Down,
     Select,
-    /// Only with a menu open: it closes onto what it hangs from.
-    Back,
     /// The gamepad Menu or Application key: closes a library or For You menu.
     Menu,
 }
@@ -97,6 +95,7 @@ pub struct ShellModel {
 }
 
 impl ShellModel {
+    #[cfg(test)]
     pub fn new(tabs: Vec<TabKind>) -> Self {
         Self {
             tabs,
@@ -354,7 +353,6 @@ impl ShellModel {
                 }
                 _ => self.leave_to_page(out),
             },
-            (Key::Back, _) if self.open.is_some() => self.dismiss(out),
             (Key::Select, Anchor::Tab(i)) => out.push(Action::Navigate(i)),
             (Key::Select, Anchor::Avatar) => self.show(Menu::Profile, Anchor::Avatar, true, out),
             _ => {}
@@ -383,8 +381,7 @@ impl ShellModel {
             (Menu::Profile, Key::Down) => go(self, 0, (row + 1).min(count.saturating_sub(1))),
             // The profile menu holds every sideways key.
             (Menu::Profile, Key::Left | Key::Right | Key::Menu) => {}
-            (Menu::Profile, Key::Back) => self.dismiss(out),
-            (_, Key::Menu | Key::Back) => self.dismiss(out),
+            (_, Key::Menu) => self.dismiss(out),
             (_, Key::Up) if row == 0 => {
                 self.back_to_preview();
                 if let Some(focus) = self.focus {
@@ -602,11 +599,11 @@ mod tests {
             vec![Action::Focused(Focus::Row { column: 0, row: 0 })],
             "Down enters the preview again"
         );
-        let back = m.key(Key::Back, 1060);
+        let back = m.key(Key::Menu, 1060);
         assert_eq!(back, vec![Action::Close, Action::Focused(Focus::Tab(1))]);
         assert!(
             m.tick(2000).is_empty(),
-            "the tab focus Back closed it to doesn't reopen it"
+            "the tab focus Menu closed it to doesn't reopen it"
         );
         m.key(Key::Right, 1100);
         m.key(Key::Left, 1110);
@@ -686,11 +683,6 @@ mod tests {
         );
         assert!(m.key(Key::Left, 50).is_empty());
         assert!(m.key(Key::Menu, 55).is_empty());
-        assert_eq!(
-            m.key(Key::Back, 60),
-            vec![Action::Close, Action::Focused(Focus::Avatar)]
-        );
-        assert_eq!(m.deadline(), None, "no dwell on the avatar it went back to");
     }
 
     #[test]
@@ -714,7 +706,6 @@ mod tests {
         assert!(m.key(Key::Select, 250).is_empty());
         m.set_rows([0, 0]);
         assert_eq!(m.focus(), Some(Focus::Avatar));
-        assert!(m.key(Key::Back, 260).contains(&Action::Close));
     }
 
     #[test]

@@ -15,22 +15,14 @@ impl ProbeGate {
 
     /// None: a probe runs already.
     pub fn begin(&self) -> Option<Probing<'_>> {
-        self.take().then(|| Probing(self))
-    }
-
-    /// As [`Self::begin`], for the host's probes, one of which may end after its answer. False: a probe runs already.
-    pub fn take(&self) -> bool {
-        !self.0.swap(true, Ordering::AcqRel)
-    }
-
-    pub fn release(&self) {
-        self.0.store(false, Ordering::Release);
+        let was_taken = self.0.swap(true, Ordering::AcqRel);
+        (!was_taken).then(|| Probing(self))
     }
 }
 
 impl Drop for Probing<'_> {
     fn drop(&mut self) {
-        self.0.release();
+        self.0.0.store(false, Ordering::Release);
     }
 }
 
@@ -44,11 +36,7 @@ mod tests {
         let first = gate.begin();
         assert!(first.is_some());
         assert!(gate.begin().is_none());
-        assert!(!gate.take());
         drop(first);
-        assert!(gate.take());
-        assert!(gate.begin().is_none());
-        gate.release();
         assert!(gate.begin().is_some());
     }
 }

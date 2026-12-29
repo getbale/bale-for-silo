@@ -35,8 +35,6 @@ pub enum Ceiling {
 #[derive(Debug, Default, Clone)]
 #[cfg_attr(test, derive(Deserialize))]
 pub struct EngineRoute {
-    pub use_ffmpeg: bool,
-    pub software_video: bool,
     pub video_codec: Option<String>,
     pub console_tone_map: bool,
     pub console_downscale: bool,
@@ -46,8 +44,6 @@ pub struct EngineRoute {
 impl From<&RouteDecision> for EngineRoute {
     fn from(route: &RouteDecision) -> Self {
         Self {
-            use_ffmpeg: route.use_ffmpeg,
-            software_video: route.software_video,
             video_codec: route.video_codec.clone(),
             console_tone_map: route.console_tone_map,
             console_downscale: route.console_downscale,
@@ -350,7 +346,6 @@ mod tests {
 
     fn route(codec: &str) -> EngineRoute {
         EngineRoute {
-            use_ffmpeg: true,
             video_codec: Some(codec.into()),
             ..Default::default()
         }
@@ -441,8 +436,7 @@ mod tests {
     #[test]
     fn av1_delivers_at_display_depth_like_every_codec() {
         // Owner, 2026-11-26: the temporary 10-bit AV1 exception ended with rav1g as the default.
-        let mut software = route(" AV1 ");
-        software.software_video = true;
+        let software = route(" AV1 ");
         for (bpp, target, reason) in [
             (Some(24), "bgra", "SDR 8-bit display: 8-bit output"),
             (None, "bgra", "SDR 8-bit display: 8-bit output"),
@@ -521,7 +515,7 @@ mod tests {
     fn missing_display_inputs_default_to_the_8_bit_sdr_ceiling() {
         let args = serde_json::from_value(serde_json::json!({
             "plan": { "delivery": "original_http", "source": { "video_codec": "hevc", "bit_depth": 10 } },
-            "route": { "use_ffmpeg": true, "software_video": false, "video_codec": "hevc",
+            "route": { "video_codec": "hevc",
                 "console_tone_map": false, "console_downscale": false, "dolby_vision7_base_layer": false },
             "stage_p010": true
         }))
@@ -535,8 +529,7 @@ mod tests {
         // FFmpeg system decoder passthrough and Windows' own MP4 source alike.
         let out = run(plan("original_http", "hevc", Some(10)), route("hevc"), true);
         assert_eq!((out.target, out.frames), ("rgb10", "p010"));
-        let mut windows = route("h264");
-        windows.use_ffmpeg = false;
+        let windows = route("h264");
         let out = run(plan("original_http", "h264", Some(8)), windows, true);
         assert_eq!((out.target, out.frames), ("bgra", "nv12"));
     }
@@ -544,7 +537,6 @@ mod tests {
     #[test]
     fn software_decode_follows_the_source_depth_av1_8_bit_included() {
         let mut software = route("av1");
-        software.software_video = true;
         let ten = run(
             plan("original_http", "av1", Some(10)),
             software.clone(),
@@ -732,7 +724,6 @@ mod tests {
     /// SDR display); its SDR downscale is `rav1g_downscale` (route.rs keeps AV1 off the console one).
     fn rav1g_args(bits: i64, range: &str, tone_map: bool, bpp: Option<i32>) -> DecideArgs {
         let mut args = stage_args("av1", bits, range, tone_map, bpp);
-        args.route.software_video = true;
         args.route.console_downscale = false;
         args.rav1g_downscale = !tone_map;
         args
@@ -861,7 +852,7 @@ mod tests {
         // Older callers omit the bit: serde defaults it to false (no 8-bit request).
         let args: DecideArgs = serde_json::from_value(serde_json::json!({
             "plan": { "delivery": "original_http", "source": { "video_codec": "hevc", "bit_depth": 10 } },
-            "route": { "use_ffmpeg": true, "software_video": false, "video_codec": "hevc",
+            "route": { "video_codec": "hevc",
                 "console_tone_map": true, "console_downscale": false, "dolby_vision7_base_layer": false },
             "stage_p010": true, "display_bits_per_pixel": 24
         }))

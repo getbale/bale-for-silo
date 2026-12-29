@@ -1440,6 +1440,7 @@ impl Signals {
     }
 
     /// The adopted plan has run since its adoption.
+    #[cfg(test)]
     pub fn plan_has_run(&self) -> bool {
         self.plan_has_run
     }
@@ -1467,6 +1468,7 @@ impl Signals {
     }
 
     /// A local track switch is still waiting for playback to run again.
+    #[cfg(test)]
     pub fn local_track_switch_in_flight(&self) -> bool {
         self.track_switch.is_some()
     }

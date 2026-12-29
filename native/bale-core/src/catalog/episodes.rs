@@ -243,6 +243,7 @@ impl Episode {
     }
 
     /// The hero names the episode first: "Pilot · While the boys…".
+    #[cfg(test)]
     pub fn synopsis(&self) -> String {
         synopsis(Some(&self.title), self.overview.as_deref())
     }

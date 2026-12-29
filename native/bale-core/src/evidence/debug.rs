@@ -3,11 +3,10 @@
 
 use serde::Deserialize;
 
-use super::{ClaimsOfConsole, DeviceClaims, video_decode};
+use super::{ClaimsOfConsole, video_decode};
 use crate::film_opening::Overrides;
 use crate::hardware::Limits;
 use crate::models::HdrCapabilities;
-use crate::software_decode::DeviceFilter;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ClaimSwitches {
@@ -21,8 +20,6 @@ pub struct ClaimSwitches {
     pub has_display_output: bool,
     /// `hdr-pretend`: the display counts as one with HDR10.
     pub pretends_hdr: bool,
-    /// `ffmpeg off`: nothing that needs FFmpeg.
-    pub is_ffmpeg_off: bool,
 }
 
 impl Default for ClaimSwitches {
@@ -33,7 +30,6 @@ impl Default for ClaimSwitches {
             av1_decoder: "rav1g".to_owned(),
             has_display_output: true,
             pretends_hdr: false,
-            is_ffmpeg_off: false,
         }
     }
 }
@@ -68,9 +64,6 @@ impl ClaimSwitches {
         if !self.has_display_output {
             device.av1_dynamic_range_mapping_supported = false;
         }
-        if self.is_ffmpeg_off {
-            device.lose_ffmpeg();
-        }
         if self.pretends_hdr {
             device.hdr = HdrCapabilities {
                 hdr10: true,
@@ -81,8 +74,7 @@ impl ClaimSwitches {
         // A comparison that may show a wrong picture must not promise the server that the console maps it.
         device.original_dynamic_range_mapping_supported &= overrides.maps_range();
         device.original_dolby_vision7_base_layer_supported &= overrides.maps_base_layer();
-        (claims.software_video && !self.is_ffmpeg_off)
-            .then(|| self.line(claims.rav1g, is_forced, rav1g))
+        (claims.software_video).then(|| self.line(claims.rav1g, is_forced, rav1g))
     }
 
     fn line(&self, claims_rav1g: bool, is_forced: bool, rav1g: Option<&str>) -> String {
@@ -96,17 +88,6 @@ impl ClaimSwitches {
             None => "1080p60 (dav1d; debug av1-claim 1080)".to_owned(),
         };
         format!("player: av1 claim={claim}")
-    }
-}
-
-impl DeviceClaims {
-    fn lose_ffmpeg(&mut self) {
-        self.keep(DeviceFilter::WithoutFallbacks);
-        self.original_dolby_vision8_base_layer_supported = false;
-        self.original_dolby_vision7_base_layer_supported = false;
-        self.original_dynamic_range_mapping_supported = false;
-        self.progressive_supported = false;
-        self.hls_ffmpeg_supported = false;
     }
 }
 
@@ -201,31 +182,6 @@ mod tests {
         assert_eq!(device["hdr"]["hdr10"], true);
         assert_eq!(device["hdr"]["hlg"], false);
         assert_eq!(device["display_hdr_evidence"], "exact");
-    }
-
-    #[test]
-    fn without_ffmpeg_nothing_is_claimed_that_needs_it() {
-        let switches = ClaimSwitches {
-            is_ffmpeg_off: true,
-            ..ClaimSwitches::default()
-        };
-        let (device, line) = applied(&switches, json!({}));
-        assert_eq!(line, None);
-        for lost in [
-            "original_dolby_vision8_base_layer_supported",
-            "original_dolby_vision7_base_layer_supported",
-            "original_dynamic_range_mapping_supported",
-            "progressive_supported",
-            "hls_ffmpeg_supported",
-        ] {
-            assert_eq!(device[lost], false, "{lost}");
-        }
-        assert_eq!(device["original_http_supported"], true);
-        let entries = device["video_decode"].as_array().unwrap();
-        assert!(entries.iter().all(|entry| entry["hardware"] == true));
-        let has = |list: &str, name: &str| device[list].as_array().unwrap().contains(&json!(name));
-        assert!(has("containers", "mkv") && !has("containers", "avi"));
-        assert!(!has("audio_decode_codecs", "truehd") && !has("video_codecs", "av1"));
     }
 
     #[test]

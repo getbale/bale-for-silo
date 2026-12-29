@@ -153,8 +153,6 @@ impl Visit {
                 connection_speed::at_start(&known, offered, server.address(), limits, now);
             let question = PlayQuestion {
                 arguments: Some(arguments),
-                #[cfg(feature = "debug-probes")]
-                body: None,
                 delivery,
                 installation: installation.clone(),
                 server_features: offered.features.clone().unwrap_or_default(),

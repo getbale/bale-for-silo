@@ -55,6 +55,7 @@ pub struct LayoutBand {
 }
 
 impl LayoutBand {
+    #[cfg(test)]
     pub fn height(self) -> f64 {
         self.bottom - self.top
     }
@@ -400,12 +401,6 @@ fn fit(
         first_left,
         count,
     })
-}
-
-pub fn fill_card_positions(first_left: f64, pitch: f64, out: &mut [f64]) {
-    for (i, slot) in out.iter_mut().enumerate() {
-        *slot = first_left + (i as f64) * pitch;
-    }
 }
 
 pub fn dialog_button_width(

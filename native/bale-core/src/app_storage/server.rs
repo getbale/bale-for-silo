@@ -9,6 +9,7 @@ pub fn name(stores: &Stores, server: &str) -> Result<Option<String>, StoreError>
 }
 
 /// The address of its picture, as the server gave it.
+#[cfg(test)]
 pub fn mark(stores: &Stores, server: &str) -> Result<Option<String>, StoreError> {
     stores.settings.text(&names::SERVER_MARK.of(server))
 }

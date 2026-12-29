@@ -2,10 +2,11 @@
 //! on the way, and how it ends (docs/rust-app-plan.md, step 7).
 
 pub mod adoption;
-pub mod asks;
 pub mod attempt;
-#[cfg(any(test, feature = "debug-probes"))]
-pub mod body_probe;
+#[cfg(test)]
+pub(crate) mod body_probe;
+#[cfg(test)]
+mod by_name;
 pub mod connection;
 pub mod contract;
 pub mod delivery_choice;

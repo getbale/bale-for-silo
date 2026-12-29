@@ -18,9 +18,9 @@ use std::hash::{DefaultHasher, Hash};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{Api, ApiError};
+use crate::catalog::grid;
 use crate::catalog::landing::Landing;
 use crate::catalog::wire::{CatalogItem, CatalogPage, PagePosition};
-use crate::catalog::{Page, grid};
 use crate::dotnet::is_blank;
 use crate::page_calls::{Widths, digest_text, read_answer};
 
@@ -32,6 +32,7 @@ pub use person::{Profile, library_types, media_types, profile};
 pub use read::{Cards, read};
 pub use source::{Browse, PersonalList, Source};
 
+#[cfg(test)]
 #[derive(Deserialize)]
 pub struct PageArguments {
     widths: Widths,
@@ -56,7 +57,7 @@ struct Continuation {
 pub struct GridAnswer {
     pub facts: GridFacts,
     /// None when nothing changed.
-    pub page: Option<Page>,
+    pub page: Option<Landing>,
 }
 
 #[derive(Serialize)]
@@ -76,6 +77,7 @@ pub struct GridFacts {
     unchanged: bool,
 }
 
+#[cfg(test)]
 pub fn page(api: Api, arguments: &PageArguments) -> Result<GridAnswer, ApiError> {
     let shown = arguments.shown.as_deref();
     let after = arguments.after.clone();
@@ -135,7 +137,7 @@ fn cards_page(
         let digest = digest_text(&digest);
         let unchanged = shown == Some(&*digest);
         return Ok(GridAnswer {
-            page: (!unchanged).then(|| Page::Landing(cards(items, source, api.server))),
+            page: (!unchanged).then(|| cards(items, source, api.server)),
             facts: GridFacts {
                 next: cursor.map(|cursor| Continuation {
                     cursor,

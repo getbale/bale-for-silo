@@ -93,8 +93,8 @@ pub enum NewPlan {
     HdrOutput { position: Option<f64> },
     /// The last question once more, word for word: the server then repeats its answer, should it have one.
     Again {},
-    /// For tests, which have bodies of their own.
-    #[cfg(feature = "debug-probes")]
+    /// For the tests, which have bodies of their own.
+    #[cfg(test)]
     Body { body: Box<ReplanBody> },
 }
 
@@ -303,7 +303,7 @@ impl Attempt {
             }
             // The question that is there already.
             NewPlan::Again {} => return Err(InvalidReplan::NoIdentity),
-            #[cfg(feature = "debug-probes")]
+            #[cfg(test)]
             NewPlan::Body { body } => (*body, Keeps::Place),
         })
     }

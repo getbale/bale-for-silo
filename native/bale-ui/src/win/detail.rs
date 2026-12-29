@@ -511,13 +511,6 @@ impl DetailView {
         Ok(())
     }
 
-    pub fn focus_card(&mut self, section: usize, column: usize) -> Result<()> {
-        if self.model.focus_card(section, column) {
-            self.refresh(false)?;
-        }
-        Ok(())
-    }
-
     pub fn set_active(&mut self, active: bool) -> Result<()> {
         if active == self.active {
             return Ok(());

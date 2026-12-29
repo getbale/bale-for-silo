@@ -334,7 +334,7 @@ impl Navigation {
     }
 
     /// How many screens Back can go through, the one that is there too.
-    #[cfg(any(test, feature = "debug-probes"))]
+    #[cfg(test)]
     pub fn depth(&self) -> usize {
         self.journal.depth()
     }

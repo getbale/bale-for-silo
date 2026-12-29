@@ -28,11 +28,11 @@ impl Visit {
 
     fn carry_plain_order(&self, order: Order) {
         match order {
-            Order::BeginAttempt(_) => {
+            Order::BeginAttempt => {
                 self.statistics.forget();
                 self.begin_attempt();
             }
-            Order::EndAttempt(_) => self.statistics.forget(),
+            Order::EndAttempt => self.statistics.forget(),
             Order::BeginHeadStart(number) => session::begin_head_start_as(number),
             Order::BeginNextHeadStart(number) => {
                 self.controls.outputs_changed();

@@ -296,10 +296,6 @@ impl PlayerView {
         self.overlay[2].picture_loaded()
     }
 
-    pub fn overlay_shown(&self) -> bool {
-        self.overlay.iter().any(|part| !part.is_empty())
-    }
-
     /// Opens, changes or (with none) closes the Options shelf. Opening and closing draw the controls again (the title
     /// block gives way, the shade deepens, the opener shows focus); a change draws only the shelf.
     pub fn set_shelf(&mut self, shelf: Option<Shelf>) -> Result<()> {

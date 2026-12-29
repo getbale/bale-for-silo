@@ -97,7 +97,7 @@ impl Stage for OnScreen {
 
     fn layer(&self) -> Option<Value> {
         let is_there = overlays::is_there();
-        is_there.then(|| serde_json::from_str(&overlays::describe()).unwrap_or_default())
+        is_there.then(overlays::describe)
     }
 
     fn drawn(&self) -> Drawn {

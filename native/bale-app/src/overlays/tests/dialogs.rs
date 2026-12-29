@@ -116,18 +116,11 @@ fn opens_leave(layer: &mut Overlays) -> (u64, Content) {
 fn a_question_starts_on_its_safe_button_and_another_order_has_that_one_last() {
     for (first, alternative, order, focus) in [
         (Button::Other, None, vec!["Cancel", "Remove"], 0),
-        (Button::Confirm, None, vec!["Remove", "Cancel"], 0),
         (
             Button::Alternative,
             Some("Sign out"),
             vec!["Sign out", "Remove", "Cancel"],
             0,
-        ),
-        (
-            Button::Confirm,
-            Some("Sign out"),
-            vec!["Sign out", "Remove", "Cancel"],
-            1,
         ),
         (
             Button::Other,

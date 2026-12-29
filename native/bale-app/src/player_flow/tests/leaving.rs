@@ -46,7 +46,7 @@ fn assert_whole(lines: &[&str]) {
         "TitleChanged",
         "forget play",
         "HideVersionNotice",
-        "EndAttempt(1)",
+        "EndAttempt",
         "CloseSubtitles",
         "ask restore",
         "display off",

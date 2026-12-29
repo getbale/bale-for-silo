@@ -123,8 +123,6 @@ fn probe() -> Result<Report, i32> {
         )
     };
     let report = Report {
-        feature_level: (found.has_feature_level != 0).then_some(found.feature_level),
-        profile_count: (found.has_profile_count != 0).then_some(found.profile_count),
         profiles: profiles.iter().map(profile).collect(),
         error: if found.has_error != 0 {
             Some(found.error)

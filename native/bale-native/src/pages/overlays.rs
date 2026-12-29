@@ -542,9 +542,9 @@ impl Layer {
     }
 }
 
-/// What the layer shows, as JSON, for the debug server.
+/// What the layer shows, for the debug server.
 #[cfg(feature = "debug-probes")]
-pub fn describe() -> String {
+pub fn describe() -> serde_json::Value {
     let toast = with(|layer| {
         let renderer = if layer.toast.is_some() {
             "rust"
@@ -586,5 +586,4 @@ pub fn describe() -> String {
         "dialogs_fail": forced,
         "last_dialog_failure": failure,
     })
-    .to_string()
 }

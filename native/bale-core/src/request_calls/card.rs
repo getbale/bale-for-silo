@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::memory::TitleId;
 use super::own_requests::OwnRequest;
 use crate::catalog::address::Address;
-use crate::catalog::grid_json::Face;
+use crate::catalog::face::Face;
 use crate::catalog::hero::Hero;
 use crate::catalog::metadata::{Metadata, facts, raw_ratings};
 use crate::catalog::ratings::score_boxes;

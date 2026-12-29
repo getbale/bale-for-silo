@@ -117,6 +117,7 @@ pub struct FromResponsesArgs {
     pub config: Option<Box<RawValue>>,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Deserialize)]
 pub struct ResolveArgs {
     pub enabled: bool,
@@ -348,6 +349,7 @@ fn parse_document(
     }
 }
 
+#[cfg(test)]
 pub fn resolve(args: &ResolveArgs) -> Vec<CardOverlayBadge> {
     resolve_badges(
         args.enabled,
