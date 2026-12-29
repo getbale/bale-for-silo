@@ -7,7 +7,7 @@ namespace Bale.Core.Tests;
 /// <summary>
 /// Microsoft Store items in the package manifest and the build (docs/store-readiness.md): Xbox as the only device family,
 /// the Store's capabilities alone in production (the debug server's input injection only in debug-server builds), the
-/// debug server as an opt-in, production's revision 0 and the client channel each build reports to Silo.
+/// debug server as an opt-in and the client channel each build reports to Silo.
 /// </summary>
 public sealed class StoreManifestTests
 {
@@ -76,20 +76,7 @@ public sealed class StoreManifestTests
         Assert.Equal(("true", "'$(BaleDebugServer)' == 'true'"), (flags[1].Value, flags[1].Attribute("Condition")?.Value));
         var transform = target.Descendants("XslTransformation").Single();
         Assert.Equal("<Parameter Name='debugServer' Value='$(_BaleManifestDebugServer)' />", transform.Attribute("Parameters")!.Value);
-        // CI names the build in every msbuild call, so neither matrix entry leans on the default.
-        var ci = Read("ci.yml.txt");
-        Assert.Equal(2, ci.Split("/p:BaleDebugServer=${{ matrix.debug_server }}").Length - 1);
         Assert.Contains("-p:BaleDebugServer=$debug_server", Read("check-cswinrt.sh"));
-    }
-
-    [Fact]
-    public void ProductionPackagesStampRevisionZero()
-    {
-        var ci = Read("ci.yml.txt");
-        var stamp = ci[ci.IndexOf("- name: Stamp version", StringComparison.Ordinal)..];
-        stamp = stamp[..stamp.IndexOf("- name:", 10, StringComparison.Ordinal)];
-        Assert.Contains("$revision = if ('${{ matrix.debug_server }}' -eq 'true') { [int]'${{ github.run_attempt }}' - 1 } else { 0 }", stamp);
-        Assert.Contains("$manifest.Package.Identity.Version = \"0.2.${{ github.run_number }}.$revision\"", stamp);
     }
 
     [Fact]
@@ -97,9 +84,8 @@ public sealed class StoreManifestTests
     {
         // silo-server stores the channel verbatim and leaves "release" out of its labels (docs/settings-api.md); the official
         // clients send "release" from their stores.
-        // Which name each kind of build has: native/bale-core/src/client_identity.rs. The DLL's kind is the package's (ci.yml).
+        // Which name each kind of build has: native/bale-core/src/client_identity.rs.
         Assert.Contains("ClientIdentity::of(\n            &facts,\n            id,\n            cfg!(feature = \"debug-probes\"),", Read("console-identity.rs.txt"));
-        Assert.Contains("if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--features', 'debug-probes') }", Read("ci.yml.txt"));
     }
 
     private static readonly (XNamespace, string)[] StoreCapabilities =

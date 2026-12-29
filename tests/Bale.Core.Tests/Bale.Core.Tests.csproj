@@ -53,10 +53,9 @@
     <None Include="../../native/bale-ui/src/win/pieces.rs" Link="bale_ui_pieces.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Every src file named for debugging, for DebugSourceGuardTests (wholly inside #if DEBUG_SERVER). -->
     <None Include="../../src/**/*Debug*.cs" Exclude="../../src/**/obj/**;../../src/**/bin/**" LinkBase="debug-guard-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <!-- Every native source, for BaleGpuDebugExportTests (the debug-server feature gates against CI's export lists). -->
+    <!-- The debug server's routes (DebugRoutes) and bale-core's tables (CalendarLocaleRows). -->
     <None Include="../../native/bale-app/src/debug_server/**/*.rs" LinkBase="debug-server-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../native/bale-core/src/**/*.rs" LinkBase="bale-core-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <None Include="../../native/bale-gpu/src/**/*.rs" LinkBase="bale-gpu-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugVideoColour.cs" Link="DebugVideoColour.cs" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugMediaAttributes.cs" Link="DebugMediaAttributes.cs" />
     <None Include="../../src/Bale.Xbox/PlayerPage.Debug.cs" Link="PlayerPage.Debug.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -73,13 +72,10 @@
     <None Include="../../scripts/ffmpeginteropx-wrapper.json" Link="ffmpeginteropx-wrapper.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Assets/Fonts/InterVariable.ttf" Link="InterVariable.ttf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Assets/Fonts/PlusJakartaSans.ttf" Link="PlusJakartaSans.ttf" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/check-ffmpeg-package.ps1" Link="check-ffmpeg-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/restore-ffmpeg-native.ps1" Link="restore-ffmpeg-native.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/build-ffmpeg-native.ps1" Link="build-ffmpeg-native.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../.github/workflows/ffmpeg-native.yml" Link="ffmpeg-native.yml.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/ffmpeg-native-patches/*.patch" LinkBase="ffmpeg-native-patches" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../NuGet.Config" Link="NuGet.Config" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../.github/workflows/ci.yml" Link="ci.yml.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Package.appxmanifest" Link="Package.appxmanifest" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Build/FFmpegManifest.xslt" Link="FFmpegManifest.xslt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Core/SiloClient.cs" Link="SiloClient.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -88,12 +84,8 @@
     <!-- Every Xbox source, for Rav1gReleaseTests and XamlStartupSafetyTests. -->
     <None Include="../../src/Bale.Xbox/**/*.cs" Exclude="../../src/Bale.Xbox/obj/**;../../src/Bale.Xbox/bin/**" LinkBase="xbox-src" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="../../src/Bale.Xbox/**/*.xaml" Exclude="../../src/Bale.Xbox/obj/**;../../src/Bale.Xbox/bin/**" LinkBase="xbox-xaml" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <!-- rav1g in release builds (Rav1gReleaseTests): the library check, the guard and the switches as text, the pin and its scripts. -->
+    <!-- rav1g in release builds (Rav1gReleaseTests): the library check, the guard and the switches as text, and the pin. -->
     <None Include="../../scripts/rav1g.json" Link="rav1g.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/rav1g-common.ps1" Link="rav1g-common.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/check-rav1g-package.ps1" Link="check-rav1g-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/test-rav1g-checks.ps1" Link="test-rav1g-checks.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/restore-rav1g.ps1" Link="restore-rav1g.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.WebViewTest.cs" Link="DebugServer.WebViewTest.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugRustProbe.cs" Link="DebugRustProbe.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../src/Bale.Xbox/Services/DebugServer.Host.cs" Link="DebugServer.Host.cs.txt" CopyToOutputDirectory="PreserveNewest" />
@@ -106,9 +98,6 @@
     <!-- Store readiness (StoreManifestTests): the client channel per build and the CsWinRT check's explicit debug build. -->
     <None Include="../../native/bale-native/src/console/identity.rs" Link="console-identity.rs.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../scripts/check-cswinrt.sh" Link="check-cswinrt.sh" CopyToOutputDirectory="PreserveNewest" />
-    <!-- CI's Store checks (StorePackageCheckTests): the production package check and the WACK runner. -->
-    <None Include="../../scripts/check-production-package.ps1" Link="check-production-package.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../scripts/run-wack.ps1" Link="run-wack.ps1.txt" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../src/Bale.Xbox/Services/DebugPlayerSettings.cs" Link="DebugPlayerSettings.cs" />
     <!-- Test focus retry coordination against a minimal event/tree stand-in, not the UWP runtime. -->
     <Compile Include="../../src/Bale.Xbox/Services/FocusRetry.cs" Link="FocusRetry.cs" />

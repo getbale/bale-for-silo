@@ -9,7 +9,7 @@ const GPU_CAPTIONS: &str = include_str!("../../bale-gpu/src/subs/cc/mod.rs");
 const GPU_STYLES: &str = include_str!("../../bale-gpu/src/subs/convert/ass_writer.rs");
 const LAYER: &str = include_str!("../../bale-core/src/player_subtitles/layer.rs");
 const CAPTION_RULES: &str = include_str!("../../bale-core/src/player_subtitles/captions.rs");
-const PACKAGE_CHECK: &str = include_str!("../../../.github/workflows/ci.yml");
+const PACKAGE_CHECK: &str = include_str!("../../bale-xbox/package/gpu_exports.py");
 
 fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
     let (_, rest) = text.split_once(start).unwrap_or_else(|| panic!("{start}"));
@@ -69,7 +69,7 @@ fn every_function_for_captions_is_called_by_the_layer_or_the_tap() {
         ("bale_cc_flush", &["u64"], "i32"),
     ]);
     for name in declared {
-        assert!(PACKAGE_CHECK.contains(&format!("'{name}'")), "{name}");
+        assert!(PACKAGE_CHECK.contains(&format!("\"{name}\"")), "{name}");
     }
 }
 

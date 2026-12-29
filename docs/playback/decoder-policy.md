@@ -46,17 +46,15 @@
   See docs/player-plan.md, "First 10-bit video after a boot slows the console GPU". Debug `bale-debug.sh output-depth display|source` selects the display ceiling (default, as in
   release) or the old P010 → R10G10B10A2 behaviour; `bale-debug.sh engine-target auto|bgra|rgb10|fp16` still
   overrides everything for the next engine open. Both are memory only; `auto` (alias `default`) follows the policy.
-- FFmpegInteropX packages, native activation and license texts ship in **all** builds. Keep the CI
+- FFmpegInteropX packages, native activation and license texts ship in **all** builds. Keep the
   package checker; CsWinRT's projection alone does not register the WinRT factories for Native AOT.
 - Native FFmpeg is **9.1.0-bale.dav1d.1.5.5.p2** (FFmpeg n9.1 with patch set p2, which only adds
   `av_bale_heap_bytes` to avutil; dav1d 1.5.5; release tag `native-ffmpeg-9.1-dav1d-1.5.5-p2`), built by Bale: upstream's NuGet packages stop at 8.1.2 / 9.0.2-pre01.
   Keep wrapper `FFmpegInteropX.UWP.Lib` on the pinned **2.1.0-bale.N** fork (currently **2.1.0-bale.91**),
   consumed from [getbale/bale-ffmpeginteropx releases](https://github.com/getbale/bale-ffmpeginteropx/releases).
   `scripts/ffmpeg-native.json` and `scripts/ffmpeginteropx-wrapper.json` pin their release tags
-  and SHA256s; run
-  `scripts/restore-ffmpeg-native.ps1` before Windows restore/build. `NuGet.Config` maps both IDs only
-  to the verified local feed. CI checks the actual MSIX's dav1d version and compares the wrapper DLL
-  and provenance hashes with the pinned wrapper package.
+  and SHA256s; `native/bale-xbox/package/build.sh` fetches and verifies them. Its package check reads dav1d's version
+  from the actual MSIX and compares the wrapper DLL and provenance hashes with the pinned wrapper package.
   Rebuild with the manual `ffmpeg-native.yml` workflow (repository/ref/dav1d-tag inputs), preserving
   all other upstream submodule pins and FFmpeg flags: GPL/version3/encoders remain disabled;
   never enable x264/x265. FFmpeg source changes go only through reviewed patches in
@@ -94,9 +92,9 @@
   rav1g mount remounts once on dav1d only with a known source height of at most 1080 (never the scaled
   output height); taller/unknown sources replan directly, withdrawing software claims including 2160.
   rav1g keeps its 250 ms buffer, 8 decode-ahead frames, frame-rate-based texture cap and display pass
-  (`bale_rav1g_display=1`). Every build packages the `scripts/rav1g.json` DLL (an empty pin packages none), and CI's
-  `scripts/check-rav1g-package.ps1` requires it, hash-checked with its licences, in debug-server and production
-  packages alike (`scripts/test-rav1g-checks.ps1` covers both). A manual CI run's `rav1g_test_*` inputs package another
+  (`bale_rav1g_display=1`). Every build packages the `scripts/rav1g.json` DLL (an empty pin packages none), and
+  `native/bale-xbox/package/check_package.py` requires it, hash-checked with its licences, in debug-server and production
+  packages alike. `build.sh`'s `RAV1G_TEST_*` variables, which are a manual CI run's `rav1g_test_*` inputs, package another
   release in the debug-server package alone, never production, without editing the pin (docs/player-plan.md, "rav1g",
   "Test build"). **Prewarm (every build):** a resting Home with an AV1 title on it (owner 2026-12-22;
   `av1_decoder::prewarm_home`) starts rav1g's device and pipeline compiles

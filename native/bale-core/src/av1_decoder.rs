@@ -1596,12 +1596,5 @@ mod tests {
         let pin = include_str!("../../../scripts/rav1g.json");
         let pin: serde_json::Value = serde_json::from_str(pin).unwrap();
         assert_eq!(pin["abi_version"], LIBRARY_ABI_VERSION);
-        // What the package's check looks for.
-        let check = include_str!("../../../scripts/rav1g-common.ps1");
-        assert!(check.contains(&format!("$Rav1gWrapperAbiVersion = {LIBRARY_ABI_VERSION}")));
-        let list = check.split_once("$Rav1gExports = @(").unwrap().1;
-        let list = list.split_once(')').unwrap().0;
-        let exports: Vec<_> = list.split('\'').skip(1).step_by(2).collect();
-        assert_eq!(exports, LIBRARY_EXPORTS);
     }
 }
