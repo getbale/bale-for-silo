@@ -37,6 +37,7 @@ pub mod profilemenu;
 pub mod profiles;
 mod request_rail;
 mod round;
+mod row_edges;
 mod rows;
 #[cfg(feature = "debug-probes")]
 pub mod sample;

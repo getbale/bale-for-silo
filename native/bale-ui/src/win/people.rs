@@ -1,6 +1,6 @@
 //! Search's People rail (ui-pages.md B.2 item 5): the heading and a row of round photos with names, Detail's cast
 //! circles in the poster slots, in the grid's leading row. It scrolls up and away with the results; Left and Right
-//! slide its strip by whole slots ([`crate::rail::Rail`]).
+//! slide its strip by whole slots ([`crate::rail::Rail`]), under the row-end fade.
 
 use windows::UI::Composition::{ContainerVisual, Visual};
 use windows_core::{Interface, Result};
@@ -9,6 +9,7 @@ use windows_numerics::Vector2;
 use super::card::Rings;
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
+use super::row_edges::RowEdges;
 use super::text::{Font, Text};
 use crate::grid_content::{PEOPLE, PersonItem};
 use crate::icon::Icon;
@@ -34,21 +35,28 @@ pub struct PeopleRow {
     pub cards: Vec<PersonCard>,
     rings: Rings,
     focused: Option<usize>,
+    _edges: RowEdges,
+}
+
+/// From the heading's top to the end of a name's second line.
+fn height(layout: &Layout) -> f32 {
+    layout.heading_to_art + layout.cast.height + layout.gap_s + 2.0 * layout.body.line
 }
 
 impl PeopleRow {
-    /// The rail at `top` (epx, the leading row's art top) in `parent`.
+    /// The rail at `top` (epx, the leading row's art top) in `parent`; `width`: the window's, in pixels.
     pub fn new(
         gfx: &Graphics,
         layout: &Layout,
         scale: f32,
         people: &[PersonItem],
-        top: f32,
+        (top, width): (f32, f32),
         parent: &ContainerVisual,
     ) -> Result<Self> {
         let px = |epx: f32| (epx * scale).round();
         let visual = gfx.compositor.CreateContainerVisual()?;
         visual.SetOffset(point(0.0, px(top)))?;
+        let edges = RowEdges::new(gfx, layout, scale, (width, px(height(layout))), &visual)?;
         // As Detail's section headings: semibold, primary, one line on the content's left edge.
         let heading = gfx.text(&Text {
             text: PEOPLE,
@@ -61,10 +69,10 @@ impl PeopleRow {
             spacing: 0.0,
         })?;
         heading.place(px(layout.content_left), 0.0)?;
-        visual.Children()?.InsertAtTop(&heading.visual)?;
+        edges.host.Children()?.InsertAtTop(&heading.visual)?;
         let strip = gfx.compositor.CreateContainerVisual()?;
         strip.SetOffset(point(0.0, px(layout.heading_to_art)))?;
-        visual.Children()?.InsertAtTop(&strip)?;
+        edges.host.Children()?.InsertAtTop(&strip)?;
         let cast = layout.cast;
         let mut cards = Vec::with_capacity(people.len());
         for (index, person) in people.iter().enumerate() {
@@ -83,6 +91,7 @@ impl PeopleRow {
             cards,
             rings,
             focused: None,
+            _edges: edges,
         })
     }
 

@@ -6,11 +6,11 @@ use std::ops::Range;
 
 use windows::UI::Composition::{ContainerVisual, Visual};
 use windows_core::{Interface, Result};
-use windows_numerics::Vector2;
 
 use super::card::CardView;
-use super::gfx::{EdgeFade, Fade, Graphics, point};
+use super::gfx::{Graphics, point};
 use super::motion::Motion;
+use super::row_edges::RowEdges;
 use super::rows::RowView;
 use crate::grid_content::{Item, TO_REQUEST};
 use crate::layout::{Layout, timing};
@@ -21,7 +21,7 @@ pub struct RequestRail {
     /// In the grid's scrolling visual, its top at the heading's.
     pub visual: ContainerVisual,
     pub row: RowView,
-    _edges: Vec<EdgeFade>,
+    _edges: RowEdges,
 }
 
 impl RequestRail {
@@ -34,33 +34,11 @@ impl RequestRail {
         parent: &ContainerVisual,
     ) -> Result<Self> {
         let px = |epx: f32| (epx * scale).round();
-        let compositor = &gfx.compositor;
-        let visual = compositor.CreateContainerVisual()?;
+        let visual = gfx.compositor.CreateContainerVisual()?;
         let row = RowView::new(gfx, layout, scale, TO_REQUEST, &layout.poster)?;
-        // As a landing's rows: drawn directly between the safe edges, in the side margins a picture of them through the
-        // edge fade. The picture's source has no transform or clip of its own.
-        let host = compositor.CreateContainerVisual()?;
-        host.Children()?.InsertAtTop(&row.visual)?;
         let height = px(layout.row_height(&layout.poster));
-        let (left, right) = (px(layout.safe_left), px(layout.safe_right));
-        let window = compositor.CreateContainerVisual()?;
-        window.SetSize(Vector2 {
-            X: width,
-            Y: height,
-        })?;
-        window.SetClip(&compositor.CreateInsetClipWithInsets(left, 0.0, width - right, 0.0)?)?;
-        window.Children()?.InsertAtTop(&host)?;
-        visual.Children()?.InsertAtTop(&window)?;
-        let mut edges = Vec::new();
-        for (from, to, fade) in [(0.0, left, Fade::ToRight), (right, width, Fade::ToLeft)] {
-            let size = Vector2 {
-                X: to - from,
-                Y: height,
-            };
-            let edge = gfx.edge_fade(&host.cast()?, point(from, 0.0), size, fade)?;
-            visual.Children()?.InsertAtTop(&edge.visual)?;
-            edges.push(edge);
-        }
+        let edges = RowEdges::new(gfx, layout, scale, (width, height), &visual)?;
+        edges.host.Children()?.InsertAtTop(&row.visual)?;
         parent.Children()?.InsertAtTop(&visual)?;
         Ok(Self {
             visual,

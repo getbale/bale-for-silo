@@ -1079,7 +1079,7 @@ impl GridView {
             &scene.layout,
             scene.scale,
             &self.people,
-            scene.lines.first_art,
+            (scene.lines.first_art, self.window.0),
             &scene.scroll,
         )?;
         scene.rings.raise(&scene.scroll)?;
