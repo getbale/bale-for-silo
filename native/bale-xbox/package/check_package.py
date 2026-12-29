@@ -4,9 +4,8 @@
 # ///
 """Checks a finished package of the program: the Microsoft Store's rules, and that what it needs is in it, unchanged.
 
-The Store's rules are those of scripts/check-production-package.ps1 (docs/store-readiness.md), the others those of
-check-ffmpeg-package.ps1 and check-rav1g-package.ps1, which check the C# app's package. A debug package must hold every debug
-marker: that proves with each build that the search would see them in a release package, where none may be.
+docs/store-readiness.md has the reasons for the Store's rules. A debug package must hold every debug marker: that proves with
+each build that the search would see them in a release package, where none may be.
 """
 
 import argparse
@@ -76,6 +75,9 @@ BINDINGS = pins.ROOT / "native/bale-core/src/ffmpeginteropx_bindings.rs"
 FACTORY = re.compile(r"static SHARED: windows_core::imp::FactoryCache<\s*(\w+)\s*,")
 # The console's app container has the runtime's *_app.dll (VCLibs) alone.
 DESKTOP_RUNTIME = re.compile(r"(vcruntime140(_1)?|msvcp140(_\d+)?|ucrtbase)d?\.dll", re.IGNORECASE)
+# A path of the machine that built the package, in a panic message or an assertion: it holds a user's name and differs from build
+# to build. Not the server's /api/v2/home/<...>, the only text of the program that looks like one.
+BUILD_PATH = re.compile(rb"(?<!/v\d)/(?:home|var|root|Users)/[\w.@+-]+/[\w.@+-][\x20-\x7e]{0,80}")
 
 
 class Refused(Exception):
@@ -168,6 +170,15 @@ def check_markers(package: Package, kind: Kind) -> None:
                 raise Refused(f"The debug-server {file} lacks the debug marker '{marker}': update DEBUG_MARKERS")
 
 
+def check_no_build_paths(package: Package) -> None:
+    for file in DEBUG_MARKERS:
+        if found := BUILD_PATH.search(package.read(file)):
+            path = found[0].decode("ascii")
+            raise Refused(
+                f"{file} holds a path of the machine that built it (build.sh and rustc.sh take them out): {path}"
+            )
+
+
 def classes_asked_for(bindings: str) -> set[str]:
     """The classes of FFmpegInteropX that the program asks Windows for by name."""
     return {f"FFmpegInteropX.{name}" for name in FACTORY.findall(bindings)}
@@ -214,6 +225,10 @@ def check_libraries(package: Package, kind: Kind) -> None:
         if name == "rav1g.dll" and (missing := set(pins.RAV1G_EXPORTS) - set(image.exports())):
             raise Refused(f"rav1g.dll is missing exports: {', '.join(sorted(missing))}")
         if name == "bale_gpu.dll":
+            # The console may lack both. It takes ActivateAudioInterfaceAsync and the thread priorities from the library that
+            # the process has already loaded: an import would keep bale_gpu.dll from loading at all.
+            if refused := [each for each in image.imports() if each.lower() in ("mmdevapi.dll", "avrt.dll")]:
+                raise Refused(f"bale_gpu.dll must not import {refused[0]}")
             check_gpu_exports(set(image.exports()), kind)
 
 
@@ -258,6 +273,7 @@ def check_store_rules(package: Package, kind: Kind) -> None:
     check_version(package, kind)
     check_nothing_foreign(package, kind)
     check_markers(package, kind)
+    check_no_build_paths(package)
     if not package.files.get("rav1g.dll"):
         raise Refused(f"rav1g.dll missing from the {kind.name} package (the AV1 decoder)")
     check_licenses(package)

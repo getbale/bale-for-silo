@@ -41,14 +41,14 @@ SIGN="$MSIX_TOOLS_DIR/osslsigncode-build/osslsigncode"
 for tool in "$MAKEMSIX" "$SIGN"; do
   [[ -x "$tool" ]] || { echo "Not found: $tool" >&2; exit 2; }
 done
-for tool in cargo clang-cl uv openssl; do
+for tool in cargo clang-cl uv openssl jq; do
   command -v "$tool" > /dev/null || { echo "$tool is not on the PATH" >&2; exit 2; }
 done
 XWIN_DIR="$(realpath "$XWIN_DIR")"
 # cargo xwin takes the headers and libraries from <its cache>/xwin, and downloads them there when they are missing.
 [[ "${XWIN_DIR##*/}" == xwin && -f "$XWIN_DIR/DONE" ]] ||
   { echo "$XWIN_DIR is not the finished folder xwin/ of cargo xwin's cache; 'cargo xwin cache xwin' makes one" >&2; exit 2; }
-export XWIN_DIR XWIN_CACHE_DIR="${XWIN_DIR%/*}"
+export XWIN_DIR XWIN_CACHE_DIR="${XWIN_DIR%/*}" XWIN_ARCH=x86_64
 
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -70,10 +70,20 @@ PUBLISHER="$(uv run --script "$CRATE/package/identity.py" "${as_store[@]}")"
 if [[ "$PUBLISHER" != 'CN=Bale Development' ]]; then certificate=store-; fi
 KEY="$CERTS/${certificate}key.pem" CERTIFICATE="$CERTS/${certificate}cert.pem"
 
+# Panic messages hold the paths of the sources. They must not tell where a package was built, nor may the package depend on it:
+# rustc.sh takes out the repository's folder, this the folders of the toolchain and of the dependencies. What rustc puts in the
+# place of the standard library's sources, when they are not installed, is /rustc/<commit>.
+list() { printf '%s\n' "$@" | jq --raw-input --null-input --compact-output '[inputs]'; }
+SYSROOT="$(rustc --print sysroot)" CARGO_FOLDER="${CARGO_HOME:-$HOME/.cargo}"
+RUSTC_COMMIT="$(rustc --version --verbose | sed -n 's/^commit-hash: //p')"
+REMAPPED="$(list "--remap-path-prefix=$CARGO_FOLDER=/cargo" "--remap-path-prefix=$SYSROOT/lib/rustlib/src/rust=/rustc/$RUSTC_COMMIT")"
+export RUSTC_WRAPPER="$CRATE/package/rustc.sh" BALE_REPOSITORY="$ROOT"
+
 # build CRATE FEATURES...: from inside the crate, whose .cargo/config.toml (linker, static CRT) only applies there. ring has C
 # code, for which cargo xwin finds clang-cl on the PATH.
 build() {
-  (cd "$ROOT/native/$1" && cargo xwin build --release --locked --target "$TRIPLE" --target-dir "$TARGET" "${@:2}")
+  (cd "$ROOT/native/$1" && cargo xwin build --release --locked --target "$TRIPLE" --target-dir "$TARGET" \
+    --config "target.$TRIPLE.rustflags=$REMAPPED" "${@:2}")
 }
 
 uv run --script "$CRATE/package/fetch_parts.py" "${as_debug[@]}" "$BALE_PARTS_CACHE"

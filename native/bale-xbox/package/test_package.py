@@ -167,6 +167,34 @@ class StoreRules(PackageTest):
         longer = self.package({"bale_gpu.dll": binary(*markers, "bale_gpu_engine_present_target")}, is_debug=True)
         self.assert_refused("lacks the debug marker 'bale_gpu_engine_present'", longer, DEBUG)
 
+    def test_no_path_of_the_build_machine(self) -> None:
+        for path in (
+            "/home/someone/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/h2-0.4.21/src/lib.rs",
+            "/var/home/someone/bale/native/bale-ui/src/grid.rs",
+            "/root/bale/native/bale-gpu/src/lib.rs",
+            "/Users/someone/ring/crypto/mem.c",
+        ):
+            for file in ("bale.exe", "bale_gpu.dll"):
+                for is_debug, kind in ((False, STORE), (True, DEBUG)):
+                    with self.subTest(path=path, file=file, kind=kind):
+                        # rustc puts one text right after another.
+                        content = binary("called `Option::unwrap()`" + path, *check_package.DEBUG_MARKERS[file])
+                        if not is_debug:
+                            content = binary("called `Option::unwrap()`" + path)
+                        package = self.package({file: content}, is_debug=is_debug)
+                        self.assert_refused(f"{file} holds a path of the machine that built it", package, kind)
+
+    def test_texts_that_only_look_like_one(self) -> None:
+        for text in (
+            "/api/v2/home/dismissals/recommendations/discover",
+            "/api/v2/users/me/settings",
+            "native/bale-ui/src/grid.rs/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/h2-0.4.21/src/lib.rs",
+            "/rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/str/pattern.rs",
+            "/home/",
+        ):
+            with self.subTest(text=text):
+                check_package.check_store_rules(self.package({"bale.exe": binary(text)}), STORE)
+
     def test_missing_files(self) -> None:
         for name in (
             "rav1g.dll",
@@ -227,6 +255,8 @@ class Contents(PackageTest):
         short = library([], list(pins.RAV1G_EXPORTS[1:]))
         assert_refused("exports: rav1g_abi_version", {"rav1g.dll": short})
         assert_refused("bale_gpu.dll:", {"bale_gpu.dll": b"MZ"})
+        for name in ("MMDevAPI.dll", "AVRT.dll"):
+            assert_refused(f"must not import {name}", {"bale_gpu.dll": library([name], list(gpu_exports.GPU_EXPORTS))})
         no_runtime = manifest(change=('"Microsoft.VCLibs.140.00"', '"Other"'))
         assert_refused("must declare Microsoft.VCLibs", {"AppxManifest.xml": no_runtime})
 
