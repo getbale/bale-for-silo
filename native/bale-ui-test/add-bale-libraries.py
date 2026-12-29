@@ -43,14 +43,10 @@ def main(package: Path, layout: Path) -> None:
         return found
 
     dependencies = only(root, "Dependencies")
-    dependencies.extend(
-        each for each in only(theirs, "Dependencies") if each.get("Name") == RUNTIME
-    )
+    dependencies.extend(each for each in only(theirs, "Dependencies") if each.get("Name") == RUNTIME)
     root.insert(list(root).index(only(root, "Capabilities")), only(theirs, "Extensions"))
     only(root, "Capabilities").extend(
-        each
-        for each in only(theirs, "Capabilities")
-        if each.tag.startswith("{" + NAMESPACES["rescap"])
+        each for each in only(theirs, "Capabilities") if each.tag.startswith("{" + NAMESPACES["rescap"])
     )
     root.set("IgnorableNamespaces", "uap rescap")
     ours.write(path, encoding="utf-8", xml_declaration=True)
