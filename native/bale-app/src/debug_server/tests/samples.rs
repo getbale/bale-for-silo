@@ -272,12 +272,12 @@ fn the_faults_of_films_are_read_and_set() {
     assert!(state.starts_with("outage-remaining-ms: 0\nhang-remaining-ms: 0\n"));
     assert!(around.log.borrow().is_empty());
     let (status, state) = ask(&around, "POST /media-fault?outage=0&empty-tail=0");
-    assert_eq!((status.as_str(), state.lines().count()), (OK, 12));
+    assert_eq!((status.as_str(), state.lines().count()), (OK, 13));
     let log = around.log.borrow();
     assert!(log[0].starts_with("Debug media fault: outage-remaining-ms: 0 hang-remaining-ms: 0 "));
     assert_eq!(log[0], log[0].trim_end());
 
-    let usage = "usage: GET /media-fault or POST /media-fault?outage={0..600}&hang={0..600}&empty-tail={0..20}\n";
+    let usage = "usage: GET /media-fault or POST /media-fault?server={0..600}&outage={0..600}&hang={0..600}&empty-tail={0..20}\n";
     for line in [
         "GET /media-fault?a=1",
         "POST /media-fault",

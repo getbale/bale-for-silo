@@ -1,4 +1,5 @@
-//! Requests that fail although the server is there: `fault` for the next one that a page makes, and `media-fault` for a film's.
+//! Requests that fail although the server is there: `fault` for the next one that a page makes, and `media-fault` for a film's,
+//! or for all of them.
 
 use bale_core::media_fault::{self, SetArgs};
 
@@ -6,7 +7,7 @@ use super::Around;
 use super::answer::Answer;
 use super::request::{Query, Request, whole};
 
-const MEDIA_USAGE: &str = "usage: GET /media-fault or POST /media-fault?outage={0..600}&hang={0..600}&empty-tail={0..20}\n";
+const MEDIA_USAGE: &str = "usage: GET /media-fault or POST /media-fault?server={0..600}&outage={0..600}&hang={0..600}&empty-tail={0..20}\n";
 const LONGEST_OUTAGE_SECONDS: u32 = 600;
 const LONGEST_EMPTY_TAIL: u32 = 20;
 
@@ -109,7 +110,7 @@ pub fn media(request: &Request, around: &impl Around) -> Answer {
 
 /// All of it is right, or nothing is armed. None: it isn't.
 fn armed_by(query: &Query) -> Option<SetArgs> {
-    if query.is_empty() || !query.has_only(&["outage", "hang", "empty-tail"]) {
+    if query.is_empty() || !query.has_only(&["server", "outage", "hang", "empty-tail"]) {
         return None;
     }
     let number = |key: &str, most: u32| match query.get(key) {
@@ -117,6 +118,7 @@ fn armed_by(query: &Query) -> Option<SetArgs> {
         Some(text) => whole(text).filter(|number| *number <= most).map(Some),
     };
     Some(SetArgs {
+        server_seconds: number("server", LONGEST_OUTAGE_SECONDS)?.map(u64::from),
         outage_seconds: number("outage", LONGEST_OUTAGE_SECONDS)?.map(u64::from),
         hang_seconds: number("hang", LONGEST_OUTAGE_SECONDS)?.map(u64::from),
         empty_tail: number("empty-tail", LONGEST_EMPTY_TAIL)?,
@@ -142,6 +144,15 @@ mod tests {
             );
             assert_eq!(armed(&[("hang", text)]), Some((None, Some(seconds), None)));
         }
+    }
+
+    #[test]
+    fn the_server_goes_for_up_to_ten_minutes() {
+        let seconds =
+            |text| armed_by(&Query::of(&[("server", text)])).map(|args| args.server_seconds);
+        assert_eq!(seconds("0"), Some(Some(0)));
+        assert_eq!(seconds("600"), Some(Some(600)));
+        assert_eq!(seconds("601"), None);
     }
 
     #[test]

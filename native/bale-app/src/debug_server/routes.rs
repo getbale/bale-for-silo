@@ -38,7 +38,7 @@ const ROUTES: &[&str] = &[
     "GET /seek-watchdog",
     "POST /seek-watchdog?seconds={1..120|default}&hang={none|once}",
     "GET /media-fault",
-    "POST /media-fault?outage={0..600}&empty-tail={0..20}",
+    "POST /media-fault?server={0..600}&outage={0..600}&hang={0..600}&empty-tail={0..20}",
     "GET /av1-claim",
     "POST /av1-claim?height={1080|2160|2160-dav1d}",
     "GET /display-match",

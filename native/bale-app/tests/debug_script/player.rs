@@ -156,6 +156,7 @@ fn it_sets_limits_and_makes_the_network_fail() {
         ),
         ("media-fault", "GET /media-fault 5s"),
         ("media-fault outage=0", "POST /media-fault 5s outage=0"),
+        ("media-fault server=120", "POST /media-fault 5s server=120"),
         ("media-fault hang=30", "POST /media-fault 5s hang=30"),
         (
             "media-fault outage=40 empty-tail=3",

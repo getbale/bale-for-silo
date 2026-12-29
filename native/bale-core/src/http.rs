@@ -32,6 +32,9 @@ pub fn with_agent<T>(
     url: &str,
     call: impl Fn(&ureq::Agent) -> Result<T, ureq::Error>,
 ) -> Result<T, ureq::Error> {
+    if crate::media_fault::server_is_gone() {
+        return Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused).into());
+    }
     match pool {
         Pool::Menus => MENUS.with_agent(url, call),
         Pool::Film => FILM.with_agent(url, call),

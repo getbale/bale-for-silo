@@ -10,12 +10,14 @@
 //!   would. Closing the stream does not end that wait, as it can't end a blocked socket read.
 //! - **empty tail**: the next HLS mount answers a complete playlist's last N segments itself with segments
 //!   that hold no media, as Silo answers segments past a finished transcode's real end (hls.rs).
+//! - **server**: for the next N seconds no request of any kind gets a connection (http.rs), and films have the outage.
+//!   What was already on its way still arrives, and an open socket for events stays open.
 //!
 //! Films that the engine reads have the outage and the hang from `film_reader/debug_line.rs`.
 //!
 //! Arming exists only with the `debug-probes` feature (debug-server builds, and the Linux test library): without it
-//! there is no `set`, [`outage`] (the hook of both) is a constant `false` and [`take_empty_tail`] a constant 0, so the
-//! hooks in the streams compile to nothing. The counters count in every build.
+//! there is no `set`, [`outage`] (the hook of both) and [`server_is_gone`] are a constant `false` and [`take_empty_tail`] a
+//! constant 0, so the hooks compile to nothing. The counters count in every build.
 
 #[cfg(feature = "debug-probes")]
 use std::sync::OnceLock;
@@ -39,6 +41,10 @@ static OUTAGE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 /// The end of the armed hang on [`now_ms`]'s clock, or 0 for none.
 #[cfg(feature = "debug-probes")]
 static HANG_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+
+/// When the server is there again on [`now_ms`]'s clock, or 0 when it never went.
+#[cfg(feature = "debug-probes")]
+static SERVER_GONE_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
 
 /// How long one request or read waits in a hang before it fails: the streams' own stall limit.
 #[cfg(feature = "debug-probes")]
@@ -106,6 +112,18 @@ pub fn outage() -> bool {
     until != 0 && now_ms() < until
 }
 
+/// True while a debug fault keeps every request from its server.
+#[cfg(feature = "debug-probes")]
+pub fn server_is_gone() -> bool {
+    now_ms() < SERVER_GONE_UNTIL_MS.load(Ordering::Relaxed)
+}
+
+/// Production builds: no debug server, so nothing keeps a request from its server.
+#[cfg(not(feature = "debug-probes"))]
+pub const fn server_is_gone() -> bool {
+    false
+}
+
 /// True while an outage or a hang is armed; nothing waits here. For the films that the engine reads.
 #[cfg(feature = "debug-probes")]
 pub fn armed() -> bool {
@@ -132,6 +150,8 @@ pub struct SetArgs {
     pub outage_seconds: Option<u64>,
     /// Seconds of hang from now; 0 ends an armed one.
     pub hang_seconds: Option<u64>,
+    /// Seconds from now without the server, for films too; 0 brings it back.
+    pub server_seconds: Option<u64>,
     /// Empty segments for the next HLS mount's playlist end; 0 disarms.
     pub empty_tail: Option<u32>,
 }
@@ -141,6 +161,7 @@ pub struct SetArgs {
 pub struct State {
     pub outage_remaining_ms: u64,
     pub hang_remaining_ms: u64,
+    pub server_remaining_ms: u64,
     pub empty_tail_armed: u32,
     pub range_retries: u64,
     pub range_renewals: u64,
@@ -160,6 +181,7 @@ impl State {
         let numbers = [
             ("outage-remaining-ms", self.outage_remaining_ms),
             ("hang-remaining-ms", self.hang_remaining_ms),
+            ("server-remaining-ms", self.server_remaining_ms),
             ("empty-tail-armed", self.empty_tail_armed.into()),
             ("range-retries", self.range_retries),
             ("range-renewals", self.range_renewals),
@@ -191,6 +213,10 @@ pub fn set(args: SetArgs) -> State {
     if let Some(seconds) = args.hang_seconds {
         HANG_UNTIL_MS.store(until(seconds), Ordering::Relaxed);
     }
+    if let Some(seconds) = args.server_seconds {
+        SERVER_GONE_UNTIL_MS.store(until(seconds), Ordering::Relaxed);
+        OUTAGE_UNTIL_MS.store(until(seconds), Ordering::Relaxed);
+    }
     crate::film_reader::follow_debug_line();
     if let Some(segments) = args.empty_tail {
         EMPTY_TAIL.store(segments, Ordering::Relaxed);
@@ -205,6 +231,7 @@ pub fn state() -> State {
     State {
         outage_remaining_ms: remaining(&OUTAGE_UNTIL_MS),
         hang_remaining_ms: remaining(&HANG_UNTIL_MS),
+        server_remaining_ms: remaining(&SERVER_GONE_UNTIL_MS),
         empty_tail_armed: EMPTY_TAIL.load(Ordering::Relaxed),
         range_retries: get(&RANGE_RETRIES),
         range_renewals: get(&RANGE_RENEWALS),
@@ -283,22 +310,23 @@ pub(crate) mod tests {
         let state = State {
             outage_remaining_ms: 1,
             hang_remaining_ms: 2,
-            empty_tail_armed: 3,
-            range_retries: 4,
-            range_renewals: 5,
-            range_given_up: 6,
-            hls_empty_segments: 7,
-            hls_empty_served: 8,
-            hls_no_media: 9,
-            hls_retries: 10,
-            hls_resumes: 11,
-            hls_given_up: 12,
+            server_remaining_ms: 3,
+            empty_tail_armed: 4,
+            range_retries: 5,
+            range_renewals: 6,
+            range_given_up: 7,
+            hls_empty_segments: 8,
+            hls_empty_served: 9,
+            hls_no_media: 10,
+            hls_retries: 11,
+            hls_resumes: 12,
+            hls_given_up: 13,
         };
         assert_eq!(
             state.lines(),
-            "outage-remaining-ms: 1\nhang-remaining-ms: 2\nempty-tail-armed: 3\nrange-retries: 4\nrange-renewals: 5\n\
-             range-given-up: 6\nhls-empty-segments: 7\nhls-empty-served: 8\nhls-no-media: 9\nhls-retries: 10\n\
-             hls-resumes: 11\nhls-given-up: 12\n"
+            "outage-remaining-ms: 1\nhang-remaining-ms: 2\nserver-remaining-ms: 3\nempty-tail-armed: 4\nrange-retries: 5\n\
+             range-renewals: 6\nrange-given-up: 7\nhls-empty-segments: 8\nhls-empty-served: 9\nhls-no-media: 10\n\
+             hls-retries: 11\nhls-resumes: 12\nhls-given-up: 13\n"
         );
     }
 }

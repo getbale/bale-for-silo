@@ -22,6 +22,7 @@ A name the router keeps up to date beats a fixed IP, since the console's address
 ./scripts/bale-debug.sh play <content-id> [file=<fileId>] [start=<seconds>]  # normal Play path; wait for player state + plan delivery
 ./scripts/bale-debug.sh play-url <url> [start=<seconds>]  # debug HTTP file through the real player; no Silo session
 ./scripts/bale-debug.sh network-limits on   # the server's speed limits apply again; off from the first `play` until restart, so it forces no transcode
+./scripts/bale-debug.sh media-fault server=120  # the whole server is gone: pages, pictures, the player's calls and films (0 brings it back)
 ./scripts/bale-debug.sh media-fault outage=40  # simulated server outage for every Rust media request/read (0 ends); no args = recovery counters
 ./scripts/bale-debug.sh media-fault hang=40    # the same requests and reads get no answer, each failing after 30 s (0 ends)
 ./scripts/bale-debug.sh media-fault empty-tail=3  # next HLS mount: the playlist's last 3 segments hold no media (server 4bee8f8)
