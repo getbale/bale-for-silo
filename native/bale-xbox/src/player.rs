@@ -60,7 +60,7 @@ impl Player {
             picture: RefCell::default(),
             layer: Cell::new(None),
             // Only a debug build goes by the film.
-            hdmi: RefCell::new(Hdmi::new(cfg!(feature = "debug-probes"))),
+            hdmi: RefCell::new(Hdmi::default()),
             waits: RefCell::default(),
             settings: UISettings::new()?,
             is_left: Cell::new(false),

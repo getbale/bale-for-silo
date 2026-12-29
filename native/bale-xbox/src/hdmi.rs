@@ -3,11 +3,11 @@
 
 use bale_app::program::hdmi::{Display, Next, Step};
 use bale_core::models::DisplayMode;
-use windows::Graphics::Display::AdvancedColorKind;
 use windows::Graphics::Display::Core::{
     HdmiDisplayHdrOption, HdmiDisplayInformation, HdmiDisplayMode,
 };
-use windows::Graphics::Display::DisplayInformation;
+#[cfg(feature = "debug-probes")]
+use windows::Graphics::Display::{AdvancedColorKind, DisplayInformation};
 use windows_core::Result;
 use windows_future::{IAsyncAction, IAsyncOperation};
 
@@ -54,11 +54,13 @@ impl Display for Asked {
         Some((facts(&tv.current).ok()?, modes.ok()?))
     }
 
+    #[cfg(feature = "debug-probes")]
     fn is_current(&self, mode: usize) -> Option<bool> {
         let tv = self.0.as_ref()?;
         tv.modes.get(mode)?.IsEqual(&tv.current).ok()
     }
 
+    #[cfg(feature = "debug-probes")]
     fn shows_hdr(&self) -> Option<bool> {
         let display = DisplayInformation::GetForCurrentView().ok()?;
         let color = display.GetAdvancedColorInfo().ok()?;
@@ -82,6 +84,7 @@ fn facts(mode: &HdmiDisplayMode) -> Result<DisplayMode> {
 #[derive(Clone, Copy)]
 pub enum Wish {
     Hdr,
+    #[cfg(feature = "debug-probes")]
     Match(bale_app::player_host::DisplayWish),
     Restore,
 }
@@ -90,12 +93,13 @@ pub enum Wish {
 pub fn ask(player: &Player, number: u64, wish: Wish) {
     let tv = Asked(match wish {
         Wish::Restore => None,
-        Wish::Hdr | Wish::Match(_) => Tv::read().ok(),
+        _ => Tv::read().ok(),
     });
     let (next, line): Step = {
         let mut hdmi = player.hdmi.borrow_mut();
         match wish {
             Wish::Hdr => hdmi.enable_hdr(&tv),
+            #[cfg(feature = "debug-probes")]
             Wish::Match(wish) => hdmi.match_film(wish, &tv),
             Wish::Restore => hdmi.restore(),
         }

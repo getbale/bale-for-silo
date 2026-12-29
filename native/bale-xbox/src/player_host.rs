@@ -30,6 +30,7 @@ impl PlayerHost for Player {
             // The pages gave up their memory as the player came.
             Question::FreeMemory => self.answer(number, true),
             Question::EnableHdr => hdmi::ask(self, number, Wish::Hdr),
+            #[cfg(feature = "debug-probes")]
             Question::MatchDisplay(wish) => hdmi::ask(self, number, Wish::Match(wish)),
             Question::RestoreDisplay => hdmi::ask(self, number, Wish::Restore),
         }
