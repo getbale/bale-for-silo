@@ -42,7 +42,7 @@ impl Shown {
 
 #[derive(Debug, Default)]
 pub struct Feedback {
-    /// It counts for every showing until another one is said: the host's own skips too say how far they go.
+    /// It counts until another press is shown. None: that says how far it goes.
     pub label: Option<Label>,
     seconds: i32,
     target: f64,

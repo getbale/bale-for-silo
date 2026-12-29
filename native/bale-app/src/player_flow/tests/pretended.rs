@@ -64,6 +64,8 @@ pub struct Pretended {
     pub due: Vec<Due>,
     /// Orders that nobody waits for any more.
     pub called_off: HashSet<Number>,
+    /// The head starts for a next episode, and whether its player has got them.
+    pub next_starts: BTreeMap<Number, bool>,
     pub films: BTreeMap<u64, Film>,
     pub sessions: BTreeMap<String, Session>,
     /// How each film opens.
@@ -118,6 +120,7 @@ impl Default for Pretended {
             trace: Vec::new(),
             due: Vec::new(),
             called_off: HashSet::new(),
+            next_starts: BTreeMap::new(),
             films: BTreeMap::new(),
             sessions: BTreeMap::new(),
             opens: Opens {
@@ -181,6 +184,13 @@ impl Pretended {
         assert_eq!(self.leases, Leases::default(), "not given back");
         for (number, film) in &self.films {
             assert!(film.is_closing, "film {number} was never closed");
+        }
+        for (number, is_taken) in &self.next_starts {
+            let is_called_off = self.called_off.contains(number);
+            assert!(
+                *is_taken != is_called_off,
+                "head start {number}: {is_taken}"
+            );
         }
         for (name, session) in &self.sessions {
             let ends = session.stops + u32::from(session.is_abandoned || session.is_ignored);

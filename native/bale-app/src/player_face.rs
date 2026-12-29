@@ -20,6 +20,7 @@ pub mod guarded;
 mod hold_scan;
 mod keys;
 mod layer;
+mod next_search;
 mod notice;
 mod overlay;
 mod pieces;
@@ -287,6 +288,7 @@ impl PlayerFace {
     }
 
     fn note_attempt(&mut self, number: u64) {
+        self.up_next.film_goes_on();
         self.attempt = Some(Attempt {
             number,
             file: None,
@@ -495,16 +497,23 @@ impl PlayerFace {
             {
                 self.take_markers(attempt, file, markers, cx);
             }
-            (Call::NextEpisode(next), Answer::NextEpisode(episode)) if is_current(next.attempt) => {
-                self.take_next_episode(episode, cx);
+            (Call::NextEpisode(next), Answer::NextEpisode(episode)) => {
+                let answer = is_current(next.attempt).then_some(episode);
+                self.take_next_episode(next.attempt, answer, cx);
             }
             (Call::ReadSettings { attempt, .. }, _)
                 if is_current(attempt) && cx.facts.is_open() =>
             {
                 self.apply_next_episode(self.next_episode_mode(), cx);
             }
-            (_, Answer::NextTitle(title)) => self.take_next_title(Some(title), cx),
-            (_, Answer::Auto(auto)) => self.take_auto(auto, cx),
+            (Call::NextTitle { advance, .. }, Answer::NextTitle(title))
+                if self.up_next.waits_for(advance) =>
+            {
+                self.take_next_title(Some(title), cx);
+            }
+            (Call::Auto { advance, .. }, Answer::Auto(auto)) if self.up_next.waits_for(advance) => {
+                self.take_auto(auto, cx);
+            }
             _ => {}
         }
     }
@@ -524,8 +533,13 @@ impl PlayerFace {
                     self.apply_next_episode(self.next_episode_mode(), cx);
                 }
             }
-            Call::NextTitle { .. } => self.take_next_title(None, cx),
-            Call::Auto { .. } => self.take_auto(AutoSettings::default(), cx),
+            Call::NextEpisode(next) => self.take_next_episode(next.attempt, None, cx),
+            Call::NextTitle { advance, .. } if self.up_next.waits_for(*advance) => {
+                self.take_next_title(None, cx);
+            }
+            Call::Auto { advance, .. } if self.up_next.waits_for(*advance) => {
+                self.take_auto(AutoSettings::default(), cx);
+            }
             _ => {}
         }
     }

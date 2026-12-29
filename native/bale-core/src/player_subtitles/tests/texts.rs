@@ -163,6 +163,133 @@ fn after_three_seconds_it_comes_up_in_the_last_style_known() {
     );
 }
 
+/// The jobs that the page's next ten seconds bring, tick by tick.
+#[track_caller]
+fn assert_asks_again(page: &mut Page) {
+    page.tick(9900);
+    assert_eq!(page.waiting_jobs(), 0);
+    page.tick(100);
+    assert_eq!(page.waiting_jobs(), 1);
+}
+
+#[track_caller]
+fn assert_never_asks_again(page: &mut Page) {
+    for _ in 0..4 {
+        page.tick(10_000);
+        page.step();
+        assert_eq!(page.waiting_jobs(), 0);
+    }
+}
+
+#[test]
+fn a_file_that_does_not_come_is_asked_for_once_more_after_ten_seconds() {
+    let mut page = Page::new();
+    (page.play.texts.lock().unwrap()).push_back(Err(FetchError::FAILED));
+    page.start(text("one.ass"));
+    page.settle();
+    page.forget();
+    assert_asks_again(&mut page);
+    give(&page, "one", &["Font"]);
+    page.settle();
+    page.expect(&[
+        "fetch one.ass",
+        "overlay 1920x1080",
+        "cover 0 by 0 in 0",
+        "font Font 4",
+        "load 0 one in Arial",
+        "layout 0,0 1920x1080",
+        "clock 10000 x1 stands",
+        "- subtitles mode=render format=ass fonts=1 bytes=3",
+    ]);
+    assert_never_asks_again(&mut page);
+}
+
+/// A track that is taken while the film plays, and a file that the server has made of another one.
+#[test]
+fn so_is_the_file_of_a_track_that_was_taken_while_the_film_plays() {
+    let mut page = showing();
+    let converted = Drawn::Text(TextFile {
+        mode: "convert",
+        ..text_file("two.vtt")
+    });
+    (page.play.texts.lock().unwrap()).push_back(Err(FetchError::ENDED));
+    page.change(converted, true);
+    page.settle();
+    page.forget();
+    assert_asks_again(&mut page);
+    give(&page, "two", &[]);
+    page.settle();
+    let lines = page.diary.read();
+    assert_eq!(lines[..2], ["fetch two.vtt", "load 0 two in Arial"]);
+}
+
+#[test]
+fn so_is_one_that_the_layer_cannot_read() {
+    let mut page = Page::new();
+    page.diary.answer("load", 0x8007_0057_u32 as i32);
+    give(&page, "broken", &[]);
+    page.start(text("one.ass"));
+    page.settle();
+    assert_asks_again(&mut page);
+    page.forget();
+    give(&page, "broken", &[]);
+    page.settle();
+    page.expect(&[
+        "fetch one.ass",
+        "load 0 broken in Arial",
+        "- subtitles failed stage=load hr=0x80070057",
+    ]);
+    assert_never_asks_again(&mut page);
+}
+
+#[test]
+fn a_file_that_does_not_come_the_second_time_either_is_not_asked_for_again() {
+    let mut page = Page::new();
+    let mut texts = page.play.texts.lock().unwrap();
+    texts.extend([Err(FetchError::FAILED), Err(FetchError::FAILED)]);
+    drop(texts);
+    page.start(text("one.ass"));
+    page.settle();
+    page.tick(10_000);
+    page.settle();
+    let failed = "- subtitles failed stage=fetch hr=0x80131500";
+    page.expect(&["fetch one.ass", failed, "fetch one.ass", failed]);
+    assert_never_asks_again(&mut page);
+    // Another choice of the same track is a new one.
+    (page.play.texts.lock().unwrap()).push_back(Err(FetchError::FAILED));
+    page.change(text("one.ass"), true);
+    page.settle();
+    assert_asks_again(&mut page);
+}
+
+#[test]
+fn a_file_is_not_asked_for_again_once_its_track_or_its_film_is_gone() {
+    let failed = || {
+        let mut page = Page::new();
+        (page.play.texts.lock().unwrap()).push_back(Err(FetchError::FAILED));
+        page.start(text("one.ass"));
+        page.settle();
+        page
+    };
+    let mut page = failed();
+    page.change(Drawn::Nothing, false);
+    assert_never_asks_again(&mut page);
+
+    // The film failed, and nothing plays any more.
+    let mut page = failed();
+    page.moment.mount = 0;
+    assert_never_asks_again(&mut page);
+
+    let mut page = failed();
+    page.subtitles.close_mount();
+    assert_never_asks_again(&mut page);
+
+    // The page went with its media.
+    let mut page = failed();
+    page.subtitles.drop_layer(false);
+    assert_never_asks_again(&mut page);
+}
+
 #[test]
 fn a_file_that_does_not_come_leaves_the_film_without_subtitles() {
     for (error, line) in [

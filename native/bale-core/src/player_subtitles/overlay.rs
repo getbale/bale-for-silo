@@ -59,6 +59,7 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
     /// hear it even if it could have worked it out. Whether other closed captions can be picked now.
     pub fn clock(&mut self, moment: &Moment, force: bool) -> bool {
         self.stop_waiting_for_style(moment);
+        self.try_text_again(moment);
         let has_found = !force && self.look_for_captions(moment);
         self.push_clock(moment, force);
         has_found

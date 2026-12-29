@@ -55,6 +55,12 @@ impl StartScreen {
         self.spinner.is_visible()
     }
 
+    /// What was waited for is there, and covers the film. The spinner's own time still runs.
+    pub fn end_wait_at_once(&mut self) {
+        self.is_finishing = self.spinner.is_visible();
+        self.waits = false;
+    }
+
     fn of(&mut self, start: u32) -> Option<&mut StartLook> {
         // One that fades out takes no more art.
         self.look
@@ -102,7 +108,8 @@ impl PlayerFace {
     pub(super) fn update_wait(&mut self, cx: &mut Cx) {
         let facts = cx.facts;
         let start = &mut self.start;
-        let is_visible = start.spinner.update(facts.waits(), facts.now_ms);
+        let waits = facts.waits() || self.up_next.search.is_waiting();
+        let is_visible = start.spinner.update(waits, facts.now_ms);
         // Without the spinner's delay, so that a start never opens on plain black.
         let starts = (facts.waits() || facts.is_starting())
             && !start.has_played
@@ -114,7 +121,7 @@ impl PlayerFace {
             self.clear_start_screen(cx);
         }
         let start = &mut self.start;
-        if !is_visible || facts.waits() && start.has_played {
+        if !is_visible || waits && start.has_played {
             start.is_finishing = false;
         }
         start.waits = is_visible && !starts && !start.is_finishing;

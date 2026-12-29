@@ -41,13 +41,15 @@ pub enum Call {
         viewer: u64,
         mode: NextEpisodeMode,
     },
-    /// The title of the next episode, once the choices of tracks are saved.
+    /// The title of the next episode, once the choices of tracks are saved. `advance`: counts how often one was chosen.
     NextTitle {
+        advance: u32,
         id: String,
         library: Option<String>,
     },
     /// The settings that decide its tracks. `audio_language`: what is known of that one already.
     Auto {
+        advance: u32,
         audio_language: Option<String>,
     },
 }
@@ -128,7 +130,7 @@ impl Call {
                 library,
                 ..
             }
-            | Self::NextTitle { id, library } => {
+            | Self::NextTitle { id, library, .. } => {
                 Some(TitleArguments::for_page(id.clone(), library.clone()))
             }
             _ => None,
@@ -177,7 +179,7 @@ impl page::Call for Call {
                 changed.map(|()| Answer::Settings)
             }
             _ => {
-                let Self::Auto { audio_language } = self else {
+                let Self::Auto { audio_language, .. } = self else {
                     return Err(ApiError::Stopped);
                 };
                 AutoSettings::read(api, audio_language.as_deref()).map(Answer::Auto)

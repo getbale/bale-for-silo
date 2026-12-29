@@ -34,10 +34,10 @@ pub enum Move {
 }
 
 impl Move {
-    /// By the number that Windows has for the key.
+    /// By the number that Windows has for the key. 142 is "navigation accept", as a remote's Select can come.
     pub fn of(key: i32) -> Option<Self> {
         Some(match key {
-            13 | 32 | 195 => Self::Choose,
+            13 | 32 | 142 | 195 => Self::Choose,
             37 | 205 | 214 => Self::Left,
             38 | 203 | 211 => Self::Up,
             39 | 206 | 213 => Self::Right,

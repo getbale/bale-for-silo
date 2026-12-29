@@ -257,13 +257,18 @@ impl UpNextState {
         }
     }
 
+    /// Whatever comes next, the end closes the player: the viewer has hidden the card, or wants none.
+    pub fn closes_at_end(&self) -> bool {
+        self.dismissed || self.off
+    }
+
     pub fn note_ended(&mut self) {
         self.finished = true;
     }
 
     pub fn on_ended(&mut self, now_ms: i64) -> UpNextEnd {
         self.note_ended();
-        if self.dismissed || self.off {
+        if self.closes_at_end() {
             return UpNextEnd::Leave;
         }
         if self.visible && !self.video_ended && self.countdown.is_some() {

@@ -1,4 +1,5 @@
-//! Subtitle files of text: fetched with their fonts, and read into the layer once it is known how they are to look.
+//! Subtitle files of text: fetched with their fonts, and read into the layer once it is known how they are to look. One that
+//! can't be loaded is asked for once more after a while, as windows of pictures are (behavior-spec PL-13).
 
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ use super::overlay::UNAVAILABLE;
 use super::play::{Cancel, FetchError};
 use super::results::Outcome;
 use super::{Moment, PlayerSubtitles};
+use crate::pgs_schedule::retry_after_ms;
 use crate::subtitle_stage::{FetchOutcome, StageStatus, StagedSubtitle};
 
 /// How long a text waits for the style that the server knows. After that it comes up in the last one known.
@@ -33,6 +35,8 @@ pub(super) struct Kept {
 struct Coming {
     file: TextFile,
     wait: Wait,
+    /// It couldn't be loaded before. If it can't be now either, the film goes on without it.
+    is_second_try: bool,
 }
 
 enum Wait {
@@ -42,6 +46,8 @@ enum Wait {
     Style(i64),
     /// For its turn.
     Turn,
+    /// To be asked for once more, at this time of the console.
+    SecondTry(i64),
 }
 
 /// What a worker reads into an overlay.
@@ -52,6 +58,7 @@ pub(super) struct TextInWork {
     mount: u64,
     overlay: u64,
     adds_fonts: bool,
+    is_second_try: bool,
 }
 
 impl Texts {
@@ -77,8 +84,12 @@ impl Texts {
 impl<L: DrawingLayer> PlayerSubtitles<L> {
     pub(super) fn start_text(&mut self, file: TextFile, moment: &Moment) {
         if self.texts.kept.is_some() {
-            return self.wait_for_style(file, moment);
+            return self.wait_for_style(file, false, moment);
         }
+        self.fetch_text(file, false);
+    }
+
+    fn fetch_text(&mut self, file: TextFile, is_second_try: bool) {
         let Some(play) = self.mount.as_ref().and_then(|mount| mount.play.clone()) else {
             return;
         };
@@ -90,7 +101,30 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
         self.texts.coming = Some(Coming {
             file,
             wait: Wait::Fetch(number, cancel),
+            is_second_try,
         });
+    }
+
+    fn text_failed(&mut self, file: TextFile, was_second_try: bool, moment: &Moment) {
+        if !was_second_try && self.plays(moment) {
+            self.texts.coming = Some(Coming {
+                file,
+                wait: Wait::SecondTry(retry_after_ms(moment.now_ms)),
+                is_second_try: true,
+            });
+        }
+    }
+
+    /// Of the tick. The track is still the one that is chosen: another one, or another mount, ends the wait.
+    pub(super) fn try_text_again(&mut self, moment: &Moment) {
+        if !self.plays(moment) {
+            return;
+        }
+        let is_due =
+            |coming: &mut Coming| matches!(coming.wait, Wait::SecondTry(at) if moment.now_ms >= at);
+        if let Some(coming) = self.texts.coming.take_if(is_due) {
+            self.fetch_text(coming.file, true);
+        }
     }
 
     pub(super) fn finish_text_fetch(
@@ -102,12 +136,16 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
         let coming = &mut self.texts.coming;
         let is_ours =
             |coming: &mut Coming| matches!(coming.wait, Wait::Fetch(fetch, _) if fetch == number);
-        let Some(Coming { file, .. }) = coming.take_if(is_ours) else {
+        let Some(coming) = coming.take_if(is_ours) else {
             return;
         };
+        let (file, is_second_try) = (coming.file, coming.is_second_try);
         let fetched = match fetched {
             Ok(fetched) => fetched,
-            Err(FetchError(result)) => return self.log_failure("fetch", result),
+            Err(FetchError(result)) => {
+                self.log_failure("fetch", result);
+                return self.text_failed(file, is_second_try, moment);
+            }
         };
         if fetched.font_error.status != StageStatus::Ok {
             // The text still comes up, in the console's own fonts.
@@ -118,13 +156,16 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
                 file: file.clone(),
                 staged: Arc::new(fetched.staged),
             });
-            self.wait_for_style(file, moment);
+            self.wait_for_style(file, is_second_try, moment);
         }
     }
 
-    fn wait_for_style(&mut self, file: TextFile, moment: &Moment) {
-        let wait = Wait::Style(moment.now_ms + STYLE_WAIT_MS);
-        self.texts.coming = Some(Coming { file, wait });
+    fn wait_for_style(&mut self, file: TextFile, is_second_try: bool, moment: &Moment) {
+        self.texts.coming = Some(Coming {
+            file,
+            wait: Wait::Style(moment.now_ms + STYLE_WAIT_MS),
+            is_second_try,
+        });
         self.stop_waiting_for_style(moment);
     }
 
@@ -148,7 +189,8 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
 
     /// Its turn has come.
     pub(super) fn load_text(&mut self, moment: &Moment) -> Option<(u64, Running)> {
-        let Coming { file, .. } = self.texts.coming.take()?;
+        let coming = self.texts.coming.take()?;
+        let (file, is_second_try) = (coming.file, coming.is_second_try);
         let staged = self.texts.kept.as_ref()?.staged.clone();
         if !self.plays(moment) {
             return None;
@@ -166,6 +208,7 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
             mount: moment.mount,
             overlay: overlay.number,
             adds_fonts,
+            is_second_try,
         };
         let (format, style) = (work.file.format, self.style.clone());
         let number = self.start_job(move |owed| {
@@ -195,7 +238,12 @@ impl<L: DrawingLayer> PlayerSubtitles<L> {
             return;
         }
         if result < 0 {
-            return self.log_failure("load", result);
+            self.log_failure("load", result);
+            if !text.is_second_try {
+                // It may have come broken: the server is asked for it, not the memory.
+                self.texts.kept = None;
+            }
+            return self.text_failed(text.file, text.is_second_try, moment);
         }
         self.show_from(text.file.origin, moment);
         self.log(&format!(
