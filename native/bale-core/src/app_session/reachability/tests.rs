@@ -60,6 +60,14 @@ fn wait_for(monitor: &Reachability, reached: Reached) {
     }
 }
 
+fn wait_until(is_so: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while !is_so() {
+        assert!(Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// It tells a moment after it knows.
 fn wait_until_told(told: &Told, all: &[(Reached, bool)]) {
     let end = Instant::now() + Duration::from_secs(10);
@@ -182,7 +190,7 @@ fn a_server_that_is_there_after_all_is_back_but_not_time_and_again() {
         server.is_left_alone();
     }
     wait_until_told(&told, &[BACK, BACK, STILL_THERE]);
-    a_minute_passes(&monitor);
+    pass(&monitor, BETWEEN_DOUBTS);
     monitor.got_no_answer();
     server.is_asked().send(true).unwrap();
     wait_until_told(&told, &[BACK, BACK, STILL_THERE, BACK]);
@@ -206,10 +214,44 @@ fn what_failed_again_within_the_minute_is_told_of_a_return_after_it() {
     monitor.got_no_answer();
     answers(true, &[BACK, BACK]);
     answers(true, &[BACK, BACK, STILL_THERE]);
-    a_minute_passes(&monitor);
+    pass(&monitor, BETWEEN_DOUBTS);
     answers(true, &[BACK, BACK, STILL_THERE, BACK]);
-    a_minute_passes(&monitor);
+    pass(&monitor, BETWEEN_DOUBTS);
     answers(true, &[BACK, BACK, STILL_THERE, BACK, STILL_THERE]);
+    monitor.end();
+}
+
+/// A page whose call never gets an answer from a server that is there: every return has it read, and it fails again.
+#[test]
+fn what_keeps_failing_comes_to_rest() {
+    let (monitor, server, told) = monitor(Waits {
+        reachable: SOON,
+        unreachable: SOON,
+    });
+    let returns = |answers: usize| {
+        told.lock().unwrap().clear();
+        for told_by_then in 1..=answers {
+            server.is_asked().send(true).unwrap();
+            wait_until(|| told.lock().unwrap().len() == told_by_then);
+            if told.lock().unwrap().ends_with(&[BACK]) {
+                monitor.got_no_answer();
+            }
+            pass(&monitor, BETWEEN_DOUBTS);
+        }
+        told.lock()
+            .unwrap()
+            .iter()
+            .filter(|told| **told == BACK)
+            .count()
+    };
+    monitor.start();
+    // The first answer of all, and three doubts.
+    assert_eq!(returns(8), 1 + 3);
+    monitor.got_no_answer();
+    assert_eq!(returns(3), 0);
+    pass(&monitor, ROW_ENDS_AFTER);
+    monitor.got_no_answer();
+    assert_eq!(returns(8), 3);
     monitor.end();
 }
 
@@ -229,13 +271,17 @@ fn a_server_that_was_gone_is_back_at_its_first_answer_only() {
     monitor.got_no_answer();
     answers(false, &[BACK, GONE]);
     answers(true, &[BACK, GONE, BACK]);
-    a_minute_passes(&monitor);
+    pass(&monitor, BETWEEN_DOUBTS);
     answers(true, &[BACK, GONE, BACK, STILL_THERE]);
     monitor.end();
 }
 
-fn a_minute_passes(monitor: &Reachability) {
-    monitor.state().doubted = Instant::now().checked_sub(BETWEEN_DOUBTS);
+/// So much time since the last doubt.
+fn pass(monitor: &Reachability, time: Duration) {
+    let mut state = monitor.state();
+    if state.doubted.is_some() {
+        state.doubted = Instant::now().checked_sub(time);
+    }
 }
 
 #[test]

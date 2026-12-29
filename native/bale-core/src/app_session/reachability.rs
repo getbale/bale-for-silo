@@ -13,6 +13,10 @@ const WHILE_REACHABLE: Duration = Duration::from_secs(20);
 const WHILE_UNREACHABLE: Duration = Duration::from_secs(8);
 /// A call that never gets an answer would have the pages read again and again from a server that is there.
 const BETWEEN_DOUBTS: Duration = Duration::from_secs(60);
+/// So often in a row; what keeps failing comes to rest then.
+const MOST_DOUBTS: u32 = 3;
+/// So long after the last one the row is over.
+const ROW_ENDS_AFTER: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Reached {
@@ -64,16 +68,24 @@ struct State {
     doubted: Option<Instant>,
     /// Another call got none within a minute of that one.
     doubts_again: bool,
+    doubts_in_a_row: u32,
     is_over: bool,
 }
 
 impl State {
     /// Nobody knows any more whether the server is there; within a minute of the last time only once the minute is over.
     fn doubt(&mut self) {
-        let is_soon = |doubted: Instant| doubted.elapsed() < BETWEEN_DOUBTS;
-        self.doubts_again = self.doubted.is_some_and(is_soon);
-        if !self.doubts_again {
+        let since = self
+            .doubted
+            .map_or(ROW_ENDS_AFTER, |doubted| doubted.elapsed());
+        if since >= ROW_ENDS_AFTER {
+            self.doubts_in_a_row = 0;
+        }
+        let may_doubt = self.doubts_in_a_row < MOST_DOUBTS;
+        self.doubts_again = may_doubt && since < BETWEEN_DOUBTS;
+        if may_doubt && !self.doubts_again {
             self.doubted = Some(Instant::now());
+            self.doubts_in_a_row += 1;
             self.reached = Reached::Unknown;
         }
     }
@@ -135,7 +147,7 @@ impl Reachability {
 
     /// A call got no answer. It is asked at once whether the server is there, so that the app says so with the call's error.
     /// When it is there by then, its answer counts as a return, though not more often than once a minute: the first answer
-    /// after that does, so that what failed again meanwhile isn't left as it is.
+    /// after that does, so that what failed again meanwhile isn't left as it is, up to three times in a row.
     pub fn got_no_answer(&self) {
         {
             let mut state = self.state();
