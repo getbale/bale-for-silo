@@ -10,6 +10,7 @@ mod attempt;
 mod audio_report;
 mod beside;
 mod closing;
+mod connection_lost;
 mod controls;
 pub mod debug;
 #[cfg(any(test, feature = "debug-probes"))]
@@ -60,6 +61,7 @@ use bale_core::catalog::title::Title;
 use attempt::Attempt;
 use audio_report::AudioReport;
 use beside::Pending;
+use connection_lost::Lost;
 use errors::Trouble;
 use leaving::AfterEnd;
 use order::{Event, Number, Order, Question};
@@ -103,6 +105,8 @@ enum Later {
     RenewSession,
     /// The change of quality or tracks that the queue of skips waited for is through.
     GoOnSkipping,
+    /// The server came back before the error of a lost connection showed.
+    GoOn,
 }
 
 /// The player of one visit.
@@ -134,6 +138,7 @@ pub struct PlayerFlow {
     shows: Shows,
     has_error: bool,
     error_text: String,
+    lost: Option<Lost>,
     is_display_active: bool,
     has_resources: bool,
     /// The connection check knows that media plays.
@@ -208,6 +213,7 @@ impl PlayerFlow {
             shows: Shows::Loading,
             has_error: false,
             error_text: String::new(),
+            lost: None,
             is_display_active: false,
             has_resources: false,
             is_media_told: false,
@@ -262,6 +268,7 @@ impl PlayerFlow {
             Event::Suspend(leave) => self.suspend(turn, leave),
             Event::Resume { is_in_background } => self.resume(turn, is_in_background),
             Event::LeaveScreen => self.leave_screen(turn),
+            Event::ServerBack => self.server_is_back(turn),
             Event::Debug(number, command) => self.debug_command(turn, number, command),
         }
     }
@@ -275,6 +282,7 @@ impl PlayerFlow {
                 Later::EndsEmpty(film) => self.end_empty_film(turn, film),
                 Later::RenewSession => self.go_on_renewing(turn),
                 Later::GoOnSkipping => self.go_on_skipping(turn),
+                Later::GoOn => self.go_on(turn),
             }
             self.advance(turn);
         }

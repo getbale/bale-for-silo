@@ -126,6 +126,13 @@ pub fn takes_back() -> bool {
         .is_some()
 }
 
+/// The server answers, and nobody knew that it does: a film that lost its connection may go on.
+pub fn server_is_back() {
+    if let Some(player) = on_screen() {
+        happen(player, Event::ServerBack);
+    }
+}
+
 /// Nothing fades any more: the films that waited for it can open.
 pub fn settled() {
     let visits: Vec<_> = VISITS.with_borrow(|visits| visits.open.values().cloned().collect());

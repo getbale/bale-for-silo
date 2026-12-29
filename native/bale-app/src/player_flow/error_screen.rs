@@ -1,6 +1,7 @@
 //! The error's text and Retry in the place of the film.
 
 use super::closing::StopAttempt;
+use super::errors::Trouble;
 use super::order::Order;
 use super::pipeline::{Flow, Input, Next, Until, Wait, Who};
 use super::world::ControlsNews;
@@ -11,6 +12,8 @@ const LOOKS_EVERY: i64 = 50;
 
 pub struct ShowError {
     message: String,
+    /// It was the connection: the film may go on by itself.
+    is_connection: bool,
     step: ErrorStep,
 }
 
@@ -23,15 +26,26 @@ enum ErrorStep {
 
 impl ShowError {
     pub fn of(message: impl Into<String>) -> Box<dyn Flow> {
+        Self::because(message, false)
+    }
+
+    /// The server was asked, and this came of it.
+    pub fn after(message: impl Into<String>, trouble: &Trouble) -> Box<dyn Flow> {
+        // Only an answer that never came: one that nobody waits for any more has no error.
+        Self::because(message, trouble.can_pass || trouble.is_cancelled)
+    }
+
+    pub fn because(message: impl Into<String>, is_connection: bool) -> Box<dyn Flow> {
         Box::new(Self {
             message: message.into(),
+            is_connection,
             step: ErrorStep::Begin,
         })
     }
 
     /// The sign of a wait stays for its shortest time before the error takes its place.
     fn show_once_free(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>) -> Next {
-        if !flows.is_here() {
+        if !flows.is_here() || flows.is_spared_error(turn) {
             return Next::DONE;
         }
         if flows.has_controls && turn.world.shows_wait() {
@@ -53,6 +67,7 @@ impl Flow for ShowError {
         match self.step {
             // A start can fail while the page still fades in.
             ErrorStep::Begin => {
+                flows.note_error(turn, self.is_connection);
                 self.step = ErrorStep::HasRoom;
                 Next::Wait(Wait::new(Until::Room))
             }

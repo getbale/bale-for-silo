@@ -191,6 +191,7 @@ impl PlayerFlow {
             );
             let failed = Failed {
                 is_network: true,
+                lost_connection: true,
                 ..Failed::because(errors::transport_stall())
             };
             self.queue_failure(turn, film, failed);

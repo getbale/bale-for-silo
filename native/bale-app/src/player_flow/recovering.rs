@@ -35,6 +35,8 @@ pub struct Failed {
     pub hresult: i32,
     pub is_decoder: bool,
     pub is_network: bool,
+    /// The connection was gone, not refused: a film that ends so may go on by itself.
+    pub lost_connection: bool,
     /// The display refused HDR10.
     pub hdr_output: bool,
     /// What the server is told, where the player knows more than the engine says.
@@ -54,6 +56,7 @@ impl Failed {
         Self {
             hresult: trouble.hresult,
             is_network: trouble.is_network,
+            lost_connection: trouble.can_pass,
             ..Self::default()
         }
     }
@@ -204,7 +207,7 @@ pub fn show_failure(
     }
     flows.say_trouble(turn, operation, trouble);
     if flows.is_here() {
-        Next::Call(ShowError::of(FAILED))
+        Next::Call(ShowError::because(FAILED, trouble.can_pass))
     } else {
         Next::DONE
     }
@@ -297,7 +300,14 @@ impl Recover {
             return Next::DONE;
         };
         if std::mem::replace(&mut attempt.has_replanned, true) {
-            return Next::Become(ShowError::of(FAILED));
+            let is_connection = self.failed.lost_connection
+                || match self.failed.kind() {
+                    FailureKind::TransportStall => true,
+                    // Its reader gave up before, and now nothing comes at all.
+                    FailureKind::StartBudget => attempt.stall_remounts > 0,
+                    _ => false,
+                };
+            return Next::Become(ShowError::because(FAILED, is_connection));
         }
         self.route = attempt.media.as_ref().map(|media| media.route.clone());
         self.was_dolby_vision7 = (attempt.plan()).is_some_and(dolby_vision7::requires_base_layer);
@@ -424,7 +434,7 @@ impl Recover {
         if flows.is_held_by_lowering() || !flows.is_here() {
             return Next::DONE;
         }
-        Next::Become(ShowError::of(FAILED))
+        Next::Become(ShowError::after(FAILED, trouble))
     }
 }
 

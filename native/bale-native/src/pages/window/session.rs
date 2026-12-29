@@ -259,8 +259,11 @@ fn tell_reachability(is_back: bool) {
     if let Some(shell) = shell {
         tell(shell, Told::Reachability { is_offline });
     }
-    if let (true, Some(page)) = (is_back && !is_offline, page_in_front()) {
-        tell(page, Told::ServerBack);
+    if is_back && !is_offline {
+        if let Some(page) = page_in_front() {
+            tell(page, Told::ServerBack);
+        }
+        crate::player::server_is_back();
     }
 }
 

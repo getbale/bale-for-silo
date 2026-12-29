@@ -44,6 +44,7 @@ impl Visit {
             Order::MediaEnds => connection::film(false),
             Order::ShowError(message) => self.show_error(message),
             Order::HideError => self.hide_error(),
+            Order::AskForServer => session::ask_for_server(),
             Order::ClearPageName => self.clear_page_name(),
             Order::RunClock(runs) => self.run_clock(runs),
             Order::CloseControls => self.close_controls(),

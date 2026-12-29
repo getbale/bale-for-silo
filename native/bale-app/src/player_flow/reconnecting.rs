@@ -52,6 +52,7 @@ impl PlayerFlow {
 fn broken() -> Failed {
     Failed {
         is_network: true,
+        lost_connection: true,
         ..Failed::default()
     }
 }

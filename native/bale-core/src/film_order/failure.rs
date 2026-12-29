@@ -125,6 +125,17 @@ impl Failure {
         }
     }
 
+    /// No answer came, or it broke off. What a server refuses is something else.
+    pub fn is_lost_connection(self) -> bool {
+        matches!(
+            self,
+            Self::Refused {
+                hresult: INPUT_OUTPUT | END_OF_STREAM,
+                is_network: true,
+            }
+        )
+    }
+
     pub fn is_network(self) -> bool {
         matches!(
             self,

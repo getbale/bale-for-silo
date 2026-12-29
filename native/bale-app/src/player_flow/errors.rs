@@ -41,6 +41,8 @@ pub struct Trouble {
     /// Bale's own sentence about it, for a debug build's log.
     pub reason: Option<&'static str>,
     pub is_network: bool,
+    /// The server gave no answer, or can't at the moment: the next time it may.
+    pub can_pass: bool,
     /// Whoever asked no longer wants it, or didn't wait any longer.
     pub is_cancelled: bool,
     pub session: Option<SessionOver>,
@@ -56,6 +58,7 @@ impl Trouble {
             problem: None,
             reason: None,
             is_network: false,
+            can_pass: false,
             is_cancelled: false,
             session: None,
             failure: None,
@@ -135,6 +138,7 @@ impl Trouble {
             FilmFailure::Cancelled => Self::new("FilmFailedException", CANCELLED),
             _ => Self {
                 is_network: failure.is_network(),
+                can_pass: failure.is_lost_connection(),
                 ..Self::new("FilmFailedException", failure.hresult())
             },
         }
@@ -220,7 +224,8 @@ impl From<SessionError> for Trouble {
 
 impl From<ApiError> for Trouble {
     fn from(error: ApiError) -> Self {
-        match error {
+        let can_pass = error.can_pass();
+        let trouble = match error {
             ApiError::Stopped => Self::stopped(),
             ApiError::NoAnswer(_) => Self {
                 is_network: true,
@@ -230,6 +235,10 @@ impl From<ApiError> for Trouble {
             ApiError::Unreadable => Self::new("JsonException", EXCEPTION),
             ApiError::Invalid(reason) => Self::invalid(reason),
             ApiError::OtherQuery => Self::new("InvalidOperationException", INVALID_OPERATION),
+        };
+        Self {
+            can_pass,
+            ..trouble
         }
     }
 }

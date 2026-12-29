@@ -2,6 +2,7 @@
 
 mod adoption;
 mod bench;
+mod connection_lost;
 mod debug;
 mod ending;
 mod error_screen;

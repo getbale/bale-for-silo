@@ -61,6 +61,7 @@ impl World for Pretended {
                 assert!(!self.has_ended, "an error after the end");
                 self.note(format!("error {text}"));
             }
+            Order::AskForServer => self.note("ask whether the server is there"),
             Order::Reply(_, status, body) => self.note(format!("reply {status} {body}")),
             Order::BeginNextHeadStart(number) => {
                 self.next_starts.insert(number, false);

@@ -91,3 +91,22 @@ fn only_a_lost_connection_is_the_networks_fault() {
     assert_eq!(refused, Failure::RangeRefused);
     assert!(refused.is_network());
 }
+
+/// Only a connection comes back by itself.
+#[test]
+fn a_lost_connection_is_none_that_the_server_refused() {
+    for error in [StreamError::Network, StreamError::ShortBody] {
+        assert!(Failure::of_file(error).is_lost_connection(), "{error:?}");
+    }
+    for error in [
+        StreamError::Status,
+        StreamError::Unauthorized,
+        StreamError::Busy,
+        StreamError::Disposed,
+        StreamError::NoLength,
+    ] {
+        assert!(!Failure::of_file(error).is_lost_connection(), "{error:?}");
+    }
+    assert!(!Failure::RangeRefused.is_lost_connection());
+    assert!(!Failure::refused(-1).is_lost_connection());
+}

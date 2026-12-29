@@ -74,6 +74,7 @@ impl Dice {
         match self.below(5) {
             0 => Trouble {
                 is_network: true,
+                can_pass: true,
                 ..plain
             },
             1 => Trouble::cancelled(),
@@ -255,7 +256,8 @@ impl Dice {
             94 => bench.is_offline = !bench.is_offline,
             95 => bench.world.hang = Some(self.of(&[Hang::Open, Hang::Ready])),
             96 => bench.world.seek_hangs = true,
-            97 => bench.world.network_changes += 1,
+            97 if self.one_in(2) => bench.world.network_changes += 1,
+            97 => bench.send(Event::ServerBack),
             98 if self.one_in(3) => self.goes_away(bench),
             _ => {}
         }

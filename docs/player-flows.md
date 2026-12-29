@@ -59,7 +59,7 @@ The tick comes every 100 ms while the page is loaded and does, in this order:
 
 ## Starting
 
-Comes from: the page is loaded (unless the visit ended or the app was left meanwhile), Retry, a renewed session. A second start while one runs is ignored.
+Comes from: the page is loaded (unless the visit ended or the app was left meanwhile), Retry, a renewed session, a server that is back ("The error screen"). A second start while one runs is ignored.
 
 | Step | Limit | What it does |
 |---|---|---|
@@ -155,6 +155,7 @@ Waits. If the mount it was asked for is gone by then, it does nothing. Each rung
 
 The budget's, the watchdog's and the connection's failures say nothing about what the console can do: they skip 5 and 6 and withdraw no claim.
 A remount in 4 to 6 that fails is a new recovery with the first failure, so the server still hears the real one.
+Whatever is mounted here stays paused if the viewer had paused the film.
 
 After the answer to 8:
 
@@ -169,6 +170,12 @@ After the answer to 8:
 
 **The error screen.** Waits until the room is ready, says the text, stops the attempt, lets the display sleep, waits in steps of 50 ms while the controls still show that they wait, and is drawn. Narrator reads the text and "Retry". **Retry**: the budget of one renewal in two minutes starts
 anew, the film starts playing, and if a picture was shown, at the place it stopped, without the resume rewind.
+
+**A lost connection** (`connection_lost.rs`, behavior-spec ST-2a). An error counts as one when a request for a start or another plan got no answer in time or a
+status that can pass (408, 429, 5xx), or when the film's reader gave up or was cut off and the attempt had its new plan already. As such an error begins, the app's watch over the server asks at once
+whether it is there. `ServerBack` comes when it answers and nobody knew that it does; for a server that was there all along that is at most once a minute (`reachability.rs`). Then
+`player: the server answers again; the film goes on`, and it goes on as after Retry, but paused if the viewer had paused it. If that comes before the error is drawn, the error stays away.
+It ends after five minutes and after three tries, both counted from the first such error until the film plays a minute's length elsewhere or the viewer presses Retry.
 
 ## Seeking
 

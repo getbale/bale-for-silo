@@ -33,7 +33,12 @@ impl PlayerFlow {
     /// The viewer tries again: exactly where it failed, without a step back. A start that failed before its first picture is
     /// made again as it was.
     pub(super) fn retry(&mut self, turn: &mut Turn<'_>) {
-        self.request.starts_paused = false;
+        self.lost = None;
+        self.start_where_it_failed(turn, false);
+    }
+
+    pub(super) fn start_where_it_failed(&mut self, turn: &mut Turn<'_>, starts_paused: bool) {
+        self.request.starts_paused = starts_paused;
         if self.has_played {
             self.request.place = (self.position > 0.0).then_some(self.position);
             self.request.keeps_place = true;
@@ -360,11 +365,12 @@ fn failed(flows: &mut PlayerFlow, turn: &mut Turn<'_>, trouble: &Trouble) -> Nex
         return Next::DONE;
     }
     let is_unreachable = trouble.is_network || trouble.is_cancelled;
-    Next::Call(ShowError::of(if is_unreachable {
+    let message = if is_unreachable {
         adoption::UNREACHABLE
     } else {
         TRY_AGAIN
-    }))
+    };
+    Next::Call(ShowError::after(message, trouble))
 }
 
 /// The answer that came, or why there is none.

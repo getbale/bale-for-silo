@@ -197,6 +197,13 @@ impl AppSession {
         }
     }
 
+    /// Something else than a page's call got no answer: the server is asked at once whether it is there.
+    pub fn got_no_answer(&self) {
+        if let Some(watch) = self.with_client(|client| client.reachability.clone()) {
+            watch.got_no_answer();
+        }
+    }
+
     /// The app came on screen, or left it: only on screen it looks whether the server is there.
     pub fn set_on_screen(&self, is_on_screen: bool) {
         let reachability = {

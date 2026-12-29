@@ -84,6 +84,13 @@ pub fn warm_connection() {
     }
 }
 
+/// The film's connection was lost: whether the server is there isn't left to the next look.
+pub fn ask_for_server() {
+    if let Some(app) = app_session::here() {
+        app.got_no_answer();
+    }
+}
+
 // ---- Head starts
 
 thread_local! {

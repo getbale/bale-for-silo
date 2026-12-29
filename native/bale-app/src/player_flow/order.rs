@@ -55,6 +55,8 @@ pub enum Order {
     ReleaseIdleMemory,
     ShowError(String),
     HideError,
+    /// The connection was lost: whether the server is there is asked at once, and [`Event::ServerBack`] says when it is.
+    AskForServer,
     /// What Narrator has to say of the page besides the error.
     ClearPageName,
     /// The clock begins or ends.
@@ -258,5 +260,7 @@ pub enum Event {
     },
     /// Another page takes the screen, or the player's own page went.
     LeaveScreen,
+    /// The server answers, and nobody knew that it does.
+    ServerBack,
     Debug(Number, super::debug::Command),
 }
