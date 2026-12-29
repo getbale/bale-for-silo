@@ -14,7 +14,7 @@ import zlib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "src/Bale.Xbox/Assets"
+ASSETS = ROOT / "assets/app"
 
 
 def lerp(a, b, t):
@@ -98,11 +98,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="compare with committed PNGs without writing")
     args = parser.parse_args()
-    # Keep the tested Core palette as the single source of tint/asset identities.
-    source = (ROOT / "src/Bale.Core/Auth/ProfileTilePalette.cs").read_text(encoding="utf-8")
-    colors = [int(value, 16) for value in re.findall(r"0xFF[0-9A-F]{6}\b", source)]
+    # The app looks for a picture by the name of its tint: its own palette says which there are.
+    source = (ROOT / "native/bale-core/src/avatar_presets.rs").read_text(encoding="utf-8")
+    palette = source.partition("const TILE_PALETTE: [u32; 8] = [")[2].partition("]")[0]
+    colors = [int(value.replace("_", ""), 16) for value in re.findall(r"0xFF[0-9A-F_]{7}\b", palette)]
     if len(colors) != 8:
-        raise SystemExit("Expected eight colors in ProfileTilePalette.cs")
+        raise SystemExit("Expected eight colors in TILE_PALETTE of avatar_presets.rs")
     assets = {f"ProfileAvatar-{color:08X}.png": avatar(color) for color in colors}
     stale = []
     for name, data in assets.items():

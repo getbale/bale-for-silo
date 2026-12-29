@@ -17,7 +17,7 @@ struct FontFile {
 
 impl FontFile {
     fn read(name: &str) -> Self {
-        let data = repository_file(&format!("src/Bale.Xbox/Assets/Fonts/{name}"));
+        let data = repository_file(&format!("assets/app/Fonts/{name}"));
         let unsigned = |at: usize| u16::from_be_bytes([data[at], data[at + 1]]);
         let signed = |at: usize| f32::from(unsigned(at) as i16);
         // The font's directory: a record of 16 bytes for each table, its name first and its place at byte 8.

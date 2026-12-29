@@ -9,7 +9,7 @@ pub const POSTER_ASPECT: f64 = 2.0 / 3.0;
 pub const WIDE_ASPECT: f64 = 16.0 / 9.0;
 pub const CAST_ASPECT: f64 = 1.0;
 
-// Inter Variable, the bundled UI font (src/Bale.Xbox/Assets/Fonts/InterVariable.ttf), in font units
+// Inter Variable, the bundled UI font (assets/app/Fonts/InterVariable.ttf), in font units
 // from its head, hhea and OS/2 tables; LayoutTokensTests reads the file and checks them.
 pub const INTER_UNITS_PER_EM: i32 = 2048;
 pub const INTER_CAP_HEIGHT_UNITS: i32 = 1490;

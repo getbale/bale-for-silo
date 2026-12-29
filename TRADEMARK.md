@@ -23,7 +23,7 @@ These files are © 2026 Bale's maintainer, all rights reserved, and are not lice
 any other open licence:
 
 - `assets/logo/` (the SVG sources);
-- the images made from them: `src/Bale.Xbox/Assets/` `Square44x44Logo.*`, `Square71x71Logo.*`,
+- the images made from them: `assets/app/` `Square44x44Logo.*`, `Square71x71Logo.*`,
   `Square150x150Logo.*`, `Square310x310Logo.*`, `Wide310x150Logo.*`, `StoreLogo.*` and
   `SplashScreen.*`;
 - `assets/store/` and any other Store listing art for Bale.

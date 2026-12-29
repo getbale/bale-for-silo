@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn tracked_eyebrow_advance_leaves_room_for_the_whole_line() -> Result<()> {
-        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/Bale.Xbox/Assets/Fonts");
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/app/Fonts");
         let engine = TextEngine::new(&fonts)?;
         let size = 9.46 * 2.0;
         let mut eyebrow = Text {

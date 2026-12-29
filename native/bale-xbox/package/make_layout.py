@@ -23,8 +23,8 @@ NAMESPACES = {
 }
 MANIFEST = Path(__file__).with_name("AppxManifest.xml")
 DEBUG_CAPABILITY = "inputInjectionBrokered"
-# The only place that says where the pictures and fonts lie, as long as the C# app has them.
-ASSETS = pins.ROOT / "src/Bale.Xbox/Assets"
+# Pictures, fonts and a licence: Assets/ in the package.
+ASSETS = pins.ROOT / "assets/app"
 # In the packages of FFmpeg and FFmpegInteropX. Beside the libraries lie .lib and .pdb files, which stay out.
 LIBRARIES = "runtimes/win-x64/native"
 # Without a resource index each picture has one size. 200 is a console's at 1080p.
