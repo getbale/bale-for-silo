@@ -364,24 +364,22 @@ fn library(
         let content = m.row_line.max(15.0);
         for (i, section) in sections.iter().enumerate() {
             let height = content + 16.0;
-            let (fill, ink) = if focus(0, i) {
-                (Some(WHITE), BLACK)
-            } else {
-                (None, WHITE)
-            };
-            if let Some(fill) = fill {
+            let (ink, icon) = if focus(0, i) {
                 rows.push(pill(
                     [inner_left, y, inner_right - inner_left, height],
                     7.0,
-                    fill,
+                    WHITE,
                     None,
                 ));
-            }
+                (BLACK, BLACK)
+            } else {
+                (WHITE, PRIMARY)
+            };
             let x = inner_left + 9.0;
             rows.push(Piece::Path {
                 data: section_glyph(section.kind).to_owned(),
                 rect: [x, y + 8.0 + (content - 15.0) / 2.0, 15.0, 15.0],
-                color: PRIMARY,
+                color: icon,
                 clip: None,
             });
             let right = inner_right - 9.0;
@@ -484,22 +482,22 @@ fn library(
         )];
         y += 3.0 + m.header_line + 4.0 + 2.0;
         for (i, section) in sections.iter().enumerate() {
-            let ink = if focus(1, i) {
+            let (ink, icon) = if focus(1, i) {
                 rows.push(pill(
                     [inner_left, y, inner_right - inner_left, height],
                     6.0,
                     WHITE,
                     None,
                 ));
-                BLACK
+                (BLACK, BLACK)
             } else {
-                WHITE
+                (WHITE, PRIMARY)
             };
             let x = inner_left + 8.0;
             rows.push(Piece::Path {
                 data: section_glyph(section.kind).to_owned(),
                 rect: [x, y + 6.5 + (content - 9.0) / 2.0, 9.0, 9.0],
-                color: PRIMARY,
+                color: icon,
                 clip: None,
             });
             let right = inner_right - 8.0;
@@ -738,5 +736,27 @@ mod tests {
                 .iter()
                 .any(|p| matches!(p, Piece::Text { text, color: BLACK, .. } if text == "Browse"))
         );
+    }
+
+    #[test]
+    fn a_focused_sections_icon_is_dark_as_its_title() {
+        let icons = |menu, focus| {
+            let laid = layout(&model(menu, Some(focus)), &mut Scroll::default());
+            let icon = |piece: &Piece| match piece {
+                Piece::Path { color, .. } => Some(*color),
+                _ => None,
+            };
+            laid.pieces.iter().filter_map(icon).collect::<Vec<u32>>()
+        };
+        let one_library = Menu::Library {
+            header: "MOVIES".into(),
+            libraries: Vec::new(),
+            anchor: 0,
+            current: 0,
+            section_header: String::new(),
+            sections: sections(),
+        };
+        assert_eq!(icons(one_library, (0, 1)), [PRIMARY, BLACK]);
+        assert_eq!(icons(library_menu(3, 0, 0), (1, 0)), [BLACK, PRIMARY]);
     }
 }
