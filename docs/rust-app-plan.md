@@ -1,11 +1,11 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 9 are done, but for the Store's certification kit, which waits for the owner's word; next is step 10. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 9 are done, but for the Store's certification kit, which waits for the owner's word. Of step 10, the C# code is gone; left is the C interface that it called. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
-About 226,000 lines are Rust: the network, every feed, the players' readers, the graphics work, and the drawing of every page. About
-88,000 lines are C#:
+About 226,000 lines are Rust: the network, every feed, the players' readers, the graphics work, and the drawing of every page. When
+the plan was written, about 88,000 lines were C#:
 
 | Part | Lines | What happens to it |
 |---|---|---|
@@ -51,8 +51,8 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
   replaces the C# program in one step.
 - **Same look, same behaviour.** A difference found on the way is reported to the owner as a possible correction of the
   spec, not decided in the port.
-- **Tests move with the code.** The C# tests stay while their C# exists. Before a part is deleted, the cases Rust's own tests lack are
-  added there.
+- **Tests move with the code.** The C# tests stay while their C# exists (gone with step 10). Before a part is deleted, the cases Rust's
+  own tests lack are added there.
 
 ## Steps
 
@@ -69,8 +69,8 @@ So roughly 45,000 lines have to be rewritten, and part of the debug tools.
 | 6c (done 2026-12-27) | Changing account and profile, signing out; leaving Bale and coming back; asking for Home and the server's fixed facts earlier at the start | nobody has to sign in again; leaving and coming back as before; Home's first picture earlier |
 | 7 (done 2026-12-28) | The player, in three parts: the session with the server (start, progress, quality, next episode); opening and showing the film; controls, options, subtitles, statistics | the same films as in step 0, each kind of route, HDR as far as our TV shows it |
 | 8 (done 2026-12-28) | The debug server, with the same commands, so the scripts keep working. In two parts: first the log, the listener and the commands that stay in any case; then the tools for films, sound and memory. One-off probes that have answered their question stay in C# and go with it, if the owner agrees | the same answers as before, in both programs |
-| 9 | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
-| 10 | Clean-up: the C# code and its tests go, building and documents follow. `bale-cli` is Rust since 2026-12-28 (`native/bale-cli`) | no C# in the repository |
+| 9 (done 2026-12-28, without the certification kit) | **The switch:** the Rust program replaces the C# one; .NET, XAML and their packages leave the build | pages fade as one picture (6b); the full round of Xbox checks, the Store's certification kit, an update from the version before |
+| 10 (first part done 2026-12-28) | Clean-up: the C# code, its tests and tools are gone, building and documents follow. `bale-cli` is Rust too (`native/bale-cli`). Second part: the C interface of `bale_native` and `bale_core`, which nothing calls any more | no C# in the repository; the program calls Rust only |
 
 Steps 2, 3 and 4 can be shared between coders once step 1 has set the pattern. Step 7 can start before 3 to 6 are finished; only 9
 needs everything.

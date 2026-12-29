@@ -4,6 +4,8 @@ Bale copies the official Silo TV apps and talks to silo-server, so upstream chan
 what Bale has to do. This log records each review of the official repositories: what changed and
 whether Bale needs to act. Bale's deliberate deviations (AGENTS.md) are noted, not acted on.
 
+Files ending in `.cs` or `.xaml` in entries before 2026-12-28 were the C# app's; `docs/rust-port.md` says which module does their work now.
+
 A review runs every morning with `scripts/upstream-check.sh` (`status`, then `log <repo>` and
 `advance <repo>` once its entry is written). Commits that only touch other platforms' build
 setup, CI, translations or store metadata get no line unless they change behaviour.
@@ -212,7 +214,7 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   movies and series read `listCatalogItemCollections`: one collection shows up to six of its other
   titles plus Explore all, several show an "Also in" row of collection posters; no books, no
   collections of libraries TV hides; Back returns to the card that opened it (Android `cb2c32d8a`,
-  `TvCollectionRow.kt`; server `faa406d`). Needs the route in `scripts/generate-api.sh`.
+  `TvCollectionRow.kt`; server `faa406d`). Needs the route in `native/bale-core/src`.
 
 - **Later, from the 2026-11-22 review:** a sidecar pick the server answers with burn-in, adopted and
   standing for the picked row (Android `c89bdf34b`; Bale remounts on burn-in already, console check of the
@@ -263,7 +265,7 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   catalog sync brings them (Apple `4d661fe1`, Roku `c4f2ddb`); the player Sleep Timer and its expiry rules
   (Apple `8b41df2e`); the centred tvOS error card and smaller buffering card (Apple `3839762f`, `058a8eb7`;
   hold until Android TV follows); demo sign-in (server `dfe6da931`, `5196d0af4`; Roku "Try the demo",
-  neither TV app Bale copies has it; add both paths to `scripts/generate-api.sh` when building it).
+  neither TV app Bale copies has it; add both calls to `native/bale-core/src` when building it).
 - ~~**Session renewal on 404 (server `60ee5122`, Android `64b73d366`):**~~ Done: shipped 2026-12-09
   (`PlaybackSessionLoss`, `PlayerPage.SessionRenewal.cs`): the heartbeat, seeks, track and quality changes and
   the failure replan all renew.
@@ -2847,7 +2849,7 @@ exist only on unmerged Android branches.
 - `8655b06b` act: no Explore all on a whole Continue Watching row (Android `d1c36e7be`; tvOS
   keeps it on Next Up, Android and Roku drop it there too).
 - `55da563c` act: the web's sort list with the ratings capability, scrolling Sort panel
-  (Android `a60dac2d0`). The endpoint is not in `scripts/generate-api.sh`.
+  (Android `a60dac2d0`). Bale doesn't call the endpoint yet.
 - `fe7aa020`, `4be5334f` act: web overlay layout from `user_state.watched_count` /
   `unplayed_count`, Plate and Edge band presets, one overlay scale clamped 1.0–1.35 (Android
   `2d3620d50`).

@@ -6,6 +6,8 @@ Differences from the official Android TV app, found by reading its source next t
 they land and are verified on the console. Anything that needs the video player (playback itself,
 Watch Party, Shuffle, theme music, audiobook player, Cast standby) waits for the player.
 
+Files ending in `.cs` or `.xaml` in entries before 2026-12-28 were the C# app's; `docs/rust-port.md` says which module does their work now.
+
 ## Deliberate Bale deviation: Hardware Decoding
 
 Owner-approved **2026-11-30** (renamed from **Above 1080p** to **4K Only** on **2026-12-01**; stored value `above_1080p` kept for compatibility). Checked the reference clients' `TvSettingsScreen.kt` and `TVPlaybackSettingsView.swift`:
