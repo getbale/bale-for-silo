@@ -53,11 +53,6 @@ pub enum Text {
     Subtitles,
 }
 
-/// Whether there is a player on screen, and not only its place.
-pub fn is_there() -> bool {
-    on_screen().is_some()
-}
-
 /// What the player on screen says of itself for `where`. The rows are there only `with_rows`: they take a reading of the film.
 pub fn shown(with_rows: bool) -> Option<screen::Player> {
     let visit = visit(on_screen()?)?;
@@ -284,7 +279,7 @@ impl Visit {
 
     /// As the attempt under way has them. The two limits count from the next mount and the next seek on.
     pub(super) fn switches(&self) -> Switches {
-        let now = self.debug_settings().switches();
+        let now = debug_server::settings().switches();
         let switches = self.attempts.with(|attempt| attempt.settings.switches());
         Switches {
             start_budget_ms: now.start_budget_ms,

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+#[cfg(feature = "debug-probes")]
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -49,7 +50,9 @@ use ui::win::signin::{self, SignInView};
 #[cfg(feature = "debug-probes")]
 use ui::win::{UiThread, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows_core::{HRESULT, IInspectable, Interface, Result};
+use windows_core::{HRESULT, Result};
+#[cfg(feature = "debug-probes")]
+use windows_core::{IInspectable, Interface};
 use windows_numerics::Vector3;
 
 use crate::Reply;
@@ -66,15 +69,6 @@ mod player;
 #[path = "debug_server/mod.rs"]
 pub mod debug_server;
 
-#[path = "app_log_abi.rs"]
-mod app_log_abi;
-#[path = "console_abi.rs"]
-mod console_abi;
-#[cfg(feature = "debug-probes")]
-#[path = "debug_server_abi.rs"]
-mod debug_server_abi;
-#[path = "film_abi.rs"]
-mod film_abi;
 #[path = "program.rs"]
 pub mod program;
 
@@ -85,6 +79,7 @@ const OK: i32 = 0;
 const S_FALSE: i32 = 1;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
+#[cfg(feature = "debug-probes")]
 const E_POINTER: i32 = 0x8000_4003_u32 as i32;
 #[cfg(feature = "debug-probes")]
 const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
@@ -370,16 +365,14 @@ pub unsafe extern "C" fn bale_ui_open(
             Ok(Kind::Home)
         })
     });
-    let code = match opened {
+    match opened {
         Ok(opened) => {
             // SAFETY: checked non-null; writable as the caller promises.
             unsafe { handle.write(opened) };
             OK
         }
         Err(code) => code,
-    };
-    debug_server::stage::layer_opened("Home", code);
-    code
+    }
 }
 
 /// What a page's constructor gets.
@@ -398,6 +391,7 @@ struct Host<'a> {
 ///
 /// # Safety
 /// `pointer` points to `length` readable bytes that live while the result is used, or is null.
+#[cfg(feature = "debug-probes")]
 unsafe fn text<'a>(pointer: *const u8, length: usize) -> Option<&'a str> {
     if pointer.is_null() {
         return None;
@@ -410,6 +404,7 @@ unsafe fn text<'a>(pointer: *const u8, length: usize) -> Option<&'a str> {
 ///
 /// # Safety
 /// As `bale_ui_open`.
+#[cfg(feature = "debug-probes")]
 unsafe fn ground<'a>(
     (compositor, container): (*mut c_void, *mut c_void),
     (width, height, scale): (f32, f32, f32),

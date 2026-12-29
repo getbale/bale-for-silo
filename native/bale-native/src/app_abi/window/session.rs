@@ -90,10 +90,7 @@ impl Host for Session {
         let is_taken = match whose {
             Taker::Layer => keys::layer_takes_back(),
             Taker::Page(page) => return keys::page_takes_back(page),
-            // The host has the debug server's sample of Home, which is in the player's place.
-            Taker::Player => {
-                player::takes_back() || ask(&Ask::PlayerBack).is_some_and(|answer| answer.is_done)
-            }
+            Taker::Player => player::takes_back(),
             Taker::Menu(shell) => run::back(shell, true, false),
             Taker::Bar(shell) => run::back(shell, false, keys::page_has_focus()),
         };

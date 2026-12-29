@@ -64,7 +64,7 @@ impl Subtitles {
             }),
         };
         // SAFETY: the place is kept longer than what draws in it.
-        let layer = unsafe { GpuLayer::new(place.target(), BALE_GPU, log) };
+        let layer = unsafe { GpuLayer::new(place.taker(), BALE_GPU, log) };
         Self {
             core: RefCell::new(Some(PlayerSubtitles::new(layer, around))),
             _place: place,

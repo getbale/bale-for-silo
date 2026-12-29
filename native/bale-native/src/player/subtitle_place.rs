@@ -1,6 +1,6 @@
-//! Where the visit's subtitles are drawn: on the page's SwapChainPanel, or in a visual of the program's. bale_gpu.dll hands its
-//! swap chain to a panel's own interface; what stands in for the panel here makes a composition surface of it, as the film's
-//! picture is one (`film/picture.rs`).
+//! Where the visit's subtitles are drawn: in a visual of the program's. bale_gpu.dll hands its swap chain to the interface of a
+//! XAML panel; what stands in for the panel here makes a composition surface of it, as the film's picture is one
+//! (`film/picture.rs`).
 #![allow(non_snake_case)] // The interface's own name.
 
 use std::ffi::c_void;
@@ -8,35 +8,20 @@ use std::ffi::c_void;
 use ui::log;
 use windows::UI::Composition::{CompositionStretch, ContainerVisual};
 use windows::Win32::System::WinRT::Composition::ICompositorInterop;
-use windows_core::{
-    HRESULT, IInspectable, IUnknown, IUnknown_Vtbl, Interface, Result, implement, interface,
-};
+use windows_core::{HRESULT, IUnknown, IUnknown_Vtbl, Interface, Result, implement, interface};
 use windows_numerics::Vector2;
 
-use crate::gpu_layer::Target;
-
 /// Kept longer than what draws on it.
-pub enum SubtitlePlace {
-    /// None: C# has none to give.
-    Panel(Option<IInspectable>),
-    Visual(ISwapChainPanelNative),
-}
+pub struct SubtitlePlace(ISwapChainPanelNative);
 
 impl SubtitlePlace {
     /// `visual`: as large as the window. The subtitles fill it, pixel for pixel.
     pub fn in_visual(visual: ContainerVisual) -> Self {
-        Self::Visual(StandsIn { visual }.into())
+        Self(StandsIn { visual }.into())
     }
 
-    pub fn target(&self) -> Target {
-        match self {
-            Self::Panel(panel) => Target::Panel(
-                panel
-                    .as_ref()
-                    .map_or(std::ptr::null_mut(), Interface::as_raw),
-            ),
-            Self::Visual(visual) => Target::Pixels(visual.as_raw()),
-        }
+    pub fn taker(&self) -> *mut c_void {
+        self.0.as_raw()
     }
 }
 

@@ -235,11 +235,11 @@ fn the_player_is_heard_by_its_controls_and_its_error() {
 
 #[test]
 fn nothing_else_is_looked_into() {
-    let asks = [Ask::PlayerBack, Ask::PlayerIsGone, Ask::Exit];
+    let asks = [Ask::PlayerIsGone, Ask::Exit];
     for ask in &asks {
         assert!(!Narrator::follows(Said::Window(ask)));
     }
     assert!(!Narrator::follows(Said::Layer(&Tell::Look)));
-    assert!(!Narrator::follows(Said::Player(&PlayerAsk::OpenLayer)));
+    assert!(!Narrator::follows(Said::Player(&PlayerAsk::OpenError)));
     assert!(can_focus(ROOT) && !can_focus(LIVE));
 }

@@ -8,11 +8,8 @@
 
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
-
 /// What the system says, and what became of a step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     /// Another app is in front, or the Xbox's Home.
     EnteredBackground { leave: u64 },
@@ -25,10 +22,8 @@ pub enum Event {
     /// The window can be seen, or can't: also behind the Xbox's Guide, and at the start.
     Visible { is_visible: bool },
     /// [`Step::ClosePlayer`] is done.
-    #[serde(skip)]
     PlayerClosed { leave: u64 },
     /// [`Step::SaveFilmServers`] is done.
-    #[serde(skip)]
     FilmServersSaved { leave: u64 },
     /// [`Step::Collect`] is done, or took too long.
     Collected { leave: u64 },
@@ -81,8 +76,7 @@ pub enum Step {
 }
 
 /// Why Bale left, for the log.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
     Background,
     Suspend,

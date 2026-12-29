@@ -3,8 +3,6 @@
 use std::io::{ErrorKind, Read};
 use std::str::FromStr;
 
-use serde_json::{Map, Value, json};
-
 /// A longer request is taken for what has come of it.
 pub const LONGEST: usize = 16 * 1024;
 const END: &[u8] = b"\r\n\r\n";
@@ -63,17 +61,6 @@ impl Request {
 
     pub fn is(&self, method: &str, path: &str) -> bool {
         self.method == method && self.path == path
-    }
-
-    /// For a host that answers what isn't answered here.
-    pub fn json(&self) -> Value {
-        let query: Map<_, _> = self
-            .query
-            .values
-            .iter()
-            .map(|(key, value)| (key.clone(), json!(value)))
-            .collect();
-        json!({"method": self.method, "path": self.path, "query": query, "raw": self.raw})
     }
 }
 
@@ -188,11 +175,7 @@ mod tests {
         let request = Request::read("POST /press/down/?a=1&b=two#there HTTP/1.1").unwrap();
         assert!(request.is("POST", "/press/down"));
         assert_eq!(request.query, Query::of(&[("a", "1"), ("b", "two")]));
-        assert_eq!(
-            request.json(),
-            json!({"method": "POST", "path": "/press/down", "query": {"a": "1", "b": "two"},
-                "raw": "a=1&b=two"})
-        );
+        assert_eq!(request.raw, "a=1&b=two");
         assert_eq!(Request::read("GET / HTTP/1.1").unwrap().path, "");
         assert_eq!(Request::read("GET /where").unwrap().path, "/where");
         assert_eq!(Request::read("GET"), None);

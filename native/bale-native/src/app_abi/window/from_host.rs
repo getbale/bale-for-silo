@@ -1,7 +1,7 @@
-//! What the host says to the window, whichever it is: the app in C# through `abi.rs`, the program in Rust through
-//! [`crate::program`]. Everything is on the UI thread, but for [`is_away`]. A panic ends here.
+//! What the program says to the window, through [`crate::program`]. Everything is on the UI thread, but for [`is_away`]. A panic ends here.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use bale_app::coming_back::Event as SystemEvent;
 use bale_app::navigation::Event;
@@ -10,7 +10,7 @@ use bale_app::window::keys::Key;
 use ui::win::UiThread;
 use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 
-use super::host::Host;
+use super::host::WindowHost;
 use super::keys::Done;
 use super::stage::{Size, Stage};
 use super::{
@@ -50,13 +50,12 @@ fn size((width, height): (f32, f32), scale: f32) -> Result<Size, i32> {
 }
 
 /// Gives everything that is drawn its place: once, before anything else.
-pub fn open(place: Place, host: Host) -> Result<(), i32> {
+pub fn open(place: Place, host: Rc<dyn WindowHost>) -> Result<(), i32> {
     done("open", || {
         let size = size(place.size, place.scale)?;
         let made = || {
             windows_core::Result::Ok(Window {
                 host,
-                answer: None,
                 compositor: place.compositor,
                 assets: place.assets,
                 ui: UiThread::current()?,

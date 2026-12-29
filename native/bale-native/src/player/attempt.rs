@@ -1,15 +1,11 @@
 //! What one attempt at the film keeps to from its beginning, whatever the viewer or the debug server sets meanwhile.
 
-#[cfg(feature = "debug-probes")]
-use std::cell::Cell;
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use bale_app::in_session::kept::Keeper;
 #[cfg(feature = "debug-probes")]
-use bale_app::player_host::Ask;
-#[cfg(feature = "debug-probes")]
-use bale_app::player_host::debug::{HostSettings, Settings};
+use bale_app::player_host::debug::Settings;
 use bale_core::app_storage::{self, device};
 use bale_core::buffering::Mode;
 use bale_core::models::DecodeClaim;
@@ -119,20 +115,12 @@ impl Attempt {
 #[derive(Default)]
 pub struct Attempts {
     now: RefCell<Option<Attempt>>,
-    /// The host's own switches, as the page told them last.
-    #[cfg(feature = "debug-probes")]
-    host: Cell<HostSettings>,
 }
 
 impl Attempts {
     /// None before the first one.
     pub fn with<T>(&self, work: impl FnOnce(&mut Attempt) -> T) -> Option<T> {
         self.now.borrow_mut().as_mut().map(work)
-    }
-
-    #[cfg(feature = "debug-probes")]
-    pub fn hear_settings(&self, settings: HostSettings) {
-        self.host.set(settings);
     }
 
     /// Nothing of the server's word about the connection holds this attempt back.
@@ -145,20 +133,10 @@ impl Attempts {
 impl Visit {
     pub fn begin_attempt(&self) {
         #[cfg(feature = "debug-probes")]
-        let attempt = Attempt::new(self.debug_settings());
+        let attempt = Attempt::new(debug_server::settings());
         #[cfg(not(feature = "debug-probes"))]
         let attempt = Attempt::new();
         *self.attempts.now.borrow_mut() = Some(attempt);
-    }
-
-    /// The debug server's switches as they are now.
-    #[cfg(feature = "debug-probes")]
-    pub fn debug_settings(&self) -> Settings {
-        // The page answers from inside the call (`bale_player_debug_settings`).
-        self.host.ask(&Ask::DebugSettings);
-        let mut settings = debug_server::settings();
-        self.attempts.host.get().put_into(&mut settings);
-        settings
     }
 
     /// Whether the quality may be lowered, as the viewer has set it. A film may start before the server has said so.

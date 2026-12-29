@@ -1,19 +1,17 @@
-//! The error with its Retry, which is there even when nothing of the controls can be drawn. The page lends the place for it,
+//! The error with its Retry, which is there even when nothing of the controls can be drawn. The program lends the place for it,
 //! and has the keys.
 
 use std::cell::{Cell, RefCell};
-use std::ffi::c_void;
 use std::path::Path;
 
 use bale_app::player_host::Ask;
 use ui::log;
 use ui::win::overlay::Surface;
 use windows::UI::Composition::{Compositor, ContainerVisual};
-use windows_core::{IInspectable, Interface, Result};
+use windows_core::Result;
 
-use super::super::{E_HANDLE, E_POINTER, OK, pixels, text, to_host_units};
+use super::super::{pixels, to_host_units};
 use super::visit::Visit;
-use super::{from_host, with};
 
 const RETRY: &str = "Retry";
 
@@ -53,7 +51,7 @@ impl ErrorScreen {
         Ok(())
     }
 
-    /// `size`: of the page's element in its own units, each `scale` pixels. Before it is known nothing is drawn.
+    /// `size`: of the place in units, each `scale` pixels. Before it is known nothing is drawn.
     fn draw(&self, (width, height): (f32, f32), scale: f32) -> Result<()> {
         let mut place = self.place.borrow_mut();
         let (Some(place), Some(window)) = (place.as_mut(), pixels(width, height, scale)) else {
@@ -91,60 +89,17 @@ impl Visit {
         self.host.ask(&Ask::CloseError);
     }
 
-    /// Narrator has nothing more to say of the page.
+    /// Narrator has nothing more to say of the player.
     pub fn clear_page_name(&self) {
         self.error.message.take();
         self.host.ask(&Ask::NamePage { name: "" });
     }
 
-    fn draw_error(&self, size: (f32, f32), scale: f32) {
+    pub fn draw_error(&self, size: (f32, f32), scale: f32) {
         if let Err(error) = self.error.draw(size, scale) {
             self.host
                 .write(&format!("ERROR Rust overlay surface: {error}"));
             self.error.close();
         }
     }
-}
-
-/// The page's place for the error (`Ask::OpenError`), of which `bale_player_resize_error` says the size.
-///
-/// # Safety
-/// `compositor` and `container` are live objects of the window; `assets` points to the bytes of the folder of the app's files.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_player_open_error(
-    player: u64,
-    compositor: *mut c_void,
-    container: *mut c_void,
-    assets: *const u8,
-    assets_length: usize,
-) -> i32 {
-    // SAFETY: the caller's promise.
-    let (compositor, root, assets) = unsafe {
-        (
-            IInspectable::from_raw_borrowed(&compositor),
-            IInspectable::from_raw_borrowed(&container),
-            text(assets, assets_length),
-        )
-    };
-    let (Some(compositor), Some(root), Some(assets)) = (compositor, root, assets) else {
-        return E_POINTER;
-    };
-    let place = || Result::Ok((compositor.cast::<Compositor>()?, root.cast()?));
-    let place = place().map_err(|error| error.code().0);
-    let opened = place.and_then(|(compositor, root)| {
-        from_host::open_error(player, &compositor, root, Path::new(assets))
-    });
-    opened.err().unwrap_or(OK)
-}
-
-/// The page's element for the error has a size, or another one.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_resize_error(
-    player: u64,
-    width: f32,
-    height: f32,
-    scale: f32,
-) -> i32 {
-    let drawn = with(player, |visit| visit.draw_error((width, height), scale));
-    drawn.map_or(E_HANDLE, |()| OK)
 }

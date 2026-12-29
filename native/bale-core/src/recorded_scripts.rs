@@ -211,12 +211,8 @@ fn late_frames_are_traced_in_the_same_words() {
                 let (waits, waited) = (step.0[6].as_i64(), step.0[7].as_i64());
                 let environment = Environment {
                     now_milliseconds: step.number(1),
-                    gc_pause_total_ticks: step.whole(8),
                     demand_waits: waits.unwrap_or_default(),
                     demand_wait_ticks: waited.unwrap_or_default(),
-                    gen0: step.whole(9) as i32,
-                    gen1: step.whole(10) as i32,
-                    gen2: step.whole(11) as i32,
                     flags: u32::from(waits.is_some()) | u32::from(waited.is_some()) << 1,
                 };
                 trace.sample(

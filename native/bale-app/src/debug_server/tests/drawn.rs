@@ -312,33 +312,11 @@ fn the_page_at_rest_is_read_for_trueline() {
 }
 
 #[test]
-fn the_sample_of_home_is_the_host_s() {
-    let around = Fake::default();
-    assert_eq!(ask(&around, "GET /rust-home"), said(OK, "host\n"));
+fn a_busy_window_is_said_to_be_one() {
     let busy = Fake {
         is_busy: true,
         ..Fake::default()
     };
     assert_eq!(ask(&busy, "GET /rust-grid"), said(UNAVAILABLE, "busy\n"));
     assert!(!busy.stage.borrow().is_failing(Part::Pages));
-}
-
-/// It opens in the player's place, where a film would.
-#[test]
-fn the_sample_of_home_waits_for_no_other_command() {
-    let around = on(FakeStage::on_page("home"));
-    let held = around.way.lock().unwrap();
-    let refused = said(CONFLICT, "another debug navigation is in progress\n");
-    assert_eq!(ask(&around, "POST /rust-home?action=open"), refused);
-    assert_eq!(ask(&around, "POST /rust-home?action=close"), refused);
-    assert!(around.asked.borrow().is_empty());
-    // The host says what is wrong with these, and reading takes no turn.
-    ask(&around, "POST /rust-home?action=what");
-    ask(&around, "POST /rust-home?action=open&x=1");
-    ask(&around, "GET /rust-home");
-    assert_eq!(around.asked.take().len(), 3);
-    drop(held);
-    ask(&around, "POST /rust-home?action=open");
-    assert_eq!(around.asked.borrow().len(), 1);
-    assert!(around.way.try_lock().is_ok());
 }

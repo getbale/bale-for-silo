@@ -33,13 +33,13 @@ const STARTING: u32 = 2;
 const SEEKING: u32 = 3;
 const SOUGHT: u32 = 4;
 
-/// What the console was doing at `now`, with the pauses so far.
-fn moment(now: f64, paused: i64, collections: i32) -> Environment {
+/// What the reader was doing at `now`, with its waits for the network so far.
+fn moment(now: f64, waits: i64, waited: i64) -> Environment {
     Environment {
         now_milliseconds: now,
-        gc_pause_total_ticks: paused * MS,
-        gen0: collections,
-        ..Environment::default()
+        demand_waits: waits,
+        demand_wait_ticks: waited * MS,
+        flags: 3,
     }
 }
 
@@ -175,23 +175,9 @@ fn late_after(first: Environment, second: Environment) -> String {
 
 #[test]
 fn a_late_frame_is_blamed_on_what_happened_since_the_one_before() {
-    let paused = late_after(moment(1000.0, 0, 0), moment(1060.0, 7, 1));
-    assert!(paused.starts_with("samples=2 late=1 stream=0 gc=1 gap=0 other=0"));
-    assert!(paused.contains("gc=7.0 g0=1 g1=0 g2=0 class=gc"));
-
-    // Waiting for the film's bytes comes before a pause.
-    let waits = |moment: Environment, waits, waited: i64| Environment {
-        demand_waits: waits,
-        demand_wait_ticks: waited * MS,
-        flags: 3,
-        ..moment
-    };
-    let waited = late_after(
-        waits(moment(1000.0, 0, 0), 0, 0),
-        waits(moment(1060.0, 10, 1), 1, 5),
-    );
-    assert!(waited.starts_with("samples=2 late=1 stream=1 gc=0"));
-    assert!(waited.contains("dw=1/5.0") && waited.contains("class=stream"));
+    let waited = late_after(moment(1000.0, 0, 0), moment(1060.0, 1, 5));
+    assert!(waited.starts_with("samples=2 late=1 stream=1 gap=0 other=0"));
+    assert!(waited.contains("dw=1/5.0 class=stream"));
 }
 
 #[test]
@@ -200,20 +186,20 @@ fn without_moments_nothing_is_blamed() {
     processor.process(&frame(1000.0, 0, 10));
     processor.process(&frame(1040.0, 40, 50));
     let trace = processor.describe_trace();
-    assert!(trace.contains("dw=- gc=0.0 g0=0 g1=0 g2=0 class=other"));
+    assert!(trace.contains("dw=- class=other"));
 }
 
 #[test]
 fn a_new_trace_keeps_the_counts_and_the_moments() {
     let mut processor = processor();
-    processor.add_snapshot(moment(1000.0, 7, 1));
+    processor.add_snapshot(moment(1000.0, 1, 7));
     processor.process(&frame(1000.0, 0, 10));
     processor.process(&frame(1040.0, 40, 50));
     processor.reset_trace();
     traces(&processor, "samples=0 late=0");
     assert_eq!(counted(&mut processor, 50, 1040), (2, 1));
     let kept = processor.snapshot_for(1040.0);
-    assert_eq!(kept.gc_pause_total_ticks, 7 * MS);
+    assert_eq!(kept.demand_wait_ticks, 7 * MS);
     processor.process(&frame(1080.0, 80, 90));
     traces(&processor, "samples=1 late=0");
     assert_eq!(counted(&mut processor, 90, 1080), (3, 2));

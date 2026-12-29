@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bale_core::app_storage::{self, device};
 use bale_core::client_identity::DeviceFacts;
 use bale_core::connection_speed::Link;
-use bale_core::evidence::VersionMatch;
 use bale_core::hardware::Report;
 use bale_core::models::DisplayMode;
 use bale_core::system_captions::CaptionProperties;
@@ -34,37 +33,15 @@ use super::{
     libraries, network,
 };
 
-/// The C# side of the app. The functions stay callable until the process ends.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct HostCalls {
-    /// What Auto goes by now (`DisplayVersionMatch` as JSON), or null. On the UI thread.
-    pub display_match: Option<extern "C" fn(*const u8, usize)>,
-}
-
-const _: () = assert!(size_of::<HostCalls>() == 8);
-
 pub struct Windows {
     ui: UiThread,
-    /// None: nobody but Rust wants to know it.
-    display_match: Option<extern "C" fn(*const u8, usize)>,
     region: WindowsRegion,
 }
 
 impl Windows {
-    /// For the app in C#. None: a function is missing.
-    pub fn new(ui: UiThread, calls: HostCalls) -> Option<Self> {
-        Some(Self {
-            display_match: Some(calls.display_match?),
-            ..Self::of_program(ui)
-        })
-    }
-
-    /// For the program in Rust.
-    pub fn of_program(ui: UiThread) -> Self {
+    pub fn new(ui: UiThread) -> Self {
         Self {
             ui,
-            display_match: None,
             region: WindowsRegion::default(),
         }
     }
@@ -104,17 +81,6 @@ impl System for Windows {
 
     fn decodes_only_4k_in_hardware(&self) -> bool {
         device::hardware_decoding(app_storage::here()) == device::HARDWARE_ABOVE_1080P
-    }
-
-    fn show_match(&self, found: Option<&VersionMatch>) {
-        let Some(display_match) = self.display_match else {
-            return;
-        };
-        let json = found.and_then(|found| serde_json::to_vec(found).ok());
-        match json {
-            Some(json) => display_match(json.as_ptr(), json.len()),
-            None => display_match(std::ptr::null(), 0),
-        }
     }
 
     fn device_id(&self) -> Result<String, i32> {

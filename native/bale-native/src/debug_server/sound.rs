@@ -4,12 +4,10 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::audio_out::abi::{Format, OpenInfo, Stats};
 use bale_app::debug_server::audio_probe::{Spatial, SpatialFormat};
 use bale_app::debug_server::audio_tap::{EffectInfo, Part, Point, State, Tap};
 use bale_app::debug_server::probe_gate::ProbeGate;
-use bale_app::debug_server::request::Request;
 use bale_app::debug_server::sound::{Opened, Output, Sound};
 use bale_app::debug_server::stage_probes::NoGpu;
 use bale_core::windows_threads;
@@ -93,20 +91,6 @@ impl Sound for Server {
             // SAFETY: the library is loaded until this returns, and there is room for as many bytes as are said.
             unsafe { (gpu.bale_audio_out_init_variants)(devices.pointer(), to, room) }
         }))
-    }
-
-    fn ui_sounds(&self, set: Option<&str>) -> Result<Option<String>, Answer> {
-        let Some(host) = self.host else {
-            return Ok(None);
-        };
-        let query = set.map_or_else(String::new, |state| format!("?state={state}"));
-        let request = Request::read(&format!("GET /ui-sounds{query} HTTP/1.1"));
-        let answer = request.map(|request| host.ask(&request));
-        let answer = answer.ok_or_else(Answer::panicked)?;
-        if !answer.is_ok() {
-            return Err(answer);
-        }
-        Ok(Some(String::from_utf8_lossy(&answer.body).into_owned()))
     }
 
     fn tap(&self) -> Result<&dyn Tap, NoGpu> {

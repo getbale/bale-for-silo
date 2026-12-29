@@ -79,8 +79,6 @@ impl Console {
         let modes = self.system.display_modes();
         let is_only_4k = self.system.decodes_only_4k_in_hardware();
         let found = version_match(self.known_decoders(), is_only_4k, modes.as_deref());
-        // The player's page has a copy.
-        self.system.show_match(found.as_ref());
         let line = VersionMatch::line(found.as_ref());
         let mut kept = lock(&self.found);
         kept.now = found;

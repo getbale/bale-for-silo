@@ -9,7 +9,7 @@ use bale_core::player_subtitles::layer::{
 };
 use bale_core::player_subtitles::layout::{Layout, Panel};
 
-use super::{CaptionFunctions, GpuLayer, Libraries, Missing, Pointer, SubtitleFunctions, Target};
+use super::{CaptionFunctions, GpuLayer, Libraries, Missing, Pointer, SubtitleFunctions};
 
 thread_local! {
     static CALLS: RefCell<Vec<String>> = RefCell::default();
@@ -216,16 +216,12 @@ const BOTH: Libraries = Libraries {
 
 type Lines = Arc<Mutex<Vec<String>>>;
 
-fn layer(panel: usize, libraries: Libraries) -> (GpuLayer, Lines) {
-    layer_on(Target::Panel(panel as *mut c_void), libraries)
-}
-
-fn layer_on(target: Target, libraries: Libraries) -> (GpuLayer, Lines) {
+fn layer(taker: usize, libraries: Libraries) -> (GpuLayer, Lines) {
     let lines = Lines::default();
     let log = lines.clone();
     let log = Arc::new(move |line: &str| log.lock().unwrap().push(line.to_owned()));
-    // SAFETY: the functions above only take the target's number.
-    let layer = unsafe { GpuLayer::new(target, libraries, log) };
+    // SAFETY: the functions above only take the number.
+    let layer = unsafe { GpuLayer::new(taker as *mut c_void, libraries, log) };
     (layer, lines)
 }
 
@@ -254,10 +250,10 @@ fn style() -> Style {
     }
 }
 
-/// The program shows the swap chain in a visual, which scales nothing. What the controls cover is as high as on the panel.
+/// The visual that shows the swap chain scales nothing.
 #[test]
-fn an_overlay_in_a_visual_has_its_sizes_in_pixels() {
-    let (layer, _) = layer_on(Target::Pixels(6 as *mut c_void), BOTH);
+fn an_overlay_has_its_sizes_in_pixels() {
+    let (layer, _) = layer(6, BOTH);
     let overlay = layer.overlay(&hd()).unwrap();
     let cover = Cover {
         reach: 216.0,
@@ -298,7 +294,7 @@ fn an_overlay_is_laid_out_as_it_is_made_and_says_when_it_goes() {
         calls(),
         [
             "create 5 1920x1080",
-            "layout 7 1920x1080 2 2 240 0 1440 1080"
+            "layout 7 1920x1080 1 1 240 0 1440 1080"
         ]
     );
     assert_eq!(logged(&log), ["Subtitle overlay: created 1920x1080"]);
@@ -333,7 +329,7 @@ fn an_overlay_gets_everything_it_is_told() {
     overlay.bind_pictures(12);
     overlay.clear();
     let expected = [
-        "cover 7 216 190 160",
+        "cover 7 432 380 160",
         "font 7 Serif glyphs",
         "load 7 2 WEBVTT 56 Inter",
         "clock 7 -1500 1.25 1",

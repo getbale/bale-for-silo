@@ -18,8 +18,6 @@ const HANDLE: i32 = 0x8007_0006_u32 as i32;
 pub struct FakeSound {
     pub questions: ProbeGate,
     pub no_gpu: Option<NoGpu>,
-    /// None: the interface has no sounds.
-    ui: RefCell<Option<String>>,
     spatial: Result<Option<Spatial>, i32>,
     device: FakeDevice,
     taps: FakeTap,
@@ -64,7 +62,6 @@ impl Default for FakeSound {
         Self {
             questions: ProbeGate::new(),
             no_gpu: None,
-            ui: Some("Auto".to_owned()).into(),
             spatial: Ok(Some(spatial)),
             device: FakeDevice::default(),
             taps: FakeTap {
@@ -113,15 +110,6 @@ impl Sound for FakeSound {
         self.no_gpu.map_or(Ok(report), Err)
     }
 
-    fn ui_sounds(&self, set: Option<&str>) -> Result<Option<String>, Answer> {
-        let before = self.ui.borrow().clone();
-        if let (Some(state), Some(_)) = (set, &before) {
-            self.device.did(&format!("UI sounds {state}"));
-            *self.ui.borrow_mut() = Some(state.to_owned());
-        }
-        Ok(before)
-    }
-
     fn tap(&self) -> Result<&dyn Tap, NoGpu> {
         self.no_gpu.map_or(Ok(&self.taps), Err)
     }
@@ -158,7 +146,7 @@ impl Output for FakeDevice {
     }
 
     fn sync(&self, position_100ns: i64, count: i64) -> i32 {
-        let first = self.done.borrow().len() < 4;
+        let first = self.done.borrow().len() < 3;
         if first {
             self.did(&format!("sync {position_100ns} at {count}"));
         }
@@ -319,13 +307,12 @@ fn what_is_missing_of_the_question_is_said() {
 #[test]
 fn a_tone_is_played_and_measured() {
     let around = Fake::default();
-    let (status, text) = ask(&around, "GET /audio-out-test?seconds=1&uisounds=off");
+    let (status, text) = ask(&around, "GET /audio-out-test?seconds=1");
     assert_eq!(status, OK);
     let lines: Vec<_> = text.lines().collect();
     assert_eq!(
-        lines[..5],
+        lines[..4],
         [
-            "App: XAML UI sounds (ElementSoundPlayer.State) Auto, switched Off for this run",
             "Audio output test: exclusive WASAPI (offload fallbacks), PCM 8 ch 48000 Hz 32-bit (24 valid) mask 0x63F, 440 Hz tone \
              on front L/R at -18 dBFS, 1 s, synced to a wall-clock video position",
             "Create: S_OK id=1; activation S_OK in 0 ms, Movie category S_OK, IsFormatSupported S_OK, Initialize S_OK; path \
@@ -334,27 +321,25 @@ fn a_tone_is_played_and_measured() {
             "Start: S_OK",
         ]
     );
-    assert_eq!(lines[5], "Pause: S_OK");
-    assert!(lines[6].starts_with("Result: 480 frames fed (0 taken by the ring, "));
+    assert_eq!(lines[4], "Pause: S_OK");
+    assert!(lines[5].starts_with("Result: 480 frames fed (0 taken by the ring, "));
     assert!(
-        lines[7].starts_with("Summary: played; status running, underruns 0, drift unavailable, ")
+        lines[6].starts_with("Summary: played; status running, underruns 0, drift unavailable, ")
     );
-    assert_eq!(lines[8..], ["Destroy: S_OK"]);
+    assert_eq!(lines[7..], ["Destroy: S_OK"]);
     let sound = &around.media.sound;
     let done = sound.device.done.borrow();
     assert_eq!(
         *done,
         [
-            "UI sounds Off",
             "open 8 ch, 500 ms",
             "start",
             "sync 10000 at 3",
             "pause",
-            "close",
-            "UI sounds Auto"
+            "close"
         ]
     );
-    let summary = lines[7].strip_prefix("Summary: ").unwrap();
+    let summary = lines[6].strip_prefix("Summary: ").unwrap();
     assert_eq!(
         log(&around),
         [
@@ -415,7 +400,7 @@ fn a_tone_that_does_not_play_says_why() {
 #[test]
 fn the_ways_to_open_an_output_are_tried() {
     let around = Fake::default();
-    let report = "App: XAML UI sounds (ElementSoundPlayer.State) Auto\na: S_OK\nSummary: 1 of 2\n";
+    let report = "a: S_OK\nSummary: 1 of 2\n";
     let answer = ask(&around, "GET /audio-out-test?variants=1");
     assert_eq!(answer, said(OK, report));
     let lines = [
@@ -425,13 +410,10 @@ fn the_ways_to_open_an_output_are_tried() {
     assert_eq!(log(&around), lines);
     assert_eq!(*around.media.sound.device.done.borrow(), [""; 0]);
 
-    let around = with(|sound| {
-        sound.no_gpu = Some(NoGpu::Function);
-        *sound.ui.borrow_mut() = None;
-    });
-    let report = "App: no XAML UI sounds\nAudio Initialize variants: FAILS (EntryPointNotFoundException 0x80131523)\nSummary: not \
+    let around = with(|sound| sound.no_gpu = Some(NoGpu::Function));
+    let report = "Audio Initialize variants: FAILS (EntryPointNotFoundException 0x80131523)\nSummary: not \
                   run (exception)\n";
-    let answer = ask(&around, "GET /audio-out-test?variants=1&uisounds=off");
+    let answer = ask(&around, "GET /audio-out-test?variants=1");
     assert_eq!(answer, said(OK, report));
 }
 
@@ -439,7 +421,7 @@ fn the_ways_to_open_an_output_are_tried() {
 fn a_tone_waits_for_the_film_and_for_other_probes() {
     let film = "leave the player first: playback holds the audio endpoint\n";
     let around = in_a_player();
-    let answer = ask(&around, "GET /audio-out-test?uisounds=off");
+    let answer = ask(&around, "GET /audio-out-test");
     assert_eq!(answer, said(CONFLICT, film));
     assert_eq!(*around.media.sound.device.done.borrow(), [""; 0]);
     let around = Fake::default();
@@ -451,7 +433,7 @@ fn a_tone_waits_for_the_film_and_for_other_probes() {
     assert!(usage.starts_with(
         "usage: GET /audio-out-test?seconds=1..30&tone=20..20000&channels=2|6|8 (defaults: "
     ));
-    assert!(usage.ends_with("or GET /audio-out-test?variants=1; either with uisounds=off\n"));
+    assert!(usage.ends_with("or GET /audio-out-test?variants=1\n"));
     let busy = Fake {
         is_busy: true,
         ..Fake::default()

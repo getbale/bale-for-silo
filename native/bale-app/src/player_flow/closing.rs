@@ -156,7 +156,6 @@ impl PlayerFlow {
         if let Some(attempt) = self.attempt.take() {
             turn.world.order(Order::EndAttempt(attempt.number));
         }
-        turn.world.order(Order::FreePlaybackMemory);
     }
 }
 

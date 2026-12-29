@@ -48,14 +48,10 @@ pub enum Order {
     /// The display and the memory belong to the film from now on, until the lease ends.
     TakeResources,
     EndResources,
-    TakeGcLease,
-    EndGcLease,
     /// The connection check has to wait, or may go on.
     MediaStarts,
     MediaEnds,
-    /// The films' memory that is free goes back to the system beside everything else.
-    FreePlaybackMemory,
-    /// The same for what the player keeps while it is idle, at the visit's end.
+    /// What the player keeps while it is idle goes back to the system, at the visit's end.
     ReleaseIdleMemory,
     ShowError(String),
     HideError,

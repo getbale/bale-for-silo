@@ -147,7 +147,7 @@ impl Visit {
     /// What waited for the visit's end goes on.
     pub fn finish_leave(&self, leave: Leave) {
         match leave {
-            Leave::Suspended => _ = self.host.ask(&Ask::FinishSuspend),
+            Leave::Suspended => self.host.ask(&Ask::FinishSuspend),
             Leave::Background(leave) => closed(leave),
         }
     }

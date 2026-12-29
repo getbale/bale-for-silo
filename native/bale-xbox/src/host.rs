@@ -25,8 +25,6 @@ impl WindowHost for Pages {
         narrator::hears(Said::Window(ask));
         match ask {
             Ask::Call(call) => return Some(self::call(call)),
-            // The player hears of Back from the window itself.
-            Ask::PlayerBack => return Some(Answer::default()),
             Ask::Attach { page, .. } | Ask::Closed { page } => {
                 window.drawing.borrow_mut().is_not_undrawn(*page);
                 failure::update();

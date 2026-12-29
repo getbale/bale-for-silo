@@ -68,9 +68,6 @@ impl PlayerFlow {
         if !std::mem::replace(&mut self.has_resources, true) {
             turn.world.order(Order::TakeResources);
         }
-        if !std::mem::replace(&mut self.has_gc_lease, true) {
-            turn.world.order(Order::TakeGcLease);
-        }
     }
 
     /// Nothing of the attempt before is left on the screen.

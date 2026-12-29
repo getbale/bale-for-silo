@@ -4,7 +4,6 @@
 mod abilities;
 mod going;
 pub mod graphics;
-pub mod host;
 mod injector;
 mod listener;
 pub mod machine;
@@ -30,13 +29,11 @@ use bale_app::debug_server::keys::Input;
 use bale_app::debug_server::media::Media;
 use bale_app::debug_server::network_limits::NetworkLimits;
 use bale_app::debug_server::player_switches::PlayerSwitches;
-use bale_app::debug_server::request::Request;
 use bale_app::debug_server::screen::Screen;
 use bale_app::player_flow::debug::Hang;
 use bale_app::player_host::debug::Settings;
 use ui::win::{UiThread, ms_since_process_start};
 
-use self::host::Host;
 use crate::abi::app_abi::calls::fault;
 use crate::abi::app_abi::window::connection;
 use crate::app_log;
@@ -82,19 +79,18 @@ pub fn heard(line: &str) {
 
 /// What a request finds in this program.
 struct Server {
-    host: Option<Host>,
     /// The window's.
     ui: UiThread,
 }
 
-/// The host answers what isn't Rust's yet; a program without one has none of that. On the window's thread.
-pub fn start(host: Option<Host>) -> windows_core::Result<()> {
+/// On the window's thread.
+pub fn start() -> windows_core::Result<()> {
     let ui = UiThread::current()?;
     // From here on, so that rav1g's lines are there even when it is made ready before any film.
     ffmpeg_log::begin();
     machine::watch_events();
     ui.post(injector::set_up);
-    listener::start(Arc::new(Server { host, ui }));
+    listener::start(Arc::new(Server { ui }));
     Ok(())
 }
 
@@ -167,9 +163,5 @@ impl Around for Server {
 
     fn sleep(&self, ms: u64) {
         thread::sleep(Duration::from_millis(ms));
-    }
-
-    fn ask_host(&self, request: &Request) -> Option<Answer> {
-        self.host.map(|host| host.ask(request))
     }
 }

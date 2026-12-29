@@ -7,7 +7,6 @@ const PAGE: &str = "RustAppPage";
 const SHELL: &str = "ShellPage";
 const PLAYER: &str = "PlayerPage";
 /// The debug server's own sample of Home, which takes the player's place.
-const SAMPLE_HOME: &str = "RustHomePage";
 const PAGE_ELEMENT: &str = "RustGridHost#Host";
 const BAR_ELEMENT: &str = "ShellFocusHost#RustShellFocus";
 const CONTROLS_ELEMENT: &str = "RustGridHost";
@@ -46,7 +45,6 @@ pub enum Place {
     Shell,
     Page,
     Player,
-    SampleHome,
 }
 
 /// What the player says of itself.
@@ -96,7 +94,6 @@ impl Place {
             Self::Shell => Some(SHELL),
             Self::Page => Some(PAGE),
             Self::Player => Some(PLAYER),
-            Self::SampleHome => Some(SAMPLE_HOME),
         }
     }
 }
@@ -418,11 +415,6 @@ mod tests {
             ..Screen::default()
         };
         assert_eq!(empty.page_line(), "ShellPage tab=none");
-        let sample = Screen {
-            place: Place::SampleHome,
-            ..Screen::default()
-        };
-        assert_eq!(sample.page_line(), SAMPLE_HOME);
     }
 
     #[test]

@@ -1,10 +1,9 @@
 //! What the debug server has set for the player (`debug_server::film_switches`, `player_switches` and `network_limits`). An
-//! attempt reads it all once, as it begins. Two of the switches are still the host's ([`HostSettings`]).
+//! attempt reads it all once, as it begins.
 
 use bale_core::evidence::debug::ClaimSwitches;
 use bale_core::film_opening::Overrides;
 use bale_core::player_session::delivery_choice::DeliveryChoice;
-use serde::Deserialize;
 
 use crate::player_flow::debug::Switches;
 
@@ -14,8 +13,6 @@ pub struct Settings {
     pub seek_watchdog_ms: Option<i64>,
     /// `display-match`
     pub matches_frame_rate: bool,
-    /// `ffmpeg direct`: FFmpeg reads every film.
-    pub forces_ffmpeg: bool,
     /// `delivery`
     pub delivery: DeliveryChoice,
     pub claims: ClaimSwitches,
@@ -28,26 +25,6 @@ pub struct Settings {
     pub packets: Option<Packets>,
     /// `packet-source off`: FFmpeg's demuxer reads the films that the server has as files, and not HuitzilAV's.
     pub ffmpeg_reads_files: bool,
-}
-
-/// The host's own switches.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(default)]
-pub struct HostSettings {
-    /// `ffmpeg direct`
-    pub forces_ffmpeg: bool,
-    /// `ffmpeg off`
-    pub is_ffmpeg_off: bool,
-    /// `tonemap-size`
-    pub stage_output: (u32, u32),
-}
-
-impl HostSettings {
-    pub fn put_into(self, settings: &mut Settings) {
-        settings.forces_ffmpeg = self.forces_ffmpeg;
-        settings.claims.is_ffmpeg_off = self.is_ffmpeg_off;
-        settings.overrides.stage_output = self.stage_output;
-    }
 }
 
 /// The library that can read a playlist in Bale's place.
@@ -73,10 +50,6 @@ pub struct Tuning {
 }
 
 impl Settings {
-    pub fn is_ffmpeg_on(&self) -> bool {
-        !self.claims.is_ffmpeg_off
-    }
-
     /// What the flows go by.
     pub fn switches(&self) -> Switches {
         let release = Switches::default();
@@ -96,7 +69,6 @@ impl Settings {
         let overrides = &mut self.overrides;
         overrides.rav1g.clone_from(&now.rav1g);
         overrides.tone_map_words.clone_from(&now.tone_map_words);
-        overrides.stage_output = now.stage_output;
         overrides.output_depth = now.output_depth;
         overrides.engine_target.clone_from(&now.engine_target);
     }

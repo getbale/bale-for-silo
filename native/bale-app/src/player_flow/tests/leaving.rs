@@ -47,11 +47,9 @@ fn assert_whole(lines: &[&str]) {
         "forget play",
         "HideVersionNotice",
         "EndAttempt(1)",
-        "FreePlaybackMemory",
         "CloseSubtitles",
         "ask restore",
         "display off",
-        "end gc",
         "end resources",
         "release idle",
         "LeaveWindow",
@@ -137,7 +135,7 @@ fn a_film_that_does_not_close_holds_the_end_for_five_seconds() {
     let mut bench = Bench::playing(Delivery::Original);
     bench.hold("close").send(Event::Back);
     bench.pass(4_900);
-    bench.assert_order(&["ask stop session-1", "end gc"]);
+    bench.assert_order(&["ask stop session-1", "display off"]);
     bench.assert_never("release idle");
     bench.pass(100);
     bench.assert_order(&[

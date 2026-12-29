@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use bale_app::overlays::dialogs::Dialog;
@@ -26,7 +27,7 @@ use super::above;
 #[cfg(feature = "debug-probes")]
 use super::overlay_drawing;
 use super::overlay_drawing::{Drawing, Ground, View, with_dialog, with_menu};
-use super::overlay_host::Host;
+use super::overlay_host::LayerHost;
 use super::overlay_notices::{Places, StatusLine, Toasts};
 use super::run::{self, Common};
 use super::timers::Waiting;
@@ -47,7 +48,7 @@ struct Layer {
     /// The app's own files.
     assets: PathBuf,
     ui: UiThread,
-    host: Host,
+    host: Rc<dyn LayerHost>,
     timers: HashMap<Timer, Waiting>,
     /// Made for the first one.
     toast: Option<Toasts>,
@@ -76,7 +77,7 @@ pub fn open(
     compositor: Compositor,
     container: ContainerVisual,
     assets: PathBuf,
-    host: Host,
+    host: Rc<dyn LayerHost>,
 ) -> windows_core::Result<()> {
     let places = Places::new(&compositor, &container)?;
     LAYER.set(Some(Layer {
@@ -365,9 +366,7 @@ pub fn tell(tell: &Tell) {
         return;
     };
     window::reads::layer_tells(tell);
-    if !host.hears(tell) {
-        return;
-    }
+    host.hears(tell);
     // The host has kept what had the focus, or has let go of it.
     match tell {
         Tell::TakeFocus { .. } => window::layer_opens(),
@@ -558,7 +557,11 @@ pub fn describe() -> String {
             toast["shown"] = true.into();
             toast["title"] = shown.title.as_str().into();
             toast["detail"] = shown.detail.is_some().into();
-            toast["kind"] = serde_json::json!(shown.kind);
+            let kind = match shown.kind {
+                bale_app::host::ToastKind::Info => "info",
+                bale_app::host::ToastKind::Done => "done",
+            };
+            toast["kind"] = kind.into();
             toast["placement"] = placement.into();
             toast["rect"] = serde_json::json!(rect);
         }

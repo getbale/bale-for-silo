@@ -14,11 +14,6 @@ use super::memory_split::{self, Parts};
 use super::request::Request;
 
 const PEAKS_USAGE: &str = "usage: POST /mem?action=peaks-reset\n";
-/// Scripts read these lines still: what they told of is gone.
-const NO_XAML: &str = "gone: Rust draws every page, and no menu is XAML's any more";
-const NO_REENTRY: &str =
-    "nothing to switch any more: Rust draws every page, and keeps none drawn that nobody sees";
-
 pub fn mib(bytes: u64) -> String {
     signed_mib(bytes as f64)
 }
@@ -62,19 +57,6 @@ impl AppMemory {
     }
 }
 
-/// What a host with collected memory holds, in bytes, and how often it has collected. A program
-/// without one has nothing of it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Managed {
-    pub heap: u64,
-    pub heap_size: u64,
-    pub committed: u64,
-    pub fragmented: u64,
-    pub collections: [u32; 3],
-    /// How often that program gave back what no film uses; see [`Counts::idle_releases`].
-    pub idle_releases: u32,
-}
-
 /// The Xbox's own count: of what is general and of what is the graphics' alone, how much is used and how much there is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct XboxMemory {
@@ -112,7 +94,7 @@ pub struct Counts {
     /// Devices of films that were watched, and those of them that are really gone.
     pub devices: (u64, u64),
     pub handles: Option<u32>,
-    /// How often what no film uses was given back, by a program in Rust.
+    /// How often what no film uses was given back.
     pub idle_releases: u32,
     /// How often bale_gpu's devices were trimmed, and how many there are.
     pub trimmed: Option<(u64, u32)>,
@@ -135,33 +117,23 @@ pub fn answer(request: &Request, around: &impl Around) -> Answer {
             ledger::UNAVAILABLE
         });
     }
-    if query.len() > 1 || (query.len() == 1 && query.get("gc") != Some("1")) {
-        return Answer::bad("only gc=1 is accepted\n");
+    if !query.is_empty() {
+        return Answer::bad("mem takes no arguments\n");
     }
-    describe(query.len() == 1, media).unwrap_or_else(|answer| answer)
+    describe(media)
 }
 
-/// `collects`: first, such a host collects everything and runs its finalizers, which let go of what
-/// only they do.
-fn describe(collects: bool, media: &dyn Media) -> Result<Answer, Answer> {
-    let managed = media.managed_memory(collects)?;
+fn describe(media: &dyn Media) -> Answer {
     let mut text = String::new();
-    if collects && managed.is_some() {
-        text.push_str("Forced full GC + finalizers\n");
-    }
-    let managed = managed.unwrap_or_default();
-    write_managed(&mut text, &managed);
     let machine = media.machine();
     let memory = machine.app_memory();
     match &memory {
         Ok(memory) => {
-            let others = memory.usage.saturating_sub(managed.committed);
             _ = writeln!(
                 text,
-                "App memory: {} of {} · non-GC {} · level {}\nMemory pressure: {}",
+                "App memory: {} of {} · level {}\nMemory pressure: {}",
                 mib(memory.usage),
                 mib(memory.limit),
-                mib(others),
                 memory.level_name(),
                 media.pressure().describe(memory)
             );
@@ -171,10 +143,6 @@ fn describe(collects: bool, media: &dyn Media) -> Result<Answer, Answer> {
     let events = media.pressure().describe_events(machine.now_ms());
     let counts = media.memory_counts();
     _ = writeln!(text, "Memory events: {events}");
-    let counts = Counts {
-        idle_releases: counts.idle_releases + managed.idle_releases,
-        ..counts
-    };
     write_counts(&mut text, &counts, media.xbox_memory());
 
     let entries = media.gpu_ledger();
@@ -186,7 +154,6 @@ fn describe(collects: bool, media: &dyn Media) -> Result<Answer, Answer> {
         core: counts.core,
         gpu: counts.gpu,
         rav1g: None,
-        managed: managed.committed,
         artwork: None,
     };
     _ = writeln!(
@@ -198,20 +165,7 @@ fn describe(collects: bool, media: &dyn Media) -> Result<Answer, Answer> {
     // Read again: the ledger is of now.
     let now = machine.app_memory().ok().map(|memory| memory.usage);
     text.push_str(&ledger::describe(entries.as_deref(), now));
-    Ok(Answer::ok(text))
-}
-
-fn write_managed(text: &mut String, managed: &Managed) {
-    let [first, second, third] = managed.collections;
-    _ = writeln!(
-        text,
-        "Managed heap: {} · GC heap size {} · GC committed {} · fragmented {}\nCollections: gen0={first} gen1={second} \
-         gen2={third}",
-        mib(managed.heap),
-        mib(managed.heap_size),
-        mib(managed.committed),
-        mib(managed.fragmented)
-    );
+    Answer::ok(text)
 }
 
 fn write_counts(text: &mut String, counts: &Counts, xbox: Result<XboxMemory, i32>) {
@@ -230,7 +184,7 @@ fn write_counts(text: &mut String, counts: &Counts, xbox: Result<XboxMemory, i32
     _ = writeln!(
         text,
         "D3D11 devices: watched {watched} destroyed {gone} alive {}\nHandles: {}\nXbox memory: {}\nPlayback resources: {}\n\
-         UI residency: {NO_XAML}\nUI lifetime: {NO_XAML}; rav1g-prewarm={warm}\nUI activity: {NO_XAML}\nReentry: {NO_REENTRY}",
+         rav1g-prewarm={warm}",
         watched.saturating_sub(gone),
         or_not(handles),
         describe_xbox(xbox),

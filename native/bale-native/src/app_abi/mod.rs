@@ -1,10 +1,6 @@
 //! The pages whose logic is Rust (native/bale-app; docs/rust-app-plan.md), in the one window of the app (`window.rs`), which
-//! makes them, opens them in their places and ends them. The host has a page's number from what the window asks of it:
-//!
-//! - `bale_app_tell(app, json, length)`: `json` is `Told`.
-//!
-//! The window's own calls are `bale_app_window_*` (`window/abi.rs`), those of the layer over the pages `bale_app_overlays_*`
-//! (`overlays_abi.rs`).
+//! makes them, opens them in their places and ends them. The layer over the pages is `overlays.rs`. The program has a page's
+//! number from what the window asks of it.
 
 mod above;
 pub mod calls;
@@ -15,7 +11,6 @@ mod overlay_drawing;
 pub mod overlay_host;
 mod overlay_notices;
 pub mod overlays;
-mod overlays_abi;
 pub mod run;
 mod screens;
 mod shell_screen;
@@ -53,8 +48,8 @@ use windows_core::HRESULT;
 use self::run::{Common, Running};
 use self::screens::OverShell;
 use super::{
-    E_HANDLE, E_INVALIDARG, E_POINTER, E_UNEXPECTED, Ground, Host, Kind, OK, Place, S_FALSE, STATE,
-    close, guard, guard_at, open_on, text, uninstall_page,
+    E_HANDLE, E_UNEXPECTED, Ground, Host, Kind, OK, Place, STATE, close, guard_at, open_on,
+    uninstall_page,
 };
 
 pub use self::above::{go_above, key_of_back};
@@ -207,22 +202,6 @@ thread_local! {
     static FAILS_OPENS: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Tells an app page what happened at the host. One that is not on screen ignores it.
-///
-/// # Safety
-/// `json` points to `length` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_app_tell(app: u64, json: *const u8, length: usize) -> i32 {
-    // SAFETY: the caller's promise.
-    let told = unsafe { text(json, length) }.map(serde_json::from_str::<Told>);
-    let Some(Ok(told)) = told else {
-        log::write("the host told a page something it doesn't know");
-        return E_INVALIDARG;
-    };
-    tell(app, told);
-    OK
-}
-
 /// Tells an app page something, whether or not it is on screen.
 pub fn tell(app: u64, mut told: Told) {
     run::guarded(app, || {
@@ -244,30 +223,4 @@ pub fn tell(app: u64, mut told: Told) {
 fn draw_over_shell(app: u64, place: Option<OverShell>) -> windows_core::Result<()> {
     let drawn = run::with(app, |page| page.set_over_shell(place));
     drawn.unwrap_or_else(|| Err(HRESULT(E_HANDLE).into()))
-}
-
-/// Writes what `make` gives as a text the host frees; S_FALSE when it gives nothing.
-///
-/// # Safety
-/// `text` and `length` are writable, or null.
-pub unsafe fn give<T: ToString>(
-    text: *mut *mut u8,
-    length: *mut usize,
-    make: impl FnOnce() -> Option<T>,
-) -> i32 {
-    if text.is_null() || length.is_null() {
-        return E_POINTER;
-    }
-    guard("app text", || {
-        let Some(made) = make() else {
-            return S_FALSE;
-        };
-        let bytes = made.to_string().into_bytes().into_boxed_slice();
-        // SAFETY: checked non-null; writable as the caller promises.
-        unsafe {
-            length.write(bytes.len());
-            text.write(Box::into_raw(bytes).cast());
-        }
-        OK
-    })
 }

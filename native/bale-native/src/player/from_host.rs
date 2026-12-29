@@ -1,6 +1,5 @@
-//! What the host says to the player, whichever it is: the page in C# through `abi.rs` and its neighbours, the program in Rust
-//! through [`crate::program`]. Everything comes from the UI thread, and may come from inside something that the host is asked.
-//! An error is an HRESULT; E_HANDLE: the visit is over.
+//! What the program says to the player, through [`crate::program`]. Everything comes from the UI thread, and may come from inside
+//! something that the program is asked. An error is an HRESULT; E_HANDLE: the visit is over.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -117,7 +116,7 @@ pub fn resume(player: u64, is_in_background: bool) -> Result<(), i32> {
 
 /// The answer to the question with this `number`. Each gets one, from inside the question or later.
 pub fn answered(player: u64, number: u64, answer: Answer) -> Result<(), i32> {
-    with(player, |visit| visit.page_answered(number, answer)).ok_or(E_HANDLE)
+    with(player, |visit| visit.host_answered(number, answer)).ok_or(E_HANDLE)
 }
 
 /// The visual for the film's picture (`Ask::ShowPicture`), of this size in pixels.
@@ -141,7 +140,7 @@ pub fn resize_subtitles(player: u64, size: Panel) -> Result<(), i32> {
     resized.ok_or(E_HANDLE)
 }
 
-/// The place for the error (`Ask::OpenError`), of which `bale_player_resize_error` says the size. `assets`: the app's own files.
+/// The place for the error (`Ask::OpenError`), of which [`resize_error`] says the size. `assets`: the app's own files.
 pub fn open_error(
     player: u64,
     compositor: &Compositor,
@@ -151,4 +150,9 @@ pub fn open_error(
     let opened = with(player, |visit| visit.error.open(compositor, root, assets));
     let opened = opened.ok_or(E_HANDLE)?;
     opened.map_err(|error| error.code().0)
+}
+
+/// The place for the error has a size, or another one.
+pub fn resize_error(player: u64, size: (f32, f32), scale: f32) -> Result<(), i32> {
+    with(player, |visit| visit.draw_error(size, scale)).ok_or(E_HANDLE)
 }

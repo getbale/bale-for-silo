@@ -27,11 +27,9 @@ debug-probes = [
 name = "bale_native"
 crate-type = ["cdylib", "rlib"]
 
-[dependencies]
-bale-core = { path = "../bale-core" }
-
 [target.'cfg(windows)'.dependencies]
 bale-app = { path = "../bale-app" }
+bale-core = { path = "../bale-core" }
 bale-gradient = { path = "../bale-gradient" }
 ui = { package = "bale-ui", path = "../bale-ui" }
 serde = { version = "1.0", features = ["derive"] }
@@ -83,6 +81,7 @@ features = [
 # Windows has it anyway, and without what only the debug server's builds have.
 [target.'cfg(not(windows))'.dev-dependencies]
 bale-app = { path = "../bale-app", features = ["debug-probes"] }
+bale-core = { path = "../bale-core" }
 
 [dev-dependencies]
 ui = { package = "bale-ui", path = "../bale-ui" }

@@ -39,7 +39,11 @@ pub fn window_asks(ask: &Ask) {
             let page = |notes: &mut Notes| notes.page(*page, kind, &description, now());
             comes(NOTES.with_borrow_mut(page));
         }
-        Ask::PlayerComes => comes(prepared::plays(notes::player)),
+        Ask::PlayerComes => {
+            if let Some(page) = prepared::plays(notes::player) {
+                comes(page);
+            }
+        }
         Ask::Reads { whose } => focus(*whose == Holder::Bar, "RustGridHost"),
         Ask::Request {
             page,

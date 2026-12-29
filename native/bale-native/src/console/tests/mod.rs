@@ -7,7 +7,7 @@ mod windows_settings;
 use bale_core::av1_decoder::HomeTitle;
 use bale_core::evidence::Asked;
 use bale_core::hardware::Report;
-use bale_core::models::{FileVersion, VideoTrack};
+use bale_core::models::{DecodeClaim, FileVersion, VideoTrack};
 use serde_json::{Value, json};
 
 use self::fake::{Facts, HDR, SDR, console, of_wrapper, series_x};
@@ -513,14 +513,13 @@ fn auto_hears_of_the_display_once_the_decoders_are_known() {
     let decoders = lock(&fake.decoders_wait);
     console.refresh_match(|console| console.log("told"));
     assert_eq!(console.display_match(), None);
-    assert!(lock(&fake.matched).is_empty() && ui.is_idle());
+    assert!(ui.is_idle());
     drop(decoders);
     ui.run_one();
     assert_eq!(console.display_match().unwrap().display_max_height, 1080);
     let lines = fake.lines();
     let line = &lines[lines.len() - 2..];
-    let found = &lock(&fake.matched)[0];
-    let count = found["video_decode"].as_array().unwrap().len();
+    let count = console.display_match().unwrap().video_decode.len();
     let expected = format!("version match: display=1080p claims={count}");
     assert_eq!(line, [expected.as_str(), "told"]);
 }
@@ -552,32 +551,11 @@ fn auto_follows_the_tv_and_the_setting_at_once() {
         fake.lines().last().unwrap(),
         "version match: off (no display modes)"
     );
-    assert_eq!((lines(&fake), lock(&fake.matched).len()), (4, 5));
-    assert_eq!(lock(&fake.matched).last(), Some(&Value::Null));
+    assert_eq!(lines(&fake), 4);
     assert!(ui.is_idle() && !fake.has("told"));
 }
 
-// ---- The questions of a caller in C
-
-fn samples() -> Value {
-    serde_json::from_str(include_str!("../../../tests/data/console.json")).unwrap()
-}
-
-#[test]
-fn the_answers_are_those_of_the_samples() {
-    let samples = samples();
-    let (console, _, _) = known(series_x());
-    let samples = samples.as_object().unwrap();
-    for (name, sample) in samples {
-        // Auto's isn't a question: it is told ([`auto_is_told_in_the_words_of_the_samples`]).
-        if name == "display_match" {
-            continue;
-        }
-        let answer = console.answer(&json!({ "ask": name })).unwrap();
-        assert_eq!(&answer, sample, "{name}");
-    }
-    assert_eq!(samples.len(), 2);
-}
+// ---- The words for a server
 
 #[test]
 fn a_server_gets_to_know_the_console_and_the_app() {
@@ -612,30 +590,21 @@ fn a_start_claims_what_was_recorded() {
     assert_eq!(json!(console.claims(ALL)), recorded_claims());
 }
 
-/// A start claims the same decoders, so they are recorded once.
 #[test]
-fn auto_is_told_in_the_words_of_the_samples() {
-    let samples = samples();
-    let (console, fake, _) = known(series_x());
+fn auto_goes_by_the_decoders_that_a_start_claims() {
+    let (console, _, _) = known(series_x());
     console.refresh_match(|_| {});
-    let mut told = lock(&fake.matched)[0].clone();
-    assert_eq!(
-        told["video_decode"].take(),
-        recorded_claims()["capabilities"]["video_decode"]
-    );
-    told["video_decode"] = json!([]);
-    assert_eq!(told, samples["display_match"]);
+    let claims = recorded_claims()["capabilities"]["video_decode"].take();
+    let claims: Vec<DecodeClaim> = serde_json::from_value(claims).unwrap();
+    assert_eq!(console.display_match().unwrap().video_decode, claims);
 }
 
 #[test]
-fn a_question_nobody_knows_and_a_device_that_cant_be_read_fail_with_a_code() {
+fn a_device_that_cant_be_read_fails_with_a_code() {
     let store = 0x8007_0005_u32 as i32;
     let (console, _, _) = console(Facts {
         device_id: Err(store),
         ..series_x()
     });
-    let ask = |name: &str| console.answer(&json!({ "ask": name }));
     assert!(matches!(console.identity(), Err(code) if code == store));
-    assert_eq!(ask("weather"), Err(0x8007_0057_u32 as i32));
-    assert_eq!(console.answer(&json!({})), Err(0x8007_0057_u32 as i32));
 }

@@ -134,7 +134,6 @@ pub struct PlayerFlow {
     error_text: String,
     is_display_active: bool,
     has_resources: bool,
-    has_gc_lease: bool,
     /// The connection check knows that media plays.
     is_media_told: bool,
     delivery: Option<String>,
@@ -208,7 +207,6 @@ impl PlayerFlow {
             error_text: String::new(),
             is_display_active: false,
             has_resources: false,
-            has_gc_lease: false,
             is_media_told: false,
             delivery: None,
             duration: None,

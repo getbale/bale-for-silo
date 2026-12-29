@@ -105,19 +105,13 @@ impl Notes {
     }
 }
 
-/// The player, with what it opens; None: it is the debug server's sample of Home.
-pub fn player(plays: Option<(&str, Option<&str>)>) -> PageNote {
-    let (name, film) = match plays {
-        Some((content, file)) => {
-            let (content, file) = (Some(content), Some(file.unwrap_or("auto")));
-            let film = format!(" content={} file={}", identity(content), identity(file));
-            ("PlayerPage", film)
-        }
-        None => ("RustHomePage", String::new()),
-    };
+/// The player, with what it opens.
+pub fn player(content: &str, file: Option<&str>) -> PageNote {
+    let (content, file) = (Some(content), Some(file.unwrap_or("auto")));
+    let film = format!("content={} file={}", identity(content), identity(file));
     PageNote {
-        entry: format!("{name} mode=New{film}"),
-        load: format!("{name}/New"),
+        entry: format!("PlayerPage mode=New {film}"),
+        load: "PlayerPage/New".to_owned(),
     }
 }
 
@@ -253,12 +247,11 @@ mod tests {
 
     #[test]
     fn the_player_goes_by_its_film() {
-        let note = player(Some(("movie-1", None)));
+        let note = player("movie-1", None);
         assert_eq!(note.entry, "PlayerPage mode=New content=movie-1 file=auto");
         assert_eq!(note.load, "PlayerPage/New");
-        let entry = player(Some(("a/b", Some("file-1")))).entry;
+        let entry = player("a/b", Some("file-1")).entry;
         assert_eq!(entry, "PlayerPage mode=New content=redacted file=file-1");
-        assert_eq!(player(None).entry, "RustHomePage mode=New");
     }
 
     #[test]

@@ -1,7 +1,6 @@
 //! A page's text fields: which there are, what is in them, and which one the typing goes to. The editor in native/bale-ui
 //! has the caret and the keyboard, and tells the page what comes of them ([`Event::Field`](crate::page::Event::Field)).
 
-use serde::{Deserialize, Serialize};
 use ui::text_entry::{Field, Notice};
 
 use crate::host::Request;
@@ -22,7 +21,7 @@ pub enum Change {
 }
 
 /// What is in a field, or another text that can be a secret, such as a PIN: it doesn't show in a log.
-#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Text(pub String);
 
 impl std::fmt::Debug for Text {

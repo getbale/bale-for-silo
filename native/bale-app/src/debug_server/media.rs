@@ -2,12 +2,11 @@
 
 use bale_core::hand_download::NoFile;
 
-use super::answer::Answer;
 use super::av1::Rav1gFound;
 use super::caps::Abilities;
 use super::decoder_log::DecoderLog;
 use super::film_switches::FilmSwitches;
-use super::memory::{Counts, Entry, Managed, XboxMemory};
+use super::memory::{Counts, Entry, XboxMemory};
 use super::memory_pressure::{Machine, Pressure};
 use super::probe_gate::ProbeGate;
 use super::sound::Sound;
@@ -51,9 +50,6 @@ pub trait Media {
 
     fn machine(&self) -> &dyn Machine;
     fn pressure(&self) -> &Pressure;
-    /// What a host with collected memory holds, after a collection with `collects`. None: this
-    /// program has no such memory.
-    fn managed_memory(&self, collects: bool) -> Result<Option<Managed>, Answer>;
     /// Err: an HRESULT.
     fn xbox_memory(&self) -> Result<XboxMemory, i32>;
     fn memory_counts(&self) -> Counts;

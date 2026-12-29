@@ -107,7 +107,6 @@ pub struct Pretended {
 pub struct Leases {
     pub is_display_active: bool,
     pub has_resources: bool,
-    pub has_gc_lease: bool,
     pub media_plays: bool,
     pub clock_runs: bool,
     pub is_hdmi_switched: bool,

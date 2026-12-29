@@ -33,9 +33,9 @@ pub fn fails_player() -> bool {
     FAILS_PLAYER.get()
 }
 
-/// What became of a drawing in the player's place: the player's own, or the sample of Home.
-pub fn layer_opened(what: &str, result: i32) {
-    let failure = (result < 0).then(|| format!("{what} open failed 0x{result:08X}"));
+/// What became of the drawing of a player's controls.
+pub fn layer_opened(failed: Option<i32>) {
+    let failure = failed.map(|hr| format!("Player open failed 0x{hr:08X}"));
     LAYER_FAILURE.set(failure);
 }
 

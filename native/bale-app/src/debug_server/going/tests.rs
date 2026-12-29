@@ -362,10 +362,6 @@ impl Around for Fake {
     fn sleep(&self, ms: u64) {
         self.clock.set(self.clock.get() + ms);
     }
-
-    fn ask_host(&self, _: &Request) -> Option<Answer> {
-        None
-    }
 }
 
 fn ask(around: &Fake, target: &str) -> (String, String) {

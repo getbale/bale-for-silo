@@ -102,7 +102,7 @@ impl Drawing for Drawn {
         if debug_server::stage::fails_player() {
             return Layer::Failed;
         }
-        match PageLayer::from(self.host.ask(&Ask::OpenLayer)) {
+        match self.host.open_layer() {
             PageLayer::Open if self.is_open() => Layer::New,
             PageLayer::NoRoom => Layer::NoRoom,
             PageLayer::Open | PageLayer::Failed => Layer::Failed,

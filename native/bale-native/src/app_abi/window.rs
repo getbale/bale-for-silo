@@ -9,7 +9,6 @@
 //! Everything here is on the UI thread. The host may call back while it is asked something: nothing of the window is borrowed
 //! then, and what happens meanwhile waits until the step at hand is done.
 
-mod abi;
 mod colours;
 pub mod coming_back;
 pub mod connection;
@@ -34,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use bale_app::host::SignInDevice;
 use bale_app::navigation::{Event, Navigation, Step};
@@ -48,7 +48,7 @@ use windows::UI::Composition::Compositor;
 
 use self::fades::Fades;
 use self::ground::Gradient;
-use self::host::{Host, ask};
+use self::host::{WindowHost, ask};
 use self::session::Session;
 use self::stage::{Size, Stage};
 use super::run;
@@ -62,9 +62,7 @@ pub use self::requests::asked;
 pub use self::this_xbox::tell_display;
 
 struct Window {
-    host: Host,
-    /// What the app in C# says to the question it is being asked.
-    answer: Option<String>,
+    host: Rc<dyn WindowHost>,
     compositor: Compositor,
     /// The app's own files.
     assets: PathBuf,

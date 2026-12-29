@@ -12,7 +12,6 @@ use bale_core::frames::{DeliverySnapshot, Environment};
 
 use super::probes::{FrameObserver, unavailable};
 use super::shared::{Shared, lock, seconds};
-use crate::abi::debug_server::host;
 
 const E_OUTOFMEMORY: i32 = 0x8007_000E_u32.cast_signed();
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
@@ -98,15 +97,10 @@ fn write_lines(film: &Shared, reading: &Mutex<FrameReading<FrameObserver>>) {
     }
 }
 
-/// What a late picture is held against: the host's collections, if it has any, and the reader's waits for the network.
+/// What a late picture is held against: the reader's waits for the network.
 fn now(film: &Shared) -> Environment {
-    let collections = host::collections();
     let mut now = Environment {
         now_milliseconds: seconds() * 1000.0,
-        gc_pause_total_ticks: collections.pause_ticks,
-        gen0: collections.counts[0],
-        gen1: collections.counts[1],
-        gen2: collections.counts[2],
         ..Environment::default()
     };
     let reader = lock(&film.reader).clone();

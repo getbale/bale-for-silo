@@ -8,11 +8,6 @@ pub use crate::abi::app_abi::overlay_host::LayerHost;
 pub use crate::abi::app_abi::window::host::WindowHost;
 pub use crate::abi::player::host::{PlaceFacts, PlayerHost};
 
-/// What the C functions answer with, as a result.
-fn result(code: i32) -> Result<(), i32> {
-    if code < 0 { Err(code) } else { Ok(()) }
-}
-
 /// The app's log (`bale_core::app_log`), for the program's own lines. From any thread, from its first line on.
 pub mod log {
     use bale_core::app_log::Level;
@@ -24,7 +19,7 @@ pub mod log {
     }
 }
 
-/// The debug server (`crate::debug_server`). This program has no C# side, so the tools that are still written in C# are missing.
+/// The debug server (`crate::debug_server`).
 #[cfg(feature = "debug-probes")]
 pub mod debug {
     use crate::abi::debug_server;
@@ -34,7 +29,7 @@ pub mod debug {
 
     /// Once the window is there, before its first page.
     pub fn start() -> Result<(), i32> {
-        debug_server::start(None).map_err(|error| error.code().0)
+        debug_server::start().map_err(|error| error.code().0)
     }
 
     /// Back, for `navlog`. `how`: from the system, or by which key.
@@ -45,17 +40,20 @@ pub mod debug {
 
 /// What this console is (`crate::console`).
 pub mod console {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
     use bale_core::calendar_calls::clock::Region;
     use ui::win::UiThread;
 
-    use super::result;
-    use crate::abi::console_abi::{bale_console_launched, begin as begin_with};
+    use crate::abi::E_UNEXPECTED;
+    use crate::abi::app_abi::tell_display;
     use crate::console::{self, system::Windows};
 
     /// The first thing at the start, before any window. `wrapper`: FFmpegInteropX's version.
     pub fn begin(wrapper: String) -> Result<(), i32> {
         let ui = UiThread::current().map_err(|error| error.code().0)?;
-        result(begin_with(Windows::of_program(ui), wrapper))
+        let begin = || console::begin(Box::new(Windows::new(ui)), wrapper);
+        catch_unwind(AssertUnwindSafe(begin)).map_err(|_| E_UNEXPECTED)
     }
 
     /// How the viewer's region writes a time, for [`Opening`](bale_app::player_host::Opening).
@@ -65,7 +63,14 @@ pub mod console {
 
     /// The window is there: its display is read, and the sound output followed from now on.
     pub fn launched() {
-        bale_console_launched();
+        let Some(console) = console::here() else {
+            return;
+        };
+        // What failed is in the log, and the pages do without it.
+        _ = catch_unwind(AssertUnwindSafe(|| {
+            console.refresh_match(tell_display);
+            console.follow_sound_output();
+        }));
     }
 }
 
@@ -79,24 +84,17 @@ pub mod window {
     use bale_app::reading::Reading;
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
-    use super::{LayerHost, WindowHost};
+    use super::LayerHost;
     use crate::abi::E_UNEXPECTED;
-    use crate::abi::app_abi::overlay_host::Host as LayerSide;
     use crate::abi::app_abi::overlays;
-    use crate::abi::app_abi::window::host::Host;
-    use crate::abi::app_abi::window::{from_host, reads};
+    use crate::abi::app_abi::window::reads;
 
     pub use crate::Reply;
     pub use crate::abi::app_abi::window::from_host::{
-        Place, back, drops_key, focus, is_away, key, open_again, player_is_there, pressed, resized,
-        system, tell,
+        Place, back, drops_key, focus, is_away, key, open, open_again, player_is_there, pressed,
+        resized, system, tell,
     };
     pub use crate::abi::app_abi::window::keys::Done;
-
-    /// Once, before anything else.
-    pub fn open(place: Place, host: Rc<dyn WindowHost>) -> Result<(), i32> {
-        from_host::open(place, Host::Program(host))
-    }
 
     /// Gives what lies over everything its place: once, before the first page.
     pub fn open_layer(
@@ -105,7 +103,7 @@ pub mod window {
         assets: PathBuf,
         host: Rc<dyn LayerHost>,
     ) -> Result<(), i32> {
-        let open = || overlays::open(compositor, container, assets, LayerSide::Program(host));
+        let open = || overlays::open(compositor, container, assets, host);
         let opened = overlays::guarded(open).ok_or(E_UNEXPECTED)?;
         opened.map_err(|error| error.code().0)
     }
@@ -135,12 +133,11 @@ pub mod player {
     use bale_core::player_subtitles::layout::Panel;
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
-    use super::{PlayerHost, result};
+    use super::PlayerHost;
     use crate::abi::player::controls_abi::{
         KEY_DOWN, KEY_FIRST, KEY_MODIFIER, bale_player_focus, bale_player_key,
         bale_player_key_in_layer, bale_player_page_resized,
     };
-    use crate::abi::player::error_screen::bale_player_resize_error;
     use crate::abi::player::from_host;
     use crate::abi::player::host::Host;
     use crate::abi::player::layer::{self, bale_player_resize};
@@ -179,7 +176,7 @@ pub mod player {
         subtitles: ContainerVisual,
         size: Panel,
     ) -> Result<Option<u64>, i32> {
-        let host = Host::of_program(host);
+        let host = Host::new(host);
         from_host::open(opening, host, SubtitlePlace::in_visual(subtitles), size)
     }
 
@@ -225,7 +222,7 @@ pub mod player {
 
     /// The error's place has a size, or another one.
     pub fn resize_error(player: u64, (width, height): (f32, f32), scale: f32) -> Result<(), i32> {
-        result(bale_player_resize_error(player, width, height, scale))
+        from_host::resize_error(player, (width, height), scale)
     }
 
     /// The controls got the keyboard's focus, or lost it.

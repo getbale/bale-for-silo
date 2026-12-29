@@ -62,35 +62,3 @@ fn a_page_that_cant_be_made_leaves_everything_as_it_was() {
     };
     assert_eq!(app.way.screen(), Some(screen));
 }
-
-/// The host answers with these.
-#[test]
-fn what_the_host_says_is_understood() {
-    #[derive(Deserialize)]
-    struct Samples {
-        events: Vec<Event>,
-        answers: Vec<Answer>,
-        calls: Vec<serde_json::Value>,
-    }
-    let samples = include_str!("../../../tests/data/navigation.json");
-    let samples: Samples = serde_json::from_str(samples).unwrap();
-    assert_eq!(samples.events.len(), 3);
-    assert!(samples.answers[0].is_done && !samples.answers[1].is_done);
-    let calls: Vec<_> = every_call().iter().map(json).collect();
-    assert_eq!(samples.calls, calls);
-}
-
-fn json(call: &Call) -> serde_json::Value {
-    serde_json::to_value(call).unwrap()
-}
-
-/// One of each kind that the host does.
-fn every_call() -> Vec<Call> {
-    vec![Call::ShellComes]
-}
-
-#[test]
-fn what_is_the_sessions_never_leaves_rust() {
-    let login = Call::KeepLogin { ticket: 7 };
-    assert!(serde_json::to_value(&login).is_err());
-}
