@@ -6,7 +6,6 @@
 
 mod attempt;
 mod controls;
-pub mod controls_abi;
 #[cfg(feature = "debug-probes")]
 mod debug;
 #[cfg(feature = "debug-probes")]
@@ -16,6 +15,7 @@ pub mod error_screen;
 mod films;
 pub mod from_host;
 pub mod host;
+pub mod keys;
 pub mod layer;
 mod opening;
 mod orders;

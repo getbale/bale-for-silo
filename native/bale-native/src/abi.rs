@@ -1,9 +1,6 @@
 use std::cell::RefCell;
-#[cfg(feature = "debug-probes")]
-use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::sync::Once;
 #[cfg(feature = "debug-probes")]
 use std::time::Instant;
 
@@ -36,28 +33,22 @@ use ui::win::backbar;
 use ui::win::calendar::{self, CalendarView};
 use ui::win::detail::{self, DetailView};
 use ui::win::grid::{self, GridView};
-#[cfg(feature = "debug-probes")]
-use ui::win::home::{self, HomeView};
 use ui::win::home_sections::{self, HomeSectionsView};
 use ui::win::landing::{self, LandingView};
 use ui::win::ms_since_process_start;
 use ui::win::over_page;
+#[cfg(feature = "debug-probes")]
+use ui::win::picture_workers;
 use ui::win::player::{self as player_layer, PlayerView};
 use ui::win::profiles::{self, ProfilesView};
 use ui::win::settings::{self, SettingsView};
 use ui::win::shell::{self, ShellView};
 use ui::win::signin::{self, SignInView};
-#[cfg(feature = "debug-probes")]
-use ui::win::{UiThread, picture_workers, sample};
 use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{HRESULT, Result};
-#[cfg(feature = "debug-probes")]
-use windows_core::{IInspectable, Interface};
 use windows_numerics::Vector3;
 
 use crate::Reply;
-#[cfg(feature = "debug-probes")]
-use crate::reply;
 
 #[path = "app_abi/mod.rs"]
 mod app_abi;
@@ -72,15 +63,8 @@ pub mod debug_server;
 #[path = "program.rs"]
 pub mod program;
 
-/// Bumped whenever an export's signature or meaning changes; C# refuses a mismatched DLL.
-const ABI_VERSION: u32 = 129;
-
-const OK: i32 = 0;
-const S_FALSE: i32 = 1;
 const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
 const E_INVALIDARG: i32 = 0x8007_0057_u32 as i32;
-#[cfg(feature = "debug-probes")]
-const E_POINTER: i32 = 0x8000_4003_u32 as i32;
 #[cfg(feature = "debug-probes")]
 const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
 /// The handle's page is closed.
@@ -95,8 +79,6 @@ const KEY_TIMES: usize = 1000;
 /// Which page a handle is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    #[cfg(feature = "debug-probes")]
-    Home,
     Grid,
     Landing,
     Detail,
@@ -115,8 +97,6 @@ enum Kind {
 impl Kind {
     fn installed(self) -> bool {
         match self {
-            #[cfg(feature = "debug-probes")]
-            Self::Home => home::installed(),
             Self::Grid => grid::installed(),
             Self::Landing => landing::installed(),
             Self::Detail => detail::installed(),
@@ -158,7 +138,7 @@ struct Open {
     bar: ContainerVisual,
     /// Over both, for what stands in the page's place.
     over: ContainerVisual,
-    /// The XAML slot owns the last frame through its outgoing animation.
+    /// What is drawn stays when the page closes, for the fade that takes it off the screen.
     leave_visual: bool,
     /// Physical pixels to the host's unit, and the folder with `Fonts`: the host's text fields are drawn with them.
     scale: f32,
@@ -167,9 +147,7 @@ struct Open {
     field_keys: std::collections::HashSet<i32>,
     gate: HoldGate,
     presses: Presses,
-    /// When the page was asked for, in milliseconds since the process started, and how long the call took.
-    #[cfg(feature = "debug-probes")]
-    asked: f64,
+    /// How long the opening took.
     #[cfg(feature = "debug-probes")]
     open_ms: f32,
     /// UI-thread milliseconds of each key that did something.
@@ -217,30 +195,32 @@ impl State {
     }
 }
 
+/// Err: an HRESULT.
+type Done<T = ()> = std::result::Result<T, i32>;
+
+fn hresult(error: windows_core::Error) -> i32 {
+    error.code().0
+}
+
 thread_local! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
-/// Runs an export. A panic ends the page.
-fn guard(what: &str, work: impl FnOnce() -> i32) -> i32 {
-    guard_at(Place::Page, what, work)
-}
-
-/// Runs something of what is on screen at `place`. A panic ends that.
-fn guard_at(place: Place, what: &str, work: impl FnOnce() -> i32) -> i32 {
+/// Runs something of what is on screen at `place`. A panic ends here, and closes that.
+fn guard_at<T>(place: Place, what: &str, work: impl FnOnce() -> Done<T>) -> Done<T> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
         log::write(&format!("{what} panicked"));
-        let _ = catch_unwind(|| close(place));
-        E_UNEXPECTED
+        let _ = catch_unwind(|| close_at(place));
+        Err(E_UNEXPECTED)
     })
 }
 
-/// Runs `work` on the state of `handle`'s page, if that is still there.
-fn page(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> i32) -> i32 {
+/// Runs `work` on the state of `handle`'s page, if that is still there. A panic closes the page.
+fn page<T>(handle: u64, what: &str, work: impl FnOnce(&mut Open) -> Done<T>) -> Done<T> {
     guard_at(place_of(handle), what, || {
         STATE.with_borrow_mut(|state| match state.of(handle) {
             Some(open) if open.kind.installed() => work(open),
-            _ => E_HANDLE,
+            _ => Err(E_HANDLE),
         })
     })
 }
@@ -250,7 +230,7 @@ fn place_of(handle: u64) -> Place {
     place.unwrap_or(Place::Page)
 }
 
-fn close(place: Place) {
+fn close_at(place: Place) {
     match place {
         Place::Page => {
             let page = STATE.with_borrow(|state| Some(state.open.as_ref()?.leave_visual));
@@ -285,8 +265,6 @@ fn uninstall_page(leaves_visual: bool) {
     } else {
         ui::win::fields::uninstall();
     }
-    #[cfg(feature = "debug-probes")]
-    home::uninstall();
     grid::uninstall();
     landing::uninstall();
     detail::uninstall();
@@ -317,64 +295,6 @@ fn to_host_units(root: &ContainerVisual, scale: f32) -> Result<()> {
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_abi_version() -> u32 {
-    ABI_VERSION
-}
-
-/// Opens the Home page in `container`, at `width` x `height` of the host's units, each `scale` physical pixels.
-/// `assets`: the folder with `Fonts` and `RustHome`, in UTF-8. Call `bale_ui_close` with the handle.
-///
-/// # Safety
-/// `compositor` and `container` are the XAML window's `Compositor` and a `ContainerVisual` of it, as `IInspectable`
-/// pointers that live through the call; `assets` points to `assets_length` bytes; `handle` is writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_open(
-    compositor: *mut c_void,
-    container: *mut c_void,
-    width: f32,
-    height: f32,
-    scale: f32,
-    assets: *const u8,
-    assets_length: usize,
-    handle: *mut u64,
-) -> i32 {
-    if handle.is_null() {
-        return E_POINTER;
-    }
-    // SAFETY: the caller's promises, passed on.
-    let ground = unsafe {
-        ground(
-            (compositor, container),
-            (width, height, scale),
-            (assets, assets_length),
-        )
-    };
-    let opened = ground.and_then(|ground| {
-        open_drawn(&ground, Place::Page, |host| {
-            let view = HomeView::new(
-                &host.compositor,
-                &host.root,
-                host.size,
-                &host.assets.join("Fonts"),
-                UiThread::current()?,
-                sample::home(&host.assets.join("RustHome"), false),
-            )?;
-            home::install(view);
-            Ok(Kind::Home)
-        })
-    });
-    match opened {
-        Ok(opened) => {
-            // SAFETY: checked non-null; writable as the caller promises.
-            unsafe { handle.write(opened) };
-            OK
-        }
-        Err(code) => code,
-    }
-}
-
 /// What a page's constructor gets.
 struct Host<'a> {
     compositor: Compositor,
@@ -387,78 +307,19 @@ struct Host<'a> {
     handle: u64,
 }
 
-/// Borrows `length` bytes at `pointer` as UTF-8.
-///
-/// # Safety
-/// `pointer` points to `length` readable bytes that live while the result is used, or is null.
-#[cfg(feature = "debug-probes")]
-unsafe fn text<'a>(pointer: *const u8, length: usize) -> Option<&'a str> {
-    if pointer.is_null() {
-        return None;
-    }
-    // SAFETY: the caller's promise.
-    std::str::from_utf8(unsafe { std::slice::from_raw_parts(pointer, length) }).ok()
-}
-
-/// Where a C# host has a page opened.
-///
-/// # Safety
-/// As `bale_ui_open`.
-#[cfg(feature = "debug-probes")]
-unsafe fn ground<'a>(
-    (compositor, container): (*mut c_void, *mut c_void),
-    (width, height, scale): (f32, f32, f32),
-    (assets, assets_length): (*const u8, usize),
-) -> std::result::Result<Ground<'a>, i32> {
-    if compositor.is_null() || container.is_null() || assets.is_null() {
-        return Err(E_POINTER);
-    }
-    // SAFETY: non-null and, as the caller promises, live through this call; only borrowed here.
-    let (compositor, container) = unsafe {
-        (
-            IInspectable::from_raw_borrowed(&compositor),
-            IInspectable::from_raw_borrowed(&container),
-        )
-    };
-    // SAFETY: the caller's promise.
-    let assets = unsafe { text(assets, assets_length) };
-    let (Some(compositor), Some(container), Some(assets), Some(size)) =
-        (compositor, container, assets, pixels(width, height, scale))
-    else {
-        return Err(E_INVALIDARG);
-    };
-    let ground = || {
-        Result::Ok(Ground {
-            compositor: compositor.cast()?,
-            container: container.cast()?,
-            size,
-            scale,
-            assets: Path::new(assets),
-        })
-    };
-    ground().map_err(|error| error.code().0)
-}
-
-/// Opens a page that `make` draws in the accent of the viewer who is here, and gives its handle, or an HRESULT.
+/// Opens a page that `make` draws in the accent of the viewer who is here, and gives its handle.
 fn open_drawn(
     ground: &Ground,
     place: Place,
     make: impl FnOnce(&Host) -> Result<Kind>,
-) -> std::result::Result<u64, i32> {
-    static HOOK: Once = Once::new();
-    HOOK.call_once(crate::app_log::install_panic_hook);
-    let mut opened = Err(E_UNEXPECTED);
+) -> Done<u64> {
     guard_at(place, "open", || {
-        opened = open_on(ground, place, make)
-            .inspect(|handle| {
-                if let Some(argb) = app_abi::highlight() {
-                    set_accent(*handle, argb);
-                }
-            })
-            .map_err(|error| error.code().0);
-        OK
-    });
-    opened
+        let handle = open_on(ground, place, make).map_err(hresult)?;
+        if let Some(argb) = app_abi::highlight() {
+            set_accent(handle, argb);
+        }
+        Ok(handle)
+    })
 }
 
 /// Where a page opens.
@@ -479,11 +340,11 @@ fn open_on(ground: &Ground, place: Place, make: impl FnOnce(&Host) -> Result<Kin
             return Err(HRESULT(E_ILLEGAL_STATE).into());
         }
         // A panic ended that page.
-        close(place);
+        close_at(place);
     }
     open_in(ground, make).inspect_err(|error| {
-        // make can install the renderer before attachment fails. No handle will reach the host.
-        close(place);
+        // make can install the renderer before attachment fails. Nobody gets a handle.
+        close_at(place);
         log::write(&format!("no page: {error}"));
     })
 }
@@ -492,7 +353,7 @@ fn open_in(ground: &Ground, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<
     let (size, scale) = (ground.size, ground.scale);
     let (compositor, container) = (ground.compositor.clone(), ground.container.clone());
     #[cfg(feature = "debug-probes")]
-    let (asked, started) = (ms_since_process_start(), Instant::now());
+    let started = Instant::now();
     let root = compositor.CreateContainerVisual()?;
     to_host_units(&root, scale)?;
     let (drawn, bar, over) = (
@@ -530,8 +391,6 @@ fn open_in(ground: &Ground, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<
             gate: HoldGate::default(),
             presses: Presses::default(),
             #[cfg(feature = "debug-probes")]
-            asked,
-            #[cfg(feature = "debug-probes")]
             open_ms: started.elapsed().as_secs_f32() * 1000.0,
             #[cfg(feature = "debug-probes")]
             key_ms: Vec::new(),
@@ -540,122 +399,108 @@ fn open_in(ground: &Ground, make: impl FnOnce(&Host) -> Result<Kind>) -> Result<
     })
 }
 
-/// A key as XAML reports it: `KeyRoutedEventArgs.OriginalKey`, down or up, and whether it repeats. Returns a [`Reply`].
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_key(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
-    match key_reply(handle, key, is_down, is_repeat) {
-        // What is above an app page isn't the host's.
-        LEAVE_UP if app_abi::go_above(handle) => Reply::Handled as i32,
+/// The viewer pressed a key, holds it or let it go.
+fn key(handle: u64, press: Press) -> Done<Reply> {
+    match key_reply(handle, press) {
+        // What is above a page isn't the program's.
+        Ok(Reply::LeaveUp) if app_abi::go_above(handle) => Ok(Reply::Handled),
         reply => reply,
     }
 }
 
-fn key_reply(handle: u64, key: i32, is_down: i32, is_repeat: i32) -> i32 {
-    if let Some(reply) = app_abi::key_of_back(handle, key, is_down != 0, is_repeat != 0) {
-        return reply as i32;
+fn key_reply(handle: u64, press: Press) -> Done<Reply> {
+    let Press {
+        key,
+        is_down,
+        is_repeat,
+    } = press;
+    if let Some(reply) = app_abi::key_of_back(handle, key, is_down, is_repeat) {
+        return Ok(reply);
     }
-    if let Some(reply) = app_abi::key_over_page(handle, key, is_down != 0, is_repeat != 0) {
-        return reply as i32;
+    if let Some(reply) = app_abi::key_over_page(handle, key, is_down, is_repeat) {
+        return Ok(reply);
     }
     // A text field with focus gets each key first, outside the page's borrow: the system calls back.
     let place = place_of(handle);
     let has_field = place == Place::Page && ui::win::entry::active().is_some();
-    if is_down != 0 && has_field && page(handle, "key", |_| OK) == OK {
-        let taken = guard("field key", || {
-            i32::from(ui::win::entry::key(key, is_repeat != 0) != ui::win::entry::Key::NotText)
+    if is_down && has_field && page(handle, "key", |_| Ok(())).is_ok() {
+        let taken = guard_at(Place::Page, "field key", || {
+            Ok(ui::win::entry::key(key, is_repeat) != ui::win::entry::Key::NotText)
         });
-        if taken == 1 {
+        if taken == Ok(true) {
             return page(handle, "key", |open| {
                 open.field_keys.insert(key);
-                Reply::Handled as i32
+                Ok(Reply::Handled)
             });
         }
     }
-    let press = Press {
-        key,
-        is_down: is_down != 0,
-        is_repeat: is_repeat != 0,
-    };
     if place == Place::Page && app_abi::key_of_page(press) {
-        return Reply::Handled as i32;
+        return Ok(Reply::Handled);
     }
-    if is_down != 0
-        && let Some(reply) = app_abi::key_beside(handle, key, is_repeat != 0)
-    {
-        return reply as i32;
+    if is_down && let Some(reply) = app_abi::key_beside(handle, key, is_repeat) {
+        return Ok(reply);
     }
-    if is_down != 0 && Action::from_key(key).is_some_and(Action::is_direction) {
+    if is_down && Action::from_key(key).is_some_and(Action::is_direction) {
         app_abi::direction_pressed(handle);
     }
-    let reply = drawn_page_key(handle, key, is_down != 0, is_repeat != 0);
+    let reply = drawn_page_key(handle, press);
     match (reply, Action::from_key(key)) {
-        (LEAVE_UP | LEAVE_BACK, Some(action)) if app_abi::leave(handle, action) => {
-            Reply::Handled as i32
+        (Ok(Reply::LeaveUp | Reply::LeaveBack), Some(action)) if app_abi::leave(handle, action) => {
+            Ok(Reply::Handled)
         }
         _ => reply,
     }
 }
 
-const LEAVE_UP: i32 = Reply::LeaveUp as i32;
-const LEAVE_BACK: i32 = Reply::LeaveBack as i32;
-
-fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 {
+fn drawn_page_key(handle: u64, press: Press) -> Done<Reply> {
+    let Press {
+        key,
+        is_down,
+        is_repeat,
+    } = press;
     page(handle, "key", |open| {
         if !is_down && open.field_keys.remove(&key) {
-            return Reply::Handled as i32;
+            return Ok(Reply::Handled);
         }
         if matches!(open.kind, Kind::Shell | Kind::Failed) {
             // Its keys act as they go down, and the state had them.
-            return Reply::NotHandled as i32;
+            return Ok(Reply::NotHandled);
         }
         if open.kind == Kind::Calendar {
-            let press = Press {
-                key,
-                is_down,
-                is_repeat,
-            };
             match calendar::with("key", |view| Ok(view.key(press))) {
                 Some(true) => {
                     // What began on the page ends with the release, wherever that goes.
                     if !is_down {
                         open.presses.accept(key, false, false);
                     }
-                    return Reply::Handled as i32;
+                    return Ok(Reply::Handled);
                 }
                 Some(false) => {}
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             }
         }
         if card_key(open.kind, key, is_down, is_repeat) {
-            return Reply::Handled as i32;
+            return Ok(Reply::Handled);
         }
         let Some(action) = Action::from_key(key) else {
-            return Reply::NotHandled as i32;
+            return Ok(Reply::NotHandled);
         };
         let now = ms_since_process_start() as u64;
         if !open.presses.accept(key, is_down, is_repeat)
             || !open.gate.accept(action, is_repeat, now)
         {
-            return Reply::Handled as i32;
+            return Ok(Reply::Handled);
         }
         #[cfg(feature = "debug-probes")]
         let started = Instant::now();
         let (_changed, result) = match open.kind {
-            #[cfg(feature = "debug-probes")]
-            Kind::Home => match home::with("key", |view| view.input(action)) {
-                Some(changed) => (
-                    changed,
-                    reply(action == Action::Up, action == Action::Back, changed),
-                ),
-                None => return E_UNEXPECTED,
-            },
             Kind::Grid => match grid::with("key", |view| view.input(action)) {
                 Some(moved) => (moved != Move::Nothing, grid_reply(moved)),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::Landing => match landing::with("key", |view| view.input(action)) {
                 Some(moved) => (moved != LandingMove::Nothing, landing_reply(moved)),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::Detail => match detail::with("key", |view| view.input(action, is_repeat)) {
                 Some(moved) => (
@@ -666,7 +511,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::Settings => match settings::with("key", |view| view.input(action)) {
                 Some(moved) => (
@@ -677,7 +522,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::Profiles => match profiles::with("key", |view| view.input(action)) {
                 Some(moved) => (
@@ -688,7 +533,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::SignIn => match signin::with("key", |view| view.input(action)) {
                 Some(moved) => (
@@ -699,7 +544,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::Player => match player_layer::with("key", |view| view.input(action)) {
                 Some(moved) => (
@@ -710,7 +555,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::Calendar => match calendar::with("key", |view| view.input(action)) {
                 Some(moved) => (
@@ -721,7 +566,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
             Kind::HomeSections => match home_sections::with("key", |view| view.input(action)) {
                 Some(moved) => (
@@ -731,9 +576,9 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
-            Kind::Shell | Kind::Failed => return Reply::NotHandled as i32,
+            Kind::Shell | Kind::Failed => return Ok(Reply::NotHandled),
             Kind::Pictures => match avatars::with("key", |view| view.input(action)) {
                 Some(moved) => (
                     moved != PicturesMove::Nothing,
@@ -743,7 +588,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
                         _ => Reply::Handled,
                     },
                 ),
-                None => return E_UNEXPECTED,
+                None => return Err(E_UNEXPECTED),
             },
         };
         #[cfg(feature = "debug-probes")]
@@ -753,7 +598,7 @@ fn drawn_page_key(handle: u64, key: i32, is_down: bool, is_repeat: bool) -> i32 
             }
             open.key_ms.push(started.elapsed().as_secs_f32() * 1000.0);
         }
-        result as i32
+        Ok(result)
     })
 }
 
@@ -819,8 +664,6 @@ macro_rules! common {
     };
 }
 
-#[cfg(feature = "debug-probes")]
-common!(HomeView);
 common!(GridView);
 common!(LandingView);
 common!(DetailView);
@@ -834,10 +677,8 @@ common!(HomeSectionsView);
 common!(ShellView);
 
 /// Runs `work` on the open page, whichever it is.
-fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> i32 {
+fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>) -> Done {
     let done = match open.kind {
-        #[cfg(feature = "debug-probes")]
-        Kind::Home => home::with(what, |view| work(view)),
         Kind::Grid => grid::with(what, |view| work(view)),
         Kind::Landing => landing::with(what, |view| work(view)),
         Kind::Detail => detail::with(what, |view| work(view)),
@@ -851,24 +692,23 @@ fn either(open: &Open, what: &str, work: impl Fn(&mut dyn Common) -> Result<()>)
         Kind::Shell => shell::with(what, |view| work(view)),
         Kind::Failed => Some(()),
     };
-    if done.is_some() { OK } else { E_UNEXPECTED }
+    done.ok_or(E_UNEXPECTED)
 }
 
-/// The host's focus came to the page (non-zero) or left it.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_focus(handle: u64, focused: i32) -> i32 {
-    if app_abi::host_focus(handle, focused != 0) {
-        return page(handle, "focus", |_| OK);
+/// The window's focus came to the page or left it.
+fn focus(handle: u64, is_focused: bool) -> Done {
+    if app_abi::host_focus(handle, is_focused) {
+        return page(handle, "focus", |_| Ok(()));
     }
     page(handle, "focus", |open| {
-        either(open, "focus", |view| view.set_active(focused != 0))
+        either(open, "focus", |view| view.set_active(is_focused))
     })
 }
 
 /// The accent of the viewer who is here (0xAARRGGBB, made opaque), or high contrast's colour: the page draws its focus and marks
 /// with it from now on. Until the first call a page uses `color::ACCENT_FALLBACK`.
 fn set_accent(handle: u64, argb: u32) {
-    page(handle, "accent", |open| {
+    _ = page(handle, "accent", |open| {
         either(open, "accent", |view| view.set_accent(argb))
     });
 }
@@ -884,15 +724,11 @@ fn set_highlight(argb: u32) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f32) -> i32 {
+/// The place of the page has this size in units, of which each is `scale` pixels.
+fn resize(handle: u64, (width, height): (f32, f32), scale: f32) -> Done {
     let done = page(handle, "resize", |open| {
-        let Some(size) = pixels(width, height, scale) else {
-            return E_INVALIDARG;
-        };
-        if let Err(error) = to_host_units(&open.root, scale) {
-            return error.code().0;
-        }
+        let size = pixels(width, height, scale).ok_or(E_INVALIDARG)?;
+        to_host_units(&open.root, scale).map_err(hresult)?;
         open.scale = scale;
         ui::win::fields::with("resize", |layer| layer.set_scale(scale));
         if open.kind.place() == Place::Page {
@@ -906,22 +742,20 @@ pub extern "C" fn bale_ui_resize(handle: u64, width: f32, height: f32, scale: f3
 }
 
 /// The app is being suspended: gives back what the driver caches.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_suspend(handle: u64) -> i32 {
+fn suspend(handle: u64) {
     app_abi::app_power(handle, false);
-    page(handle, "suspend", |open| {
+    _ = page(handle, "suspend", |open| {
         either(open, "suspend", |view| {
             view.trim();
             Ok(())
         })
-    })
+    });
 }
 
 /// The app is back: the page draws itself again if its graphics device went meanwhile.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
+fn resume(handle: u64) {
     app_abi::app_power(handle, true);
-    page(handle, "resume", |open| {
+    _ = page(handle, "resume", |open| {
         backbar::with("back bar check", |view| {
             view.recover();
             Ok(())
@@ -934,39 +768,38 @@ pub extern "C" fn bale_ui_resume(handle: u64) -> i32 {
             view.check_device();
             Ok(())
         })
-    })
+    });
 }
 
 /// Pictures from the disk that a returning page shows are still being decoded or uploaded.
 fn is_artwork_pending(handle: u64) -> bool {
-    let code = page(handle, "return artwork", |open| {
+    let is_pending = page(handle, "return artwork", |open| {
         let pending = match open.kind {
             Kind::Landing => landing::with("return artwork", |v| Ok(v.artwork_pending())),
             Kind::Grid => grid::with("return artwork", |v| Ok(v.artwork_pending())),
             Kind::Detail => detail::with("return artwork", |v| Ok(v.artwork_pending())),
             _ => None,
         };
-        if pending == Some(true) {
-            S_FALSE
-        } else {
+        let is_pending = pending == Some(true);
+        if !is_pending {
             log::write(&format!("{:?} restore artwork ready", open.kind));
-            OK
         }
+        Ok(is_pending)
     });
-    code == S_FALSE
+    is_pending == Ok(true)
 }
 
 /// Puts the focus on the first button of a title's page, without a slide, for the debug server.
 #[cfg(feature = "debug-probes")]
 fn focus_first_action(handle: u64) {
     const WHAT: &str = "focus action";
-    let hresult = page(handle, WHAT, |open| {
+    let focused = page(handle, WHAT, |open| {
         if open.kind != Kind::Detail {
-            return E_HANDLE;
+            return Err(E_HANDLE);
         }
-        detail::with(WHAT, |view| view.focus_action(0)).map_or(E_UNEXPECTED, |()| OK)
+        detail::with(WHAT, |view| view.focus_action(0)).ok_or(E_UNEXPECTED)
     });
-    if hresult < 0 {
+    if let Err(hresult) = focused {
         log::write(&format!("{WHAT} failed 0x{hresult:08X}"));
     }
 }
@@ -986,91 +819,47 @@ fn open_page_handle() -> Option<u64> {
 #[cfg(feature = "debug-probes")]
 fn trueline_of_open() -> std::result::Result<String, String> {
     let handle = open_page_handle().ok_or("no Rust page is open")?;
-    let mut found = None;
-    let hr = page(handle, "trueline", |open| {
-        let done = match open.kind {
-            Kind::Home | Kind::Shell | Kind::Failed => return E_NOTIMPL,
-            Kind::Grid => grid::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Landing => landing::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Detail => detail::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Settings => settings::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Profiles => profiles::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::SignIn => signin::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Player => player_layer::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Pictures => avatars::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::Calendar => calendar::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
-            Kind::HomeSections => home_sections::with("trueline", |view| {
-                found = view.trueline();
-                Ok(())
-            }),
+    let found = page(handle, "trueline", |open| {
+        let found = match open.kind {
+            Kind::Shell | Kind::Failed => return Err(E_NOTIMPL),
+            Kind::Grid => grid::with("trueline", |view| Ok(view.trueline())),
+            Kind::Landing => landing::with("trueline", |view| Ok(view.trueline())),
+            Kind::Detail => detail::with("trueline", |view| Ok(view.trueline())),
+            Kind::Settings => settings::with("trueline", |view| Ok(view.trueline())),
+            Kind::Profiles => profiles::with("trueline", |view| Ok(view.trueline())),
+            Kind::SignIn => signin::with("trueline", |view| Ok(view.trueline())),
+            Kind::Player => player_layer::with("trueline", |view| Ok(view.trueline())),
+            Kind::Pictures => avatars::with("trueline", |view| Ok(view.trueline())),
+            Kind::Calendar => calendar::with("trueline", |view| Ok(view.trueline())),
+            Kind::HomeSections => home_sections::with("trueline", |view| Ok(view.trueline())),
         };
-        if done.is_some() { OK } else { E_UNEXPECTED }
+        found.ok_or(E_UNEXPECTED)
     });
     match found {
-        _ if hr == E_NOTIMPL => Err("this Rust page has no Trueline export (Home)".to_owned()),
-        _ if hr < 0 => Err(format!("trueline failed (0x{hr:08X})")),
-        Some(json) => Ok(json),
-        None => Err("the page is not built yet".to_owned()),
+        Err(E_NOTIMPL) => Err("this Rust page has no Trueline export (Home)".to_owned()),
+        Err(hr) => Err(format!("trueline failed (0x{hr:08X})")),
+        Ok(Some(json)) => Ok(json),
+        Ok(None) => Err("the page is not built yet".to_owned()),
     }
 }
 
-/// Frees a text the DLL gave. From any thread.
-///
-/// # Safety
-/// `text` and `length` are what one such call wrote, not freed yet, or `text` is null.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_free(text: *mut u8, length: usize) {
-    if !text.is_null() {
-        // SAFETY: the box that call gave away, which had `length` bytes.
-        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(text, length)) });
-    }
-}
-
-/// Closes the page. A second call, or a stale handle, does nothing.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_ui_close(handle: u64, transition: i32) -> i32 {
+/// Closes the page. A second call, or a stale handle, does nothing. `leaves_visual`: what is drawn stays, for a fade; whoever
+/// has the container drops it then. The player's never does.
+fn close(handle: u64, leaves_visual: bool) {
     let place = place_of(handle);
-    guard_at(place, "close", || {
-        if STATE.with_borrow_mut(|state| {
+    _ = guard_at(place, "close", || {
+        let is_there = STATE.with_borrow_mut(|state| {
             let Some(open) = state.of(handle) else {
                 return false;
             };
-            // Closing the only live controller must not erase the outgoing slot while the
-            // incoming one is hidden for artwork preparation. Whoever has the container drops it then.
-            open.leave_visual = transition != 0 && open.kind != Kind::Player;
+            open.leave_visual = leaves_visual && open.kind != Kind::Player;
             true
-        }) {
-            close(place);
+        });
+        if is_there {
+            close_at(place);
         }
-        OK
-    })
+        Ok(())
+    });
 }
 
 #[cfg(feature = "debug-probes")]
@@ -1093,7 +882,6 @@ fn stats(handle: u64) -> Value {
 
 #[cfg(feature = "debug-probes")]
 fn page_stats(open: &Open) -> Option<Value> {
-    let since = |ms: Option<f64>| ms.map(|ms| ms - open.asked);
     let mut keys = open.key_ms.clone();
     keys.sort_by(f32::total_cmp);
     let keys = json!({
@@ -1414,31 +1202,7 @@ fn page_stats(open: &Open) -> Option<Value> {
             "key_ui_thread_ms": keys,
         }));
     }
-    let (at, memory, gpu, startup) = home::with("stats", |view| {
-        Ok((
-            view.place(),
-            view.memory(),
-            view.gpu_memory()?,
-            view.startup(),
-        ))
-    })?;
-    Some(json!({
-        "kind": "home",
-        "row": at.row,
-        "column": at.column,
-        "zone": format!("{:?}", at.zone),
-        "pending_pictures": at.pending,
-        "realised_cards": at.realised_cards,
-        "surfaces": memory.surfaces,
-        "surface_bytes": memory.surface_bytes,
-        "process_gpu_bytes": gpu.usage,
-        "process_gpu_budget_bytes": gpu.budget,
-        // Since the page was asked for.
-        "open_call_ms": open.open_ms,
-        "first_commit_ms": since(startup.first_commit),
-        "all_visible_pictures_ms": since(startup.all_pictures),
-        "key_ui_thread_ms": keys,
-    }))
+    None
 }
 
 /// Inter as DirectWrite loaded it: the family, its variable axes (0: named instances only, opsz ignored), and two page
@@ -1461,54 +1225,4 @@ fn calendar_at_name(at: CalendarAt) -> &'static str {
         CalendarAt::Strip => "strip",
         CalendarAt::Grid => "grid",
     }
-}
-
-/// The shell's drawing memory as one UTF-8 line (for `rust-shell stats`): the thread's shared device and text engine
-/// counts, then each shell slot's surfaces and shadows. Writes at most `capacity` bytes to `out` and the full length to
-/// `length`.
-///
-/// # Safety
-/// `out` has `capacity` writable bytes (or is null with `capacity` 0); `length` is writable.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_ui_shell_memory(
-    out: *mut u8,
-    capacity: usize,
-    length: *mut usize,
-) -> i32 {
-    if length.is_null() || (out.is_null() && capacity > 0) {
-        return E_POINTER;
-    }
-    let text = catch_unwind(|| {
-        let (contexts, devices, engines) = ui::win::shared_counts();
-        let line = |name: &str, memory: Option<ui::win::Memory>| match memory {
-            Some(m) => format!(
-                "{name} {} surfaces {} KiB, {} shadows ~{} KiB",
-                m.surfaces,
-                m.surface_bytes / 1024,
-                m.shadows,
-                m.shadow_bytes / 1024
-            ),
-            None => format!("{name} closed"),
-        };
-        let (live, bytes) = ui::win::live_surfaces();
-        format!(
-            "{contexts} drawing contexts on {devices} device(s) ever made, {engines} text engine(s), {live} surfaces {} KiB live in all; {}; {}; {}; {}",
-            bytes / 1024,
-            line("bar", ui::win::topbar::with("bar memory", |v| Ok(v.memory()))),
-            line("back bar", ui::win::backbar::with("back bar memory", |v| Ok(v.memory()))),
-            line("profile menu", ui::win::profilemenu::with("menu memory", |v| Ok(v.memory()))),
-            line("menus", ui::win::pieces::with("pieces memory", |v| Ok(v.memory()))),
-        )
-    })
-    .unwrap_or_default();
-    let bytes = text.as_bytes();
-    // SAFETY: checked above; the caller's promise on `out` and `length`.
-    unsafe {
-        length.write(bytes.len());
-        if capacity > 0 {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len().min(capacity));
-        }
-    }
-    OK
 }

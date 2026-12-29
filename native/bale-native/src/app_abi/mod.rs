@@ -48,7 +48,7 @@ use windows_core::HRESULT;
 use self::run::{Common, Running};
 use self::screens::OverShell;
 use super::{
-    E_HANDLE, E_UNEXPECTED, Ground, Host, Kind, OK, Place, STATE, close, guard_at, open_on,
+    E_HANDLE, E_UNEXPECTED, Ground, Host, Kind, Place, STATE, close_at, guard_at, hresult, open_on,
     uninstall_page,
 };
 
@@ -103,24 +103,17 @@ fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
 /// Retry (`Request::OpenAgain`). An error: there is nothing to see.
 fn open(app: u64, ground: &Ground, attach: Box<Attach>) -> windows_core::Result<(u64, bool)> {
     let kind = run::with(app, Running::kind).ok_or(HRESULT(E_HANDLE))?;
-    let (place, mut is_failed, mut opened) = (kind.place(), false, None);
-    let code = guard_at(place, "app open", || {
-        let begun =
-            open_on(ground, place, |host| draw(app, host, &mut is_failed)).and_then(|handle| {
-                begin(app, place, ground.size, attach, is_failed)?;
-                Ok(handle)
-            });
-        match begun {
-            Ok(handle) => {
-                opened = Some(handle);
-                OK
-            }
-            Err(error) => error.code().0,
-        }
+    let (place, mut is_failed) = (kind.place(), false);
+    let opened = guard_at(place, "app open", || {
+        let drawn = open_on(ground, place, |host| draw(app, host, &mut is_failed));
+        let begun = drawn.and_then(|handle| {
+            begin(app, place, ground.size, attach, is_failed)?;
+            Ok(handle)
+        });
+        begun.map_err(hresult)
     });
-    opened
-        .map(|handle| (handle, is_failed))
-        .ok_or_else(|| HRESULT(code).into())
+    let handle = opened.map_err(HRESULT)?;
+    Ok((handle, is_failed))
 }
 
 /// [`install`]. A page under the shell's bar or in its place that can't be drawn is one that says so.
@@ -157,7 +150,7 @@ fn begin(
     {
         log::write(&format!("nothing can be over the page: {error}"));
         if is_failed {
-            close(place);
+            close_at(place);
             return Err(error);
         }
     }

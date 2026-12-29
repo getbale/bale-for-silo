@@ -7,7 +7,7 @@ use ui::player_content::Event;
 use ui::win::UiThread;
 use ui::win::player::{self, PlayerView};
 
-use super::super::{E_HANDLE, Ground, Kind, OK, Place, bale_ui_resize, open_drawn};
+use super::super::{self as drawn_page, E_HANDLE, Ground, Kind, Place, open_drawn};
 use super::controls::FaceWork;
 use super::{visit, with};
 #[cfg(feature = "debug-probes")]
@@ -50,16 +50,14 @@ fn drawn(player: u64, handle: u64, event: Event) {
     });
 }
 
-/// The page's element with the drawing has another size, in its own units.
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_player_resize(player: u64, width: f32, height: f32, scale: f32) -> i32 {
-    let resized = with(player, |visit| {
+/// The place of the drawing has another size, in units.
+pub fn resize(player: u64, (width, height): (f32, f32), scale: f32) {
+    with(player, |visit| {
         let layer = &visit.controls.layer;
         if let Some(handle) = layer.handle() {
-            bale_ui_resize(handle, width, height, scale);
+            _ = drawn_page::resize(handle, (width, height), scale);
             layer.resized((f64::from(width), f64::from(height)));
         }
         visit.tell_controls(Box::new(|face, now| face.tell(now, PlayerFace::resized)));
     });
-    resized.map_or(E_HANDLE, |()| OK)
 }

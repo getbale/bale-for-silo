@@ -8,7 +8,7 @@ use ui::input::Press;
 
 use super::{focus, now, with};
 use crate::abi::app_abi::{overlays, run};
-use crate::abi::{Reply, bale_ui_key};
+use crate::abi::{self as drawn_page, Reply};
 
 const ESCAPE: i32 = 27;
 
@@ -102,8 +102,8 @@ fn key_of_page(press: Press) -> Done {
 }
 
 fn give(handle: u64, press: Press) -> Reply {
-    let (is_down, is_repeat) = (i32::from(press.is_down), i32::from(press.is_repeat));
-    Reply::of(bale_ui_key(handle, press.key, is_down, is_repeat))
+    // A page that failed had no use for it.
+    drawn_page::key(handle, press).unwrap_or(Reply::NotHandled)
 }
 
 // ---- Back without a key, such as a TV remote's

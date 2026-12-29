@@ -9,8 +9,8 @@ use bale_app::window::focus::Moved;
 use bale_app::window::host::{Ask, Holder};
 
 use super::{ask, later, way, with};
+use crate::abi as drawn_page;
 use crate::abi::app_abi::{overlays, run, tell};
-use crate::abi::bale_ui_focus;
 
 /// The host's element got the window's focus or lost it.
 pub fn element_changed(has_focus: bool) {
@@ -160,7 +160,7 @@ fn hears(holder: Holder, has_focus: bool) {
         (Holder::Layer, _) => {
             overlays::guarded(|| overlays::ask(LayerAsk::HasFocus { has_focus }));
         }
-        (_, Some(handle)) => _ = bale_ui_focus(handle, i32::from(has_focus)),
+        (_, Some(handle)) => _ = drawn_page::focus(handle, has_focus),
         _ => {}
     }
 }

@@ -1,5 +1,4 @@
-//! Bale's window, player and console for a program in Rust (native/bale-xbox): what the C functions are for the app in C#, with
-//! plain values instead of JSON and pointers. The program is the host behind it: it gives everything its place, says what the
+//! Bale's window, player and console for its program (native/bale-xbox), which is the host behind it: it gives everything its place, says what the
 //! system says, and does what it is asked for ([`WindowHost`], [`LayerHost`], [`PlayerHost`]).
 //!
 //! Everything is on the UI thread, but for [`window::is_away`]. A panic ends in here. An error is an HRESULT.
@@ -134,15 +133,11 @@ pub mod player {
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
     use super::PlayerHost;
-    use crate::abi::player::controls_abi::{
-        KEY_DOWN, KEY_FIRST, KEY_MODIFIER, bale_player_focus, bale_player_key,
-        bale_player_key_in_layer, bale_player_page_resized,
-    };
     use crate::abi::player::from_host;
     use crate::abi::player::host::Host;
-    use crate::abi::player::layer::{self, bale_player_resize};
     use crate::abi::player::subtitle_place::SubtitlePlace;
-    use crate::abi::{E_INVALIDARG, Ground, S_FALSE, bale_ui_close, pixels};
+    use crate::abi::player::{keys, layer};
+    use crate::abi::{self as drawn_page, E_INVALIDARG, Ground, pixels};
     use crate::film;
 
     pub use crate::abi::player::from_host::{
@@ -162,9 +157,13 @@ pub mod player {
     }
 
     impl Press {
-        fn flags(self) -> u32 {
-            let flag = |is_so, flag| if is_so { flag } else { 0 };
-            flag(self.is_down, KEY_DOWN) | flag(self.is_first, KEY_FIRST)
+        fn of_face(self, has_modifier: bool) -> bale_app::player_face::Press {
+            bale_app::player_face::Press {
+                key: self.key,
+                is_down: self.is_down,
+                is_first: self.is_first,
+                has_modifier,
+            }
         }
     }
 
@@ -207,17 +206,17 @@ pub mod player {
     }
 
     pub fn close_controls(handle: u64) {
-        bale_ui_close(handle, 0);
+        drawn_page::close(handle, false);
     }
 
     /// They have another size.
-    pub fn resize_controls(player: u64, (width, height): (f32, f32), scale: f32) {
-        bale_player_resize(player, width, height, scale);
+    pub fn resize_controls(player: u64, size: (f32, f32), scale: f32) {
+        layer::resize(player, size, scale);
     }
 
     /// The whole place has.
     pub fn resized(player: u64) {
-        bale_player_page_resized(player);
+        keys::page_resized(player);
     }
 
     /// The error's place has a size, or another one.
@@ -227,19 +226,18 @@ pub mod player {
 
     /// The controls got the keyboard's focus, or lost it.
     pub fn focus_controls(player: u64, has_focus: bool) {
-        bale_player_focus(player, i32::from(has_focus));
+        keys::focus(player, has_focus);
     }
 
     /// A key, before whatever has the focus gets it. True: it goes no further. `has_modifier`: Control, Alt or the Windows key
     /// is held.
     pub fn key(player: u64, press: Press, has_modifier: bool) -> bool {
-        let modifier = if has_modifier { KEY_MODIFIER } else { 0 };
-        bale_player_key(player, press.key, press.flags() | modifier) == S_FALSE
+        keys::key(player, press.of_face(has_modifier))
     }
 
     /// The same for a key while the controls have the focus.
     pub fn key_in_controls(player: u64, press: Press) -> bool {
-        bale_player_key_in_layer(player, press.key, press.original, press.flags()) == S_FALSE
+        keys::key_in_layer(player, press.of_face(false), press.original)
     }
 }
 

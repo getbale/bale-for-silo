@@ -28,7 +28,7 @@ use ui::log;
 use ui::win::UiThread;
 use windows::Win32::Foundation::E_FAIL;
 
-use super::super::{Host, Kind, OK, Place, Reply, either, guard_at, page as drawn_page};
+use super::super::{Host, Kind, Place, Reply, either, guard_at, page as drawn_page};
 use super::above;
 use super::calls;
 use super::fields::{self, Fields};
@@ -487,12 +487,12 @@ fn is_taken(app: u64, press: impl FnOnce() -> bool) -> bool {
 }
 
 /// Runs something of a page's. A panic closes that page alone, if it is on screen.
-pub fn guarded(app: u64, work: impl FnOnce()) -> i32 {
+pub fn guarded(app: u64, work: impl FnOnce()) {
     let place = with(app, Running::kind).map_or(Place::Page, Kind::place);
-    guard_at(place, "app page", || {
+    _ = guard_at(place, "app page", || {
         work();
-        OK
-    })
+        Ok(())
+    });
 }
 
 /// The drawn page has another size, and its text fields other places.
@@ -521,7 +521,7 @@ pub fn show_focus(handle: u64) {
         Some(shown.has_host_focus && !shown.is_beside && !is_elsewhere)
     });
     if let Some(is_active) = is_active {
-        drawn_page(handle, "focus", |open| {
+        _ = drawn_page(handle, "focus", |open| {
             either(open, "focus", |view| view.set_active(is_active))
         });
     }

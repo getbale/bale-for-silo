@@ -17,7 +17,7 @@ use super::{
 };
 use crate::abi::app_abi::run;
 use crate::abi::app_abi::{draw_over_shell, open, tell};
-use crate::abi::{Ground, bale_ui_close, bale_ui_resize, player, set_accent, to_host_units};
+use crate::abi::{self as drawn_page, Ground, player, set_accent, to_host_units};
 
 // ---- From one screen to the next
 
@@ -142,7 +142,7 @@ fn close_covered_shell() {
         _ => None,
     });
     if let Some((app, Some(handle))) = shell.flatten() {
-        bale_ui_close(handle, 1);
+        drawn_page::close(handle, true);
         closed(app);
     }
 }
@@ -152,7 +152,7 @@ pub fn end(screen: ScreenPlace) {
     match screen {
         ScreenPlace::Shell(shell) => {
             if let Some(handle) = shell.handle {
-                bale_ui_close(handle, 0);
+                drawn_page::close(handle, false);
                 closed(shell.app);
             }
         }
@@ -165,7 +165,7 @@ fn close_page(app: u64, handle: Option<u64>) {
     this_xbox::page_closes(app);
     set_over_shell(app, false);
     if let Some(handle) = handle {
-        bale_ui_close(handle, 1);
+        drawn_page::close(handle, true);
     }
     with(|window| {
         if let Some(page) = window.stage.page_mut() {
@@ -298,7 +298,7 @@ pub fn open_again(app: u64) {
     };
     this_xbox::page_closes(app);
     if let Some(handle) = handle {
-        bale_ui_close(handle, 0);
+        drawn_page::close(handle, false);
     }
     closed(app);
     open_page(app);
@@ -392,7 +392,7 @@ pub fn resize(size: Size) {
         window.stage.handles()
     });
     for handle in handles.unwrap_or_default() {
-        bale_ui_resize(handle, size.width, size.height, size.scale);
+        _ = drawn_page::resize(handle, (size.width, size.height), size.scale);
     }
     let page = with(|window| {
         let is_over = window.focus.is_over_shell();

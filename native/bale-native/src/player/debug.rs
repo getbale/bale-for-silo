@@ -1,5 +1,4 @@
-//! What the debug server reads of a visit and sets in it. Only in test builds (`debug-probes`); the C functions are in
-//! `debug_abi.rs`.
+//! What the debug server reads of a visit and sets in it. Only in test builds (`debug-probes`).
 
 use std::rc::Rc;
 use std::sync::Arc;

@@ -1,7 +1,7 @@
 //! The text fields of a page of bale-app. Which there are is the page's to say ([`Step::Fields`]); where they lie is the
 //! drawn page's to know ([`View::field_places`]). They are drawn over it by `ui::win::fields`, and edited by
 //! `ui::win::entry` through Windows.UI.Text.Core (on-screen keyboard, USB keyboard, input methods). While a field is typed
-//! in, `bale_ui_key` gives it each key first: Backspace, Delete, Home, End, Left and Right (as its `Caret` says), Select
+//! in, `drawn_page::key` gives it each key first: Backspace, Delete, Home, End, Left and Right (as its `Caret` says), Select
 //! and Enter (open the keyboard, or finish while it is up), Back while the keyboard is up; the page gets the rest.
 //!
 //! [`Step::Fields`]: bale_app::page::Step::Fields
@@ -17,7 +17,7 @@ use ui::win::fields::{self, FieldLayer, Look};
 use windows::UI::Composition::Compositor;
 use windows_core::{Interface, Result};
 
-use super::super::{OK, Open, STATE, page};
+use super::super::{Open, STATE, hresult, page};
 use super::screens::View;
 
 /// The fields of the page on screen.
@@ -86,12 +86,9 @@ pub fn change(handle: u64, change: Change, notify: impl Fn(Notice) + 'static) {
     match change {
         Change::Define(list) => {
             let made = page(handle, "fields", |open| {
-                match open_layer(open, Rc::new(notify)) {
-                    Ok(()) => OK,
-                    Err(error) => error.code().0,
-                }
+                open_layer(open, Rc::new(notify)).map_err(hresult)
             });
-            if made == OK {
+            if made.is_ok() {
                 entry::define(list.into_iter().map(|field| field.spec).collect());
             }
         }

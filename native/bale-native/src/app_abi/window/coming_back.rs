@@ -17,7 +17,7 @@ use ui::log;
 
 use super::{ask, connection, fades, ground, guarded, happen, with};
 use crate::abi::app_abi::{calls, overlays, tell};
-use crate::abi::{bale_ui_resume, bale_ui_suspend, player};
+use crate::abi::{self as drawn_page, player};
 use crate::console;
 
 thread_local! {
@@ -78,9 +78,9 @@ fn carry_out(step: Step) {
 fn power(is_on: bool) {
     for handle in with(|window| window.stage.handles()).unwrap_or_default() {
         if is_on {
-            bale_ui_resume(handle);
+            drawn_page::resume(handle);
         } else {
-            bale_ui_suspend(handle);
+            drawn_page::suspend(handle);
         }
     }
     overlays::guarded(|| overlays::ask(LayerAsk::Power { is_on }));
