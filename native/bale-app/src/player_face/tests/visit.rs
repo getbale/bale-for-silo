@@ -28,6 +28,8 @@ pub const UP: i32 = 38;
 pub const RIGHT: i32 = 39;
 pub const DOWN: i32 = 40;
 pub const MEDIA_PLAY_PAUSE: i32 = 179;
+/// "Navigation accept".
+pub const REMOTE_SELECT: i32 = 142;
 pub const PAD_A: i32 = 195;
 pub const PAD_MENU: i32 = 207;
 pub const NEXT_CHAPTER: i32 = 199;

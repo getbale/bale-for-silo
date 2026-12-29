@@ -255,11 +255,10 @@ fn a_key_that_comes_again_from_the_layer_presses_nothing_twice() {
     assert_eq!(visit.facts.media, Media::Paused);
 }
 
-/// The controls go by the key itself, the shelf and what lies over the film by what the key stands
-/// for.
+/// The controls go by the key itself, the shelf and what lies over the film by what the key stands for. A remote's Select
+/// is Select by both.
 #[test]
-fn only_the_controls_go_by_the_key_that_the_device_sent() {
-    const REMOTE_SELECT: i32 = 142;
+fn a_remotes_select_presses_in_the_controls_and_over_the_film() {
     let changed = Press {
         key: ENTER,
         is_down: true,
@@ -268,9 +267,7 @@ fn only_the_controls_go_by_the_key_that_the_device_sent() {
     };
     let mut visit = Visit::plays(&film());
     visit.tap(ENTER);
-    assert!(!visit.press_in_layer(changed, REMOTE_SELECT));
-    assert!(visit.take_deeds().is_empty());
-    assert!(visit.press_in_layer(changed, ENTER));
+    assert!(visit.press_in_layer(changed, REMOTE_SELECT));
     assert_eq!(visit.take_deeds(), ["toggle button"]);
 
     let mut visit = Visit::plays(&film());
@@ -278,4 +275,84 @@ fn only_the_controls_go_by_the_key_that_the_device_sent() {
     visit.take_deeds();
     assert!(visit.press_in_layer(changed, REMOTE_SELECT));
     assert_eq!(visit.take_deeds(), ["pill Primary"]);
+}
+
+#[test]
+fn a_remotes_select_is_select_everywhere() {
+    // Hidden controls come up, and nothing else.
+    let mut visit = Visit::plays(&film());
+    assert!(visit.key(REMOTE_SELECT, true, true));
+    assert!(visit.screen.are_controls_shown);
+    assert_eq!(visit.screen.at(), "play-pause");
+    assert!(visit.key(REMOTE_SELECT, true, false));
+    assert!(visit.key(REMOTE_SELECT, false, false));
+    assert!(visit.take_deeds().is_empty());
+    // It presses the button there.
+    assert!(visit.tap(REMOTE_SELECT));
+    assert_eq!(visit.take_deeds(), ["toggle button"]);
+    // The shelf's too.
+    visit.tap(PAD_MENU);
+    assert!(visit.key(REMOTE_SELECT, true, true));
+
+    // A skip button under hidden controls.
+    let mut visit = Visit::plays(&episode());
+    visit.at(35.0);
+    visit.take();
+    assert_eq!(visit.said(), "Skip Intro");
+    assert!(visit.tap(REMOTE_SELECT));
+    assert_eq!(
+        visit.take_deeds(),
+        ["log skip SkipIntro target=90", "seek 90"]
+    );
+
+    // The error's Retry.
+    let mut visit = Visit::plays(&film());
+    visit.set(Facts::ERROR, true);
+    assert!(visit.tap(REMOTE_SELECT));
+    assert_eq!(visit.take_deeds(), ["retry"]);
+
+    // On the start screen only leaving does something.
+    let mut visit = Visit::of(opened(&film()), settings(&[]));
+    visit.start(1, &plan());
+    assert!(visit.tap(REMOTE_SELECT));
+    assert!(visit.take_deeds().is_empty() && !visit.screen.are_controls_shown);
+}
+
+#[test]
+fn a_select_that_comes_by_both_of_its_names_acts_once() {
+    for (first, second) in [(REMOTE_SELECT, PAD_A), (PAD_A, REMOTE_SELECT)] {
+        for is_overlapping in [true, false] {
+            let press = |visit: &mut Visit| {
+                assert!(visit.key(first, true, true));
+                if !is_overlapping {
+                    visit.key(first, false, false);
+                }
+                visit.facts.now_ms += 20;
+                assert!(visit.key(second, true, true));
+                assert!(visit.key(second, true, false));
+                if is_overlapping {
+                    visit.key(first, false, false);
+                }
+                assert!(visit.key(second, false, false));
+                visit.facts.now_ms += 1000;
+            };
+            let mut visit = Visit::plays(&film());
+            press(&mut visit);
+            assert!(visit.screen.are_controls_shown);
+            assert!(visit.take_deeds().is_empty());
+            press(&mut visit);
+            assert_eq!(visit.take_deeds(), ["toggle button"]);
+            press(&mut visit);
+            assert_eq!(visit.take_deeds(), ["toggle button"]);
+            visit.set(Facts::ERROR, true);
+            press(&mut visit);
+            assert_eq!(visit.take_deeds(), ["retry"]);
+        }
+    }
+    // Two presses of the same key are two.
+    let mut visit = Visit::plays(&film());
+    visit.tap(REMOTE_SELECT);
+    visit.tap(REMOTE_SELECT);
+    visit.tap(REMOTE_SELECT);
+    assert_eq!(visit.take_deeds(), ["toggle button", "toggle button"]);
 }

@@ -9,7 +9,11 @@ use super::request::{PillAnswer, Request};
 use super::shelf::Tab;
 use super::{Cx, PlayerFace};
 
-/// A remote's Play/Pause can come twice, as a key and as a command of the system.
+/// A remote's Select can come as "navigation accept" or as a controller's A, and is the same everywhere (behavior-spec PL-5).
+const NAVIGATION_ACCEPT: i32 = 142;
+const GAMEPAD_A: i32 = 195;
+
+/// A remote's Play/Pause can come twice, as a key and as a command of the system. So can its Select, by both of its names.
 const SAME_PRESS_MS: i64 = 500;
 
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +32,8 @@ pub struct Keys {
     /// Those that brought something up: their repeats and their release belong to that press.
     handled: Vec<i32>,
     toggles: TransportDedupState,
+    /// The Select that was pressed, held or let go last, and when.
+    select: Option<(i32, i64)>,
 }
 
 impl Default for Keys {
@@ -35,6 +41,7 @@ impl Default for Keys {
         Self {
             handled: Vec::new(),
             toggles: TransportDedupState::new(SAME_PRESS_MS),
+            select: None,
         }
     }
 }
@@ -54,9 +61,34 @@ impl Keys {
         }
     }
 
+    /// Whether this begins the same press of Select once more, by its other name.
+    fn is_select_again(&mut self, press: Press, now_ms: i64) -> bool {
+        if !matches!(press.key, NAVIGATION_ACCEPT | GAMEPAD_A) {
+            return false;
+        }
+        let begins = press.is_down && press.is_first;
+        let is_other = |(key, at): (i32, i64)| key != press.key && now_ms - at < SAME_PRESS_MS;
+        if begins && self.select.is_some_and(is_other) {
+            return true;
+        }
+        if begins || self.select.is_some_and(|(key, _)| key == press.key) {
+            self.select = Some((press.key, now_ms));
+        }
+        false
+    }
+
     /// The system's Play or Pause. False: the key of the same press was here already.
     pub fn accepts_system_toggle(&mut self, now_ms: i64) -> bool {
         self.toggles.accept_system(now_ms)
+    }
+}
+
+/// The key that the rules and the drawn controls know for it.
+fn known(key: i32) -> i32 {
+    if key == NAVIGATION_ACCEPT {
+        GAMEPAD_A
+    } else {
+        key
     }
 }
 
@@ -79,6 +111,11 @@ impl PlayerFace {
         let (key, now_ms) = (press.key, cx.facts.now_ms);
         if !cx.facts.is_open() {
             return false;
+        }
+        if self.keys.is_select_again(press, now_ms) {
+            // To its end it belongs to the press that was here already.
+            self.keys.handle(key);
+            return true;
         }
         if cx.facts.has_error() && Move::of(key) == Some(Move::Choose) {
             if press.is_down && press.is_first {
@@ -129,7 +166,7 @@ impl PlayerFace {
             is_first,
             has_modifier,
         } = press;
-        match remote_key_action(key, is_down, is_first, is_clean, has_modifier) {
+        match remote_key_action(known(key), is_down, is_first, is_clean, has_modifier) {
             action @ (KeyAction::None | KeyAction::Stop) => action,
             action if self.start.has_played => action,
             // On the start screen only leaving does something.
@@ -182,7 +219,7 @@ impl PlayerFace {
     /// A key that the player has left to the drawn layer. The controls go by the key that was `sent`, the rest by the one
     /// that the system made of it.
     pub(super) fn layer_key(&mut self, press: Press, sent: i32, cx: &mut Cx) -> bool {
-        let is_repeat = !press.is_first;
+        let (is_repeat, sent) = (!press.is_first, known(sent));
         if !press.is_down {
             let pressed = cx.drawing.key(sent, false, false);
             return pressed == Pressed::Taken;

@@ -19,7 +19,6 @@ const LEFT: i32 = 37;
 const UP: i32 = 38;
 const RIGHT: i32 = 39;
 const DOWN: i32 = 40;
-const NAVIGATION_ACCEPT: i32 = 142;
 const NAVIGATION_CANCEL: i32 = 143;
 const GO_BACK: i32 = 166;
 const GAMEPAD_A: i32 = 195;
@@ -211,9 +210,9 @@ fn takes_shoulders(place: Where) -> bool {
     place.focus == Some(Place::Pages) && place.reads == Holder::Page && place.page.is_some()
 }
 
-/// Select is a controller's, not the keyboard's Space, which plays and pauses.
+/// Select is a controller's, not the keyboard's Space, which plays and pauses. A remote's has its own name there.
 fn for_player(key: Key) -> Key {
-    let is_select = matches!(key.original, GAMEPAD_A | NAVIGATION_ACCEPT);
+    let is_select = key.original == GAMEPAD_A;
     Key {
         key: if is_select { GAMEPAD_A } else { key.key },
         ..key

@@ -4,6 +4,7 @@ const PLAYER: u64 = 7;
 const LB: i32 = 200;
 const RB: i32 = 199;
 const MENU: i32 = 207;
+const NAVIGATION_ACCEPT: i32 = 142;
 const DPAD_DOWN: i32 = 204;
 
 /// A window that writes down who heard of what.
@@ -218,7 +219,7 @@ fn select_is_not_space_for_the_player() {
     let heard = window.press(GAMEPAD_A).1;
     assert_eq!(heard, ["player 195/195", "controls 32/195"]);
     let heard = window.press(NAVIGATION_ACCEPT).1;
-    assert_eq!(heard, ["player 195/142", "controls 142/142"]);
+    assert_eq!(heard, ["player 142/142", "controls 142/142"]);
     assert_eq!(window.press(SPACE).1[0], "player 32/32");
 }
 
