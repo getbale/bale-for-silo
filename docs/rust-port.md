@@ -439,7 +439,13 @@ what becomes of a full file; `native/bale-native/src/app_log.rs` adds LocalState
 `bale-debug.sh log`.
 
 The lines of `ui::log::write` stay in their own ring of 500 (`rust-player`, `"log"`): a page writes 40 to 60 of them each time it opens,
-one for each card and row, most of them on the UI thread while it draws.
+one for each card and row, most of them on the UI thread while it draws. Only a debug build keeps that ring; in a viewer's build `write` does
+nothing.
+
+What fails goes to `bale.log` as well: `app_log::failure` and `app_log::failed` in bale-native, `ui::log::failure` and `ui::log::failed`
+in bale-ui. Such a line has fixed words and a code or a kind, never a system's or a server's text. While the app runs, the same line is written
+five times and 200 different ones altogether (`native/bale-core/src/app_log/repeats.rs`), so that a timer or a page that fails again and again
+can't fill the file.
 
 ## The debug server (2026-12-28)
 
