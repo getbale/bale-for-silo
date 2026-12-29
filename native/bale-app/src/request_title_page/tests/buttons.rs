@@ -403,3 +403,65 @@ fn another_viewer_hears_nothing_of_a_change() {
     assert_eq!((asked(&mut visit), visit.waiting.len()), (Vec::new(), 0));
     assert_eq!(alert(&visit), "");
 }
+
+// ---- An answer moves focus only within the row (PM-Req-3)
+
+/// The three buttons that change something, each with an answer that rebuilds the row.
+fn pressed() -> Vec<Visit> {
+    let mut asks = library();
+    asks.change = Box::new(|| ok(own("pending")));
+    let mut cancels = requested("pending");
+    cancels.change = Box::new(|| ok(own("cancelled")));
+    let mut follows = theirs(false);
+    follows.change = Box::new(|| {
+        ok(json!({ "state": "pending", "reason": "already_requested", "following": true }))
+    });
+    let mut visits = Vec::new();
+    for (library, own_after) in [
+        (asks, vec![own("pending")]),
+        (cancels, Vec::new()),
+        (follows, Vec::new()),
+    ] {
+        let mut visit = slow(library);
+        visit.library().own = own_after;
+        visit.select();
+        visits.push(visit);
+    }
+    visits
+}
+
+/// The change is answered, and the title that is read after it.
+fn answer_all(visit: &mut Visit) {
+    while !visit.waiting.is_empty() {
+        visit.answer();
+        give_day(visit);
+    }
+}
+
+#[test]
+fn an_answer_leaves_focus_where_the_viewer_went() {
+    for (direction, place) in [
+        (Action::Up, "A harbor."),
+        (Action::Down, "Lantern, In your library"),
+    ] {
+        for mut visit in pressed() {
+            visit.go_to(direction, place);
+            answer_all(&mut visit);
+            assert_eq!(visit.on(), place);
+        }
+    }
+}
+
+/// The back bar has the host's focus: the page hears that it is gone, and Down brings it back to where it was.
+#[test]
+fn an_answer_while_the_back_bar_has_focus_asks_for_none() {
+    for mut visit in pressed() {
+        visit.go_to(Action::Up, "A harbor.");
+        assert_eq!(visit.key(Action::Up), Move::LeaveUp);
+        visit.step(Event::HostFocus(false));
+        asked(&mut visit);
+        answer_all(&mut visit);
+        assert!(!asked(&mut visit).contains(&Request::FocusAbove));
+        assert_eq!(visit.on(), "A harbor.");
+    }
+}

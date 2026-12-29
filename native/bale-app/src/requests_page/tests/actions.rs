@@ -352,16 +352,95 @@ fn a_cancellation_that_nobody_confirmed_isnt_offered_again() {
     assert_eq!(question(&mut visit), None);
 }
 
+/// An answer to Cancel or Remove, and what it says.
+type Ending = (fn(&mut Visit), fn() -> Reply, Vec<Request>);
+
+fn endings() -> [Ending; 4] {
+    let info = |text| vec![toast(text, ToastKind::Info)];
+    [
+        (cancel, library().change, Vec::new()),
+        (
+            cancel,
+            || Reply::status(500),
+            info("Couldn't cancel the request"),
+        ),
+        (
+            remove,
+            || Reply::status(204),
+            vec![toast("Request removed", ToastKind::Done)],
+        ),
+        (
+            remove,
+            || Reply::status(500),
+            info("Couldn't remove the request"),
+        ),
+    ]
+}
+
+/// PM-Req-3, for this page too. The viewer goes there while the change is on its way, or the list after it.
 #[test]
-fn an_answer_takes_focus_back_from_the_top_bar() {
-    let mut visit = visit(library());
-    visit.is_slow = true;
-    cancel(&mut visit);
-    visit.step(page::Event::HostFocus(false));
-    visit.answer();
-    assert_eq!(asked(&mut visit), []);
-    visit.answer();
-    assert_eq!(asked(&mut visit), [Request::FocusPage]);
+fn an_answer_leaves_focus_in_the_top_bar() {
+    for (press, change, said) in endings() {
+        for goes_first in [true, false] {
+            let mut library = library();
+            library.change = change;
+            let mut visit = visit(library);
+            visit.is_slow = true;
+            press(&mut visit);
+            if goes_first {
+                visit.step(page::Event::HostFocus(false));
+            }
+            visit.answer();
+            if !goes_first {
+                visit.step(page::Event::HostFocus(false));
+            }
+            visit.answer();
+            assert_eq!(asked(&mut visit), said);
+        }
+    }
+}
+
+#[test]
+fn an_answer_takes_focus_again_on_the_page() {
+    for (press, change, said) in endings() {
+        let mut library = library();
+        library.change = change;
+        let mut visit = visit(library);
+        press(&mut visit);
+        let mut asked = asked(&mut visit);
+        asked.retain(|request| !said.contains(request));
+        assert_eq!(asked, [Request::FocusPage]);
+    }
+}
+
+/// Down from the bar lands on something that is there, though the card went meanwhile.
+#[test]
+fn a_card_that_went_while_the_viewer_was_in_the_top_bar_leaves_its_place_to_another() {
+    let next_one = |library: &mut Library| _ = library.own.as_mut().unwrap().remove(0);
+    let next_row = |library: &mut Library| library.own = Some(Vec::new());
+    let nothing = |library: &mut Library| {
+        library.own = Some(Vec::new());
+        library.shelves.clear();
+    };
+    for (goes, card) in [
+        (next_one as fn(&mut Library), Some("Own b")),
+        (next_row, Some("Movie 1")),
+        (nothing, None),
+    ] {
+        let mut visit = visit(library());
+        visit.is_slow = true;
+        cancel(&mut visit);
+        visit.step(page::Event::HostFocus(false));
+        goes(&mut visit.library());
+        visit.answer();
+        visit.answer();
+        assert_eq!(asked(&mut visit), []);
+        visit.step(page::Event::HostFocus(true));
+        match card {
+            Some(card) => assert_eq!((visit.on(), visit.card()), (Focus::Card(0, 0), card)),
+            None => assert!(matches!(visit.screen.state, State::Empty { .. })),
+        }
+    }
 }
 
 // ---- Remove
