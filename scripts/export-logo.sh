@@ -2,11 +2,11 @@
 # Renders Bale's package images from the logo sources in assets/logo with resvg
 # (https://github.com/linebender/resvg; `cargo install resvg --locked`).
 #
-#   scripts/export-logo.sh            writes assets/app/*.scale-*.png and *.targetsize-*.png,
-#                                     and assets/logo/bale-lockup.svg (README; letters as outlines, via usvg from the same project)
+#   scripts/export-logo.sh            writes assets/app/*.scale-200.png, the one size that the package has, and
+#                                     assets/logo/bale-lockup.svg (README; letters as outlines, via usvg from the same project)
 #
-# Sources: bale-symbol.svg (32 px and up), bale-symbol-small.svg (16-24 px), and the wordmark as the app's top bar draws
-# it: "BALE" in Inter Black, letter spacing 0.34 em (CharacterSpacing="340"), from assets/app/Fonts. Tiles are transparent; the manifest's BackgroundColor (#17150f) plates them.
+# Sources: bale-symbol.svg (32 px and up; bale-symbol-small.svg is for 16-24 px) and the wordmark as the app's top bar draws
+# it: "BALE" in Inter Black, letter spacing 0.34 em, from assets/app/Fonts. Tiles are transparent; the manifest's BackgroundColor (#17150f) plates them.
 # The generated PNGs are committed, so CI and Windows builds do not need resvg.
 # The logo and the images this writes are all rights reserved, not AGPL: see assets/logo/NOTICE and TRADEMARK.md.
 set -euo pipefail
@@ -23,7 +23,6 @@ trap 'rm -rf "$WORK"' EXIT
 # The symbol's shapes, without the <svg> wrapper, to place inside lockups.
 body() { sed -n '/<svg/,/<\/svg>/p' "$1" | sed '1s/.*<svg[^>]*>//; $s/<\/svg>.*//'; }
 SYMBOL="$(body "$LOGO/bale-symbol.svg")"
-SMALL="$(body "$LOGO/bale-symbol-small.svg")"
 GOLD="#E3B54B"
 WORD='font-family="Inter Variable" font-weight="900"'
 # Positions below centre the visible bale (x 9-91, y 15-85 of its 100-unit box) and "BALE" measured in Inter Black with
@@ -35,7 +34,6 @@ square() { # name, inner (0-1), body
     "$(echo "50-50*$2" | bc -l)" "$(echo "50-50*$2" | bc -l)" "$2" "$3" > "$WORK/$1.svg"
 }
 square icon 1 "$SYMBOL"
-square icon-small 1 "$SMALL"
 square tile 0.66 "$SYMBOL"
 square store 1 "$SYMBOL"
 # Wide tile and splash screen: symbol and wordmark side by side (310x150 / 620x300).
@@ -53,26 +51,19 @@ EOF
 render() { # source, width, height, output
   resvg --use-fonts-dir "$FONTS" --width "$2" --height "$3" "$WORK/$1.svg" "$OUT/$4"
 }
-scales=(100 125 150 200 400)
-px() { echo $(( ($1 * $2 + 50) / 100 )); }   # base size x scale %, rounded
-for s in "${scales[@]}"; do
-  render icon "$(px 44 "$s")" "$(px 44 "$s")" "Square44x44Logo.scale-$s.png"
-  render tile "$(px 71 "$s")" "$(px 71 "$s")" "Square71x71Logo.scale-$s.png"
-  render tile "$(px 150 "$s")" "$(px 150 "$s")" "Square150x150Logo.scale-$s.png"
-  render large "$(px 310 "$s")" "$(px 310 "$s")" "Square310x310Logo.scale-$s.png"
-  render wide "$(px 310 "$s")" "$(px 150 "$s")" "Wide310x150Logo.scale-$s.png"
-  render store "$(px 50 "$s")" "$(px 50 "$s")" "StoreLogo.scale-$s.png"
-  render splash "$(px 620 "$s")" "$(px 300 "$s")" "SplashScreen.scale-$s.png"
-done
-# App-list icon at fixed pixel sizes: the end face below 32 px, the full bale from 32 px.
-for t in 16 24 32 48 256; do
-  src=icon; [[ $t -lt 32 ]] && src=icon-small
-  render "$src" "$t" "$t" "Square44x44Logo.targetsize-$t.png"
-  render "$src" "$t" "$t" "Square44x44Logo.targetsize-${t}_altform-unplated.png"
-done
+twice() { # source, width, height, output
+  render "$1" $((2 * $2)) $((2 * $3)) "$4.scale-200.png"
+}
+twice icon 44 44 Square44x44Logo
+twice tile 71 71 Square71x71Logo
+twice tile 150 150 Square150x150Logo
+twice large 310 310 Square310x310Logo
+twice wide 310 150 Wide310x150Logo
+twice store 50 50 StoreLogo
+twice splash 620 300 SplashScreen
 # README lockup: the wide tile's layout trimmed to the artwork, letters outlined so GitHub needs no Inter.
 cat > "$WORK/lockup.svg" <<EOF
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="51 39 212 72"><g transform="translate(47.1,30) scale(0.9)">$SYMBOL</g><text x="145" y="86" $WORD font-size="30" letter-spacing="10.2" fill="$GOLD">BALE</text></svg>
 EOF
 usvg --use-fonts-dir "$FONTS" "$WORK/lockup.svg" "$LOGO/bale-lockup.svg"
-echo "Wrote $(ls "$OUT"/*.scale-*.png "$OUT"/*.targetsize-*.png | wc -l) images to assets/app."
+echo "Wrote the images to assets/app."

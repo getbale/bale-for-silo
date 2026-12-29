@@ -320,7 +320,7 @@ class Manifest(unittest.TestCase):
             ("Square44x44Logo.scale-200.png", "Square44x44Logo.png"),
             ("Square44x44Logo.scale-100.png", None),
             ("Square44x44Logo.targetsize-24_altform-unplated.png", None),
-            ("ArtMask.png", "ArtMask.png"),
+            ("StartupWordmark.png", "StartupWordmark.png"),
             ("Inter-OFL.txt", "Inter-OFL.txt"),
         ):
             self.assertEqual(make_layout.picture_in_layout(name), expected)
