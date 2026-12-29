@@ -61,8 +61,13 @@ impl CalendarPage {
                 Body::Cards(cards.map(|card| release(card, words)).collect())
             }
         };
-        // Another day or another filter starts at its first card.
-        let key = format!("{}|{}", self.selected, self.filter.name());
+        // Another day or another filter starts at its first card. The cards on screen stay those of their day while the
+        // selection moves on (PM-Cal-2): as another day's they would be made anew, and their pictures flash.
+        let day = match (&self.state, self.shown) {
+            (DayState::Cards, Some((_, day))) => day,
+            _ => self.selected,
+        };
+        let key = format!("{day}|{}", self.filter.name());
         self.draw(Draw::Day(DayContent {
             key,
             body,

@@ -40,8 +40,10 @@ fn the_page_opens_on_today_and_reads_its_month() {
 #[test]
 fn a_day_shows_only_once_it_stays_selected() {
     let mut visit = Visit::open(&a_week());
+    let before = visit.screen.day.clone();
     visit.turn(1);
-    // The strip moves at once; the cards before stay.
+    // The strip moves at once; the cards before stay. Drawn as another day's they would be made anew, and flash.
+    assert_eq!(visit.screen.day, before);
     assert_eq!(visit.screen.selected(), "Sunday, December 27");
     assert_eq!(
         (visit.screen.cards(), &*visit.screen.slides),
@@ -50,6 +52,7 @@ fn a_day_shows_only_once_it_stays_selected() {
     assert_eq!(visit.last_said(), "Sunday, December 27");
     visit.dwelt();
     assert_eq!(visit.screen.cards(), ["c"]);
+    assert_ne!(visit.screen.day.key, before.key);
     assert_eq!(visit.months().len(), 1);
 }
 
