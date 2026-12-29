@@ -60,16 +60,13 @@ impl ClosedCaptionsState {
         }
     }
 
-    pub const fn discovered(&self) -> bool {
-        self.found != 0
-    }
-
     pub const fn all_found(&self) -> bool {
         self.found == SEEN_CHANNELS
     }
 
+    #[cfg(test)]
     pub const fn offered(&self) -> bool {
-        self.discovered() || self.is_selected
+        self.found != 0 || self.is_selected
     }
 
     pub const fn listed(&self) -> u32 {

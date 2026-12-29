@@ -63,7 +63,7 @@ impl PlayerFlow {
             position,
             duration: self.duration.unwrap_or(f64::NAN),
             skip_target: self.skips.target.unwrap_or(f64::NAN),
-            media: self.media(turn) as u32,
+            media: self.media(turn),
             flags: self.visit_flags() | self.film_flags(),
             ..Facts::unknown()
         }

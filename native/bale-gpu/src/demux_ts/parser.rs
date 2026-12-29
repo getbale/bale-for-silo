@@ -468,10 +468,6 @@ impl Parser {
         self.pool.give(data);
     }
 
-    pub fn pid_of(&self, stream: usize) -> u16 {
-        self.tracks[stream].pid
-    }
-
     pub fn unwrap_ts(&mut self, v: i64) -> i64 {
         if v == NOPTS {
             return v;

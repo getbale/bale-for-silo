@@ -33,9 +33,9 @@ pub enum Order {
     CallOff(Number),
     Film(u64, FilmOrder),
     /// A new attempt: its settings and debug switches are read once, now.
-    BeginAttempt(u64),
+    BeginAttempt,
     /// The attempt is over.
-    EndAttempt(u64),
+    EndAttempt,
     /// Another start will come: its first question goes out, and its connections open.
     BeginHeadStart(Number),
     /// The same for the next episode, whose tracks are chosen for the outputs of now.
@@ -48,14 +48,10 @@ pub enum Order {
     /// The display and the memory belong to the film from now on, until the lease ends.
     TakeResources,
     EndResources,
-    TakeGcLease,
-    EndGcLease,
     /// The connection check has to wait, or may go on.
     MediaStarts,
     MediaEnds,
-    /// The films' memory that is free goes back to the system beside everything else.
-    FreePlaybackMemory,
-    /// The same for what the player keeps while it is idle, at the visit's end.
+    /// What the player keeps while it is idle goes back to the system, at the visit's end.
     ReleaseIdleMemory,
     ShowError(String),
     HideError,
@@ -175,7 +171,6 @@ pub enum Question {
 
 #[derive(Clone, Debug)]
 pub struct StartQuestion {
-    pub request: PlayRequest,
     pub place: Option<f64>,
     pub head_start: Option<Number>,
 }

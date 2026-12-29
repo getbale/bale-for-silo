@@ -20,16 +20,6 @@ pub enum LoadingShape {
 }
 
 impl LoadingShape {
-    /// By the host's word for it: an empty one is a movie.
-    pub fn named(word: &str) -> Option<Self> {
-        match word {
-            "" | "movie" => Some(Self::Movie),
-            "series" => Some(Self::Series),
-            "none" => Some(Self::Nothing),
-            _ => None,
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Self::Movie => "movie",
@@ -265,23 +255,7 @@ mod tests {
 
     #[test]
     fn the_host_says_what_the_page_expects_and_an_empty_text_is_a_movie() {
-        for (word, shape) in [
-            ("", LoadingShape::Movie),
-            ("movie", LoadingShape::Movie),
-            ("series", LoadingShape::Series),
-            ("none", LoadingShape::Nothing),
-        ] {
-            assert_eq!(LoadingShape::named(word), Some(shape));
-        }
-        assert_eq!(LoadingShape::named("season"), None);
         assert_eq!(LoadingShape::default(), LoadingShape::Movie);
-        for shape in [
-            LoadingShape::Movie,
-            LoadingShape::Series,
-            LoadingShape::Nothing,
-        ] {
-            assert_eq!(LoadingShape::named(shape.name()), Some(shape));
-        }
     }
 
     #[test]

@@ -31,6 +31,7 @@ pub struct Left {
 
 impl Left {
     /// The app works with nobody now.
+    #[cfg(test)]
     pub fn ends_client(&self) -> bool {
         self.client.is_some()
     }

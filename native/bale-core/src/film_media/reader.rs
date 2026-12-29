@@ -134,12 +134,7 @@ impl MediaReader {
         }
     }
 
-    /// Fails every read, those that wait too, so that whoever reads gives up. Returns at once.
-    pub fn stop_reading(&self) {
-        self.reads.stop();
-    }
-
-    /// The same for a cancel that comes while the film opens. Later nothing waits for its bytes but the engine, which
+    /// `cancel` fails every read while the film opens, those that wait too, so that whoever reads gives up. Later nothing waits for its bytes but the engine, which
     /// closes first. `opens` says whether it still does.
     pub fn stop_with(&self, cancel: &Cancel, opens: Arc<AtomicBool>) {
         let reads = self.reads.clone();

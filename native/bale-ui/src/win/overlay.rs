@@ -186,10 +186,6 @@ impl Part {
             .is_some_and(|picture| picture.drawn.is_some())
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.pieces.is_empty()
-    }
-
     /// Draws `pieces` at `scale` pixels per epx; nothing when they are what is drawn.
     pub fn set(&mut self, gfx: &Graphics, pieces: Vec<Piece>, scale: f32) -> Result<()> {
         if pieces == self.pieces {

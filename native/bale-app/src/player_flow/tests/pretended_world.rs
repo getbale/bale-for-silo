@@ -47,8 +47,6 @@ impl World for Pretended {
             }
             Order::TakeResources => self.lease("take resources", |l| &mut l.has_resources, true),
             Order::EndResources => self.lease("end resources", |l| &mut l.has_resources, false),
-            Order::TakeGcLease => self.lease("take gc", |l| &mut l.has_gc_lease, true),
-            Order::EndGcLease => self.lease("end gc", |l| &mut l.has_gc_lease, false),
             Order::MediaStarts => self.lease("media starts", |l| &mut l.media_plays, true),
             Order::MediaEnds => self.lease("media ends", |l| &mut l.media_plays, false),
             Order::RunClock(true) => self.lease("clock on", |l| &mut l.clock_runs, true),

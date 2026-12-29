@@ -5,7 +5,6 @@ const MAX_PIXELS: f64 = 16_384.0;
 
 /// The panel over the film. Before its first layout it has no size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-#[repr(C)]
 pub struct Panel {
     /// Effective pixels.
     pub width: f64,

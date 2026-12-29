@@ -562,9 +562,9 @@ upscalers (Jinc, vendor Super Resolution); 1080p to 4K stays with the console's 
 
 ## Debug switches
 
-The commands `tonemap-size`, `tonemap-churn` and `tonemap-debug` went with the app in C# (2026-12-28). bale_gpu's debug
-build still has the churn test (`bale_tonemap_debug_churn`) and reads the words from the environment variable
-`BALE_TONEMAP_DEBUG` when it makes a stage, so a command that is needed again only has to reach them.
+The commands `tonemap-size`, `tonemap-churn` and `tonemap-debug` went with the app in C# (2026-12-28), and
+the churn test with them. bale_gpu's debug build still reads the words from the environment variable `BALE_TONEMAP_DEBUG` when it
+makes a stage, so a command that is needed again only has to set it.
 
 - `tonemap-churn` ran bale_gpu's tone map alone N times on a fresh hardware device (create, five 4K applies, destroy; no MF
   or FFmpeg). It ran 40/40 on 2026-11-17 and isolated the crash from bale_gpu.

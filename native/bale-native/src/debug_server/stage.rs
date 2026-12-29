@@ -15,11 +15,11 @@ use windows::System::MemoryManager;
 
 use super::ui_thread::ask;
 use super::{Server, memory, screen};
-use crate::abi::app_abi::window::shown::{self, Shown};
-use crate::abi::app_abi::window::{self, session};
-use crate::abi::app_abi::{fails_opens, overlays, run, set_fails_opens, tell};
-use crate::abi::player;
-use crate::abi::{stats_of_open, trueline_of_open};
+use crate::drawn_page::{stats_of_open, trueline_of_open};
+use crate::pages::window::shown::{self, Shown};
+use crate::pages::window::{self, session};
+use crate::pages::{fails_opens, overlays, run, set_fails_opens, tell};
+use crate::player;
 
 thread_local! {
     /// The player's controls can't be drawn.
@@ -33,9 +33,9 @@ pub fn fails_player() -> bool {
     FAILS_PLAYER.get()
 }
 
-/// What became of a drawing in the player's place: the player's own, or the sample of Home.
-pub fn layer_opened(what: &str, result: i32) {
-    let failure = (result < 0).then(|| format!("{what} open failed 0x{result:08X}"));
+/// What became of the drawing of a player's controls.
+pub fn layer_opened(failed: Option<i32>) {
+    let failure = failed.map(|hr| format!("Player open failed 0x{hr:08X}"));
     LAYER_FAILURE.set(failure);
 }
 
@@ -97,7 +97,7 @@ impl Stage for OnScreen {
 
     fn layer(&self) -> Option<Value> {
         let is_there = overlays::is_there();
-        is_there.then(|| serde_json::from_str(&overlays::describe()).unwrap_or_default())
+        is_there.then(overlays::describe)
     }
 
     fn drawn(&self) -> Drawn {

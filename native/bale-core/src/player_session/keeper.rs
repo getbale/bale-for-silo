@@ -6,12 +6,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
-use super::asks::Asks;
 use super::connection::Connection;
 use super::error::SessionError;
 use super::journal::Owner;
 use super::reporter_queue::{Job, Reported};
-use super::viewer::{Viewer, ViewerArguments};
+use super::viewer::Viewer;
 use crate::api::Stop;
 use crate::api_session::ApiSession;
 pub use crate::playback_progress::PROGRESS_REPORT_INTERVAL;
@@ -131,13 +130,7 @@ impl Keeper {
         if let Some((_, last)) = open.take() {
             last.close();
         }
-        let arguments = ViewerArguments {
-            profile_id,
-            viewer: known.viewer,
-        };
-        // Nobody asks it with JSON.
-        let asks = Asks::new(|_, _| {});
-        let viewer = Arc::new(Viewer::open(connection, arguments, self.interval, asks));
+        let viewer = Arc::new(Viewer::open(connection, profile_id, self.interval));
         *open = Some((session.id(), viewer.clone()));
         Ok(viewer)
     }

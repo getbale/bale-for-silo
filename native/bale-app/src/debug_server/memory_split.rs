@@ -12,7 +12,6 @@ pub struct Parts {
     pub core: Option<u64>,
     pub gpu: Option<u64>,
     pub rav1g: Option<u64>,
-    pub managed: u64,
     pub artwork: Option<u64>,
 }
 
@@ -51,13 +50,11 @@ pub fn describe(parts: &Parts) -> String {
     let is_partial = rust.iter().any(Option::is_none);
     let rust = rust.iter().flatten().map(|bytes| u128::from(*bytes));
     let rust = rust.reduce(|sum, bytes| sum + bytes);
-    let managed = u128::from(parts.managed);
 
     let counted = [
         shown(parts.video),
         shown(parts.ffmpeg),
         rust.map(tenths),
-        Some(tenths(managed)),
         shown(parts.artwork),
     ];
     let counted: i128 = counted.into_iter().flatten().sum();
@@ -68,7 +65,6 @@ pub fn describe(parts: &Parts) -> String {
         wide(parts.video),
         wide(parts.ffmpeg),
         rust,
-        Some(managed),
         wide(parts.artwork),
     ];
     let all: u128 = all.into_iter().flatten().sum();
@@ -87,7 +83,7 @@ pub fn describe(parts: &Parts) -> String {
     };
     format!(
         "Memory split: total {} MiB = video {} (Bale/fork GPU, swap-chain estimate) + FFmpeg {} + Rust {}{} (core {}, gpu {}, \
-         rav1g {}) + .NET {} + artwork {} + other {} (UI framework, system decode/MF, driver, uncounted){excess}",
+         rav1g {}) + artwork {} + other {} (UI framework, system decode/MF, driver, uncounted){excess}",
         or_not(shown(parts.total)),
         or_not(shown(parts.video)),
         heap(wide(parts.ffmpeg)),
@@ -100,7 +96,6 @@ pub fn describe(parts: &Parts) -> String {
         heap(wide(parts.core)),
         heap(wide(parts.gpu)),
         heap(wide(parts.rav1g)),
-        number(tenths(managed)),
         shown(parts.artwork).map_or_else(|| "n/a".to_owned(), |art| format!("~{}", number(art))),
         or_not(left.map(|left| left.max(0))),
     )
@@ -133,7 +128,6 @@ mod tests {
             core: Some(3 * MIB),
             gpu: Some(9 * MIB),
             rav1g: Some(12 * MIB),
-            managed: 25 * MIB,
             artwork: Some(40 * MIB),
         }
     }
@@ -146,7 +140,6 @@ mod tests {
             core: Some(0),
             gpu: Some(0),
             rav1g: Some(0),
-            managed: 0,
             artwork: Some(0),
         }
     }
@@ -161,16 +154,16 @@ mod tests {
         assert_eq!(
             describe(&parts()),
             format!(
-                "Memory split: total 508 MiB = video 210{VIDEO} + FFmpeg n/a + Rust 24 (core 3, gpu 9, rav1g 12) + .NET 25 + \
-                 artwork ~40 + other 209{OTHER}"
+                "Memory split: total 508 MiB = video 210{VIDEO} + FFmpeg n/a + Rust 24 (core 3, gpu 9, rav1g 12) + \
+                 artwork ~40 + other 234{OTHER}"
             )
         );
         let ffmpeg = Some(38 * MIB);
         assert_eq!(
             describe(&Parts { ffmpeg, ..parts() }),
             format!(
-                "Memory split: total 508 MiB = video 210{VIDEO} + FFmpeg 38 + Rust 24 (core 3, gpu 9, rav1g 12) + .NET 25 + \
-                 artwork ~40 + other 171{OTHER}"
+                "Memory split: total 508 MiB = video 210{VIDEO} + FFmpeg 38 + Rust 24 (core 3, gpu 9, rav1g 12) + \
+                 artwork ~40 + other 196{OTHER}"
             )
         );
         let ffmpeg = Some(1000);
@@ -191,19 +184,18 @@ mod tests {
             describe(&Parts { rav1g, ..parts() }),
             format!(
                 "Memory split: total 508 MiB = video 210{VIDEO} + FFmpeg n/a + Rust 12 counted (core 3, gpu 9, rav1g n/a) + \
-                 .NET 25 + artwork ~40 + other 221{OTHER}"
+                 artwork ~40 + other 246{OTHER}"
             )
         );
         let bare = Parts {
             total: Some(100 * MIB),
-            managed: 25 * MIB,
             ..Parts::default()
         };
         assert_eq!(
             describe(&bare),
             format!(
                 "Memory split: total 100 MiB = video n/a{VIDEO} + FFmpeg n/a + Rust n/a (core n/a, gpu n/a, rav1g n/a) + \
-                 .NET 25 + artwork n/a + other 75{OTHER}"
+                 artwork n/a + other 100{OTHER}"
             )
         );
         has(&nothing(None), "other n/a");
@@ -219,14 +211,13 @@ mod tests {
             core: Some(64_000),
             gpu: Some(64_000),
             rav1g: Some(64_000),
-            managed: MIB + 64_000,
             artwork: Some(MIB + 64_000),
         };
         assert_eq!(
             describe(&parts),
             format!(
                 "Memory split: total 10.1 MiB = video 2{VIDEO} + FFmpeg n/a + Rust 0.2 (core 0.1, gpu 0.1, rav1g 0.1) + \
-                 .NET 1.1 + artwork ~1.1 + other 5.7{OTHER}"
+                 artwork ~1.1 + other 6.8{OTHER}"
             )
         );
     }
@@ -249,7 +240,6 @@ mod tests {
             core: all,
             gpu: all,
             rav1g: all,
-            managed: u64::MAX,
             artwork: all,
         };
         has(&huge, "other 0 ");
@@ -276,8 +266,7 @@ mod tests {
         // The first reading on a console, whose pictures were an estimate.
         let first = Parts {
             rav1g: None,
-            managed: (27.6 * MIB as f64) as u64,
-            artwork: Some((258.9 * MIB as f64) as u64),
+            artwork: Some((286.5 * MIB as f64) as u64),
             ..nothing(Some((284.6 * MIB as f64) as u64))
         };
         has(&first, "other 0 ");
@@ -290,11 +279,10 @@ mod tests {
             core: Some(1),
             gpu: Some(4096),
             rav1g: None,
-            managed: 25 * MIB,
             ..nothing(Some(100 * MIB))
         };
         has(&small, "Rust <0.1 counted (core <0.1, gpu <0.1, rav1g n/a)");
-        has(&small, "other 75 ");
+        has(&small, "other 100 ");
         assert_eq!(
             describe_heaps(Some(1), Some(4096), None),
             "Rust heap requested bytes: core 1, gpu 4096, rav1g n/a (live Rust allocations; COM/D3D/MF and allocator overhead \

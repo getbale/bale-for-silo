@@ -1,4 +1,4 @@
-//! What a title's page reads and changes, as calls of `abi_api.rs`.
+//! What a title's page reads and changes, as calls.
 
 mod episodes;
 mod memory;

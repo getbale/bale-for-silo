@@ -1,17 +1,13 @@
 //! The player as the viewer has it: one owner for each visit ([`visit::Visit`]), which holds its film, its subtitles, its
-//! controls and its play, tells `bale_app::player_flow` what happens to them, and does what that orders. What only XAML and .NET
-//! have is the page's in C# ([`host`]). Everything here is on the UI thread, unless it says otherwise.
+//! controls and its play, tells `bale_app::player_flow` what happens to them, and does what that orders. What only
+//! the program has, it is asked for ([`host`]). Everything here is on the UI thread, unless it says otherwise.
 //!
 //! A thread, a timer or the page knows a visit only by its number, so that nothing keeps one that is over.
 
-mod abi;
 mod attempt;
 mod controls;
-pub mod controls_abi;
 #[cfg(feature = "debug-probes")]
 mod debug;
-#[cfg(feature = "debug-probes")]
-mod debug_abi;
 #[cfg(feature = "debug-probes")]
 pub mod debug_commands;
 mod drawing;
@@ -19,6 +15,7 @@ pub mod error_screen;
 mod films;
 pub mod from_host;
 pub mod host;
+pub mod keys;
 pub mod layer;
 mod opening;
 mod orders;
@@ -41,10 +38,10 @@ use std::rc::Rc;
 use bale_app::player_flow::order::{Answer, Event, Leave};
 use ui::log;
 
-use super::app_abi::window::coming_back;
+use crate::pages::window::coming_back;
 #[cfg(feature = "debug-probes")]
 pub use debug::{
-    coming, draw_subtitles, drawn_texts, frame_trace, is_there, pane_key, reset_layer, rows, says,
+    coming, draw_subtitles, drawn_texts, frame_trace, pane_key, reset_layer, rows, says,
     show_other_rows, show_sample_notice, shown,
 };
 use visit::Visit;

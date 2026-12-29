@@ -1,6 +1,5 @@
-//! What the host says to the player, whichever it is: the page in C# through `abi.rs` and its neighbours, the program in Rust
-//! through [`crate::program`]. Everything comes from the UI thread, and may come from inside something that the host is asked.
-//! An error is an HRESULT; E_HANDLE: the visit is over.
+//! What the program says to the player, through [`crate::program`]. Everything comes from the UI thread, and may come from inside
+//! something that the program is asked. An error is an HRESULT; E_HANDLE: the visit is over.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -8,15 +7,13 @@ use std::sync::Arc;
 
 use bale_app::player_face::{Console, Opened, PlayerFace};
 use bale_app::player_flow::order::{Event, Leave};
-use bale_app::player_host::{Answer, Opening};
-use bale_core::abi_api::ApiSession;
+use bale_app::player_host::Opening;
+use bale_core::api_session::ApiSession;
 use bale_core::player_subtitles::layout::Panel;
 use bale_core::title_choice::AudioCapabilities;
 use ui::win::UiThread;
 use windows::UI::Composition::{Compositor, ContainerVisual};
 
-use super::super::app_abi::window::session as login;
-use super::super::{E_HANDLE, E_UNEXPECTED};
 use super::controls::Controls;
 use super::host::Host;
 use super::prepared::{self, Prepared};
@@ -25,6 +22,8 @@ use super::subtitles::Subtitles;
 use super::visit::{Beginning, Visit};
 use super::{add, guarded, happen, next_number, visit, with};
 use crate::console;
+use crate::drawn_page::{E_HANDLE, E_UNEXPECTED};
+use crate::pages::window::session as login;
 
 /// Opens the visit that the window made ready. `size`: of the place for the subtitles. None: nothing was made ready, and there
 /// is nothing to play.
@@ -116,8 +115,8 @@ pub fn resume(player: u64, is_in_background: bool) -> Result<(), i32> {
 }
 
 /// The answer to the question with this `number`. Each gets one, from inside the question or later.
-pub fn answered(player: u64, number: u64, answer: Answer) -> Result<(), i32> {
-    with(player, |visit| visit.page_answered(number, answer)).ok_or(E_HANDLE)
+pub fn answered(player: u64, number: u64, is_so: bool) -> Result<(), i32> {
+    with(player, |visit| visit.host_answered(number, is_so)).ok_or(E_HANDLE)
 }
 
 /// The visual for the film's picture (`Ask::ShowPicture`), of this size in pixels.
@@ -141,7 +140,7 @@ pub fn resize_subtitles(player: u64, size: Panel) -> Result<(), i32> {
     resized.ok_or(E_HANDLE)
 }
 
-/// The place for the error (`Ask::OpenError`), of which `bale_player_resize_error` says the size. `assets`: the app's own files.
+/// The place for the error (`Ask::OpenError`), of which [`resize_error`] says the size. `assets`: the app's own files.
 pub fn open_error(
     player: u64,
     compositor: &Compositor,
@@ -151,4 +150,9 @@ pub fn open_error(
     let opened = with(player, |visit| visit.error.open(compositor, root, assets));
     let opened = opened.ok_or(E_HANDLE)?;
     opened.map_err(|error| error.code().0)
+}
+
+/// The place for the error has a size, or another one.
+pub fn resize_error(player: u64, size: (f32, f32), scale: f32) -> Result<(), i32> {
+    with(player, |visit| visit.draw_error(size, scale)).ok_or(E_HANDLE)
 }

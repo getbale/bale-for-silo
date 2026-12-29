@@ -40,8 +40,8 @@ mod provider {
     use bale_core::ffmpeginteropx_bindings::{ILogProvider, ILogProvider_Impl, LogLevel};
     use windows_core::{HSTRING, implement};
 
-    use crate::abi::debug_server::media;
     use crate::app_log;
+    use crate::debug_server::media;
 
     #[implement(ILogProvider)]
     pub struct Provider;

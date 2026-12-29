@@ -71,7 +71,7 @@ fn colour(value: &Value) -> u32 {
     value.as_u64().unwrap() as u32
 }
 
-/// What bale-native reads of the JSON (abi.rs).
+/// What the drawn page takes of the JSON (bale-native's drawn_page.rs).
 fn same(item: &Item, json: &Value) {
     let text = |value: &Value| value.as_str().map(str::to_owned);
     assert_eq!(

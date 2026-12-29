@@ -220,7 +220,7 @@ impl PlayerFace {
         let skips_credits = playback.auto_skip_credits.value;
         let is_presented = facts.is_shown() && !facts.has_error();
         let media = if is_presented {
-            facts.media()
+            facts.media
         } else {
             Media::None
         };

@@ -14,11 +14,11 @@ use bale_app::player_stats::debug_rows::{
 };
 
 use super::*;
-use crate::abi::debug_server::media::{HIDDEN_ROWS, decoder_log, times_stage};
-use crate::abi::debug_server::threads::process_ticks;
-use crate::abi::debug_server::{graphics, memory};
-use crate::abi::player::controls::FaceWork;
-use crate::abi::player::with;
+use crate::debug_server::media::{HIDDEN_ROWS, decoder_log, times_stage};
+use crate::debug_server::threads::process_ticks;
+use crate::debug_server::{graphics, memory};
+use crate::player::controls::FaceWork;
+use crate::player::with;
 
 impl Visit {
     /// As the figures have it, without another look at the network.
@@ -193,11 +193,11 @@ impl Visit {
         let frames = film.as_ref().map(|film| {
             let now = film.moment();
             EngineFrames {
-                rendered: now.frames_rendered,
-                dropped: now.frames_dropped,
-                corrupted: now.frames_corrupted,
-                frames_per_second: now.frames_per_second,
-                delay: now.frame_delay,
+                rendered: now.engine.frames_rendered,
+                dropped: now.engine.frames_dropped,
+                corrupted: now.engine.frames_corrupted,
+                frames_per_second: now.engine.frames_per_second,
+                delay: now.engine.frame_delay,
             }
         });
         let reader = film.and_then(|film| film.reader());

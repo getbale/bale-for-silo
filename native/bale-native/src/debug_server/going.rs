@@ -20,11 +20,11 @@ use bale_core::title_choice::Launch;
 use super::stage::is_signed_in;
 use super::ui_thread::ask_within;
 use super::{Server, screen};
-use crate::abi::app_abi::window::{self, session as login, shown};
-use crate::abi::app_abi::{calls, run, tell};
-use crate::abi::focus_first_action;
-use crate::abi::player::prepared::{self, Prepared};
-use crate::abi::player::{self, debug_commands};
+use crate::drawn_page::focus_first_action;
+use crate::pages::window::{self, session as login, shown};
+use crate::pages::{calls, run, tell};
+use crate::player::prepared::{self, Prepared};
+use crate::player::{self, debug_commands};
 
 /// Held by the one command that is on its way.
 static WAY: Mutex<()> = Mutex::new(());

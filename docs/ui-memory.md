@@ -2,10 +2,10 @@
 
 > **Record.** This document holds measurements and what they led to. The names of C# files, classes, XAML styles and debug switches in it are those of the app that Bale was
 > until 2026-12-28; its code is deleted. What the pages do now is in `native/bale-app` and
-> `native/bale-native/src/app_abi/window`.
+> `native/bale-native/src/pages/window`.
 
 > **Since every page is Rust's (2026-12-27)** the pages, the shell's bar and what is open
-> over them are in one window of Rust's (`native/bale-native/src/app_abi/window`): a page that nobody sees gives its pictures
+> over them are in one window of Rust's (`native/bale-native/src/pages/window`): a page that nobody sees gives its pictures
 > back as it leaves the screen, and a covered shell too; none is kept drawn to make a return faster. What this document says of
 > PageFrame, ShellPage, Browse, Detail, `AmbientTint`, `DitheredGradient`, the `reentry` switches (with `shell-cache`),
 > `PlaybackMenus`, `UiResidencyState`, `Artwork` and `UiShadow` and the timings of a return to Home or a Detail opening is how it

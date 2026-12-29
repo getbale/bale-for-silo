@@ -1,7 +1,5 @@
 //! How device sign-in codes and the verification address are shown.
 
-use serde::Deserialize;
-
 use crate::dotnet::{
     char_to_upper_invariant, is_blank, is_letter_or_digit, starts_with_ignore_case,
 };
@@ -10,12 +8,6 @@ use crate::dotnet::{
 const LENGTH: usize = 8;
 
 const HTTPS: &str = "https://";
-
-#[derive(Deserialize)]
-pub struct ActivateArgs {
-    pub uri: Option<String>,
-    pub complete: String,
-}
 
 /// Strips everything but letters and digits and uppercases, the form the server compares.
 pub fn normalize(input: &str) -> String {

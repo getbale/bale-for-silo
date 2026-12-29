@@ -60,11 +60,6 @@ impl PlayerFlow {
         of_plan.or(self.delivery.as_deref())
     }
 
-    /// The error on screen, or on its way there.
-    pub fn error_text(&self) -> &str {
-        &self.error_text
-    }
-
     /// What there is to know of a file that plays without a server.
     pub fn debug_diagnostics(&self) -> &str {
         &self.debug.diagnostics

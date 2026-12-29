@@ -252,7 +252,7 @@ fn a_key_that_comes_again_from_the_layer_presses_nothing_twice() {
     visit.key(ENTER, true, true);
     visit.key(ENTER, true, false);
     assert_eq!(visit.take_deeds(), ["toggle button"]);
-    assert_eq!(visit.facts.media(), Media::Paused);
+    assert_eq!(visit.facts.media, Media::Paused);
 }
 
 /// The controls go by the key itself, the shelf and what lies over the film by what the key stands

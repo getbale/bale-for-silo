@@ -1,8 +1,8 @@
 //! Bale's native GPU/media layer, called from the app (native/bale-native) and the FFmpegInteropX
-//! wrapper over a narrow C ABI: GPU film grain ([`grain`], grain ABI), the debug frame observer
-//! (`frames`), and debug loader/engine probes (`bale_gpu_*`, this file and `engine`), the subtitle
+//! wrapper over a narrow C ABI: GPU film grain ([`grain`], grain ABI), the film's media engine
+//! (`bale_gpu_engine_session_*`, this file and `engine_session`), the debug frame observer (`frames`), the subtitle
 //! overlay ([`subs`], subtitle ABI, `bale_sub_*` in this file, with the bitmap ABI
-//! `bale_sub_bitmap_*` for image subtitles), the debug libass subtitle probes (`ass`), in-band closed
+//! `bale_sub_bitmap_*` for image subtitles), in-band closed
 //! captions ([`subs::cc`], caption ABI, `bale_cc_*` in this file), the debug audio passthrough probe
 //! ([`audio_probe`], `bale_gpu_audio_probe`), the exclusive-mode audio output ([`audio_out`], audio
 //! output ABI, `bale_audio_out_*`) and the debug audio tap ([`audio_tap`], `bale_audio_tap_*`).
@@ -24,7 +24,6 @@ mod d3d12;
 pub mod decode_probe;
 pub mod demux;
 mod demux_ts;
-pub mod dts_probe;
 #[cfg(windows)]
 mod engine;
 pub mod engine_events;
@@ -34,7 +33,8 @@ mod engine_fit;
 mod engine_open;
 #[cfg(windows)]
 mod engine_session;
-pub mod engine_target;
+#[cfg(windows)]
+mod engine_target;
 pub mod flac;
 #[cfg(all(windows, feature = "debug-probes"))]
 mod frames;
@@ -49,242 +49,22 @@ pub mod opus;
 #[cfg(windows)]
 mod panel;
 pub mod pcm;
-#[cfg(feature = "debug-probes")]
-pub mod png;
 pub mod subs;
 pub mod swr;
 pub mod tonemap;
 pub mod truehd;
-mod ui_gradient;
 pub mod vorbis;
 pub use tonemap::ffi::bale_tonemap_abi_version;
 #[cfg(windows)]
 pub use tonemap::ffi::{bale_tonemap_apply, bale_tonemap_create, bale_tonemap_destroy};
 
-#[cfg(feature = "debug-probes")]
-use std::sync::{Arc, Mutex};
-#[cfg(feature = "debug-probes")]
-use std::time::Instant;
-
-#[cfg(all(windows, feature = "debug-probes"))]
-use windows::Win32::Foundation::HMODULE;
-#[cfg(all(windows, feature = "debug-probes"))]
-use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL};
-#[cfg(all(windows, feature = "debug-probes"))]
-use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
-    D3D11CreateDevice, ID3D11Device,
-};
-
-/// Bumped whenever an export's signature or meaning changes; the app refuses a mismatched DLL. 17: the debug probe
-/// `bale_gpu_engine_present` plays a URL in rendering mode only. 18: the caller can end a session's open.
+/// Bumped whenever an export's signature or meaning changes; the app refuses a mismatched DLL. 18: the
+/// caller can end a session's open.
 pub const ABI_VERSION: u32 = 18;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_gpu_abi_version() -> u32 {
     ABI_VERSION
-}
-
-/// Runs a worker thread that shares a mutex with the caller, and returns the round trip in microseconds
-/// (or `u64::MAX` if the thread could not run), proving std threading and synchronisation load. Debug probe.
-#[cfg(feature = "debug-probes")]
-#[unsafe(no_mangle)]
-pub extern "C" fn bale_gpu_std_probe() -> u64 {
-    let start = Instant::now();
-    let counter = Arc::new(Mutex::new(0u64));
-    let worker = {
-        let counter = Arc::clone(&counter);
-        std::thread::Builder::new()
-            .name("bale-gpu-probe".into())
-            .spawn(move || {
-                for i in 0..1000u64 {
-                    if let Ok(mut value) = counter.lock() {
-                        *value += i;
-                    }
-                }
-            })
-    };
-    let joined = worker.map(|handle| handle.join().is_ok()).unwrap_or(false);
-    let total = counter.lock().map(|value| *value).unwrap_or(0);
-    if !joined || total != 499_500 {
-        return u64::MAX;
-    }
-    start.elapsed().as_micros().min(u64::MAX as u128 - 1) as u64
-}
-
-/// Creates a hardware D3D11 device with video support (never WARP) and returns its HRESULT.
-/// On success the feature level is written to `feature_level` when it is non-null.
-///
-/// # Safety
-/// `feature_level` must be null or point to writable memory for one `u32`.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-pub unsafe extern "C" fn bale_gpu_d3d11_probe(feature_level: *mut u32) -> i32 {
-    let mut device: Option<ID3D11Device> = None;
-    let mut level = D3D_FEATURE_LEVEL::default();
-    // SAFETY: all out-pointers are valid locals; no adapter or software module is passed.
-    let result = unsafe {
-        D3D11CreateDevice(
-            None,
-            D3D_DRIVER_TYPE_HARDWARE,
-            HMODULE::default(),
-            D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            None,
-            D3D11_SDK_VERSION,
-            Some(&mut device),
-            Some(&mut level),
-            None,
-        )
-    };
-    match result {
-        Ok(()) => {
-            // Probe owns no work after returning; release the driver's temporary allocations too.
-            if let Some(device) = device.as_ref() {
-                drop(lifecycle::Device(device.clone()));
-            }
-            if !feature_level.is_null() {
-                // SAFETY: the caller guarantees a non-null pointer is writable.
-                unsafe { *feature_level = level.0 as u32 };
-            }
-            0
-        }
-        Err(error) => error.code().0,
-    }
-}
-
-/// Runs the debug IMFMediaEngine frame-server probe on `url` (UTF-16, `url_len` code units) for
-/// `seconds` (clamped to 1–60) and writes the plain-text report as UTF-8 into `report`. Returns the
-/// bytes written; a report longer than `report_capacity` is cut at a character boundary. The report
-/// never contains the URL or system error text. Blocks the calling thread (an MTA thread) for the run.
-///
-/// `target` (UTF-16, `target_len` code units) names the output format: `bgra` (also null or empty),
-/// `fp16` or `rgb10`; see [`engine_target::Target`]. An unknown name is reported, not played.
-///
-/// # Safety
-/// `url` must point to `url_len` readable `u16`s and `target` to `target_len` (or be null with 0);
-/// `report` must point to `report_capacity` writable bytes.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-pub unsafe extern "C" fn bale_gpu_engine_probe(
-    url: *const u16,
-    url_len: u32,
-    seconds: u32,
-    target: *const u16,
-    target_len: u32,
-    report: *mut u8,
-    report_capacity: u32,
-) -> u32 {
-    if url.is_null() || report.is_null() || url_len == 0 {
-        return 0;
-    }
-    // SAFETY: the caller guarantees `url_len` readable code units.
-    let url = unsafe { std::slice::from_raw_parts(url, url_len as usize) };
-    let target = if target.is_null() || target_len == 0 {
-        Some(engine_target::Target::Bgra)
-    } else {
-        // SAFETY: the caller guarantees `target_len` readable code units.
-        engine_target::Target::parse_utf16(unsafe {
-            std::slice::from_raw_parts(target, target_len as usize)
-        })
-    };
-    let text = match target {
-        Some(target) => engine::run(engine::Input::Url(url), seconds.clamp(1, 60), target, None),
-        None => "Error: target must be bgra, fp16 or rgb10\n".to_owned(),
-    };
-    // SAFETY: the caller guarantees `report_capacity` writable bytes.
-    unsafe { write_report(&text, report, report_capacity) }
-}
-
-/// Like [`bale_gpu_engine_probe`], but plays `source`, a COM object that should expose `IMFMediaSource`
-/// (FFmpegInteropX's MediaStreamSource), through an `IMFMediaEngineExtension`. The pointer is borrowed:
-/// the probe takes its own reference and releases it before returning.
-///
-/// # Safety
-/// `source` must be a live COM pointer for the call; `report` must point to `report_capacity` writable bytes.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-pub unsafe extern "C" fn bale_gpu_engine_probe_source(
-    source: *mut core::ffi::c_void,
-    seconds: u32,
-    report: *mut u8,
-    report_capacity: u32,
-) -> u32 {
-    if source.is_null() || report.is_null() {
-        return 0;
-    }
-    // SAFETY: the caller guarantees a live COM pointer; clone takes our own reference.
-    let Some(object) = (unsafe {
-        <windows::core::IUnknown as windows::core::Interface>::from_raw_borrowed(&source)
-    })
-    .cloned() else {
-        return 0;
-    };
-    let text = engine::run(
-        engine::Input::Source(object),
-        seconds.clamp(1, 60),
-        engine_target::Target::Bgra,
-        None,
-    );
-    // SAFETY: the caller guarantees `report_capacity` writable bytes.
-    unsafe { write_report(&text, report, report_capacity) }
-}
-
-/// Rendering-mode probe: plays `url` with `EnableWindowlessSwapchainMode`, calls `attach(context, handle)` once with
-/// the engine's swap chain handle (the caller sets it on a `SwapChainPanel` on the UI thread and returns an HRESULT),
-/// sizes the video to `width`x`height` (then to whatever `size`, if set, returns while playing), plays `seconds`, and
-/// writes the report.
-///
-/// # Safety
-/// `url` must point to `url_len` readable code units; `target` to `target_len` (or be null with 0); `attach` and `size`
-/// must be valid functions for the call (or null); `report` must point to `report_capacity` writable bytes.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn bale_gpu_engine_present(
-    url: *const u16,
-    url_len: u32,
-    seconds: u32,
-    target: *const u16,
-    target_len: u32,
-    width: u32,
-    height: u32,
-    attach: Option<unsafe extern "C" fn(*mut core::ffi::c_void, isize) -> i32>,
-    size: Option<unsafe extern "C" fn(*mut core::ffi::c_void) -> u64>,
-    context: *mut core::ffi::c_void,
-    report: *mut u8,
-    report_capacity: u32,
-) -> u32 {
-    let Some(attach) = attach else { return 0 };
-    if url.is_null() || url_len == 0 || report.is_null() || width == 0 || height == 0 {
-        return 0;
-    }
-    // SAFETY: the caller guarantees `url_len` readable code units.
-    let url = unsafe { std::slice::from_raw_parts(url, url_len as usize) };
-    let target = if target.is_null() || target_len == 0 {
-        Some(engine_target::Target::Bgra)
-    } else {
-        // SAFETY: the caller guarantees `target_len` readable code units.
-        engine_target::Target::parse_utf16(unsafe {
-            std::slice::from_raw_parts(target, target_len as usize)
-        })
-    };
-    let text = match target {
-        Some(target) => engine::run(
-            engine::Input::Url(url),
-            seconds.clamp(1, 120),
-            target,
-            Some(&engine::Present {
-                attach,
-                context,
-                width,
-                height,
-                size,
-            }),
-        ),
-        None => "Error: target must be bgra, fp16 or rgb10\n".to_owned(),
-    };
-    // SAFETY: the caller guarantees `report_capacity` writable bytes.
-    unsafe { write_report(&text, report, report_capacity) }
 }
 
 /// The C ABI's target codes: 0 bgra, 1 fp16, 2 rgb10.
@@ -355,8 +135,6 @@ pub unsafe extern "C" fn bale_gpu_engine_session_open_target(
         context,
         width,
         height,
-        #[cfg(feature = "debug-probes")]
-        size: None,
     };
     let input = if source.is_null() {
         if url.is_null() || url_len == 0 {
@@ -670,77 +448,6 @@ pub unsafe extern "C" fn bale_gpu_engine_session_close(
 
 #[cfg(windows)]
 const E_POINTER: i32 = 0x8000_4003u32 as i32;
-
-/// Sets an IMFMediaEngine windowless swap chain `handle` on `panel` (any interface of a XAML
-/// `SwapChainPanel`) through `ISwapChainPanelNative2`; returns the HRESULT.
-///
-/// # Safety
-/// `panel` must be a live COM pointer for the call; call on the panel's UI thread.
-#[unsafe(no_mangle)]
-#[cfg(windows)]
-pub unsafe extern "C" fn bale_gpu_panel_set_swap_chain_handle(
-    panel: *mut core::ffi::c_void,
-    handle: isize,
-) -> i32 {
-    // SAFETY: forwarded caller guarantees.
-    unsafe { panel::set_swap_chain_handle(panel, handle) }.0
-}
-
-/// Runs the libass probe (font discovery through DirectWrite, render timings) and writes the
-/// plain-text report as UTF-8 into `report`; returns the bytes written. `font` (`font_len` bytes, may
-/// be null when 0) is added as an embedded font, standing in for an MKV attachment.
-///
-/// # Safety
-/// `font` must point to `font_len` readable bytes (or be null with 0); `report` must point to
-/// `report_capacity` writable bytes.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-pub unsafe extern "C" fn bale_ass_probe(
-    font: *const u8,
-    font_len: u32,
-    report: *mut u8,
-    report_capacity: u32,
-) -> u32 {
-    if report.is_null() {
-        return 0;
-    }
-    // SAFETY: the caller guarantees `font_len` readable bytes when non-null.
-    let font = unsafe { borrowed_bytes(font, font_len) };
-    let text = std::panic::catch_unwind(|| ass::probe(font))
-        .unwrap_or_else(|_| "libass probe: panicked\n".to_owned());
-    // SAFETY: the caller guarantees `report_capacity` writable bytes.
-    unsafe { write_report(&text, report, report_capacity) }
-}
-
-/// Renders the libass probe script at `time_ms` onto a 1920x1080 frame and writes it as a PNG into
-/// `out`. Returns the PNG length, or 0 if rendering failed or `out_capacity` is too small.
-///
-/// # Safety
-/// As [`bale_ass_probe`], with `out` pointing to `out_capacity` writable bytes.
-#[unsafe(no_mangle)]
-#[cfg(all(windows, feature = "debug-probes"))]
-pub unsafe extern "C" fn bale_ass_probe_png(
-    font: *const u8,
-    font_len: u32,
-    time_ms: u32,
-    out: *mut u8,
-    out_capacity: u32,
-) -> u32 {
-    if out.is_null() {
-        return 0;
-    }
-    // SAFETY: the caller guarantees `font_len` readable bytes when non-null.
-    let font = unsafe { borrowed_bytes(font, font_len) };
-    let Ok(Some(png)) = std::panic::catch_unwind(|| ass::probe_png(font, time_ms)) else {
-        return 0;
-    };
-    if png.len() > out_capacity as usize {
-        return 0;
-    }
-    // SAFETY: `png.len()` <= `out_capacity`, which the caller guarantees is writable.
-    unsafe { std::ptr::copy_nonoverlapping(png.as_ptr(), out, png.len()) };
-    png.len() as u32
-}
 
 /// Version of the subtitle ABI (the `bale_sub_*` exports); the app refuses a mismatched DLL.
 #[unsafe(no_mangle)]
@@ -1343,15 +1050,6 @@ pub unsafe extern "C" fn bale_cc_destroy(captions: *const subs::cc::Captions) {
     }));
 }
 
-#[cfg(all(windows, feature = "debug-probes"))]
-unsafe fn borrowed_bytes<'a>(data: *const u8, length: u32) -> &'a [u8] {
-    if data.is_null() || length == 0 {
-        return &[];
-    }
-    // SAFETY: the caller guarantees `length` readable bytes.
-    unsafe { std::slice::from_raw_parts(data, length as usize) }
-}
-
 #[cfg(any(windows, test))]
 unsafe fn write_report(text: &str, report: *mut u8, report_capacity: u32) -> u32 {
     let mut length = text.len().min(report_capacity as usize);
@@ -1440,6 +1138,28 @@ pub unsafe extern "C" fn bale_sub_pgs_destroy(window: *mut PgsWindow) {
         // SAFETY: the caller relinquishes the owned handle.
         unsafe {
             drop(Box::from_raw(window));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_report_is_cut_at_a_character_and_stays_within_its_room() {
+        let text = "ok µ grain";
+        for capacity in 0..=16 {
+            let mut buffer = [0xa5; 18];
+            // SAFETY: capacity bytes starting at index one are writable, with guards on both sides.
+            let written =
+                unsafe { super::write_report(text, buffer.as_mut_ptr().add(1), capacity) } as usize;
+            let mut expected = text.len().min(capacity as usize);
+            while !text.is_char_boundary(expected) {
+                expected -= 1;
+            }
+            assert_eq!(written, expected);
+            assert_eq!(&buffer[1..1 + written], &text.as_bytes()[..written]);
+            assert_eq!(buffer[0], 0xa5);
+            assert!(buffer[1 + written..].iter().all(|&byte| byte == 0xa5));
         }
     }
 }

@@ -10,7 +10,7 @@ use bale_app::player_flow::debug::{Command, NO_PIPELINE};
 
 use super::Server;
 use super::ui_thread::ask;
-use crate::abi::player::{self, debug_commands};
+use crate::player::{self, debug_commands};
 
 /// As long as a host has for its answers. The script stops waiting much sooner.
 const LONGEST: Duration = Duration::from_secs(15 * 60);

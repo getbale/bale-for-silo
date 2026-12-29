@@ -1,7 +1,7 @@
 //! What a player asks of its place (`bale_app::player_host::Ask`). It asks from inside a step, and may be called in turn.
 
-use bale_app::player_host::Ask;
-use bale_app::program::focus::{Focus, Place as FocusPlace};
+use bale_app::player_host::{Ask, Layer, Question};
+use bale_app::program::focus::Focus;
 use bale_app::program::narrator::Said;
 use bale_app::program::player_place::Part;
 use bale_native::program::{PlaceFacts, PlayerHost, player as visits};
@@ -13,30 +13,31 @@ use crate::player::Player;
 use crate::window::{Window, window};
 use crate::{film_memory, host, log, narrator};
 
-/// What an ask returns that has no result.
-const DONE: i32 = 0;
-
 impl PlayerHost for Player {
     fn facts(&self) -> PlaceFacts {
-        let has_focus = window().and_then(|window| window.focus.borrow().has());
         PlaceFacts {
             day_seconds: day_seconds(),
             animates: self.settings.AnimationsEnabled().unwrap_or(true),
-            is_host_focused: has_focus == Some(FocusPlace::Controls(self.id())),
         }
     }
 
-    fn does(&self, number: u64, ask: &Ask<'_>) -> i32 {
+    fn open_layer(&self) -> Layer {
+        self.open_controls()
+    }
+
+    fn answers(&self, number: u64, question: Question) {
+        match question {
+            // The pages gave up their memory as the player came.
+            Question::FreeMemory => self.answer(number, true),
+            Question::EnableHdr => hdmi::ask(self, number, Wish::Hdr),
+            Question::MatchDisplay(wish) => hdmi::ask(self, number, Wish::Match(wish)),
+            Question::RestoreDisplay => hdmi::ask(self, number, Wish::Restore),
+        }
+    }
+
+    fn does(&self, ask: &Ask<'_>) {
         narrator::hears(Said::Player(ask));
         match ask {
-            // Questions. There is no garbage to collect here, and the pages gave up their memory as the player came.
-            Ask::FreeMemory => self.answer(number, true),
-            Ask::EnableHdr => hdmi::ask(self, number, Wish::Hdr),
-            Ask::MatchDisplay(wish) => hdmi::ask(self, number, Wish::Match(*wish)),
-            Ask::RestoreDisplay => hdmi::ask(self, number, Wish::Restore),
-
-            // At once
-            Ask::OpenLayer => return self.open_controls() as i32,
             Ask::CloseLayer => self.close_controls(),
             Ask::ShowPicture { film } => self.show_picture(*film),
             Ask::HidePicture { film } => self.hide_picture(*film),
@@ -69,11 +70,9 @@ impl PlayerHost for Player {
                 self.finish_suspends();
                 self.end_resources();
             }
-            // narrator.rs has heard what a screen reader reads, no memory here is collected, and the others are the
-            // debug server's.
-            _ => {}
+            // narrator.rs has heard what a screen reader reads.
+            Ask::Announce { .. } | Ask::NamePage { .. } => {}
         }
-        DONE
     }
 }
 

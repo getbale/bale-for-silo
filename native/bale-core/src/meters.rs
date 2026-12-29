@@ -1,5 +1,5 @@
 //! How fast bytes come: while a film plays, and in the speed test. Both meters are fed per network
-//! sample or read, so they live behind handles (abi_meters) and take plain numbers.
+//! sample or read, so they take plain numbers.
 
 use std::collections::VecDeque;
 
@@ -60,7 +60,6 @@ pub const QUICK_BYTES: i64 = 100_000_000;
 pub const ACCURATE_BYTES: i64 = 1_000_000_000;
 
 /// What a test of the connection found.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct SpeedResult {
     pub kbps: i32,

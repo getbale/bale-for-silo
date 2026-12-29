@@ -20,92 +20,70 @@ mod start;
 pub mod target;
 mod titles;
 
-use bale_core::track_preferences::PlayerTrackChoiceReturn;
-use serde::Deserialize;
-
 use self::host::{Call, Host, Viewer};
 use self::journal::{Entry, Journal, Page};
 use self::profiles::{ClosedProfile, Reopening};
 use self::target::Target;
 use crate::host::{PlayedSeries, Request, Told};
 use crate::shell::root::Entry as RootEntry;
+use bale_core::track_preferences::PlayerTrackChoiceReturn;
 
 #[cfg(any(test, feature = "debug-probes"))]
 pub use self::debug::Preview;
 
 /// What happened.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
+#[derive(Debug)]
 pub enum Event {
     /// The app was started, or started again while it runs.
     Start,
     /// A page or the shell asks for something that leads somewhere ([`Navigation::takes`]).
-    #[serde(skip)]
     Asked { page: u64, request: Box<Request> },
     /// The page is drawn, and has what the player left for it.
-    #[serde(skip)]
     Opened { page: u64 },
     /// A fade is over: the whole screen's, or that of the page under the shell's bar.
-    #[serde(skip)]
     Faded { is_under_bar: bool },
     /// The server ended the open login. The session has made sure that it was the open one, and that this comes once.
-    #[serde(skip)]
     LoginOver,
     /// Bale isn't in the foreground any more: a switch of the profile can't be called off after that.
-    #[serde(skip)]
     LeftForeground,
     /// The answer to [`Call::CheckClosedProfile`].
-    #[serde(skip)]
     ClosedProfileChecked { is_valid: bool },
     /// The answer to [`Call::AskToLeave`] when the viewer stays.
-    #[serde(skip)]
     LeaveDeclined,
     /// The answer to [`Call::AskToSignOut`]. None: the viewer stays. Signing out of a server's only account removes the
     /// server too.
-    #[serde(skip)]
     SignOutAnswered { removes_server: Option<bool> },
     /// [`Call::SignOut`] is over.
-    #[serde(skip)]
     SignedOut,
     /// [`Call::SignOutAccount`] is over.
-    #[serde(skip)]
     AccountSignedOut { is_done: bool, was_open: bool },
     /// [`Call::LoadPlay`] found something to play, and the player is ready to open with it.
-    #[serde(skip)]
     PlayReady { page: u64 },
     /// The episode that a series' page is to go on with, when the viewer comes back from the player.
-    #[serde(skip)]
     Played { series: Option<PlayedSeries> },
     /// The player saved a choice of tracks: which ones it has saved by now.
-    #[serde(skip)]
     TracksSaved { tracks: PlayerTrackChoiceReturn },
     /// The player has stopped, and wants to go back.
     PlayerLeft,
     /// The next episode takes the player's place.
-    #[serde(skip)]
     NextEpisode,
     /// The debug server opens a title's page.
     #[cfg(any(test, feature = "debug-probes"))]
-    #[serde(skip)]
     DebugTitle { id: String },
     /// The debug server opens a player, which is ready.
     #[cfg(any(test, feature = "debug-probes"))]
     DebugPlayer,
     /// The debug server opens the shell anew.
     #[cfg(any(test, feature = "debug-probes"))]
-    #[serde(skip)]
     DebugHome,
     /// The debug server opens a page with made-up content.
     #[cfg(any(test, feature = "debug-probes"))]
-    #[serde(skip)]
     DebugPreview { preview: Preview },
     /// The debug server wants Change account to hear that another account couldn't be opened.
     #[cfg(any(test, feature = "debug-probes"))]
-    #[serde(skip)]
     DebugFailAccountChange,
     /// The debug server leaves all of those.
     #[cfg(any(test, feature = "debug-probes"))]
-    #[serde(skip)]
     DebugClosePreviews,
 }
 
@@ -356,7 +334,7 @@ impl Navigation {
     }
 
     /// How many screens Back can go through, the one that is there too.
-    #[cfg(any(test, feature = "debug-probes"))]
+    #[cfg(test)]
     pub fn depth(&self) -> usize {
         self.journal.depth()
     }

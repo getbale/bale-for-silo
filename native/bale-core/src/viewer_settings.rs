@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::api::{Api, ApiError};
 use crate::settings_calls;
@@ -54,12 +54,6 @@ pub struct KnownSettings {
     pub viewer: u64,
     pub playback: PlaybackSettings,
     pub subtitles: SubtitleSettings,
-}
-
-/// For a call that comes from outside: whose it is.
-#[derive(Deserialize)]
-pub struct ReadArguments {
-    pub viewer: u64,
 }
 
 impl ViewerSettings {

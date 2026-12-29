@@ -1,17 +1,13 @@
-//! The one session of the app, and what the host reads of it: the calls `app.…` and `saved_list.…` of abi.rs.
+//! The one session of the app: how it opens, and what leaves the screen with it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 
 use super::saved_list::{Before, InFile, ListError, SavedList};
 use super::start::Opens;
 use super::{AppSession, SessionError};
 use crate::app_storage::legacy::{self, LegacySession};
 use crate::app_storage::{Stores, files, here as stores, names, sign_ins};
-use crate::saved_servers::SavedServerState;
 use crate::sign_in::Headers;
 
 static APP: OnceLock<Result<Arc<AppSession>, ListError>> = OnceLock::new();
@@ -115,42 +111,4 @@ pub fn set_on_screen(is_on_screen: bool) {
     if let Some(session) = here() {
         session.set_on_screen(is_on_screen);
     }
-}
-
-#[derive(Deserialize)]
-struct KnownArguments {
-    /// The version that the caller has.
-    version: u64,
-}
-
-#[derive(Serialize)]
-struct KnownList<'a> {
-    version: u64,
-    state: &'a SavedServerState,
-}
-
-fn known_list(arguments: &KnownArguments) -> Result<Vec<u8>, String> {
-    let session = here().ok_or_else(|| ListError::Unreadable.to_string())?;
-    // The version first: a change in between is seen the next time.
-    let version = session.list.version();
-    if version == arguments.version {
-        return answer(());
-    }
-    let state = &*session.list.state();
-    answer(KnownList { version, state })
-}
-
-pub fn call(name: &str, input: &[u8]) -> Result<Vec<u8>, String> {
-    match name {
-        "saved_list.known" => known_list(&argument(name, input)?),
-        _ => Err(format!("unknown function {name}")),
-    }
-}
-
-fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
-    serde_json::from_slice(input).map_err(|_| format!("{name}: another argument was expected"))
-}
-
-fn answer(value: impl Serialize) -> Result<Vec<u8>, String> {
-    serde_json::to_vec(&value).map_err(|_| "the answer is no JSON".to_owned())
 }

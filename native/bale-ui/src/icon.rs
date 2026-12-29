@@ -27,7 +27,6 @@ pub enum Icon {
     House,
     Inbox,
     Info,
-    Layers,
     Lock,
     LogOut,
     Music,
@@ -59,7 +58,6 @@ impl Icon {
         match self {
             Self::ArrowLeftRight => lucide!("arrow-left-right"),
             Self::BookHeadphones => lucide!("book-headphones"),
-            Self::Layers => lucide!("layers"),
             Self::Music => lucide!("music"),
             Self::Calendar => lucide!("calendar"),
             Self::CalendarDays => lucide!("calendar-days"),
@@ -472,7 +470,6 @@ mod tests {
             (Icon::ChevronsUpDown, 2, 4),
             (Icon::Music, 3, 7),
             (Icon::BookHeadphones, 4, 16),
-            (Icon::Layers, 3, 13),
             (Icon::History, 3, 7),
             (Icon::Inbox, 2, 15),
             (Icon::Settings, 2, 14),

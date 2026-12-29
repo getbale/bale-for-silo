@@ -27,7 +27,6 @@ const FREE_CHUNKS: usize = 8;
 pub const MIN_TRANSFER_US: u64 = 1_000_000;
 
 /// Diagnostics. Times are microseconds; flags are 0 or 1.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ProgressiveStats {
     pub downloaded_bytes: u64,

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::{Answer, NewPlanAnswer, Number, Place, PlanSummary, Question};
-use bale_app::player_host::{Answer as HostAnswer, Ask};
+use bale_app::player_host::Question as HostQuestion;
 use bale_core::api::Stop;
 use bale_core::player_session::attempt::NewPlan;
 use bale_core::player_session::journal;
@@ -20,10 +20,10 @@ use bale_core::player_session::reporter_queue::{Job, Reported};
 use bale_core::title_calls::{self, TrackChoiceArguments, TrackKind};
 use bale_core::track_preferences::{PlayerTrackKind, TrackPreferenceWrite};
 
-use super::super::app_abi::calls;
-use super::super::app_abi::window::way;
 use super::visit::{Happened, Visit};
 use super::{session, start, with};
+use crate::pages::calls;
+use crate::pages::window::way;
 
 /// What a question's thread comes to: an answer, or None when it comes another way.
 type Found = Result<Option<Answer>, Trouble>;
@@ -84,7 +84,7 @@ impl Visit {
     pub fn ask(&self, number: Number, question: Question) {
         match question {
             Question::Settled => self.wait_until_settled(number),
-            Question::FreeMemory => self.ask_page(number, &Ask::FreeMemory),
+            Question::FreeMemory => self.ask_host(number, HostQuestion::FreeMemory),
             Question::PrepareStart(head_start) => self.prepare_start(number, head_start),
             Question::Claims(request) => self.read_claims(number, request),
             #[cfg(feature = "debug-probes")]
@@ -116,9 +116,9 @@ impl Visit {
             Question::Summary(summary) => self.send_summary(number, summary),
             Question::SaveTrack(write) => self.save_track(number, write),
             Question::ReadAppearance => self.read_appearance(number),
-            Question::EnableHdr => self.ask_page(number, &Ask::EnableHdr),
-            Question::MatchDisplay(wish) => self.ask_page(number, &Ask::MatchDisplay(wish)),
-            Question::RestoreDisplay => self.ask_page(number, &Ask::RestoreDisplay),
+            Question::EnableHdr => self.ask_host(number, HostQuestion::EnableHdr),
+            Question::MatchDisplay(wish) => self.ask_host(number, HostQuestion::MatchDisplay(wish)),
+            Question::RestoreDisplay => self.ask_host(number, HostQuestion::RestoreDisplay),
         }
     }
 
@@ -165,20 +165,15 @@ impl Visit {
         }
     }
 
-    // ---- The page
+    // ---- The program
 
-    fn ask_page(&self, number: Number, ask: &Ask<'_>) {
-        self.host.ask_for(number, ask);
+    fn ask_host(&self, number: Number, question: HostQuestion) {
+        self.host.answers(number, question);
     }
 
-    /// What the page says to one of these.
-    pub fn page_answered(self: &std::rc::Rc<Self>, number: Number, answer: HostAnswer) {
-        let answer = match answer {
-            HostAnswer::Done => Answer::Done,
-            HostAnswer::Is(is_so) => Answer::Is(is_so),
-            HostAnswer::Failed(hresult) => Answer::Failed(Trouble::of_hresult(hresult)),
-        };
-        self.answer(number, answer);
+    /// What it says to one of these.
+    pub fn host_answered(self: &std::rc::Rc<Self>, number: Number, is_so: bool) {
+        self.answer(number, Answer::Is(is_so));
     }
 
     // ---- The session

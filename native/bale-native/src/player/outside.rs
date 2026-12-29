@@ -15,10 +15,10 @@ use bale_core::track_preferences::{
 };
 use windows::System::Display::DisplayRequest;
 
-use super::super::app_abi::overlays;
-use super::super::app_abi::window::happen as tell_window;
 use super::visit::Visit;
 use super::{closed, is_on_screen, prepared};
+use crate::pages::overlays;
+use crate::pages::window::happen as tell_window;
 
 thread_local! {
     /// One player can follow another before the title's page reads its choices again.
@@ -147,7 +147,7 @@ impl Visit {
     /// What waited for the visit's end goes on.
     pub fn finish_leave(&self, leave: Leave) {
         match leave {
-            Leave::Suspended => _ = self.host.ask(&Ask::FinishSuspend),
+            Leave::Suspended => self.host.ask(&Ask::FinishSuspend),
             Leave::Background(leave) => closed(leave),
         }
     }

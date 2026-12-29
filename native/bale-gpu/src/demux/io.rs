@@ -380,9 +380,4 @@ impl Reader {
         }
         Ok(done)
     }
-
-    /// Drops the buffered bytes (after an IO error: they may be partial).
-    pub fn drop_buffer(&mut self) {
-        self.buf_len = 0;
-    }
 }

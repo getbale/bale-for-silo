@@ -156,17 +156,6 @@ impl AccentView {
         })
     }
 
-    /// The host's Back: closes the custom panel if it is open (true), else nothing (false: the host closes the
-    /// chooser).
-    pub fn back(&mut self, gfx: &Graphics, root: &ContainerVisual) -> Result<bool> {
-        if self.custom.is_some() {
-            self.close_panel(root)?;
-            self.redraw_strip(gfx)?;
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
     /// Takes the chooser's visuals away.
     pub fn close(&mut self, root: &ContainerVisual) -> Result<()> {
         self.close_panel(root)?;
@@ -177,11 +166,6 @@ impl AccentView {
     fn redraw_strip(&mut self, gfx: &Graphics) -> Result<()> {
         let offset = self.area.Offset()?;
         self.draw_strip(gfx, (offset.X, offset.Y))
-    }
-
-    /// Whether the custom panel is open.
-    pub fn custom_open(&self) -> bool {
-        self.custom.is_some()
     }
 
     fn close_panel(&mut self, root: &ContainerVisual) -> Result<()> {

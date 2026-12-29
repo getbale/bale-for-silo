@@ -1,4 +1,4 @@
-//! What [`Console`](super::Console) asks of the system, of the other DLLs and of the C# side of the app.
+//! What [`Console`](super::Console) asks of the system, of the other DLLs and of the rest of the app.
 
 #[cfg(windows)]
 mod captions;
@@ -23,7 +23,6 @@ use std::path::PathBuf;
 
 use bale_core::client_identity::DeviceFacts;
 use bale_core::connection_speed::Link;
-use bale_core::evidence::VersionMatch;
 use bale_core::hardware::Report;
 use bale_core::models::DisplayMode;
 use bale_core::region_formats::Languages;
@@ -31,7 +30,7 @@ use bale_core::system_captions::CaptionProperties;
 use bale_core::time_zone::{LocalZone, Registry};
 
 #[cfg(windows)]
-pub use self::windows::{HostCalls, Windows};
+pub use self::windows::Windows;
 
 /// Nothing here fails: what can't be found out has its own answer, or the HRESULT that says why.
 pub trait System: Send + Sync {
@@ -51,8 +50,6 @@ pub trait System: Send + Sync {
     fn av1(&self) -> Av1Switches;
     /// Hardware Decoding is 4K Only.
     fn decodes_only_4k_in_hardware(&self) -> bool;
-    /// Auto goes by this now.
-    fn show_match(&self, found: Option<&VersionMatch>);
     /// The id this installation tells servers.
     fn device_id(&self) -> Result<String, i32>;
 

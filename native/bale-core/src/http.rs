@@ -337,6 +337,7 @@ pub fn warm(url: String) {
 }
 
 /// Warm-ups of `url` not finished yet: until 0, the connection may not be back in the pool.
+#[cfg(test)]
 pub fn warming(url: &str) -> usize {
     warming_counts()
         .lock()

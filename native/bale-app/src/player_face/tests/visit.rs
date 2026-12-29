@@ -40,6 +40,8 @@ pub const SERVER: &str = "https://s.example";
 pub struct Visit {
     pub face: PlayerFace,
     pub facts: Facts,
+    /// The layer has the keyboard's focus: keys that the page has no use for go to it.
+    has_host_focus: bool,
     pub screen: Screen,
     pub settings: ViewerSettings,
     /// What the face asked for, in words: see [`word`].
@@ -155,7 +157,7 @@ pub fn playing() -> Facts {
         rate: 1.0,
         // 20:00.
         day_seconds: 72_000.0,
-        media: Media::Playing as u32,
+        media: Media::Playing,
         flags: Facts::ACTIVE
             | Facts::HAS_ATTEMPT
             | Facts::CAN_SEEK
@@ -218,6 +220,7 @@ impl Visit {
             settings,
             asked: Vec::new(),
             next_play: None,
+            has_host_focus: false,
             calls: Vec::new(),
             pictures: Vec::new(),
             timers: Vec::new(),
@@ -291,13 +294,13 @@ impl Visit {
             Request::EndAt(target) => {
                 self.set(Facts::ENDED, true);
                 self.facts.position = target;
-                self.facts.media = Media::Paused as u32;
+                self.facts.media = Media::Paused;
             }
             Request::Toggle(_) => {
-                self.facts.media = match self.facts.media() {
+                self.facts.media = match self.facts.media {
                     Media::Paused => Media::Playing,
                     _ => Media::Paused,
-                } as u32;
+                };
             }
             Request::Leave => self.set(Facts::LEAVING, true),
             Request::ReadFigures => self.read_figures(),
@@ -311,7 +314,7 @@ impl Visit {
     }
 
     fn host_focus(&mut self, has_focus: bool) {
-        self.set(Facts::HOST_FOCUSED, has_focus);
+        self.has_host_focus = has_focus;
         self.with(|face, now| face.host_focus(has_focus, now));
     }
 
@@ -368,7 +371,7 @@ impl Visit {
 
     pub fn press(&mut self, press: Press) -> bool {
         self.ask(|face, now| face.key(press, now))
-            || self.facts.is_host_focused() && self.press_in_layer(press, press.key)
+            || self.has_host_focus && self.press_in_layer(press, press.key)
     }
 
     pub fn press_in_layer(&mut self, press: Press, sent: i32) -> bool {

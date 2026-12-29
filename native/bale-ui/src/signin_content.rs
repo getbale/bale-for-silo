@@ -17,7 +17,6 @@ pub enum Gap {
 pub enum Ink {
     #[default]
     Secondary,
-    Tertiary,
     Quaternary,
     Destructive,
 }

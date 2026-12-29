@@ -38,8 +38,6 @@ struct Fake {
     way: Mutex<()>,
     limits: NetworkLimits,
     history: History,
-    asked: RefCell<Vec<String>>,
-    has_no_host: bool,
     /// Its screen from its beginning on, and from these times on.
     screens: RefCell<Vec<(u64, Screen)>>,
     pressed: RefCell<Vec<Input>>,
@@ -244,18 +242,6 @@ impl Around for Fake {
     fn media(&self) -> &dyn Media {
         &self.media
     }
-
-    fn ask_host(&self, request: &Request) -> Option<Answer> {
-        if self.has_no_host {
-            return None;
-        }
-        self.asked.borrow_mut().push(request.json().to_string());
-        Some(match request.method.as_str() {
-            "PANIC" => panic!("a command"),
-            "GET" => Answer::ok("host\n"),
-            _ => Answer::text(NOT_FOUND, ""),
-        })
-    }
 }
 
 fn ask(around: &Fake, line: &str) -> (String, String) {
@@ -326,31 +312,18 @@ fn the_history_is_read_by_count() {
 }
 
 #[test]
-fn what_is_not_answered_here_goes_to_the_host() {
+fn what_nobody_knows_is_told_every_command() {
     let around = Fake::default();
-    assert_eq!(ask(&around, "GET /layout?only=gpu"), said(OK, "host\n"));
-    assert_eq!(
-        *around.asked.borrow(),
-        [r#"{"method":"GET","path":"/layout","query":{"only":"gpu"},"raw":"only=gpu"}"#]
-    );
     let routes = said(NOT_FOUND, &routes::unknown());
-    // The host doesn't know it either.
-    assert_eq!(ask(&around, "PUT /layout"), routes);
-    assert_eq!(ask(&around, "GET /nothing"), routes);
-    assert_eq!(ask(&around, "GET /"), routes);
-    assert_eq!(around.asked.borrow().len(), 2);
-}
-
-#[test]
-fn a_program_without_a_host_says_what_it_lacks() {
-    let around = Fake {
-        has_no_host: true,
-        ..Fake::default()
-    };
-    let lacks = said(NOT_FOUND, "this build doesn't have /layout\n");
-    assert_eq!(ask(&around, "GET /layout"), lacks);
-    let routes = said(NOT_FOUND, &routes::unknown());
-    assert_eq!(ask(&around, "GET /nothing"), routes);
+    for command in [
+        "GET /nothing",
+        "GET /",
+        "PUT /where",
+        "GET /playtest",
+        "GET /rust-home",
+    ] {
+        assert_eq!(ask(&around, command), routes, "{command}");
+    }
 }
 
 #[test]
@@ -359,15 +332,16 @@ fn a_key_that_comes_twice_does_nothing() {
     let refused = said(BAD_REQUEST, "query keys must appear at most once\n");
     assert_eq!(ask(&around, "POST /ffmpeg-tune?a=1&a=1"), refused);
     assert_eq!(ask(&around, "GET /navlog?n=1&n=2"), refused);
-    assert!(around.asked.borrow().is_empty());
-    // Where it did no harm it does none now.
-    assert_eq!(ask(&around, "GET /playtest?a=1&a=2"), said(OK, "host\n"));
+    // Where it does no harm it is taken.
+    assert_eq!(ask(&around, "GET /log?since=1&since=2").0, OK);
 }
 
 #[test]
 fn a_panic_is_a_failed_command() {
     let failed = said(FAILED, "debug command failed hr=0x8000FFFF\n");
-    assert_eq!(ask(&Fake::default(), "PANIC /layout"), failed);
+    let around = Fake::default();
+    let _held = around.screens.borrow_mut(); // so that reading the screen panics
+    assert_eq!(ask(&around, "GET /where"), failed);
 }
 
 const ELEMENT: &str = "RustGridHost#Host (focused) text=\"\"";
@@ -386,7 +360,7 @@ fn what_is_on_screen_can_be_asked_for() {
     );
     assert_eq!(ask(&around, "GET /targets"), said(OK, "* Item \"One\"\n"));
     assert_eq!(around.rows_read.get(), 1);
-    assert!(noted(&around).is_empty() && around.asked.borrow().is_empty());
+    assert!(noted(&around).is_empty());
 }
 
 #[test]
@@ -562,7 +536,6 @@ fn the_commands_that_go_somewhere_are_answered_here() {
     );
     let routes = said(NOT_FOUND, &routes::unknown());
     assert_eq!(ask(&around, "GET /home"), routes);
-    assert!(around.asked.borrow().is_empty());
 }
 
 #[test]

@@ -1,18 +1,16 @@
 //! What the host says of the film with every call: a plain copy, so that nothing is asked back.
 
 /// What the player that shows the film does.
-#[repr(u32)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Media {
     #[default]
-    None = 0,
-    Opening = 1,
-    Buffering = 2,
-    Playing = 3,
-    Paused = 4,
+    None,
+    Opening,
+    Buffering,
+    Playing,
+    Paused,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Facts {
     /// A clock that only goes forward.
@@ -26,8 +24,7 @@ pub struct Facts {
     pub rate: f64,
     /// The seconds since the viewer's midnight.
     pub day_seconds: f64,
-    /// A [`Media`].
-    pub media: u32,
+    pub media: Media,
     /// The bits below.
     pub flags: u32,
 }
@@ -75,8 +72,6 @@ flags! {
     STARTING = 16 as is_starting;
     /// The state is "error".
     FAILED = 17 as has_failed;
-    /// The host's element has the keyboard focus.
-    HOST_FOCUSED = 18 as is_host_focused;
 }
 
 impl Facts {
@@ -89,23 +84,13 @@ impl Facts {
             skip_target: f64::NAN,
             rate: 1.0,
             day_seconds: 0.0,
-            media: 0,
+            media: Media::None,
             flags: 0,
         }
     }
 
     pub fn is_open(&self) -> bool {
         self.is_active() && !self.is_leaving()
-    }
-
-    pub fn media(&self) -> Media {
-        match self.media {
-            1 => Media::Opening,
-            2 => Media::Buffering,
-            3 => Media::Playing,
-            4 => Media::Paused,
-            _ => Media::None,
-        }
     }
 
     /// A length that says something.

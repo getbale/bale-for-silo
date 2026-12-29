@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::catalog::title::Title;
 use crate::models::{FileVersion, PlaybackPlan};
-use crate::playback_stats::{metadata_ids, plan_facts::plan_facts, rows::hud_rows};
+use crate::playback_stats::{metadata_id, plan_facts::plan_facts, rows::hud_rows};
 use crate::player_session::tests::recorded_bodies::whole as with_shared_values;
 use crate::{
     av1_decoder, buffering, display, dolby_vision7, evidence, tone_map, track_preferences,
@@ -61,7 +61,9 @@ fn answer(rule: &str, title: &Value, question: &Value) -> Value {
         "playback_stats.plan_facts" => json!(plan_facts(&read(question), files)),
         "playback_stats.hud_rows" => json!(hud_rows(&read(question))),
         "playback_stats.metadata_ids" => {
-            json!(metadata_ids(&read::<Vec<Option<String>>>(question)))
+            let values = read::<Vec<Option<String>>>(question);
+            let ids = values.iter().map(|value| metadata_id(value.as_deref()));
+            json!(ids.collect::<Vec<_>>())
         }
         "display.requires_hdr10" => json!(display::requires_hdr10(&read::<OfPlan>(question).plan)),
         "dolby_vision7.requires_base_layer" => {

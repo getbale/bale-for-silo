@@ -184,8 +184,6 @@ pub struct VideoTrack {
 pub struct DeviceCapabilities {
     pub video_codecs: Vec<String>,
     pub video_decode: Vec<DecodeClaim>,
-    pub audio_decode_codecs: Vec<String>,
-    pub containers: Vec<String>,
     pub hdr: HdrCapabilities,
     pub display_hdr_evidence: String,
     pub original_http_supported: bool,

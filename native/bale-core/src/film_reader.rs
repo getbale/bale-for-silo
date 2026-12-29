@@ -1,4 +1,4 @@
-//! A film that the server has as a file, as the player reads it (`abi_stream.rs`, `winrt_stream.rs`).
+//! A film that the server has as a file, as the player reads it (`winrt_stream.rs`).
 //!
 //! HuitzilAV's reader does the work (`film_reader/engine.rs`): HTTP/3 where the server has it, else HTTP/2 or HTTP/1.1,
 //! and about 25 s of the film read ahead. Bale's older reader (`range_stream.rs`) stays for one version, to compare the

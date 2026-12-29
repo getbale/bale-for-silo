@@ -202,7 +202,7 @@ fn the_time_stops_with_the_film() {
     visit.play_on(4.9);
     let (from, time) = run(&visit).unwrap();
     assert!(from == 0.0 && time == 10_000.0, "{from} {time}");
-    visit.facts.media = Media::Paused as u32;
+    visit.facts.media = Media::Paused;
     visit.wait(100);
     visit.wait(100);
     let (from, time) = run(&visit).unwrap();

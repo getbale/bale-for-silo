@@ -1,5 +1,5 @@
-//! The bodies and rules of a play by name, each on its own, for the tests: the recorded cases
-//! (tests/recorded_bodies.rs) and whoever asks a play for its body without a server.
+//! The bodies and rules of a play by name, each on its own, for the recorded cases
+//! (tests/recorded_bodies.rs).
 
 use serde::Deserialize;
 use serde::Serialize;
@@ -20,18 +20,6 @@ use crate::playback_plan::PlaybackPlan;
 
 /// The text says what couldn't be read.
 type Outcome = Result<Box<RawValue>, String>;
-
-#[derive(Deserialize)]
-pub struct Probe {
-    name: String,
-    input: Value,
-}
-
-/// What couldn't be read is a text, as a mistake's name is.
-pub fn probe(probe: Probe) -> Option<Box<RawValue>> {
-    let outcome = outcome(&probe.name, &probe.input);
-    outcome.or_else(|error| answer(&error)).ok()
-}
 
 fn read<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
     T::deserialize(value).map_err(|error| error.to_string())

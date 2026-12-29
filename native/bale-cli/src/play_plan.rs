@@ -20,7 +20,6 @@ use bale_core::film_opening::StreamKind;
 use bale_core::home_layout::new_id;
 use bale_core::playback_calls::session::Capabilities;
 use bale_core::playback_plan::{PlaybackDecision, PlaybackPlan, SubtitleDecision};
-use bale_core::player_session::asks::Asks;
 use bale_core::player_session::attempt::NewPlan;
 use bale_core::player_session::connection::Connection;
 use bale_core::player_session::error::SessionError;
@@ -29,7 +28,7 @@ use bale_core::player_session::head_start::admit;
 use bale_core::player_session::journal::{Owner, Place};
 use bale_core::player_session::plays::{NewPlanQuestion, StartQuestion};
 use bale_core::player_session::reporter_queue::{Job, Reported};
-use bale_core::player_session::viewer::{Viewer, ViewerArguments};
+use bale_core::player_session::viewer::Viewer;
 use bale_core::player_subtitles::drawn::in_brief;
 use bale_core::reanchor;
 use bale_core::sign_in::Renewal;
@@ -59,13 +58,7 @@ pub fn run(session: &Session, id: &str, options: &Options, out: &mut impl Write)
 fn viewer(session: &Session, profile_id: String) -> Done<Viewer> {
     let viewer = session.sign_in()?.known().viewer;
     let connection = Connection::new(session.api.clone(), viewer).ok_or(Failure::Usage)?;
-    let arguments = ViewerArguments { profile_id, viewer };
-    Ok(Viewer::open(
-        connection,
-        arguments,
-        INTERVAL,
-        Asks::new(|_, _| ()),
-    ))
+    Ok(Viewer::open(connection, profile_id, INTERVAL))
 }
 
 struct Play<'a> {

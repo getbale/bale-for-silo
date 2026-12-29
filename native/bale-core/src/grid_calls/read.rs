@@ -6,7 +6,6 @@ use super::collections::{CollectionsArguments, collections};
 use super::source::Source;
 use super::{GridAnswer, cards_page};
 use crate::api::{Api, ApiError};
-use crate::catalog::Page;
 use crate::catalog::grid_list::{Ask, Read};
 use crate::page_calls::Widths;
 
@@ -42,10 +41,7 @@ pub fn read(api: Api, cards: &Cards, ask: &Ask) -> Result<Read, ApiError> {
     Ok(Read {
         next: next.map_err(|_| ApiError::OtherQuery)?,
         digest: facts.digest,
-        page: page.and_then(|page| match page {
-            Page::Landing(cards) => Some(cards),
-            _ => None,
-        }),
+        page,
         total: facts.total_said,
         total_exact: facts.total_exact,
         library_has_items: facts.library_has_items,

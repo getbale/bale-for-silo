@@ -4,12 +4,12 @@ use bale_app::player_face::request::Request;
 use bale_app::player_flow::order::Order;
 use bale_app::player_host::Ask;
 
-use super::super::app_abi::window::connection;
 use super::session;
 use super::visit::Visit;
 #[cfg(feature = "debug-probes")]
 use crate::film;
 use crate::film::holders;
+use crate::pages::window::connection;
 
 impl Visit {
     /// Nothing here calls the flows back but with what is noted for later.
@@ -28,11 +28,11 @@ impl Visit {
 
     fn carry_plain_order(&self, order: Order) {
         match order {
-            Order::BeginAttempt(_) => {
+            Order::BeginAttempt => {
                 self.statistics.forget();
                 self.begin_attempt();
             }
-            Order::EndAttempt(_) => self.statistics.forget(),
+            Order::EndAttempt => self.statistics.forget(),
             Order::BeginHeadStart(number) => session::begin_head_start_as(number),
             Order::BeginNextHeadStart(number) => {
                 self.controls.outputs_changed();
@@ -60,7 +60,7 @@ impl Visit {
         }
     }
 
-    /// What .NET has to do.
+    /// What the program has to do.
     fn carry_page_order(&self, order: &Order) {
         let ask = match order {
             Order::TakeResources => {
@@ -71,9 +71,6 @@ impl Visit {
                 holders::gave_resources_back();
                 Ask::EndResources
             }
-            Order::TakeGcLease => Ask::TakeGcLease,
-            Order::EndGcLease => Ask::EndGcLease,
-            Order::FreePlaybackMemory => Ask::FreePlaybackMemory,
             Order::ReleaseIdleMemory => Ask::ReleaseIdleMemory,
             Order::RefusePackets => {
                 self.attempts.with(|attempt| attempt.refuses_packets = true);
@@ -84,7 +81,7 @@ impl Visit {
         self.host.ask(&ask);
     }
 
-    /// Of the controls, what concerns only the page and what is drawn. The flows keep the rest to themselves.
+    /// Of the controls, what concerns only the program and what is drawn. The flows keep the rest to themselves.
     pub fn do_for_controls(&self, request: Request) {
         let ask = match &request {
             Request::ShowHost(is_shown) => Ask::ShowHost {

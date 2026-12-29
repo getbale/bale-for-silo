@@ -36,20 +36,6 @@ pub struct Facts {
     pub deferred: bool,
 }
 
-impl Facts {
-    /// The handle ABI's bit layout: started 1, ended 2, opened 4, paused 8, offline 16, deferred 32.
-    pub fn from_bits(bits: u32) -> Self {
-        Self {
-            started: bits & 1 != 0,
-            ended: bits & 2 != 0,
-            opened: bits & 4 != 0,
-            paused: bits & 8 != 0,
-            offline: bits & 16 != 0,
-            deferred: bits & 32 != 0,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     /// The mount is opening; the budget runs or is held.
@@ -83,6 +69,7 @@ impl StartBudget {
         }
     }
 
+    #[cfg(test)]
     pub fn state(&self) -> State {
         self.state
     }
@@ -309,27 +296,5 @@ mod tests {
         let mut budget = StartBudget::new(BUDGET_MS, 10_000);
         assert!(!budget.update(5_000, OPENING));
         assert_eq!(budget.remaining_ms(5_000), BUDGET_MS);
-    }
-
-    #[test]
-    fn the_bits_name_each_fact() {
-        assert_eq!(
-            Facts::from_bits(1 | 4 | 32),
-            Facts {
-                started: true,
-                opened: true,
-                deferred: true,
-                ..OPENING
-            }
-        );
-        assert_eq!(
-            Facts::from_bits(2 | 8 | 16),
-            Facts {
-                ended: true,
-                paused: true,
-                offline: true,
-                ..OPENING
-            }
-        );
     }
 }

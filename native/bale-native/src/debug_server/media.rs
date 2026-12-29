@@ -2,13 +2,12 @@
 
 use std::sync::LazyLock;
 
-use bale_app::debug_server::answer::Answer;
 use bale_app::debug_server::av1::Rav1gFound;
 use bale_app::debug_server::caps::Abilities;
 use bale_app::debug_server::decoder_log::DecoderLog;
 use bale_app::debug_server::film_switches::FilmSwitches;
 use bale_app::debug_server::media::Media;
-use bale_app::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
+use bale_app::debug_server::memory::{Counts, Entry, XboxMemory};
 use bale_app::debug_server::memory_pressure::{Machine, Pressure};
 use bale_app::debug_server::probe_gate::ProbeGate;
 use bale_app::debug_server::sound::Sound;
@@ -132,10 +131,6 @@ impl Media for Server {
 
     fn pressure(&self) -> &Pressure {
         &PRESSURE
-    }
-
-    fn managed_memory(&self, collects: bool) -> Result<Option<Managed>, Answer> {
-        memory::managed(self.host, collects)
     }
 
     fn xbox_memory(&self) -> Result<XboxMemory, i32> {

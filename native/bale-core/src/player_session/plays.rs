@@ -3,20 +3,16 @@
 //! the last play's stop.
 
 use std::collections::HashMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
-use super::asks::{Answer, Asks, json};
 use super::attempt::{Asked, Attempt, NO_DECISION, NewPlan, NewPlanAnswer};
 use super::connection::Connection;
 use super::contract::StartBody;
 use super::delivery_choice::DeliveryChoice;
 use super::error::SessionError;
-#[cfg(feature = "debug-probes")]
-use super::features::Negotiated;
 use super::features::{self, Limits, negotiate_start};
 use super::head_start::{self, HeadStart, Offer};
 use super::plan_summary::{self, Figures, PlanIdentity};
@@ -29,68 +25,6 @@ use crate::playback_plan::{PlaybackDecision, PlaybackPlan};
 use crate::sign_in::Renewal;
 use crate::track_preferences::{PlayedTitle, PlayerTrackKind, PlayerTrackPlayed};
 
-/// Questions whose answer comes from the server.
-#[derive(Deserialize)]
-#[serde(tag = "ask", rename_all = "snake_case")]
-pub enum Request {
-    /// Asks what the server offers, for a start that will come. The question's number names the head start.
-    HeadStart {},
-    Offer {
-        head_start: Option<u64>,
-        /// Whoever starts is told here whether they may.
-        starts: Option<Starting>,
-    },
-    Start(Box<StartQuestion>),
-    NewPlan(Box<NewPlanQuestion>),
-    /// Whether the server took it.
-    Summary {
-        plan: u64,
-        #[serde(flatten)]
-        figures: Figures,
-    },
-}
-
-/// What the player tells or wants to know at once. Nothing is asked of the server.
-#[derive(Deserialize)]
-#[serde(tag = "ask", rename_all = "snake_case")]
-pub enum Note {
-    /// The play goes on with the answer to the question that is numbered so.
-    TakePlan {
-        attempt: u64,
-        answer: u64,
-    },
-    SwitchesAudio {
-        attempt: u64,
-        audio: i32,
-    },
-    SwitchedAudio {
-        attempt: u64,
-        audio: i32,
-    },
-    /// The viewer picked a track. It waits for a plan that plays it (`Plays::played_tracks`).
-    PicksTrack {
-        attempt: u64,
-        kind: PlayerTrackKind,
-        index: i32,
-    },
-    /// The pick's change was refused, failed or was given up.
-    RefusesTrack {
-        attempt: u64,
-        pick: u64,
-    },
-    /// The plan that plays now gets a number, by which its summary names it.
-    RememberPlan {
-        attempt: u64,
-    },
-    /// The play is over.
-    Forget {
-        attempt: u64,
-    },
-    /// For tests: a play that no server was asked for. Answers its number.
-    #[cfg(feature = "debug-probes")]
-    Assume(Box<Assumed>),
-}
-
 #[derive(Deserialize)]
 pub struct Starting {
     pub profile_id: String,
@@ -100,7 +34,8 @@ pub struct Starting {
 #[derive(Deserialize)]
 pub struct StartQuestion {
     pub arguments: Option<StartArguments>,
-    #[cfg(feature = "debug-probes")]
+    /// A body made elsewhere, for the tests.
+    #[cfg(test)]
     pub body: Option<StartBody>,
     #[serde(default)]
     pub delivery: DeliveryChoice,
@@ -118,15 +53,6 @@ pub struct NewPlanQuestion {
     pub wanted: NewPlan,
     pub lowered: Option<QualityStep>,
     pub limits: Limits,
-}
-
-#[cfg(feature = "debug-probes")]
-#[derive(Deserialize)]
-pub struct Assumed {
-    start: StartBody,
-    installation: String,
-    added: Vec<String>,
-    decision: PlaybackDecision,
 }
 
 #[derive(Serialize)]
@@ -174,24 +100,6 @@ impl Plays {
         }
     }
 
-    /// Never waits. The answer comes from the question's own thread.
-    pub fn ask(self: &Arc<Self>, asks: &Arc<Asks>, number: u64, request: Request, stop: Arc<Stop>) {
-        // Whoever asks next may name the head start already.
-        if matches!(request, Request::HeadStart {}) {
-            self.keep_head_start(number, stop.clone());
-        }
-        let (plays, hears) = (self.clone(), asks.clone());
-        let thread = std::thread::Builder::new().name("bale-play".into());
-        let run = move || {
-            let answered = AssertUnwindSafe(|| plays.answer(number, request, &stop));
-            let panicked = Err(SessionError::Broken("a play's question panicked"));
-            hears.answer(number, catch_unwind(answered).unwrap_or(panicked));
-        };
-        if let Err(error) = thread.spawn(run) {
-            asks.answer(number, Err(error.into()));
-        }
-    }
-
     /// Asks what the server offers, for a start that will come and that names it by this number.
     pub fn begin_head_start(self: &Arc<Self>, number: u64) {
         self.keep_head_start(number, Arc::default());
@@ -204,7 +112,7 @@ impl Plays {
         }
     }
 
-    fn keep_head_start(&self, number: u64, stop: Arc<Stop>) {
+    pub(super) fn keep_head_start(&self, number: u64, stop: Arc<Stop>) {
         let mut kept = locked(&self.kept);
         kept.head_starts.retain(|_, old| !old.is_expired());
         kept.head_starts
@@ -217,7 +125,7 @@ impl Plays {
             .is_none_or(|head_start| head_start.is_expired())
     }
 
-    fn run_head_start(&self, number: u64) {
+    pub(super) fn run_head_start(&self, number: u64) {
         if let Some(head_start) = self.head_start(number) {
             head_start.run(&self.server);
         }
@@ -227,19 +135,6 @@ impl Plays {
     pub fn call_off(&self, number: u64) {
         if let Some(head_start) = self.head_start(number) {
             head_start.call_off();
-        }
-    }
-
-    fn answer(&self, number: u64, request: Request, stop: &Stop) -> Answer {
-        match request {
-            Request::HeadStart {} => {
-                self.run_head_start(number);
-                json(&())
-            }
-            Request::Offer { head_start, starts } => json(&self.offer(head_start, starts, stop)?),
-            Request::Start(question) => json(&self.start(number, *question, stop)?),
-            Request::NewPlan(question) => json(&self.new_plan(number, *question, stop)?),
-            Request::Summary { plan, figures } => json(&self.summary(plan, &figures, stop)?),
         }
     }
 
@@ -346,7 +241,7 @@ impl Plays {
         })
     }
 
-    fn keep(&self, number: u64, attempt: Attempt) -> Asked {
+    pub(super) fn keep(&self, number: u64, attempt: Attempt) -> Asked {
         let asked = attempt.asked();
         let attempt = Arc::new(Mutex::new(attempt));
         locked(&self.kept).attempts.insert(number, attempt);
@@ -356,36 +251,6 @@ impl Plays {
     fn attempt(&self, number: u64) -> Result<Arc<Mutex<Attempt>>, SessionError> {
         let attempt = locked(&self.kept).attempts.get(&number).cloned();
         attempt.ok_or(SessionError::Impossible("there is no such play"))
-    }
-
-    /// Answers at once. Only a test's assumed play is kept under the question's number.
-    #[cfg_attr(not(feature = "debug-probes"), allow(unused_variables))]
-    pub fn note(&self, number: u64, note: Note) -> Answer {
-        match note {
-            Note::TakePlan { attempt, answer } => json(&self.take_plan(attempt, answer)?),
-            Note::SwitchesAudio { attempt, audio } => json(&self.switches_audio(attempt, audio)?),
-            Note::SwitchedAudio { attempt, audio } => json(&self.switched_audio(attempt, audio)?),
-            Note::PicksTrack {
-                attempt,
-                kind,
-                index,
-            } => json(&self.pick_track(attempt, kind, index)?),
-            Note::RefusesTrack { attempt, pick } => json(&self.refuse_track(attempt, pick)?),
-            Note::RememberPlan { attempt } => json(&self.remember_plan(attempt)?),
-            Note::Forget { attempt } => json(&self.forget(attempt)),
-            #[cfg(feature = "debug-probes")]
-            Note::Assume(assumed) => {
-                let negotiated = Negotiated {
-                    added: assumed.added,
-                    estimate_kbps: None,
-                };
-                let (start, installation) = (assumed.start, assumed.installation);
-                let play = Attempt::new(start, installation, negotiated, assumed.decision);
-                let play = play.ok_or(SessionError::Impossible("the decision isn't playable"))?;
-                self.keep(number, play);
-                json(&number)
-            }
-        }
     }
 
     pub fn take_plan(&self, attempt: u64, answer: u64) -> Result<Asked, SessionError> {
@@ -441,7 +306,7 @@ impl Plays {
 impl StartQuestion {
     /// What the play asks for, before the server's own features are added.
     fn start(self) -> Result<StartBody, SessionError> {
-        #[cfg(feature = "debug-probes")]
+        #[cfg(test)]
         if let Some(body) = self.body {
             return Ok(body);
         }

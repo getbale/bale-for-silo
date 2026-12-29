@@ -256,21 +256,3 @@ fn the_start_is_a_return_from_nowhere() {
     assert_eq!(system.says(Event::LeftBackground), BACK);
     assert_eq!(system.app.returns, 0);
 }
-
-#[test]
-fn what_the_system_says_is_as_the_host_writes_it() {
-    let samples = include_str!("../../tests/data/window.json");
-    let mut samples: serde_json::Value = serde_json::from_str(samples).unwrap();
-    let events: Vec<Event> = serde_json::from_value(samples["system"].take()).unwrap();
-    assert_eq!(
-        events,
-        [
-            Event::EnteredBackground { leave: 1 },
-            suspending(2),
-            Event::Resuming { is_visible: false },
-            Event::LeftBackground,
-            visible(true),
-            Event::Collected { leave: 1 },
-        ]
-    );
-}

@@ -7,7 +7,7 @@ use bale_core::card_overlay::CardOverlayPreferencesData;
 use bale_core::catalog::artwork::{Art, ArtKind};
 use bale_core::catalog::badges::Badges;
 use bale_core::catalog::card::Card;
-use bale_core::catalog::grid_json::Face;
+use bale_core::catalog::face::Face;
 use bale_core::catalog::hero::Hero;
 use bale_core::catalog::landing::EXPLORE_ALL_KEY;
 use bale_core::catalog::rows::Row;

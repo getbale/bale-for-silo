@@ -20,6 +20,7 @@ pub fn token(headers: &[(String, String)]) -> Option<&str> {
 
 /// Whether a request to this path carries no login: a renewal must not wait for itself, and signing in again must still
 /// work after a renewal was refused.
+#[cfg(test)]
 pub fn is_without_login(path: &str) -> bool {
     path.ends_with("/api/v2/auth/refresh") || path.contains("/api/v2/auth/device/")
 }

@@ -1,6 +1,6 @@
 //! What a page on screen wants kept on this Xbox, for the viewer it was opened for. The runtime has one of these for each.
 
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::app_storage::profile::LibraryBrowse;
 use bale_core::app_storage::{StoreError, Stores, device};
 use bale_core::artwork_settings::ArtworkSettings;

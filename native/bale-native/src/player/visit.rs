@@ -10,14 +10,13 @@ use bale_app::player_flow::order::{Event, Number};
 use bale_app::player_flow::request::PlayRequest;
 use bale_app::player_flow::{PlayerFlow, Turn};
 use bale_app::player_host::Ask;
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::catalog::title::Title;
 use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
 
-use super::super::app_abi::timers::Waiting;
 use super::attempt::Attempts;
 use super::controls::{Controls, FaceWork};
 use super::error_screen::ErrorScreen;
@@ -32,6 +31,7 @@ use super::{forget, guarded, happen, is_on_screen};
 use crate::busy::Steps;
 use crate::console::{self, Console};
 use crate::film;
+use crate::pages::timers::Waiting;
 
 /// As often as the controls and the watchdogs look at the film.
 const TICK: Duration = Duration::from_millis(100);

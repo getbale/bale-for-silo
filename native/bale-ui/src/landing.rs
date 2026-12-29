@@ -95,10 +95,6 @@ impl Landing {
         self.row
     }
 
-    pub fn rows(&self) -> usize {
-        self.rails.len()
-    }
-
     pub fn rail(&self, row: usize) -> &Rail {
         &self.rails[row]
     }

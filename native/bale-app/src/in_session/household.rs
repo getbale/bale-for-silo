@@ -1,7 +1,7 @@
 //! What this Xbox knows of whoever is signed in and of their server, for the pages that say it: Who's watching, Settings, the
 //! shell's bar and sign-in. It is all in the app's session and its stores; no server is asked.
 
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::app_session::AppSession;
 use bale_core::app_session::saved_list::{active, open_account};
 use bale_core::app_storage::{device, server};

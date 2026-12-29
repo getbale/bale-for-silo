@@ -200,9 +200,6 @@ impl Flow for EndVisit {
             }
             EndStep::DisplayRestored => {
                 flows.set_display_active(turn, false);
-                if std::mem::replace(&mut flows.has_gc_lease, false) {
-                    turn.world.order(Order::EndGcLease);
-                }
                 // What is idle can only go once the film has let go of it.
                 self.step = EndStep::FilmClosed;
                 Next::Wait(Wait::new(Until::Closed).within(turn, CLOSE_TIME))

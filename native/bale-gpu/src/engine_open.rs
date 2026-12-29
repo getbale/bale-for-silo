@@ -1,7 +1,8 @@
 //! How long an open waits for the media engine's canplay.
 //!
 //! A slow source is not a refusal: a film's open has no limit of its own and waits until its caller gives up, which is
-//! when the app's start budget runs out or the viewer leaves. The debug probes have no such caller and keep a limit.
+//! when the app's start budget runs out or the viewer leaves. A caller that can't end
+//! the wait has a limit.
 
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
@@ -31,7 +32,7 @@ pub enum Outcome {
     CanPlay,
     /// The engine refused the source.
     Error,
-    /// The probe's limit passed.
+    /// The limit passed.
     TimedOut,
     /// The caller gave up.
     Cancelled,
@@ -148,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn a_probe_stops_at_its_limit() {
+    fn an_open_that_nobody_can_end_stops_at_its_limit() {
         let (outcome, slept) = waited(None, GiveUp::After(Duration::from_secs(20)), |_| {});
         assert_eq!(outcome, Outcome::TimedOut);
         assert_eq!(slept, Duration::from_secs(20));

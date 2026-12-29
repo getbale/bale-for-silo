@@ -1,17 +1,11 @@
-//! Bale's window, player and console for a program in Rust (native/bale-xbox): what the C functions are for the app in C#, with
-//! plain values instead of JSON and pointers. The program is the host behind it: it gives everything its place, says what the
+//! Bale's window, player and console for its program (native/bale-xbox), which is the host behind it: it gives everything its place, says what the
 //! system says, and does what it is asked for ([`WindowHost`], [`LayerHost`], [`PlayerHost`]).
 //!
 //! Everything is on the UI thread, but for [`window::is_away`]. A panic ends in here. An error is an HRESULT.
 
-pub use crate::abi::app_abi::overlay_host::LayerHost;
-pub use crate::abi::app_abi::window::host::WindowHost;
-pub use crate::abi::player::host::{PlaceFacts, PlayerHost};
-
-/// What the C functions answer with, as a result.
-fn result(code: i32) -> Result<(), i32> {
-    if code < 0 { Err(code) } else { Ok(()) }
-}
+pub use crate::pages::overlay_host::LayerHost;
+pub use crate::pages::window::host::WindowHost;
+pub use crate::player::host::{PlaceFacts, PlayerHost};
 
 /// The app's log (`bale_core::app_log`), for the program's own lines. From any thread, from its first line on.
 pub mod log {
@@ -24,17 +18,17 @@ pub mod log {
     }
 }
 
-/// The debug server (`crate::debug_server`). This program has no C# side, so the tools that are still written in C# are missing.
+/// The debug server (`crate::debug_server`).
 #[cfg(feature = "debug-probes")]
 pub mod debug {
-    use crate::abi::debug_server;
+    use crate::debug_server;
 
     /// For a key that this player had no use for: a debug build's statistics have their own. True: it was one of theirs.
-    pub use crate::abi::player::pane_key;
+    pub use crate::player::pane_key;
 
     /// Once the window is there, before its first page.
     pub fn start() -> Result<(), i32> {
-        debug_server::start(None).map_err(|error| error.code().0)
+        debug_server::start().map_err(|error| error.code().0)
     }
 
     /// Back, for `navlog`. `how`: from the system, or by which key.
@@ -45,17 +39,20 @@ pub mod debug {
 
 /// What this console is (`crate::console`).
 pub mod console {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
     use bale_core::calendar_calls::clock::Region;
     use ui::win::UiThread;
 
-    use super::result;
-    use crate::abi::console_abi::{bale_console_launched, begin as begin_with};
     use crate::console::{self, system::Windows};
+    use crate::drawn_page::E_UNEXPECTED;
+    use crate::pages::tell_display;
 
     /// The first thing at the start, before any window. `wrapper`: FFmpegInteropX's version.
     pub fn begin(wrapper: String) -> Result<(), i32> {
         let ui = UiThread::current().map_err(|error| error.code().0)?;
-        result(begin_with(Windows::of_program(ui), wrapper))
+        let begin = || console::begin(Box::new(Windows::new(ui)), wrapper);
+        catch_unwind(AssertUnwindSafe(begin)).map_err(|_| E_UNEXPECTED)
     }
 
     /// How the viewer's region writes a time, for [`Opening`](bale_app::player_host::Opening).
@@ -65,7 +62,14 @@ pub mod console {
 
     /// The window is there: its display is read, and the sound output followed from now on.
     pub fn launched() {
-        bale_console_launched();
+        let Some(console) = console::here() else {
+            return;
+        };
+        // What failed is in the log, and the pages do without it.
+        _ = catch_unwind(AssertUnwindSafe(|| {
+            console.refresh_match(tell_display);
+            console.follow_sound_output();
+        }));
     }
 }
 
@@ -79,24 +83,17 @@ pub mod window {
     use bale_app::reading::Reading;
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
-    use super::{LayerHost, WindowHost};
-    use crate::abi::E_UNEXPECTED;
-    use crate::abi::app_abi::overlay_host::Host as LayerSide;
-    use crate::abi::app_abi::overlays;
-    use crate::abi::app_abi::window::host::Host;
-    use crate::abi::app_abi::window::{from_host, reads};
+    use super::LayerHost;
+    use crate::drawn_page::E_UNEXPECTED;
+    use crate::pages::overlays;
+    use crate::pages::window::reads;
 
     pub use crate::Reply;
-    pub use crate::abi::app_abi::window::from_host::{
-        Place, back, drops_key, focus, is_away, key, open_again, player_is_there, pressed, resized,
-        system, tell,
+    pub use crate::pages::window::from_host::{
+        Place, back, drops_key, focus, is_away, key, open, open_again, player_is_there, pressed,
+        resized, system, tell,
     };
-    pub use crate::abi::app_abi::window::keys::Done;
-
-    /// Once, before anything else.
-    pub fn open(place: Place, host: Rc<dyn WindowHost>) -> Result<(), i32> {
-        from_host::open(place, Host::Program(host))
-    }
+    pub use crate::pages::window::keys::Done;
 
     /// Gives what lies over everything its place: once, before the first page.
     pub fn open_layer(
@@ -105,7 +102,7 @@ pub mod window {
         assets: PathBuf,
         host: Rc<dyn LayerHost>,
     ) -> Result<(), i32> {
-        let open = || overlays::open(compositor, container, assets, LayerSide::Program(host));
+        let open = || overlays::open(compositor, container, assets, host);
         let opened = overlays::guarded(open).ok_or(E_UNEXPECTED)?;
         opened.map_err(|error| error.code().0)
     }
@@ -117,7 +114,7 @@ pub mod window {
 
     /// A screen reader put this text in the field with the focus on this page.
     pub fn type_in_page(page: u64, text: String) {
-        crate::abi::app_abi::tell(page, Told::FieldText { text });
+        crate::pages::tell(page, Told::FieldText { text });
     }
 
     /// What a screen reader finds now. None in the middle of a change.
@@ -135,20 +132,15 @@ pub mod player {
     use bale_core::player_subtitles::layout::Panel;
     use windows::UI::Composition::{Compositor, ContainerVisual};
 
-    use super::{PlayerHost, result};
-    use crate::abi::player::controls_abi::{
-        KEY_DOWN, KEY_FIRST, KEY_MODIFIER, bale_player_focus, bale_player_key,
-        bale_player_key_in_layer, bale_player_page_resized,
-    };
-    use crate::abi::player::error_screen::bale_player_resize_error;
-    use crate::abi::player::from_host;
-    use crate::abi::player::host::Host;
-    use crate::abi::player::layer::{self, bale_player_resize};
-    use crate::abi::player::subtitle_place::SubtitlePlace;
-    use crate::abi::{E_INVALIDARG, Ground, S_FALSE, bale_ui_close, pixels};
+    use super::PlayerHost;
+    use crate::drawn_page::{self, E_INVALIDARG, Ground, pixels};
     use crate::film;
+    use crate::player::from_host;
+    use crate::player::host::Host;
+    use crate::player::subtitle_place::SubtitlePlace;
+    use crate::player::{keys, layer};
 
-    pub use crate::abi::player::from_host::{
+    pub use crate::player::from_host::{
         answered, left, loaded, open_error, resize_subtitles, resume, show_film, suspend,
     };
 
@@ -165,9 +157,13 @@ pub mod player {
     }
 
     impl Press {
-        fn flags(self) -> u32 {
-            let flag = |is_so, flag| if is_so { flag } else { 0 };
-            flag(self.is_down, KEY_DOWN) | flag(self.is_first, KEY_FIRST)
+        fn of_face(self, has_modifier: bool) -> bale_app::player_face::Press {
+            bale_app::player_face::Press {
+                key: self.key,
+                is_down: self.is_down,
+                is_first: self.is_first,
+                has_modifier,
+            }
         }
     }
 
@@ -179,7 +175,7 @@ pub mod player {
         subtitles: ContainerVisual,
         size: Panel,
     ) -> Result<Option<u64>, i32> {
-        let host = Host::of_program(host);
+        let host = Host::new(host);
         from_host::open(opening, host, SubtitlePlace::in_visual(subtitles), size)
     }
 
@@ -210,39 +206,38 @@ pub mod player {
     }
 
     pub fn close_controls(handle: u64) {
-        bale_ui_close(handle, 0);
+        drawn_page::close(handle, false);
     }
 
     /// They have another size.
-    pub fn resize_controls(player: u64, (width, height): (f32, f32), scale: f32) {
-        bale_player_resize(player, width, height, scale);
+    pub fn resize_controls(player: u64, size: (f32, f32), scale: f32) {
+        layer::resize(player, size, scale);
     }
 
     /// The whole place has.
     pub fn resized(player: u64) {
-        bale_player_page_resized(player);
+        keys::page_resized(player);
     }
 
     /// The error's place has a size, or another one.
     pub fn resize_error(player: u64, (width, height): (f32, f32), scale: f32) -> Result<(), i32> {
-        result(bale_player_resize_error(player, width, height, scale))
+        from_host::resize_error(player, (width, height), scale)
     }
 
     /// The controls got the keyboard's focus, or lost it.
     pub fn focus_controls(player: u64, has_focus: bool) {
-        bale_player_focus(player, i32::from(has_focus));
+        keys::focus(player, has_focus);
     }
 
     /// A key, before whatever has the focus gets it. True: it goes no further. `has_modifier`: Control, Alt or the Windows key
     /// is held.
     pub fn key(player: u64, press: Press, has_modifier: bool) -> bool {
-        let modifier = if has_modifier { KEY_MODIFIER } else { 0 };
-        bale_player_key(player, press.key, press.flags() | modifier) == S_FALSE
+        keys::key(player, press.of_face(has_modifier))
     }
 
     /// The same for a key while the controls have the focus.
     pub fn key_in_controls(player: u64, press: Press) -> bool {
-        bale_player_key_in_layer(player, press.key, press.original, press.flags()) == S_FALSE
+        keys::key_in_layer(player, press.of_face(false), press.original)
     }
 }
 

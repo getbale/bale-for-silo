@@ -49,7 +49,7 @@ features = [
 panic = "abort"
 codegen-units = 1
 
-# As native/bale-native: one codegen unit would need more than 7 GB.
+# As native/bale-xbox: one codegen unit would need more than 7 GB.
 [profile.release.package.bale-ui]
 codegen-units = 8
 

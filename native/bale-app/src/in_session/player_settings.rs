@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use bale_core::abi_api::ApiSession;
 use bale_core::api::{ApiError, Stop};
+use bale_core::api_session::ApiSession;
 use bale_core::app_storage::profile::Remembered;
 use bale_core::app_storage::{StoreError, Stores};
 use bale_core::viewer_settings::{AskMode, PlaybackSettings};

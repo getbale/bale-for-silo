@@ -4,7 +4,7 @@
 use std::ptr;
 
 use bale_gpu::lifecycle::{
-    bale_gpu_media_device_hold, bale_gpu_media_device_release, bale_gpu_trim, bale_gpu_trim_device,
+    bale_gpu_media_device_hold, bale_gpu_media_device_release, bale_gpu_trim,
     bale_gpu_trimmed_count,
 };
 use windows::Win32::Foundation::HMODULE;
@@ -85,10 +85,7 @@ fn renderer_device_lease_survives_manager_close_and_trims_on_release() {
     // SAFETY: lease is still live and consumed exactly once after middleware Close.
     unsafe { bale_gpu_media_device_release(held) };
     assert_eq!(bale_gpu_trimmed_count(), before + 1);
-    // SAFETY: test: `device` is the live WARP device this test created.
-    assert_eq!(unsafe { bale_gpu_trim_device(device.as_raw()) }, S_OK);
-    assert_eq!(bale_gpu_trimmed_count(), before + 2);
     // No device is registered in this process, so the app's background trim is a no-op.
     assert_eq!(bale_gpu_trim(), S_OK);
-    assert_eq!(bale_gpu_trimmed_count(), before + 2);
+    assert_eq!(bale_gpu_trimmed_count(), before + 1);
 }

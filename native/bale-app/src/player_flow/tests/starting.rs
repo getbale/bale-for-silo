@@ -28,11 +28,10 @@ fn a_film_starts_in_this_order() {
     bench.assert_order(&[
         "BeginHeadStart(1)",
         "take resources",
-        "take gc",
         "ask settled",
         "display on",
         "media starts",
-        "BeginAttempt(1)",
+        "BeginAttempt",
         "subtitles BeginPlay",
         "controls BeginAttempt 1",
         "ask look",

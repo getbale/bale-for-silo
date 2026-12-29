@@ -31,7 +31,6 @@ pub struct Media {
     pub kind: StreamKind,
     /// How long the file lasts, in seconds.
     pub duration: Option<f64>,
-    pub mime_type: Option<String>,
     /// As the server names it (ffprobe's name).
     pub video_codec: Option<String>,
 }
@@ -66,14 +65,12 @@ impl Media {
 
     fn facts(plan: &PlaybackPlan) -> Self {
         let source = plan.source.as_ref();
-        let stream = plan.stream.as_ref();
         Self {
             address: String::new(),
             server: String::new(),
             headers: Headers::new(),
             kind: StreamKind::File,
             duration: source.and_then(|source| source.duration_seconds),
-            mime_type: stream.and_then(|stream| stream.mime_type.clone()),
             video_codec: source.and_then(|source| source.video_codec.clone()),
         }
     }

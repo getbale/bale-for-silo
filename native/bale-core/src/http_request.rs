@@ -18,7 +18,6 @@ pub(crate) struct Request {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u32)]
 pub enum Failure {
     Cancelled = 1,
     ConnectTimeout,

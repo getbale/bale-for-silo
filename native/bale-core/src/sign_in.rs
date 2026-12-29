@@ -25,7 +25,9 @@ mod viewer;
 
 pub use asking::{Asking, MayRefuseLogin, Renewal, Unanswered};
 use ended::Ending;
-pub use headers::{Headers, is_without_login, token};
+#[cfg(test)]
+use headers::is_without_login;
+pub use headers::{Headers, token};
 pub use renewal::NoLogin;
 use renewal::Turn;
 use switched::ClosedProfile;
@@ -220,6 +222,7 @@ impl SignIn {
         change(&mut state)
     }
 
+    #[cfg(test)]
     pub fn device(&self) -> &Headers {
         &self.device
     }
@@ -242,11 +245,6 @@ impl SignIn {
             expires_at: state.expires_at,
             viewer: state.viewer(),
         }
-    }
-
-    /// Changes with every change of [`Self::known`].
-    pub fn version(&self) -> u64 {
-        self.state().version
     }
 
     /// Opens a saved login without asking the server: the first request renews it when it has to.

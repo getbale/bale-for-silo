@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use bale_app::player_face::drawing::{Drawing, Layer, Pressed};
 use bale_app::player_host::{Ask, Layer as PageLayer};
+use ui::input::Press;
 use ui::overlay::Piece;
 use ui::player::At;
 use ui::player_content::{Content, Progress};
@@ -14,11 +15,11 @@ use ui::shelf::Shelf;
 use ui::win::player::{self, PlayerView};
 use windows_core::Result;
 
-use super::super::{E_HANDLE, E_UNEXPECTED, Kind, OK, bale_ui_focus, bale_ui_key, page};
 use super::host::Host;
 use crate::Reply;
 #[cfg(feature = "debug-probes")]
-use crate::abi::debug_server;
+use crate::debug_server;
+use crate::drawn_page::{self, Done, E_HANDLE, E_UNEXPECTED, Kind, page};
 
 /// The layer that is open, for as long as the player is.
 #[derive(Default)]
@@ -59,8 +60,8 @@ impl LayerState {
         }
     }
 
-    fn check(&self, result: i32) {
-        if result < 0 {
+    fn check<T>(&self, done: Done<T>) {
+        if done.is_err() {
             self.has_failed.set(true);
         }
     }
@@ -79,16 +80,14 @@ impl Drawn {
 
     /// Changes the drawing. None: there is none, or it failed.
     fn on<T>(&self, what: &str, work: impl FnOnce(&mut PlayerView) -> Result<T>) -> Option<T> {
-        let mut done = None;
-        let result = page(self.state.handle.get(), what, |open| {
+        let done = page(self.state.handle.get(), what, |open| {
             if open.kind != Kind::Player {
-                return E_HANDLE;
+                return Err(E_HANDLE);
             }
-            done = player::with(what, work);
-            if done.is_some() { OK } else { E_UNEXPECTED }
+            player::with(what, work).ok_or(E_UNEXPECTED)
         });
-        self.state.check(result);
-        done
+        self.state.check(done.as_ref().map(drop).map_err(|hr| *hr));
+        done.ok()
     }
 }
 
@@ -102,7 +101,7 @@ impl Drawing for Drawn {
         if debug_server::stage::fails_player() {
             return Layer::Failed;
         }
-        match PageLayer::from(self.host.ask(&Ask::OpenLayer)) {
+        match self.host.open_layer() {
             PageLayer::Open if self.is_open() => Layer::New,
             PageLayer::NoRoom => Layer::NoRoom,
             PageLayer::Open | PageLayer::Failed => Layer::Failed,
@@ -111,7 +110,7 @@ impl Drawing for Drawn {
 
     fn is_open(&self) -> bool {
         let handle = self.state.handle();
-        handle.is_some_and(|handle| page(handle, "player", |_| OK) == OK)
+        handle.is_some_and(|handle| page(handle, "player", |_| Ok(())).is_ok())
     }
 
     fn close(&mut self) {
@@ -157,8 +156,7 @@ impl Drawing for Drawn {
 
     fn set_active(&mut self, is_active: bool) {
         if let Some(handle) = self.state.handle() {
-            self.state
-                .check(bale_ui_focus(handle, i32::from(is_active)));
+            self.state.check(drawn_page::focus(handle, is_active));
         }
     }
 
@@ -181,12 +179,17 @@ impl Drawing for Drawn {
         if !self.state.accepts(key, is_down) {
             return Pressed::NotTaken;
         }
-        let reply = bale_ui_key(handle, key, i32::from(is_down), i32::from(is_repeat));
+        let press = Press {
+            key,
+            is_down,
+            is_repeat,
+        };
+        let reply = drawn_page::key(handle, press);
         self.state.check(reply);
         match reply {
-            taken if taken == Reply::Handled as i32 => Pressed::Taken,
-            up if up == Reply::LeaveUp as i32 => Pressed::LeavesUp,
-            back if back == Reply::LeaveBack as i32 => Pressed::LeavesBack,
+            Ok(Reply::Handled) => Pressed::Taken,
+            Ok(Reply::LeaveUp) => Pressed::LeavesUp,
+            Ok(Reply::LeaveBack) => Pressed::LeavesBack,
             _ => Pressed::NotTaken,
         }
     }

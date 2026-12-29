@@ -718,7 +718,7 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
         );
     };
     // Without a session every load fails; clear, layout and capture still work.
-    let session = Session::new(layout.width as i32, layout.height as i32, &[]).ok();
+    let session = Session::new(layout.width as i32, layout.height as i32);
     if let Some(session) = &session {
         apply_layout(session, &layout);
     }
@@ -1680,7 +1680,7 @@ impl Gpu {
     ) -> Result<Option<Drawn>> {
         let start = Instant::now();
         let mut drawn = None;
-        let rendered = session.render(track, now_ms, force, |images| {
+        let images = session.render(track, now_ms, force, |images| {
             drawn = Some(self.draw_images(images));
         });
         match drawn {
@@ -1692,7 +1692,7 @@ impl Gpu {
             Some(Ok(())) => self.end_frame()?,
         }
         Ok(Some(Drawn {
-            images: rendered.images,
+            images,
             elapsed: start.elapsed(),
         }))
     }

@@ -300,14 +300,6 @@ impl PickerLevel {
             Self::Months | Self::Years => (3, 4),
         }
     }
-
-    pub const fn titles(self) -> usize {
-        match self {
-            Self::Days => 2,
-            Self::Months => 1,
-            Self::Years => 0,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

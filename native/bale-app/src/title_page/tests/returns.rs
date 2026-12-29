@@ -8,15 +8,15 @@ use serde_json::Value;
 use bale_core::api::ApiError;
 
 use super::*;
-use crate::host::Playback;
+use crate::host::{Playback, PlayedSeries};
 
 const TITLE: &str = "catalog/items/show";
 
 /// A visit with what the player left.
-fn after_player(played: Value, saved_tracks: Value) -> Attach {
+fn after_player(played: Option<PlayedSeries>, saved_tracks: Value) -> Attach {
     let known = attach();
     let playback = Playback {
-        played: serde_json::from_value(played).unwrap(),
+        played,
         saved_tracks: serde_json::from_value(saved_tracks).unwrap(),
         ..known.playback.unwrap()
     };
@@ -26,10 +26,17 @@ fn after_player(played: Value, saved_tracks: Value) -> Attach {
     }
 }
 
+fn left_at(episode: &str, season: i64) -> PlayedSeries {
+    PlayedSeries {
+        series_id: "show".to_owned(),
+        episode_id: episode.to_owned(),
+        season: Some(season),
+        finished: None,
+    }
+}
+
 fn played(episode: &str, season: i64) -> Attach {
-    let played =
-        json!({ "series_id": "show", "episode_id": episode, "season": season, "finished": null });
-    after_player(played, Value::Null)
+    after_player(Some(left_at(episode, season)), Value::Null)
 }
 
 #[test]
@@ -100,8 +107,11 @@ fn what_the_player_left_of_another_series_does_not_count() {
     visit.enter_as(played("2-2", 2));
     assert_eq!(play_label(&visit), "Resume S02E02");
     visit.leave();
-    let other = json!({ "series_id": "other", "episode_id": "1-2", "season": 1, "finished": null });
-    visit.enter_as(after_player(other, Value::Null));
+    let other = PlayedSeries {
+        series_id: "other".to_owned(),
+        ..left_at("1-2", 1)
+    };
+    visit.enter_as(after_player(Some(other), Value::Null));
     assert_eq!(play_label(&visit), "Resume S02E02");
 }
 
@@ -127,7 +137,7 @@ fn a_choice_the_player_saved_clears_the_pages_pick() {
         assert!(is_off(&visit));
         visit.leave();
         let saved = json!({ "owner_id": saved_for, "audio": false, "subtitle": true });
-        visit.enter_as(after_player(Value::Null, saved));
+        visit.enter_as(after_player(None, saved));
         assert_eq!(is_off(&visit), !is_cleared, "{opened} {saved_for}");
     }
 }

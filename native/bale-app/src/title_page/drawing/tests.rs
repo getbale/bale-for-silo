@@ -1,5 +1,5 @@
 use bale_core::catalog::episodes::Tab;
-use bale_core::catalog::grid_json;
+use bale_core::catalog::face;
 use bale_core::catalog::hero;
 use bale_core::catalog::title::credits::DetailFact;
 
@@ -27,7 +27,7 @@ fn row(kind: SectionKind, shape: &'static str) -> title_json::Section<'static> {
 
 fn face(id: &'static str, picture: Option<&'static str>) -> title_json::SectionCard<'static> {
     title_json::SectionCard {
-        face: grid_json::Face::plain(id, "Part 1", picture),
+        face: face::Face::plain(id, "Part 1", picture),
         role: None,
         season: None,
         explore: false,

@@ -365,13 +365,6 @@ impl ToneMapGpu {
         }
     }
 
-    /// Test hook: switch between the current math and the legacy one (debug `gammachroma`) on one
-    /// handle, so a WARP test can compare both on the same frame.
-    #[doc(hidden)]
-    pub fn set_method(&mut self, method: cpu::Method) {
-        self.options.method = method;
-    }
-
     /// Test hook: all debug A/B options at once (`gammachroma`, `fixedpeak`, `bilinearchroma`,
     /// `bayerdither`). Another dither creates that dither's plane shaders.
     #[doc(hidden)]

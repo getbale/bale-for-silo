@@ -1,4 +1,4 @@
-//! Who uses Bale, as calls of `abi_api.rs`: signing in, the login's renewal and its end, the account and its profiles.
+//! Who uses Bale, as calls: signing in, the login's renewal and its end, the account and its profiles.
 //!
 //! What these calls send and get holds tokens, passwords and PINs. So nothing here has a `Debug`, and an error says no more than the
 //! server's own problem document.

@@ -115,7 +115,7 @@ impl Journal {
     }
 
     /// How many pages Back can go through, the one on screen too.
-    #[cfg(any(test, feature = "debug-probes"))]
+    #[cfg(test)]
     pub fn depth(&self) -> usize {
         self.entries.len()
     }

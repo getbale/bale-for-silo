@@ -48,27 +48,14 @@ pub struct Facts {
     pub deferred: bool,
 }
 
-impl Facts {
-    /// The handle ABI's bit layout: completed 1, ended 2, offline 4, deferred 8.
-    pub fn from_bits(bits: u32) -> Self {
-        Self {
-            completed: bits & 1 != 0,
-            ended: bits & 2 != 0,
-            offline: bits & 4 != 0,
-            deferred: bits & 8 != 0,
-        }
-    }
-}
-
 /// What the page does after an update.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
 pub enum Action {
-    None = 0,
+    None,
     /// The attempt's first stuck seek: remount the same plan (session, tracks) at the target.
-    Remount = 1,
+    Remount,
     /// A stuck seek after the remount was spent: fail the mount through the single recovery replan.
-    Fail = 2,
+    Fail,
 }
 
 #[derive(Debug, Clone)]
@@ -443,25 +430,5 @@ mod tests {
         let mut dog = SeekWatchdog::new();
         dog.begin(0, -5, FROM, TARGET);
         assert_eq!(dog.update(0, WAITING, FROM), Action::Remount);
-    }
-
-    #[test]
-    fn the_bits_name_each_fact() {
-        assert_eq!(
-            Facts::from_bits(1 | 8),
-            Facts {
-                completed: true,
-                deferred: true,
-                ..WAITING
-            }
-        );
-        assert_eq!(
-            Facts::from_bits(2 | 4),
-            Facts {
-                ended: true,
-                offline: true,
-                ..WAITING
-            }
-        );
     }
 }

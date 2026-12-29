@@ -11,7 +11,7 @@ use crate::catalog::badges::Badge;
 use crate::catalog::card::Card;
 use crate::catalog::episode_gaps::{EpisodeGap, GapWords, RailCard, run_words};
 use crate::catalog::episodes::{Episode, RailArt, Season, Tab};
-use crate::catalog::grid_json::Face;
+use crate::catalog::face::Face;
 use crate::catalog::title::Title;
 use crate::catalog::title::credits::{CastMember, DetailFact};
 use crate::catalog::wire::Date;

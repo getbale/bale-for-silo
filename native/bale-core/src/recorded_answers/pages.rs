@@ -8,7 +8,10 @@ fn run(name: &str, with: &Value, api: Api, memory: &Memory) -> Outcome {
         let page = answer.page.map(Page::Landing);
         (without_digests(json!(answer.facts)), page)
     };
-    let grid = |answer: grid_calls::GridAnswer| (without_digests(json!(answer.facts)), answer.page);
+    let grid = |answer: grid_calls::GridAnswer| {
+        let page = answer.page.map(Page::Landing);
+        (without_digests(json!(answer.facts)), page)
+    };
     match name {
         "landing.home" => {
             let (contract, limit) = (&memory.settings_contract, &memory.item_limit);

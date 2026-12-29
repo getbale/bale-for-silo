@@ -9,11 +9,9 @@ use std::time::Duration;
 
 use bale_core::client_identity::DeviceFacts;
 use bale_core::connection_speed::Link;
-use bale_core::evidence::VersionMatch;
 use bale_core::hardware::{Profile, Report};
 use bale_core::models::DisplayMode;
 use bale_core::system_captions::CaptionProperties;
-use serde_json::{Value, json};
 
 use super::super::system::{Av1Switches, CurrentMode, Missing, Rav1gLibrary, Region, System};
 use super::super::{Console, lock};
@@ -92,8 +90,6 @@ pub fn series_x() -> Facts {
         }),
         device_id: Ok("0123456789abcdef0123456789abcdef".to_owned()),
         decoders: Report {
-            feature_level: Some(0xB000),
-            profile_count: Some(2),
             profiles: vec![
                 profile("1b81be68-a0c7-11d3-b984-00c04f2e73c5", Some(3), None),
                 profile("107af0e0-ef1a-4d19-aba8-67a163073d13", None, Some(3)),
@@ -153,7 +149,6 @@ pub struct Fake {
     /// Width, SDR and number of each program.
     pub compiled: Mutex<Vec<(u32, bool, u32)>>,
     /// The last match that the host got.
-    pub matched: Mutex<Vec<Value>>,
     changed: Mutex<Option<Changed>>,
     /// Those of the network and of high contrast.
     other_network: Mutex<Vec<Changed>>,
@@ -193,7 +188,6 @@ pub fn of_wrapper(facts: Facts, wrapper: &str) -> (&'static Console, Arc<Fake>, 
         has_line: Condvar::new(),
         warmed: Mutex::default(),
         compiled: Mutex::default(),
-        matched: Mutex::default(),
         changed: Mutex::default(),
         other_network: Mutex::default(),
         other_contrast: Mutex::default(),
@@ -287,10 +281,6 @@ impl System for Shared {
 
     fn decodes_only_4k_in_hardware(&self) -> bool {
         self.facts(|facts| facts.is_only_4k)
-    }
-
-    fn show_match(&self, found: Option<&VersionMatch>) {
-        lock(&self.0.matched).push(json!(found));
     }
 
     fn device_id(&self) -> Result<String, i32> {

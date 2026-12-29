@@ -72,10 +72,6 @@ impl Page {
         self.row
     }
 
-    pub fn rows(&self) -> usize {
-        self.rails.len()
-    }
-
     pub fn rail(&self, row: usize) -> &Rail {
         &self.rails[row]
     }
@@ -108,11 +104,6 @@ impl Page {
             self.steps.get(row).copied().unwrap_or(0.0),
             None,
         )
-    }
-
-    /// Row `row`'s heading line, in page coordinates.
-    pub fn top(&self, row: usize) -> f32 {
-        self.tops[row]
     }
 
     /// The page's scroll target: the current row on the first-row line (FR-8).

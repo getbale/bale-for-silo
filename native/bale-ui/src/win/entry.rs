@@ -196,11 +196,6 @@ pub fn active() -> Option<String> {
     })
 }
 
-/// A field's text, all of it (a password too: for the host only, never a log).
-pub fn text(id: &str) -> Option<String> {
-    state(|s| s.by_id(id).map(|slot| slot.edit.text().to_owned()))
-}
-
 /// Where the page drew a field, for the keyboard and the input method's window.
 pub fn set_placed(id: &str, placed: Placed) {
     state(|s| {

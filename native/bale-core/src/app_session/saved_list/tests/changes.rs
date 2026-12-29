@@ -15,18 +15,16 @@ fn add_account(list: &SavedList, id: &str, name: &str) -> SavedAccount {
 fn a_change_counts_once_it_is_written() {
     let paper = Paper::default();
     let list = paper.open_after(&Older::session(HOME)).unwrap();
-    let (state, version, before) = (list.state(), list.version(), paper.text());
+    let (state, before) = (list.state(), paper.text());
     paper.is_full.store(true, Ordering::SeqCst);
     let id = &state.entries[0].id;
     assert_eq!(list.remove_server(id).err(), Some(ListError::NotWritten));
     let adopted = list.adopt_sign_in(text("1"), text("alex"));
     assert_eq!(adopted.err(), Some(ListError::NotWritten));
-    assert_eq!(list.state(), state);
-    assert_eq!(list.version(), version);
+    assert!(Arc::ptr_eq(&list.state(), &state));
     assert_eq!(paper.text(), before);
     paper.is_full.store(false, Ordering::SeqCst);
     list.remove_server(id).unwrap();
-    assert_eq!(list.version(), version + 1);
     assert!(list.state().entries.is_empty());
 }
 
@@ -131,18 +129,18 @@ fn an_update_never_changes_whose_the_account_is() {
         ..account
     };
     assert_eq!(account_of(&list), renamed);
-    let version = list.version();
+    let state = list.state();
     assert_eq!(list.update_account("missing", |_| {}), Ok(false));
-    assert_eq!(list.version(), version);
+    assert!(Arc::ptr_eq(&list.state(), &state));
 }
 
 #[test]
 fn only_the_active_servers_own_name_is_learnt() {
     let list = Paper::default().open().unwrap();
     list.add_and_activate(HOME, None, None).unwrap();
-    let version = list.version();
+    let state = list.state();
     list.learn_name(SECOND, "Second").unwrap();
-    assert_eq!(list.version(), version);
+    assert!(Arc::ptr_eq(&list.state(), &state));
     list.learn_name(HOME, "Home").unwrap();
     let server = server_of(&list);
     assert_eq!(server.fetched_name.as_deref(), Some("Home"));

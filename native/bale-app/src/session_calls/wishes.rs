@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use bale_core::abi_api::ApiSession;
 use bale_core::api::{ApiError, Stop};
+use bale_core::api_session::ApiSession;
 use bale_core::app_session::{AppSession, SessionError};
 use bale_core::app_storage::{self, StoreError, Stores, device};
 use bale_core::saved_servers::to_base_url;

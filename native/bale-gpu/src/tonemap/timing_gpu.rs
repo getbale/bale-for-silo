@@ -9,8 +9,8 @@
 //! Foundation's device that includes the video decode/process lists of d3d11va and MF's video
 //! processing, so each timestamp also recorded EndQuery + ResolveQueryData on those lists, and the
 //! disjoint query asked the video queues for a timestamp frequency: the most likely trigger of the
-//! driver's break. It fits the grain probe, whose timestamps work on a private device that never
-//! does video work.
+//! driver's break. It fits that timestamps work on a private device that never does video work
+//! (`bench`).
 //!
 //! An event query records no GPU command: d3d11on12 completes it from fence values. Both events
 //! are created for D3D11_CONTEXT_TYPE_3D (ID3D11Device3::CreateQuery1) so they follow the graphics

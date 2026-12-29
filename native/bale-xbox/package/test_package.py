@@ -78,7 +78,7 @@ class PackageTest(unittest.TestCase):
         files = {
             "AppxManifest.xml": manifest(is_debug=is_debug),
             "bale.exe": binary("/api/v2/playback/start", *markers.get("bale.exe", ())),
-            "bale_gpu.dll": binary("bale_gpu_engine_present_target", *markers.get("bale_gpu.dll", ())),
+            "bale_gpu.dll": binary("bale_memprobe_create_target", *markers.get("bale_gpu.dll", ())),
             "rav1g.dll": b"the library",
         }
         files |= {f"Licenses/{name}": b"text" for name in check_package.LICENSES}
@@ -138,18 +138,10 @@ class StoreRules(PackageTest):
         self.assert_refused("needs revision 0", package)
         check_package.check_store_rules(package, RELEASE)
 
-    def test_nothing_foreign(self) -> None:
-        winui = '<PackageDependency Name="Microsoft.UI.Xaml.2.8" MinVersion="2.8.0.0" Publisher="CN=x" />'
-        dependency = manifest(change=(FIRST_DEPENDENCY, FIRST_DEPENDENCY + winui))
-        for changes, message in (
-            ({"Microsoft.UI.Xaml.dll": b"x"}, "carries WinUI 2: Microsoft.UI.Xaml.dll"),
-            ({"AppxManifest.xml": dependency}, "carries WinUI 2: Microsoft.UI.Xaml.2.8"),
-            ({"bale.pdb": b"x"}, "carries symbol files: bale.pdb"),
-            ({"Assets/RustHome/p0_0.jpg": b"x"}, "carries pictures of the sample page: Assets/RustHome/p0_0.jpg"),
-        ):
-            with self.subTest(message=message):
-                self.assert_refused(message, self.package(changes))
-        self.assert_refused("carries symbol files", self.package({"bale.pdb": b"x"}, is_debug=True), DEBUG)
+    def test_no_symbol_files(self) -> None:
+        for is_debug, kind in ((False, STORE), (True, DEBUG)):
+            package = self.package({"bale.pdb": b"x"}, is_debug=is_debug)
+            self.assert_refused("carries symbol files: bale.pdb", package, kind)
 
     def test_each_debug_marker_both_ways(self) -> None:
         for file, markers in check_package.DEBUG_MARKERS.items():
@@ -163,10 +155,10 @@ class StoreRules(PackageTest):
                     self.assert_refused(f"lacks the debug marker '{marker}'", without, DEBUG)
 
     def test_a_longer_export_is_no_marker(self) -> None:
-        # bale_gpu_engine_present_target is in the good package too, which passes.
-        markers = [each for each in check_package.DEBUG_MARKERS["bale_gpu.dll"] if each != "bale_gpu_engine_present"]
-        longer = self.package({"bale_gpu.dll": binary(*markers, "bale_gpu_engine_present_target")}, is_debug=True)
-        self.assert_refused("lacks the debug marker 'bale_gpu_engine_present'", longer, DEBUG)
+        # bale_memprobe_create_target is in the good package too, which passes.
+        markers = [each for each in check_package.DEBUG_MARKERS["bale_gpu.dll"] if each != "bale_memprobe_create"]
+        longer = self.package({"bale_gpu.dll": binary(*markers, "bale_memprobe_create_target")}, is_debug=True)
+        self.assert_refused("lacks the debug marker 'bale_memprobe_create'", longer, DEBUG)
 
     def test_no_path_of_the_build_machine(self) -> None:
         for path in (

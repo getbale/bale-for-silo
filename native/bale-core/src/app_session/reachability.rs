@@ -115,6 +115,7 @@ impl Reachability {
     }
 
     /// Asks now, because the viewer wants to know. Does nothing while the app isn't on screen.
+    #[cfg(test)]
     pub fn retry(self: &Arc<Self>) {
         let Some(stop) = self.state().on_screen.clone() else {
             return;

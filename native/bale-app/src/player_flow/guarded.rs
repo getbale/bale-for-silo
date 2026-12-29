@@ -139,9 +139,6 @@ impl PlayerFlow {
         if std::mem::take(&mut self.is_display_active) {
             orders.push(Order::SetDisplayActive(false));
         }
-        if std::mem::take(&mut self.has_gc_lease) {
-            orders.push(Order::EndGcLease);
-        }
         if std::mem::take(&mut self.has_resources) {
             orders.push(Order::EndResources);
         }

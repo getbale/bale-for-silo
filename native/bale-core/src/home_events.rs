@@ -384,6 +384,7 @@ impl HomeEvents {
     }
 
     /// No further attempt will be made while Home stays on screen.
+    #[cfg(test)]
     pub fn stopped(&self) -> bool {
         self.profile_id.is_some() && self.phase == Phase::Stopped
     }

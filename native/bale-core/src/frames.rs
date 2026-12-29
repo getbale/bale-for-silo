@@ -1,6 +1,5 @@
 //! Per-frame delivery diagnostics of the debug server. These run for every decoded video sample, so
-//! they keep their state here behind a handle and take plain structs (abi_meters), never JSON. Times
-//! are ticks of 100 ns or milliseconds.
+//! they take plain numbers. Times are ticks of 100 ns or milliseconds.
 
 use std::collections::VecDeque;
 
@@ -20,7 +19,6 @@ fn seconds(ticks: i64) -> f64 {
 }
 
 /// How a film's pictures were delivered so far, without the rate per second.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct DeliverySnapshot {
     pub late_frames: i64,
@@ -147,18 +145,12 @@ impl DeliveryMeter {
     }
 }
 
-/// The trace's environment at a delivery: cumulative counters. Those of collections come from a
-/// host whose memory is collected, and are 0 without one.
-#[repr(C)]
+/// The trace's environment at a delivery: cumulative counters.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Environment {
     pub now_milliseconds: f64,
-    pub gc_pause_total_ticks: i64,
     pub demand_waits: i64,
     pub demand_wait_ticks: i64,
-    pub gen0: i32,
-    pub gen1: i32,
-    pub gen2: i32,
     /// Bit 0: demand_waits set; bit 1: demand_wait_ticks set.
     pub flags: u32,
 }
@@ -189,17 +181,13 @@ struct LateEvent {
     gap_ms: f64,
     demand_waits: Option<i64>,
     demand_wait_ms: Option<f64>,
-    gc_ms: f64,
-    gen0: i32,
-    gen1: i32,
-    gen2: i32,
     class: &'static str,
 }
 
 const TRACE_CAPACITY: usize = 300;
 
-/// Bounded delivery diagnostics correlating late samples with stream waits, a host's collections
-/// and delivery gaps. Classes describe concurrent evidence, not proven causes or renderer drops.
+/// Bounded delivery diagnostics correlating late samples with stream waits and delivery
+/// gaps. Classes describe concurrent evidence, not proven causes or renderer drops.
 #[derive(Debug, Default)]
 pub struct LateFrameTrace {
     events: VecDeque<LateEvent>,
@@ -208,7 +196,6 @@ pub struct LateFrameTrace {
     samples: i64,
     late: i64,
     stream: i64,
-    gc: i64,
     gap: i64,
     other: i64,
     max_gap_ms: f64,
@@ -249,13 +236,8 @@ impl LateFrameTrace {
                     .demand_wait_ticks()
                     .zip(before.demand_wait_ticks())
                     .map(|(a, b)| ms(a.wrapping_sub(b)));
-                let gc_ms = ms(environment
-                    .gc_pause_total_ticks
-                    .wrapping_sub(before.gc_pause_total_ticks));
                 let class = if wait_ms.is_some_and(|w| w > 0.0) {
                     "stream"
-                } else if gc_ms >= 4.0 {
-                    "gc"
                 } else if long_gap {
                     "gap"
                 } else {
@@ -264,7 +246,6 @@ impl LateFrameTrace {
                 self.late += 1;
                 match class {
                     "stream" => self.stream += 1,
-                    "gc" => self.gc += 1,
                     "gap" => self.gap += 1,
                     _ => self.other += 1,
                 }
@@ -280,10 +261,6 @@ impl LateFrameTrace {
                     gap_ms: gap,
                     demand_waits: waits,
                     demand_wait_ms: wait_ms,
-                    gc_ms,
-                    gen0: environment.gen0.wrapping_sub(before.gen0),
-                    gen1: environment.gen1.wrapping_sub(before.gen1),
-                    gen2: environment.gen2.wrapping_sub(before.gen2),
                     class,
                 });
             }
@@ -306,11 +283,10 @@ impl LateFrameTrace {
     pub fn describe(&self) -> String {
         let f = |value: f64| format_fixed(value, 1);
         let mut text = format!(
-            "samples={} late={} stream={} gc={} gap={} other={} max-gap={} long-gaps={}\n",
+            "samples={} late={} stream={} gap={} other={} max-gap={} long-gaps={}\n",
             self.samples,
             self.late,
             self.stream,
-            self.gc,
             self.gap,
             self.other,
             f(self.max_gap_ms),
@@ -322,16 +298,12 @@ impl LateFrameTrace {
                 _ => "-".to_owned(),
             };
             text += &format!(
-                "t={} pts={} late={} ahead={} gap={} dw={waits} gc={} g0={} g1={} g2={} class={}\n",
+                "t={} pts={} late={} ahead={} gap={} dw={waits} class={}\n",
                 f(e.time_ms),
                 f(e.pts_ms),
                 f(e.lateness_ms),
                 f(e.ahead_ms),
                 f(e.gap_ms),
-                f(e.gc_ms),
-                e.gen0,
-                e.gen1,
-                e.gen2,
                 e.class
             );
         }
@@ -342,7 +314,6 @@ impl LateFrameTrace {
 /// One entry of the timeline: kind 1 = video sample, 2 = Starting, 3 = seeking on, 4 = seeking off;
 /// flags bit 0 = playing, bit 1 = discontinuous, bit 2 = no player clock (position 0, never playing;
 /// unused here); times in ticks, `now` in QPC milliseconds.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct FrameRecord {
     pub kind: u32,

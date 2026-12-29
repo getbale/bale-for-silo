@@ -41,6 +41,7 @@ pub struct Place {
 }
 
 impl Place {
+    #[cfg(test)]
     pub fn film(&self) -> Option<u64> {
         self.film
     }

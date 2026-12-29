@@ -3,7 +3,7 @@
 //! ([`host::Ask`]).
 //!
 //! It is a state like a page ([`crate::page`]): an event goes in, and what is to be done comes out, in its order. It draws
-//! nothing and keeps no time itself. native/bale-native runs it (`app_abi/overlays.rs`), one for the window.
+//! nothing and keeps no time itself. native/bale-native runs it (`pages/overlays.rs`), one for the window.
 //!
 //! [`Request`]: crate::host::Request
 

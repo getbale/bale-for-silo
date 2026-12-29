@@ -4,13 +4,12 @@ use std::cell::{Cell, RefCell};
 
 use bale_core::hand_download::NoFile;
 
-use crate::debug_server::answer::Answer;
 use crate::debug_server::av1::Rav1gFound;
 use crate::debug_server::caps::Abilities;
 use crate::debug_server::decoder_log::DecoderLog;
 use crate::debug_server::film_switches::FilmSwitches;
 use crate::debug_server::media::Media;
-use crate::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
+use crate::debug_server::memory::{Counts, Entry, XboxMemory};
 use crate::debug_server::memory_pressure::{Machine, Pressure, tests::FakeMachine};
 use crate::debug_server::probe_gate::ProbeGate;
 use crate::debug_server::sound::Sound;
@@ -41,7 +40,6 @@ pub struct FakeMedia {
     pub abilities: FakeAbilities,
     pub machine: FakeMachine,
     pub pressure: Pressure,
-    pub managed: Option<Managed>,
     pub xbox: XboxMemory,
     pub counts: Counts,
     pub ledger: Option<Vec<Entry>>,
@@ -124,11 +122,6 @@ impl Media for FakeMedia {
 
     fn pressure(&self) -> &Pressure {
         &self.pressure
-    }
-
-    fn managed_memory(&self, collects: bool) -> Result<Option<Managed>, Answer> {
-        self.did(&format!("read .NET collects={collects}"));
-        Ok(self.managed)
     }
 
     fn xbox_memory(&self) -> Result<XboxMemory, i32> {

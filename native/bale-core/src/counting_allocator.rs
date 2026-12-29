@@ -1,4 +1,4 @@
-//! Live Rust-requested heap bytes, per DLL. System still owns every allocation; this counts neither
+//! Live Rust-requested heap bytes, of one program or DLL. System still owns every allocation; this counts neither
 //! allocator metadata/retained pages nor allocations made by C/C++/COM, drivers or GPU resources.
 
 use std::alloc::{GlobalAlloc, System};

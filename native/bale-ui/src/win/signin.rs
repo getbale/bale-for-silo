@@ -565,7 +565,6 @@ impl SignInView {
                 Item::Text { text, ink } => {
                     let ink = match ink {
                         Ink::Secondary => color::SECONDARY,
-                        Ink::Tertiary => TERTIARY,
                         Ink::Quaternary => color::QUATERNARY,
                         Ink::Destructive => DESTRUCTIVE_ON_DARK,
                     };

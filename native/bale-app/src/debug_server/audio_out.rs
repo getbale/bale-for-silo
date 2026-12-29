@@ -13,13 +13,11 @@ use super::sound::{Opened, Output};
 use super::stage_probes::NoGpu;
 
 const USAGE: &str = "usage: GET /audio-out-test?seconds=1..30&tone=20..20000&channels=2|6|8 (defaults: 5 s, 440 Hz, 8), or GET \
-                     /audio-out-test?variants=1; either with uisounds=off\n";
+                     /audio-out-test?variants=1\n";
 const RING_MS: u32 = 500;
 const SYNCS_PER_SECOND: i64 = 10;
 /// Between two looks at the ring.
 const PAUSE_MS: u64 = 5;
-/// The state of the interface's sounds in a program that has none.
-const NO_SOUNDS: &str = "Off";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Options {
@@ -28,25 +26,19 @@ struct Options {
     hz: u32,
     channels: u32,
     tries_variants: bool,
-    without_ui_sounds: bool,
 }
 
 impl Options {
     fn read(query: &Query) -> Option<Self> {
-        let without_ui_sounds = match query.get("uisounds") {
-            None => false,
-            Some("off") => true,
-            Some(_) => return None,
-        };
         let tries_variants = match query.get("variants") {
             None => false,
             Some("1") => true,
             Some(_) => return None,
         };
         let keys: &[&str] = if tries_variants {
-            &["variants", "uisounds"]
+            &["variants"]
         } else {
-            &["seconds", "tone", "channels", "uisounds"]
+            &["seconds", "tone", "channels"]
         };
         let number = |key, default: &str, least, most| {
             let text = query.get(key).unwrap_or(default);
@@ -65,7 +57,6 @@ impl Options {
             hz: number("tone", "440", 20, 20_000)?,
             channels,
             tries_variants,
-            without_ui_sounds,
         })
     }
 }
@@ -85,26 +76,14 @@ pub fn answer(request: &Request, around: &impl Around) -> Answer {
         }
         Ok(_) => {}
     }
-    let sound = around.media().sound();
-    let off = options.without_ui_sounds.then_some(NO_SOUNDS);
-    let sounds = match sound.ui_sounds(off) {
-        Ok(sounds) => sounds,
-        Err(refused) => return refused,
-    };
-    let is_switched_off = off.is_some() && sounds.is_some();
-    let ui_sounds = report::ui_sounds(sounds.as_deref(), is_switched_off);
     let (kind, text) = if options.tries_variants {
         (" variants", variants(around))
     } else {
         ("", play_tone(&options, around))
     };
-    if is_switched_off {
-        // The report is worth more than what became of this.
-        _ = sound.ui_sounds(sounds.as_deref());
-    }
     let summary = report::summary_of(&text);
     around.log(&format!("Debug audio-out-test{kind}: {summary}"));
-    Answer::ok(ui_sounds + &text)
+    Answer::ok(text)
 }
 
 fn variants(around: &impl Around) -> String {
@@ -222,9 +201,7 @@ mod tests {
             let options = read(query).unwrap();
             let found = (options.seconds, options.hz, options.channels);
             assert_eq!(found, expected);
-            assert!(!options.without_ui_sounds && !options.tries_variants);
-            let quiet = read(&format!("{query}&uisounds=off")).unwrap();
-            assert!(quiet.without_ui_sounds);
+            assert!(!options.tries_variants);
         }
         for query in [
             "seconds=0",
@@ -240,8 +217,7 @@ mod tests {
             "channels=4",
             "channels=1",
             "channels=08",
-            "uisounds=on",
-            "uisounds=",
+            "uisounds=off",
             "variants=0",
             "variants=yes",
             "variants=",
@@ -253,8 +229,6 @@ mod tests {
     #[test]
     fn the_variants_stand_alone() {
         assert!(read("variants=1").unwrap().tries_variants);
-        let quiet = read("variants=1&uisounds=off").unwrap();
-        assert!(quiet.tries_variants && quiet.without_ui_sounds);
         assert_eq!(read("variants=1&seconds=5"), None);
         assert_eq!(read("variants=1&channels=2"), None);
     }

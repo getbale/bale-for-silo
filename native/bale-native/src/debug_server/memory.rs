@@ -1,60 +1,22 @@
-//! Who has the app's memory: what `mem` asks of .NET, of the Xbox and of Bale's libraries.
+//! Who has the app's memory: what `mem` asks of the Xbox and of Bale's libraries.
 
 use std::sync::OnceLock;
 
-use bale_app::debug_server::answer::Answer;
-use bale_app::debug_server::memory::{Counts, Entry, Managed, XboxMemory};
-use bale_app::debug_server::request::Request;
+use bale_app::debug_server::memory::{Counts, Entry, XboxMemory};
 use bale_app::film_measures::picture_memory::Change;
-use serde::Deserialize;
 use windows::Win32::System::LibraryLoader::LoadPackagedLibrary;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
 use windows::Win32::System::WinRT::RoGetActivationFactory;
 use windows_core::{HRESULT, HSTRING, IUnknown, IUnknown_Vtbl, interface, w};
 
-use super::host::Host;
-use crate::abi::program::films;
 use crate::console;
 use crate::gpu_layer::{Export, Missing};
 use crate::gpu_library::{export, library};
 use crate::gpu_probes::{CountFunctions, LEDGER_ABI, LedgerEntry, LedgerFunctions};
+use crate::program::films;
 
 /// bale_gpu has fewer kinds.
 const KINDS: usize = 64;
-
-/// What the C# side says of .NET.
-#[derive(Deserialize)]
-struct Net {
-    heap: u64,
-    heap_size: u64,
-    committed: u64,
-    fragmented: u64,
-    collections: [u32; 3],
-    idle_releases: u32,
-}
-
-/// `collects`: first, .NET collects everything and runs its finalizers.
-pub fn managed(host: Option<Host>, collects: bool) -> Result<Option<Managed>, Answer> {
-    let Some(host) = host else {
-        return Ok(None);
-    };
-    let query = if collects { "?gc=1" } else { "" };
-    let request = Request::read(&format!("GET /managed-memory{query} HTTP/1.1"));
-    let answer = request.map(|request| host.ask(&request));
-    let answer = answer.ok_or_else(Answer::panicked)?;
-    if !answer.is_ok() {
-        return Err(answer);
-    }
-    let net: Net = serde_json::from_slice(&answer.body).map_err(|_| Answer::panicked())?;
-    Ok(Some(Managed {
-        heap: net.heap,
-        heap_size: net.heap_size,
-        committed: net.committed,
-        fragmented: net.fragmented,
-        collections: net.collections,
-        idle_releases: net.idle_releases,
-    }))
-}
 
 pub fn handles() -> Option<u32> {
     let mut handles = 0;

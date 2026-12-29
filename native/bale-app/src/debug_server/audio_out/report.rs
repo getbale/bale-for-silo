@@ -131,20 +131,6 @@ pub fn header(options: &Options) -> String {
     )
 }
 
-/// The interface's own sounds may hold a stream on the output, which an exclusive one doesn't get
-/// then. None: the interface has no sounds.
-pub fn ui_sounds(state: Option<&str>, is_switched_off: bool) -> String {
-    let Some(state) = state else {
-        return "App: no XAML UI sounds\n".to_owned();
-    };
-    let switched = if is_switched_off {
-        ", switched Off for this run"
-    } else {
-        ""
-    };
-    format!("App: XAML UI sounds (ElementSoundPlayer.State) {state}{switched}\n")
-}
-
 /// What opening answered, and each step that it came to.
 pub fn open(code: i32, id: u32, info: &OpenInfo) -> String {
     let reached = |at: u32| info.step == 0 || info.step >= at;

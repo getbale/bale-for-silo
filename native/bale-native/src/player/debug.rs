@@ -1,5 +1,4 @@
-//! What the debug server reads of a visit and sets in it. Only in test builds (`debug-probes`); the C functions are in
-//! `debug_abi.rs`.
+//! What the debug server reads of a visit and sets in it. Only in test builds (`debug-probes`).
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -25,7 +24,8 @@ use bale_core::player_subtitles::Moment;
 use super::controls::FaceWork;
 use super::visit::Visit;
 use super::{on_screen, visit, with};
-use crate::abi::{E_HANDLE, debug_server};
+use crate::debug_server;
+use crate::drawn_page::E_HANDLE;
 use crate::film;
 use crate::film::file_probe;
 
@@ -51,11 +51,6 @@ pub enum Text {
     HdrOutput,
     /// What the subtitles' layer counts.
     Subtitles,
-}
-
-/// Whether there is a player on screen, and not only its place.
-pub fn is_there() -> bool {
-    on_screen().is_some()
 }
 
 /// What the player on screen says of itself for `where`. The rows are there only `with_rows`: they take a reading of the film.
@@ -284,7 +279,7 @@ impl Visit {
 
     /// As the attempt under way has them. The two limits count from the next mount and the next seek on.
     pub(super) fn switches(&self) -> Switches {
-        let now = self.debug_settings().switches();
+        let now = debug_server::settings().switches();
         let switches = self.attempts.with(|attempt| attempt.settings.switches());
         Switches {
             start_budget_ms: now.start_budget_ms,

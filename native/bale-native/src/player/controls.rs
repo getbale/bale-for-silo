@@ -14,20 +14,20 @@ use bale_app::player_face::request::{Picture, Request, Step, Timer};
 use bale_app::player_face::{Now, PlayerFace, Playing};
 use bale_app::player_flow::order::Event;
 use bale_app::player_flow::world::ControlsNews;
-use bale_core::abi_pictures;
 use bale_core::api::{ApiError, Stop};
 use bale_core::catalog::address::Address;
 use bale_core::models::DecodeClaim;
+use bale_core::picture_folder;
 use bale_core::playback_stats::rows::ShelfArgs;
 use bale_core::title_choice::AudioCapabilities;
 use ui::log;
 
-use super::super::app_abi::calls;
-use super::super::app_abi::timers::Waiting;
 use super::drawing::{Drawn, LayerState};
 use super::visit::{Happened, Visit};
 use super::with;
 use crate::console;
+use crate::pages::calls;
+use crate::pages::timers::Waiting;
 
 /// Something that the controls hear or do.
 pub type FaceWork = Box<dyn FnOnce(&mut GuardedFace, Now) -> Vec<Step>>;
@@ -160,7 +160,6 @@ impl Visit {
         facts.day_seconds = page.day_seconds;
         for (is_so, flag) in [
             (page.animates, Facts::ANIMATIONS),
-            (page.is_host_focused, Facts::HOST_FOCUSED),
             (self.outside.shows_notice(), Facts::NOTICE_SHOWS),
         ] {
             facts.flags |= if is_so { flag } else { 0 };
@@ -259,7 +258,7 @@ impl Visit {
             });
             with(visit, |visit| visit.tell_controls(come));
         };
-        abi_pictures::file(
+        picture_folder::file(
             address,
             Box::new(move |path, is_at_hand| {
                 if is_at_hand {

@@ -1078,7 +1078,7 @@ the native FFmpeg build (dav1d's version in the binary, PowerShell syntax).
 
 ### IMFMediaEngine spike and the Rust GPU layer (debug only)
 
-The commands of this part (`playtest-engine`, `rust`) went with the app in C# (2026-12-28).
+The commands of this part (`playtest-engine`, `rust`) went with the app in C# (2026-12-28), and their probes in bale_gpu with them.
 
 `scripts/bale-debug.sh playtest-engine <url|@file|suite> [seconds] [cs|rust|rust-ffmpeg]` plays a clip
 muted in IMFMediaEngine **frame-server mode**: `OnVideoStreamTick` + `TransferVideoFrame` into our own

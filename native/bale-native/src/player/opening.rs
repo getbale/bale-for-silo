@@ -15,6 +15,8 @@ use super::attempt::Attempt;
 use super::films::Decided;
 use super::visit::Visit;
 use crate::console::{self, Console};
+#[cfg(feature = "debug-probes")]
+use crate::debug_server;
 use crate::film;
 
 impl Visit {
@@ -25,7 +27,7 @@ impl Visit {
         #[cfg(feature = "debug-probes")]
         {
             self.statistics.note_withdrawn(asked.rav1g_withdrawn);
-            let now = self.debug_settings();
+            let now = debug_server::settings();
             self.attempts
                 .with(|attempt| attempt.settings.take_for_next_film(&now));
         }
@@ -118,13 +120,9 @@ fn question(
     // The claims as they stand: a new plan may have withdrawn some of the software ones.
     let claims = &asked.asked.video_decode;
     #[cfg(feature = "debug-probes")]
-    let (ffmpeg_enabled, force_ffmpeg, overrides) = {
-        let settings = &attempt.settings;
-        let (is_on, is_forced) = (settings.is_ffmpeg_on(), settings.forces_ffmpeg);
-        (is_on, is_forced, Some(settings.overrides.clone()))
-    };
+    let overrides = Some(attempt.settings.overrides.clone());
     #[cfg(not(feature = "debug-probes"))]
-    let (ffmpeg_enabled, force_ffmpeg, overrides) = (true, false, None);
+    let overrides = None;
     Question {
         plan: asked.plan.clone(),
         file: asked.file.map(str::to_owned),
@@ -133,8 +131,8 @@ fn question(
         resumes: asked.resumes,
         paused: asked.is_paused,
         attempt: AttemptFacts {
-            ffmpeg_enabled,
-            force_ffmpeg,
+            ffmpeg_enabled: true,
+            force_ffmpeg: false,
             hls_through_ffmpeg: true,
             hardware_only_above_1080p: attempt.hardware_only_above_1080p,
             has_hdr_output: asked.asked.has_hdr_output,

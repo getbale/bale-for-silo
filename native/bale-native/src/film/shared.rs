@@ -21,7 +21,7 @@ use super::frame_reader::FrameReader;
 use super::helper::Helper;
 use super::notice::News;
 #[cfg(feature = "debug-probes")]
-use crate::abi::debug_server::memory::count_picture;
+use crate::debug_server::memory::count_picture;
 
 /// Who hears of a film.
 pub trait Listener: Send + Sync {
@@ -35,12 +35,11 @@ pub trait Listener: Send + Sync {
 }
 
 /// How far a close is.
-#[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Closed {
     /// The film's picture and sound have ended.
-    Engine = 1,
-    Everything = 2,
+    Engine,
+    Everything,
 }
 
 /// Where the film was when the worker last looked.
@@ -54,24 +53,20 @@ struct Seen {
     goes_to: Option<f64>,
 }
 
-/// What the host reads of an open film.
-#[repr(C)]
+/// What the player reads of an open film.
 #[derive(Clone, Copy, Default)]
 pub struct Moment {
     /// In player seconds.
     pub position: f64,
     pub duration: f64,
-    pub frames_per_second: f64,
-    pub frame_delay: f64,
-    pub frames_rendered: u64,
-    pub frames_dropped: u64,
-    pub frames_corrupted: u64,
     pub width: u32,
     pub height: u32,
-    /// [`Runs`]
-    pub runs: i32,
+    pub runs: Runs,
     /// rav1g decodes the film, which is known before the film has opened.
-    pub is_rav1g: i32,
+    pub is_rav1g: bool,
+    /// All that the engine said when the worker last looked.
+    #[cfg(feature = "debug-probes")]
+    pub engine: EngineState,
 }
 
 pub struct Shared {
@@ -297,29 +292,15 @@ impl Shared {
         } else {
             0.0
         };
-        let EngineState {
-            duration,
-            frames_per_second,
-            frame_delay,
-            frames_rendered,
-            frames_dropped,
-            frames_corrupted,
-            width,
-            height,
-            ..
-        } = seen.state;
         Moment {
             position,
-            duration,
-            frames_per_second,
-            frame_delay,
-            frames_rendered,
-            frames_dropped,
-            frames_corrupted,
-            width,
-            height,
-            runs: self.runs() as i32,
-            is_rav1g: self.is_rav1g.load(Ordering::Acquire).into(),
+            duration: seen.state.duration,
+            width: seen.state.width,
+            height: seen.state.height,
+            runs: self.runs(),
+            is_rav1g: self.is_rav1g.load(Ordering::Acquire),
+            #[cfg(feature = "debug-probes")]
+            engine: seen.state,
         }
     }
 

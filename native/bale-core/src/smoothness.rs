@@ -33,7 +33,6 @@ impl PlaybackStall {
     }
 }
 
-#[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct NativeSmoothnessSnapshot {
     pub dropped_frames: u64,
@@ -51,7 +50,6 @@ pub struct NativeSmoothnessSnapshot {
     pub active_seconds: f64,
     pub has_missed_frames: u8,
     pub has_missed_percent: u8,
-    pub _pad: [u8; 6],
 }
 
 #[derive(Debug, Default)]
@@ -273,7 +271,6 @@ impl SmoothnessMeter {
             active_seconds: active,
             has_missed_frames: u8::from(missed.is_some()),
             has_missed_percent: u8::from(missed_percent.is_some()),
-            _pad: [0; 6],
         }
     }
 

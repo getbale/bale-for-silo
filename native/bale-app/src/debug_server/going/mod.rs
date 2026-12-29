@@ -143,17 +143,6 @@ pub fn noted_as(request: &Request) -> Option<String> {
     }
 }
 
-/// The sample of Home comes and goes as the host has it, but not while another command is on its way, nor another while it is.
-pub fn sample_of_home(request: &Request, around: &impl Around) -> Option<Answer> {
-    let held = hold(around.way());
-    let action = request.query.get("action");
-    let goes = request.query.has_only(&["action"]) && matches!(action, Some("open" | "close"));
-    if goes && held.is_none() {
-        return Some(Answer::conflict(ON_ITS_WAY));
-    }
-    around.ask_host(request)
-}
-
 // ---- On the way
 
 const ON_ITS_WAY: &str = "another debug navigation is in progress\n";

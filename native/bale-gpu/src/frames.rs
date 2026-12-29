@@ -515,24 +515,6 @@ pub unsafe extern "C" fn bale_frame_observer_status(obs: *mut c_void) -> i32 {
     }
 }
 
-/// Returns the first video descriptor's default interface with one owned COM reference, or null.
-///
-/// # Safety
-/// `obs` must be null or a live handle, not concurrently destroyed. The caller must Release a non-null result.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_frame_observer_video_descriptor(obs: *mut c_void) -> *mut c_void {
-    // SAFETY: guaranteed by the handle contract.
-    let Some(observer) = (unsafe { obs.cast::<Observer>().as_ref() }) else {
-        return core::ptr::null_mut();
-    };
-    if let Ok(video) = observer.state.video.lock()
-        && let Some(video) = video.as_ref()
-    {
-        return video.clone().into_raw();
-    }
-    core::ptr::null_mut()
-}
-
 /// Unsubscribes and releases the observer; null is a no-op.
 ///
 /// # Safety

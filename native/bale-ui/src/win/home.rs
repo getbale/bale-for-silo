@@ -551,30 +551,12 @@ impl HomeView {
         scene.bar.show(&self.motion, focused, page.selected_tab())
     }
 
-    /// Shows or hides the cursor and ring, as the host's focus comes to the page or leaves it.
-    pub fn set_active(&mut self, active: bool) -> Result<()> {
-        if active == self.active {
-            return Ok(());
-        }
-        self.active = active;
-        self.move_to_targets(true)
-    }
-
     pub fn resize(&mut self, window: (f32, f32)) -> Result<()> {
         if window == self.window {
             return Ok(());
         }
         self.window = window;
         self.build()
-    }
-
-    /// Draws everything again on a new device.
-    /// The viewer's accent: what uses it is drawn again when it changed.
-    pub fn set_accent(&mut self, argb: u32) -> Result<()> {
-        if self.gfx.accent.set(argb) {
-            self.build()?;
-        }
-        Ok(())
     }
 
     pub fn rebuild(&mut self) -> Result<()> {

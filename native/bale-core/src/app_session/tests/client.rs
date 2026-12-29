@@ -230,11 +230,11 @@ fn the_accounts_name_is_learnt_once_and_never_lost() {
     let alex = app.add("alex");
     app.session.learn_username(Some("Alexandra")).unwrap();
     assert_eq!(app.account(&alex.id).unwrap().username, some("Alexandra"));
-    let version = app.session.list.version();
+    let state = app.session.list.state();
     for nothing_new in [None, Some(" "), Some("Alexandra")] {
         app.session.learn_username(nothing_new).unwrap();
     }
-    assert_eq!(app.session.list.version(), version);
+    assert!(Arc::ptr_eq(&app.session.list.state(), &state));
 }
 
 /// Counts the accounts at every change of the list.
@@ -298,7 +298,6 @@ fn the_server_is_looked_at_only_while_the_app_is_on_screen() {
     let told_version = || lock(&hears.news).contains(&News::ServerVersion);
     wait_until("the news of the version", told_version);
     assert_eq!(server.requests().len(), 1);
-    app.session.retry();
     app.session.set_on_screen(true);
     wait_until("the question", || server.requests().len() == 2);
     wait_until("the news", || {

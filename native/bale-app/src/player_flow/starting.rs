@@ -68,9 +68,6 @@ impl PlayerFlow {
         if !std::mem::replace(&mut self.has_resources, true) {
             turn.world.order(Order::TakeResources);
         }
-        if !std::mem::replace(&mut self.has_gc_lease, true) {
-            turn.world.order(Order::TakeGcLease);
-        }
     }
 
     /// Nothing of the attempt before is left on the screen.
@@ -96,7 +93,7 @@ impl PlayerFlow {
         self.attempts += 1;
         let number = self.attempts;
         self.attempt = Some(Attempt::new(number, self.request.clone()));
-        turn.world.order(Order::BeginAttempt(number));
+        turn.world.order(Order::BeginAttempt);
         self.begin_debug_attempt(turn);
         self.subtitles(turn, SubtitleCall::BeginPlay);
         self.tell(turn, ControlsNews::BeginAttempt(number));
@@ -282,11 +279,7 @@ impl Start {
         if let Some(Answer::Claims { file, .. }) = answer {
             attempt.file = Some(file);
         }
-        let question = StartQuestion {
-            request: attempt.request.clone(),
-            place,
-            head_start,
-        };
+        let question = StartQuestion { place, head_start };
         self.step = StartStep::Asked;
         let asked = flows.ask(turn, Question::Start(question));
         Next::Wait(Wait::answer(asked).while_attempt())

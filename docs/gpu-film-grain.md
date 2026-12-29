@@ -117,7 +117,7 @@ HRESULT  bale_grain_gpu_apply(BaleGrainGpu*, const BaleGrainParams*,
                               ID3D11Texture2D* src_staging, ID3D11Texture2D* dst_pooled);
 void     bale_grain_gpu_destroy(BaleGrainGpu*);
 
-// Step 3 (Windows): synthetic hardware diagnostics; bytes written, UTF-8, no trailing NUL.
+// Step 3 (Windows, gone since 2026-12-28): synthetic hardware diagnostics; bytes written, UTF-8, no trailing NUL.
 uint32_t bale_grain_gpu_probe(uint8_t* report, uint32_t capacity);
 ```
 - `HRESULT` is `i32` in Rust. The step-1 exports each use `catch_unwind`; validation/layout
@@ -416,7 +416,7 @@ All named cases below exist with both `-8` and `-10` suffixes unless noted.
   tests, and strict Windows all-target cross-Clippy (placeholder blobs, not GPU execution).
 
 ### Step 3: console probe
-- The debug command `rust` (gone since 2026-12-28) called the additive `bale_grain_gpu_probe`
+- The debug command `rust` called the additive `bale_grain_gpu_probe` (both gone since 2026-12-28)
   export (then grain ABI 1, crate ABI 4; now grain ABI 2, crate ABI 6), on the existing background task with a 64 KiB report
   buffer and a 120 s curl timeout. It creates a private hardware VIDEO_SUPPORT device, enables
   multithread protection, reports feature level and runs the existing NV12/P010 create-time tests.

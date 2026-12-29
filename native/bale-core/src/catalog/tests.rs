@@ -11,7 +11,7 @@ fn sections(answer: Value) -> Page {
     Page::open("landing.sections", options, answer.to_string().as_bytes()).unwrap()
 }
 
-fn landing(page: &Page) -> &Landing {
+fn landing(page: &Page) -> &crate::catalog::landing::Landing {
     match page {
         Page::Landing(landing) => landing,
         other => panic!("{other:?} has no rows"),

@@ -6,10 +6,10 @@ use bale_app::reading::{Part, Reading, lines};
 use bale_core::app_session;
 use serde_json::Value;
 
-use crate::abi::app_abi::window::reads;
-use crate::abi::app_abi::window::shown::{self, Shown};
-use crate::abi::app_abi::{overlays, run};
-use crate::abi::player;
+use crate::pages::window::reads;
+use crate::pages::window::shown::{self, Shown};
+use crate::pages::{overlays, run};
+use crate::player;
 
 pub fn look(with_rows: bool) -> Screen {
     Screen {
@@ -24,14 +24,14 @@ pub fn outline() -> Screen {
     let window = shown::shown().unwrap_or_default();
     let shell = window.shell.map(description);
     let place = place(&window);
-    let focus = |reading: &Reading| focus(reading, place, window.has_focus, shell.as_deref());
+    let focus = |reading: &Reading| focus(reading, window.has_focus, shell.as_deref());
     Screen {
         place,
         page: window.page.map(description).unwrap_or_default(),
         is_home: window.kind.as_deref() == Some("home"),
         is_fading: window.is_fading,
         server_version: app_session::here().and_then(|app| app.known().server_version),
-        open: open(&serde_json::from_str(&overlays::describe()).unwrap_or_default()),
+        open: open(&overlays::describe()),
         focus: reads::read(focus).unwrap_or_default(),
         shell,
         ..Screen::default()
@@ -40,11 +40,7 @@ pub fn outline() -> Screen {
 
 pub fn place(window: &Shown) -> Place {
     if window.has_player {
-        if player::is_there() {
-            Place::Player
-        } else {
-            Place::SampleHome
-        }
+        Place::Player
     } else if window.page.is_some() {
         Place::Page
     } else if window.shell.is_some() {
@@ -59,11 +55,9 @@ pub fn description(app: u64) -> String {
     run::with(app, |page| page.description()).unwrap_or_default()
 }
 
-fn focus(reading: &Reading, place: Place, has_focus: bool, shell: Option<&str>) -> Focus {
+fn focus(reading: &Reading, has_focus: bool, shell: Option<&str>) -> Focus {
     let name = reading.focused_name().to_owned();
     match reading.part() {
-        // It has an element of its own, as the controls have.
-        Part::Player if place == Place::SampleHome => Focus::Controls(String::new()),
         Part::Player => Focus::Player(name),
         Part::Controls => Focus::Controls(name),
         _ if !has_focus => Focus::Nothing,

@@ -1,45 +1,13 @@
-//! What has the player's place on screen (`bale_app::player_host`): the page in C#, with its elements, keys and what only .NET
-//! has, or the program in Rust. It is asked for one thing at a time. What it does then may call the player back: whatever that
-//! is waits until the step at hand is done.
+//! What has the player's place on screen (`bale_app::player_host`): the program. It is asked for one thing at a time. What it does
+//! then may call the player back: whatever that is waits until the step at hand is done.
 
-use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use bale_app::player_host::Ask;
-use ui::log;
+use bale_app::player_host::{Ask, Layer, Question};
 
-use crate::abi::app_abi::window::reads;
 use crate::app_log;
-
-/// [`Ask`] as JSON. `number` is 0, or comes back with the answer (`bale_player_answer`).
-type Asks = extern "C" fn(context: *mut c_void, number: u64, json: *const u8, length: usize) -> i32;
-type Reads = extern "C" fn(context: *mut c_void, facts: *mut HostFacts);
-
-/// The page's functions as C# hands them over.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct HostCalls {
-    context: *mut c_void,
-    ask: Option<Asks>,
-    facts: Option<Reads>,
-}
-
-/// What C# says of the page before every step.
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct HostFacts {
-    /// The seconds since the viewer's midnight.
-    day_seconds: f64,
-    flags: u32,
-    reserved: u32,
-}
-
-// The host declares them again.
-const _: () = assert!(size_of::<HostCalls>() == 24 && size_of::<HostFacts>() == 16);
-
-const ANIMATIONS: u32 = 1;
-const HOST_FOCUSED: u32 = 2;
+use crate::pages::window::reads;
 
 /// What the place says before every step.
 #[derive(Clone, Copy, Debug, Default)]
@@ -48,86 +16,46 @@ pub struct PlaceFacts {
     pub day_seconds: f64,
     /// The system's animations are on.
     pub animates: bool,
-    /// The controls have the keyboard's focus.
-    pub is_host_focused: bool,
 }
 
 /// The program's side.
 pub trait PlayerHost {
     fn facts(&self) -> PlaceFacts;
 
-    /// Does it at once, and gives what it returns: a [`Layer`](bale_app::player_host::Layer)'s number, or 0. A question with a
-    /// `number` other than 0 has its [`Answer`](bale_app::player_host::Answer) later, or before this returns.
-    fn does(&self, number: u64, ask: &Ask<'_>) -> i32;
+    /// Makes the place for the controls, and opens their layer in it before this returns.
+    fn open_layer(&self) -> Layer;
+
+    /// Does it at once.
+    fn does(&self, ask: &Ask<'_>);
+
+    /// The answer, whether it is so, comes with this number, later or before this returns.
+    fn answers(&self, number: u64, question: Question);
 }
 
 #[derive(Clone)]
-pub struct Host {
-    side: Side,
-}
-
-#[derive(Clone)]
-enum Side {
-    App {
-        context: *mut c_void,
-        ask: Asks,
-        facts: Reads,
-    },
-    Program(Rc<dyn PlayerHost>),
-}
+pub struct Host(Rc<dyn PlayerHost>);
 
 impl Host {
-    /// The page in C#. None: a function is missing.
-    pub fn of(calls: HostCalls) -> Option<Self> {
-        Some(Self {
-            side: Side::App {
-                context: calls.context,
-                ask: calls.ask?,
-                facts: calls.facts?,
-            },
-        })
-    }
-
-    pub fn of_program(program: Rc<dyn PlayerHost>) -> Self {
-        Self {
-            side: Side::Program(program),
-        }
+    pub fn new(program: Rc<dyn PlayerHost>) -> Self {
+        Self(program)
     }
 
     pub fn facts(&self) -> PlaceFacts {
-        match &self.side {
-            Side::App { context, facts, .. } => {
-                let mut said = HostFacts::default();
-                facts(*context, &raw mut said);
-                PlaceFacts {
-                    day_seconds: said.day_seconds,
-                    animates: said.flags & ANIMATIONS != 0,
-                    is_host_focused: said.flags & HOST_FOCUSED != 0,
-                }
-            }
-            Side::Program(program) => program.facts(),
-        }
+        self.0.facts()
     }
 
-    /// One thing to be done, or with an answer at once.
-    pub fn ask(&self, ask: &Ask<'_>) -> i32 {
-        self.ask_for(0, ask)
+    pub fn open_layer(&self) -> Layer {
+        self.0.open_layer()
     }
 
-    /// A question whose answer comes with this number.
-    pub fn ask_for(&self, number: u64, ask: &Ask<'_>) -> i32 {
+    /// One thing to be done.
+    pub fn ask(&self, ask: &Ask<'_>) {
         reads::player_asks(ask);
-        let (context, asks) = match &self.side {
-            Side::App { context, ask, .. } => (*context, *ask),
-            Side::Program(program) => return program.does(number, ask),
-        };
-        match serde_json::to_vec(ask) {
-            Ok(json) => asks(context, number, json.as_ptr(), json.len()),
-            Err(error) => {
-                log::write(&format!("the player's page can't be asked: {error}"));
-                0
-            }
-        }
+        self.0.does(ask);
+    }
+
+    pub fn answers(&self, number: u64, question: Question) {
+        self.0.answers(number, question);
     }
 
     /// A line for the app's log, or several that belong together.

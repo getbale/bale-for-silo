@@ -143,12 +143,9 @@ fn hls_is_told_by_protocol_delivery_or_path() {
 
 #[test]
 fn a_debug_file_is_a_file_from_anywhere() {
-    let plan = plan(
-        json!({ "stream": { "mime_type": "video/x-matroska" }, "source": { "duration_seconds": 12.5 } }),
-    );
+    let plan = plan(json!({ "source": { "duration_seconds": 12.5 } }));
     let media = Media::debug_file("http://192.0.2.1/film.mkv".into(), &plan);
     assert_eq!(media.kind, StreamKind::File);
     assert_eq!(media.address, "http://192.0.2.1/film.mkv");
     assert_eq!(media.duration, Some(12.5));
-    assert_eq!(media.mime_type.as_deref(), Some("video/x-matroska"));
 }

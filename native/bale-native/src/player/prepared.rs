@@ -13,10 +13,10 @@ use bale_app::player_flow::order::Number;
 use bale_app::player_flow::request::PlayRequest;
 use bale_core::catalog::title::Title;
 
-use super::super::app_abi::window::{self, session as login, way};
-use super::super::app_abi::{calls, overlays, run};
 use super::session;
 use crate::console::{self, Console};
+use crate::pages::window::{self, session as login, way};
+use crate::pages::{calls, overlays, run};
 
 pub struct Prepared {
     pub title: Arc<Title>,
@@ -47,18 +47,11 @@ pub fn take() -> Option<Prepared> {
 
 /// What it will play, for the debug server: the title, and the version if one was chosen. None: no player was made ready.
 #[cfg(feature = "debug-probes")]
-pub fn plays<T>(read: impl FnOnce(Option<(&str, Option<&str>)>) -> T) -> T {
+pub fn plays<T>(read: impl FnOnce(&str, Option<&str>) -> T) -> Option<T> {
     PREPARING.with_borrow(|preparing| {
-        let plays = |next: &'_ Prepared| {
-            let file = next.request.launch.file_id.clone();
-            (next.title.content_id.clone(), file)
-        };
-        let plays = preparing.next.as_ref().map(plays);
-        read(
-            plays
-                .as_ref()
-                .map(|(title, file)| (title.as_str(), file.as_deref())),
-        )
+        let next = preparing.next.as_ref()?;
+        let file = next.request.launch.file_id.as_deref();
+        Some(read(&next.title.content_id, file))
     })
 }
 
