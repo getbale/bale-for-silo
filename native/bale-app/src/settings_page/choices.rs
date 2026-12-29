@@ -13,6 +13,7 @@ use super::subtitle_look::{self, LookEdit};
 use crate::host::{DecodingMode, Setting};
 
 pub const SAMPLE: &str = "Subtitles will look like this";
+/// The value of a row whose choice is "Use profile setting".
 pub const PROFILE_SETTING: &str = "Profile setting";
 const USE_PROFILE_SETTING: &str = "Use profile setting";
 const HINT: &str = "Back closes without a change";
@@ -257,9 +258,8 @@ fn audio_languages(facts: &Facts) -> Vec<Choice> {
     let playback = &facts.known.playback;
     let setting = &playback.audio_language;
     let own = setting.device_override.then_some(setting.value.as_str());
-    // Its name here is the row's value, not "Use profile setting" as in the other panels.
-    let profile = Chosen::Change(Change::AudioLanguage(None));
-    let mut choices = vec![choice(PROFILE_SETTING, own.is_none(), profile)];
+    let profile = use_profile_setting(own.is_none(), Change::AudioLanguage(None));
+    let mut choices = vec![profile];
     let change = |tag: String| Chosen::Change(Change::AudioLanguage(Some(tag)));
     if playback.offers_original_language {
         let chosen = change(ORIGINAL_LANGUAGE.to_owned());

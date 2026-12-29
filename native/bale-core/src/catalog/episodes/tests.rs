@@ -50,7 +50,9 @@ fn a_seasons_tab_counts_what_is_left_of_a_started_one() {
         let season = json!({ "season_number": 1, "episode_count": total, "user_data": counts });
         let tab = seasons_of(json!({ "items": [season] })).remove(0).tab;
         assert_eq!(tab.name, "Season 1");
-        (tab.count, tab.accessible_count, tab.watched)
+        let thousands = Grouping::default();
+        let (count, spoken) = (tab.count.text(&thousands), tab.count.spoken(&thousands));
+        (count, spoken, tab.watched)
     };
     let whole = ("8 episodes".to_owned(), "8 episodes".to_owned(), 0.0);
     for (total, watched, left, count, spoken, share) in [
@@ -60,6 +62,14 @@ fn a_seasons_tab_counts_what_is_left_of_a_started_one() {
         (8, Some(2), None, "6 left", "6 episodes left", 0.25),
         (0, Some(2), Some(1), "1 left", "1 episode left", 0.0),
         (0, None, None, "0 episodes", "0 episodes", 0.0),
+        (
+            2_568,
+            Some(1_284),
+            None,
+            "1,284 left",
+            "1,284 episodes left",
+            0.5,
+        ),
     ] {
         let expected = (count.to_owned(), spoken.to_owned(), share);
         assert_eq!(tab(total, watched, left, false), expected);

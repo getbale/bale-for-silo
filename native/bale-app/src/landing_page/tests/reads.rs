@@ -98,8 +98,8 @@ fn a_failure_is_said_in_the_viewers_words() {
 }
 
 #[test]
-fn a_return_reads_a_library_again_and_not_for_you() {
-    for (feed, reads) in feeds().into_iter().zip([2, 1]) {
+fn a_return_reads_a_library_and_for_you_again_behind_their_rows() {
+    for feed in feeds() {
         let mut visit = visit(feed, library());
         visit.leave();
         visit.is_slow = true;
@@ -107,12 +107,47 @@ fn a_return_reads_a_library_again_and_not_for_you() {
         // The rows are there before the answer.
         assert_eq!(visit.screen.state, State::Content);
         assert_eq!(visit.screen.drawings, 1);
-        assert_eq!(visit.waiting.len(), reads - 1);
-        if reads == 2 {
-            visit.answer();
-        }
-        assert_eq!((visit.reads(), visit.screen.drawings), (reads, 1));
+        assert_eq!(visit.waiting.len(), 1);
+        visit.answer();
+        // The same rows are not drawn again.
+        assert_eq!((visit.reads(), visit.screen.drawings), (2, 1));
     }
+}
+
+/// RT-4: focus follows the card, not the column.
+#[test]
+fn rows_that_changed_meanwhile_come_with_focus_on_the_same_card() {
+    for feed in feeds() {
+        let before = vec![row("new", vec![film("a"), film("b")])];
+        let library = Library {
+            rows: Some(before),
+            ..library()
+        };
+        let mut visit = visit(feed, library);
+        visit.focus_card(0, 1, 1);
+        visit.leave();
+        visit.library().rows = Some(vec![row("new", vec![film("z"), film("a"), film("b")])]);
+        visit.is_slow = true;
+        visit.enter();
+        assert_eq!(visit.rows()[0].1[..2], ["a", "b"]);
+        assert_eq!(visit.on(), Focus::Card(0, 1));
+        visit.answer();
+        assert_eq!(visit.rows()[0].1[..3], ["z", "a", "b"]);
+        assert_eq!(visit.on(), Focus::Card(0, 2));
+    }
+}
+
+#[test]
+fn a_return_to_for_you_that_cannot_read_it_keeps_its_rows_without_a_word() {
+    let mut visit = visit(Feed::ForYou, library());
+    visit.leave();
+    visit.is_slow = true;
+    visit.enter();
+    visit.new_requests();
+    visit.fail(ApiError::NoAnswer(Failure::Lost));
+    assert_eq!(visit.screen.state, State::Content);
+    assert_eq!(visit.rows().len(), 3);
+    assert_eq!(visit.new_requests(), []);
 }
 
 #[test]

@@ -10,11 +10,12 @@ use crate::catalog::artwork::WideArtRules;
 use crate::catalog::badges::Badge;
 use crate::catalog::card::Card;
 use crate::catalog::episode_gaps::{EpisodeGap, GapWords, RailCard, run_words};
-use crate::catalog::episodes::{Episode, RailArt, Season, Tab};
+use crate::catalog::episodes::{Episode, RailArt, Season};
 use crate::catalog::face::Face;
 use crate::catalog::title::Title;
 use crate::catalog::title::credits::{CastMember, DetailFact};
 use crate::catalog::wire::Date;
+use crate::region_formats::Grouping;
 
 /// The card that opens the whole collection (TvCollectionsExploreAllReturnKey): no content id has a NUL.
 pub const EXPLORE_COLLECTION_KEY: &str = "\0collections-explore-all";
@@ -137,8 +138,13 @@ pub struct TitleArt<'a> {
 
 #[derive(Serialize)]
 pub struct SeasonTab<'a> {
-    #[serde(flatten)]
-    pub tab: &'a Tab,
+    pub name: &'a str,
+    /// "4 left" on a started season, else "13 episodes".
+    pub count: String,
+    /// The count as Narrator says it: "4 episodes left".
+    pub accessible_count: String,
+    /// The watched share of a started season.
+    pub watched: f64,
     /// The season's number, by which events name the tab.
     pub number: i64,
 }
@@ -174,9 +180,15 @@ pub struct CollectionsSection<'a> {
 
 impl<'a> Sections<'a> {
     /// In the page's order, without the empty ones.
-    pub fn shown(self, title: &'a Title, badges: impl Fn(&Card) -> Vec<Badge>) -> Vec<Section<'a>> {
+    pub fn shown(
+        self,
+        title: &'a Title,
+        thousands: &Grouping,
+        badges: impl Fn(&Card) -> Vec<Badge>,
+    ) -> Vec<Section<'a>> {
         let mut sections: Vec<Section> = Vec::new();
-        sections.extend(self.episodes.map(|rail| Section::episodes(rail, title)));
+        let episodes = |rail| Section::episodes(rail, title, thousands);
+        sections.extend(self.episodes.map(episodes));
         if title.has_supporting_sections() {
             let posters = |cards: &'a [Arc<Card>]| {
                 let cards = cards.iter().map(|card| {
@@ -272,7 +284,7 @@ impl<'a> Section<'a> {
         }
     }
 
-    fn episodes(rail: EpisodesSection<'a>, series: &'a Title) -> Self {
+    fn episodes(rail: EpisodesSection<'a>, series: &'a Title, thousands: &Grouping) -> Self {
         let cards = rail.run.iter().filter_map(|(tab, card)| {
             let card = match card {
                 RailCard::Episode(episode) => SectionCard::episode(episode, series, rail.art),
@@ -292,7 +304,7 @@ impl<'a> Section<'a> {
                     let mut face = SectionCard::gap(
                         card.id(),
                         gaps[0],
-                        run_words(gaps),
+                        run_words(gaps, thousands),
                         true,
                         series,
                         rail.art,
@@ -307,7 +319,10 @@ impl<'a> Section<'a> {
             })
         });
         let tabs = rail.seasons.iter().map(|season| SeasonTab {
-            tab: &season.tab,
+            name: &season.tab.name,
+            count: season.tab.count.text(thousands),
+            accessible_count: season.tab.count.spoken(thousands),
+            watched: season.tab.watched,
             number: season.number,
         });
         Self {

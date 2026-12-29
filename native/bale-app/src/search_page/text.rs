@@ -1,5 +1,7 @@
 //! What Search says (the copy of TvSearchScreen.kt).
 
+use bale_core::region_formats::Grouping;
+
 use crate::media::Media;
 
 /// How well the number of results is known.
@@ -13,23 +15,25 @@ pub enum Amount {
 }
 
 /// The count after the field.
-pub fn results(total: u64, amount: Amount, has_people: bool) -> String {
+pub fn results(total: u64, amount: Amount, has_people: bool, thousands: &Grouping) -> String {
+    let count = thousands.count(total);
     match (total, amount) {
         (0, _) if has_people => "No matching titles".to_owned(),
         (0, _) => "No results".to_owned(),
-        (_, Amount::About) => format!("About {total} results"),
+        (_, Amount::About) => format!("About {count} results"),
         (1, _) => "1 result".to_owned(),
-        (_, Amount::AtLeast) => format!("{total}+ results"),
-        (_, Amount::Exact) => format!("{total} results"),
+        (_, Amount::AtLeast) => format!("{count}+ results"),
+        (_, Amount::Exact) => format!("{count} results"),
     }
 }
 
 /// The count of the filter "Request".
-pub fn to_request(shown: u64, has_more: bool) -> String {
+pub fn to_request(shown: u64, has_more: bool, thousands: &Grouping) -> String {
+    let count = thousands.count(shown);
     match (shown, has_more) {
         (0, _) => "None to request".to_owned(),
-        (_, true) => format!("{shown}+ to request"),
-        (_, false) => format!("{shown} to request"),
+        (_, true) => format!("{count}+ to request"),
+        (_, false) => format!("{count} to request"),
     }
 }
 
@@ -59,6 +63,14 @@ fn names(offered: &[Media]) -> String {
 mod tests {
     use super::*;
 
+    /// "1.284".
+    fn thousands() -> Grouping {
+        Grouping {
+            separator: ".".to_owned(),
+            ..Grouping::default()
+        }
+    }
+
     #[test]
     fn the_count_says_how_well_it_is_known() {
         use Amount::*;
@@ -71,8 +83,11 @@ mod tests {
             (40, AtLeast, false, "40+ results"),
             (42, About, true, "About 42 results"),
             (42, Exact, false, "42 results"),
+            (1_284, Exact, false, "1.284 results"),
+            (1_284, About, false, "About 1.284 results"),
+            (1_240, AtLeast, false, "1.240+ results"),
         ] {
-            assert_eq!(results(total, amount, has_people), expected);
+            assert_eq!(results(total, amount, has_people, &thousands()), expected);
         }
     }
 
@@ -83,8 +98,10 @@ mod tests {
             (1, false, "1 to request"),
             (16, false, "16 to request"),
             (40, true, "40+ to request"),
+            (1_016, false, "1.016 to request"),
+            (1_040, true, "1.040+ to request"),
         ] {
-            assert_eq!(to_request(shown, has_more), expected);
+            assert_eq!(to_request(shown, has_more, &thousands()), expected);
         }
     }
 

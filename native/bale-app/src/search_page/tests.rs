@@ -405,13 +405,27 @@ fn a_filter_searches_again_and_keeps_focus() {
         (visit.titles().as_str(), visit.pill()),
         ("s", Some("Series"))
     );
-    assert_eq!(visit.count(), Some("About 1200 results"));
+    assert_eq!(visit.count(), Some("About 1,200 results"));
     visit.library().is_total_exact = true;
     visit.press("Series");
-    assert_eq!(visit.count(), Some("1200 results"));
+    assert_eq!(visit.count(), Some("1,200 results"));
     // Among all are titles that Bale doesn't show, which the server counts.
     visit.press("All");
     assert_eq!(visit.count(), Some("1 result"));
+}
+
+/// As every count of the app, with the separators of the viewer's region.
+#[test]
+fn a_large_count_is_grouped_as_in_the_viewers_region() {
+    let mut visit = Visit::new(&["ab"]);
+    visit.library().total = Some(1_284_567);
+    visit.library().is_total_exact = true;
+    let mut attach = attach();
+    attach.thousands.separator = ".".to_owned();
+    visit.enter_as(attach);
+    visit.search("x");
+    visit.press("Movies");
+    assert_eq!(visit.count(), Some("1.284.567 results"));
 }
 
 #[test]

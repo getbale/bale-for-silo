@@ -277,7 +277,7 @@ fn name_on_this_xbox(setting: Setting) -> Option<&'static str> {
 
 fn privacy_policy() -> Request {
     Request::LinkCode {
-        title: "Privacy Policy",
+        title: "Privacy policy",
         text: "Scan this code with your phone, or type the address below, to read the full policy.",
         address: PRIVACY_POLICY,
         code: "Scan to read the privacy policy on your phone",
@@ -286,9 +286,9 @@ fn privacy_policy() -> Request {
 
 fn licences() -> Request {
     Request::LinkCode {
-        title: "Licenses",
-        text: "Bale is free software under the GNU AGPL, version 3 or later, and includes open-source components under their own licenses. Scan this code, or type the address below, for the source code, the licenses and the notices.",
+        title: "Licences",
+        text: "Bale is free software under the GNU AGPL, version 3 or later, and includes open-source components under their own licences. Scan this code, or type the address below, for the source code, the licences and the notices.",
         address: SOURCE,
-        code: "Scan to open Bale's source code and licenses on your phone",
+        code: "Scan to open Bale's source code and licences on your phone",
     }
 }

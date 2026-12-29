@@ -112,7 +112,7 @@ fn section(section: title_json::Section) -> Section {
         facts: facts
             .map(|fact| (fact.label.to_owned(), fact.value.clone()))
             .collect(),
-        tabs: section.tabs.iter().map(tab).collect(),
+        tabs: section.tabs.into_iter().map(tab).collect(),
         selected: section.selected.unwrap_or(0),
         remember: section.remember,
         remember_slot: section.remember_slot,
@@ -135,13 +135,13 @@ fn section(section: title_json::Section) -> Section {
     drawn
 }
 
-fn tab(of: &title_json::SeasonTab) -> SeasonTab {
+fn tab(of: title_json::SeasonTab) -> SeasonTab {
     SeasonTab {
-        name: of.tab.name.clone(),
+        name: of.name.to_owned(),
         number: Some(of.number),
-        count: of.tab.count.clone(),
-        accessible_count: of.tab.accessible_count.clone(),
-        watched: of.tab.watched as f32,
+        count: of.count,
+        accessible_count: of.accessible_count,
+        watched: of.watched as f32,
     }
 }
 

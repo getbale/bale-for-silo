@@ -6,6 +6,8 @@ use bale_core::dotnet::is_blank;
 
 const NETWORK: &str = "Network error. Check your connection.";
 pub const PROFILE_NETWORK: &str = "Network error. Please try again.";
+/// A press whose dialog, menu or page doesn't come (behavior-spec.md ST-7).
+pub const COULDNT_OPEN: &str = "This couldn't open";
 const PASSWORD_CHANGE_REQUIRED: &str = "Your password needs to be reset. Use the Silo mobile app or website to set a new one, then come back.";
 
 pub fn failure_text(error: &ApiError, own: &str) -> String {

@@ -95,13 +95,117 @@ fn a_first_read_that_fails_says_why_and_retries() {
         visit.enter();
         visit.fail(failure);
         assert_eq!(visit.screen.state, error(message));
-        // The viewer does it, not Home.
-        assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+        assert!(visit.waiting.is_empty());
         visit.button();
         assert_eq!(visit.screen.state, State::Loading);
         visit.answer();
         assert_eq!(visit.screen.state, State::Content);
     }
+}
+
+/// Home whose first read had no answer.
+fn failed_home() -> Visit {
+    let mut visit = Visit::of(LandingPage::new(home()), library());
+    visit.is_slow = true;
+    visit.enter();
+    visit.fail(LOST);
+    visit.new_requests();
+    visit
+}
+
+/// ST-2. After 1, 2 and 4 seconds: home_reads.rs.
+#[test]
+fn a_first_read_that_failed_is_made_again_three_times_behind_the_error() {
+    let mut visit = failed_home();
+    let shown = error("Network error. Check your connection.");
+    for _ in 0..3 {
+        assert!(visit.waiting.is_empty());
+        visit.time_up();
+        assert_eq!((visit.waiting.len(), &visit.screen.state), (1, &shown));
+        // Another failure changes nothing, whatever it says.
+        visit.fail(crate::failure_text::refused(503, None, Some("Busy")));
+        assert_eq!((visit.on(), &visit.screen.state), (Focus::Button, &shown));
+        assert_eq!(visit.new_requests(), []);
+    }
+    assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+}
+
+#[test]
+fn what_a_later_try_reads_takes_the_place_of_the_error() {
+    let mut visit = failed_home();
+    visit.time_up();
+    visit.answer();
+    assert_eq!(visit.screen.state, State::Content);
+    assert_eq!((visit.rows().len(), visit.on()), (3, Focus::Card(0, 0)));
+    assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+
+    let mut visit = failed_home();
+    visit.library().rows = Some(Vec::new());
+    visit.time_up();
+    visit.answer();
+    assert_eq!(visit.screen.state, empty());
+    assert!(visit.waits.is_empty());
+}
+
+#[test]
+fn retry_starts_at_once_and_the_tries_begin_anew() {
+    // While a try is waited for, and while one is on its way.
+    for is_reading in [false, true] {
+        let mut visit = failed_home();
+        if is_reading {
+            visit.time_up();
+        }
+        visit.button();
+        assert_eq!(visit.screen.state, State::Loading);
+        if is_reading {
+            // It counts for nothing any more.
+            visit.fail(LOST);
+            assert_eq!(visit.screen.state, State::Loading);
+        } else {
+            visit.time_up();
+        }
+        assert_eq!(visit.waiting.len(), 1);
+        for _ in 0..3 {
+            visit.fail(LOST);
+            visit.time_up();
+            assert_eq!(visit.waiting.len(), 1);
+        }
+        visit.fail(LOST);
+        assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+    }
+}
+
+#[test]
+fn a_failure_that_cannot_pass_waits_for_the_viewer() {
+    for failure in [
+        ApiError::Unreadable,
+        crate::failure_text::refused(403, None, None),
+    ] {
+        let mut visit = Visit::of(LandingPage::new(home()), library());
+        visit.is_slow = true;
+        visit.enter();
+        visit.fail(failure);
+        assert_eq!(visit.on(), Focus::Button);
+        assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+    }
+}
+
+#[test]
+fn no_try_is_made_while_home_is_away_and_the_return_reads_at_once() {
+    let mut visit = failed_home();
+    visit.time_up();
+    visit.leave();
+    assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+    visit.enter();
+    let message = "Network error. Check your connection.";
+    assert_eq!(visit.screen.state, error(message));
+    assert_eq!(visit.waiting.len(), 1);
+    for _ in 0..3 {
+        visit.fail(LOST);
+        visit.time_up();
+    }
+    visit.answer();
+    assert_eq!(visit.screen.state, State::Content);
 }
 
 #[test]

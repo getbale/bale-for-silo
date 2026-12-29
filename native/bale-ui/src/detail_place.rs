@@ -97,14 +97,16 @@ pub enum FocusPlace {
     },
     /// Among all the buttons: a status pill counts, and takes no focus.
     Action(usize),
+    Synopsis,
 }
 
 impl FocusPlace {
-    /// Whether there is such a card or button, and it takes focus.
+    /// Whether there is such a card or button, or a text, and it takes focus.
     fn is_there(self, model: &Detail, actions: &[ActionItem]) -> bool {
         match self {
             Self::Card { section, column } => model.is_card(section, column),
             Self::Action(index) => (lead(actions)..actions.len()).contains(&index),
+            Self::Synopsis => model.has_synopsis(),
         }
     }
 }
@@ -116,6 +118,7 @@ pub fn place_focus(model: &mut Detail, actions: &[ActionItem], place: FocusPlace
         FocusPlace::Action(index) => index
             .checked_sub(lead(actions))
             .is_some_and(|index| model.focus_action(index)),
+        FocusPlace::Synopsis => model.focus_synopsis(),
     }
 }
 
@@ -352,6 +355,21 @@ mod tests {
             assert_eq!(model.card(), Some((section, column)));
             assert_eq!(model.rail(section).first(), first);
         }
+    }
+
+    #[test]
+    fn focus_goes_to_the_synopsis_while_it_has_a_text() {
+        let actions = buttons([ActionKind::Cancel, ActionKind::More]);
+        let place = Some(FocusPlace::Synopsis);
+        let mut model = page();
+        assert!(!draw_page(&mut model, &actions, &placed(), place));
+        assert_eq!(model.zone(), Zone::Actions);
+        model.set_synopsis(true);
+        assert!(draw_page(&mut model, &actions, &placed(), place));
+        assert_eq!(model.zone(), Zone::Synopsis);
+        // The button that Down returns to is the first.
+        press(&mut model, Action::Down, 1);
+        assert_eq!(model.expanded(), Some(0));
     }
 
     #[test]

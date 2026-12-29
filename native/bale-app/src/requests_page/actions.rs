@@ -150,7 +150,7 @@ impl RequestsPage {
         if let Some(toast) = request_texts::toast(result) {
             self.ask(toast);
         }
-        self.wants_focus = true;
+        self.keep_focus();
         self.read();
     }
 
@@ -160,9 +160,14 @@ impl RequestsPage {
         let Some(result) = request_texts::result(&REMOVE, answer) else {
             return;
         };
-        self.wants_focus = true;
+        self.keep_focus();
         self.read();
         self.removal = Some(Removal { request, result });
+    }
+
+    /// The list may leave focus on nothing. A viewer who went to the top bar meanwhile stays there.
+    fn keep_focus(&mut self) {
+        self.wants_focus |= self.has_host_focus;
     }
 
     pub(super) fn say_removal(&mut self) {

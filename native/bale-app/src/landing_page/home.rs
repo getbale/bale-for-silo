@@ -26,7 +26,7 @@ pub(super) struct Home {
     artwork: ArtworkSettings,
     /// The last read that was asked for before this visit. The host's settings may be newer than what it read of them.
     last_visits: u64,
-    /// What an empty Home says after a read that failed.
+    /// What an empty Home says after a read that failed, until one has an answer or the viewer asks for another.
     failure: Option<String>,
 }
 
@@ -77,9 +77,15 @@ impl LandingPage {
         self.home.reads.hide();
     }
 
-    /// The first read, or Refresh and Retry. Nothing while another read runs: its answer is on its way.
+    /// The first read, or Refresh and Retry. Nothing while another read runs: its answer is on its way. Retry doesn't
+    /// wait for that of a quiet one.
     pub(super) fn begin_home(&mut self) {
-        let Some(read) = self.home.reads.begin() else {
+        let reads = &mut self.home.reads;
+        let read = match self.home.failure {
+            Some(_) => reads.begin_anew(),
+            None => reads.begin(),
+        };
+        let Some(read) = read else {
             return;
         };
         self.home.failure = None;
@@ -122,6 +128,7 @@ impl LandingPage {
         if !self.home.reads.end(read.ticket, answer.as_ref().err()) {
             return;
         }
+        let mut changes_screen = true;
         match answer {
             Ok(answer) => {
                 self.home.failure = None;
@@ -133,18 +140,22 @@ impl LandingPage {
                 }
                 self.take(answer);
             }
-            // Rows that are there stay, without a word.
+            // Rows that are there stay, without a word, and so does the error (ST-2).
             Err(error) => {
                 let is_blank = !self.has_rows();
-                let failure =
-                    is_blank.then(|| failure_text(&error, "Failed to load home sections"));
-                self.home.failure = failure;
+                changes_screen = is_blank && self.home.failure.is_none();
+                if changes_screen {
+                    let failure = failure_text(&error, "Failed to load home sections");
+                    self.home.failure = Some(failure);
+                }
             }
         }
         if !self.is_open {
             return;
         }
-        self.show_home();
+        if changes_screen {
+            self.show_home();
+        }
         if let Some(wait) = self.home.reads.wait() {
             self.steps.push(Step::Wait {
                 timer: RETRY,

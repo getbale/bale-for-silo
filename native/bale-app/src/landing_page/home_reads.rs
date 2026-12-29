@@ -1,6 +1,6 @@
 //! When Home's rows are read (HomeViewModel.kt, TvHomeScreen.kt). One read runs at a time. The first one and those the
-//! viewer asks for go on when Home leaves the screen; the others are quiet: what is on screen stays, they end with the
-//! visit, and one that fails for a reason that can pass is made again a little later.
+//! viewer asks for go on when Home leaves the screen; the others are quiet: what is on screen stays, and they end with
+//! the visit. Any that fails for a reason that can pass is made again a little later, quietly (behavior-spec.md ST-2).
 
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ pub struct Read {
     pub is_quiet: bool,
 }
 
-/// A quiet read that is to be made again, [`HomeReads::retry`], once this time is over.
+/// A read that is to be made again, [`HomeReads::retry`], once this time is over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wait {
     pub ticket: u64,
@@ -48,6 +48,12 @@ impl HomeReads {
     /// The first read, or one the viewer asks for. It takes the place of a retry; None while another read runs.
     pub fn begin(&mut self) -> Option<Read> {
         self.reading.is_none().then(|| self.start(false, 0))
+    }
+
+    /// As [`Self::begin`], once a read has failed: also in place of a quiet one, which may wait long for its answer.
+    pub fn begin_anew(&mut self) -> Option<Read> {
+        self.reading.take_if(|(read, _)| read.is_quiet);
+        self.begin()
     }
 
     /// Home is on screen. A return reads again.
@@ -95,11 +101,11 @@ impl HomeReads {
 
     /// The read with this ticket has ended. False: it isn't the one Home waits for, and its answer counts for nothing.
     pub fn end(&mut self, ticket: u64, error: Option<&ApiError>) -> bool {
-        let Some((read, retry)) = self.reading.take_if(|(read, _)| read.ticket == ticket) else {
+        let Some((_, retry)) = self.reading.take_if(|(read, _)| read.ticket == ticket) else {
             return false;
         };
         self.has_result = true;
-        if error.is_some_and(can_pass) && read.is_quiet && self.is_shown && retry < RETRIES {
+        if error.is_some_and(can_pass) && self.is_shown && retry < RETRIES {
             let wait = Wait {
                 ticket: self.tickets.issue(),
                 after: Duration::from_secs(1 << retry),

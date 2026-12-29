@@ -11,6 +11,7 @@ use super::play_episode::PlayEpisode;
 use super::title::Title;
 use super::wire::Date;
 use crate::card_overlay::CardOverlayPreferencesData;
+use crate::region_formats::Grouping;
 
 pub use actions::{Action, actions};
 pub use sections::{
@@ -27,6 +28,8 @@ pub struct DrawOptions {
     pub raster_scale: f64,
     /// The viewer's date.
     pub today: Date,
+    #[serde(skip)]
+    pub thousands: Grouping,
 }
 
 /// What the hero and the buttons show.
@@ -93,7 +96,7 @@ impl<'a> TitleJson<'a> {
         let badges = badges.as_ref();
         Self {
             badge_style: badges.map(|(badges, metrics)| badges.style(metrics)),
-            sections: sections.shown(top.title, |card| {
+            sections: sections.shown(top.title, &options.thousands, |card| {
                 badges.map_or_else(Vec::new, |(badges, metrics)| badges.of(card, metrics))
             }),
             ..Self::top(top)

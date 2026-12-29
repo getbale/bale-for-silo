@@ -112,7 +112,7 @@ fn the_open_server_comes_first_and_every_server_has_its_accounts() {
     };
     let add = row("Add an account", "", None, false);
     let first = [
-        &row("sam", "1234 profiles", Some("S"), true),
+        &row("sam", "1,234 profiles", Some("S"), true),
         &row("robin", "Sign in again", Some("R"), false),
         &add,
     ];
@@ -140,7 +140,7 @@ fn an_account_says_what_is_known_of_its_profiles() {
 #[test]
 fn focus_starts_on_the_open_account() {
     let mut saved = household();
-    assert_eq!(enter().on(), "sam, 1234 profiles");
+    assert_eq!(enter().on(), "sam, 1,234 profiles");
     saved.active_account_id = Some("robin".to_owned());
     let mut visit = enter_with(&saved);
     assert_eq!(visit.on(), "robin, Sign in again");
@@ -155,7 +155,7 @@ fn focus_starts_on_the_open_account() {
 fn focus_starts_on_what_there_is_when_no_account_is_open() {
     let mut saved = household();
     saved.active_account_id = None;
-    assert_eq!(enter_with(&saved).on(), "sam, 1234 profiles");
+    assert_eq!(enter_with(&saved).on(), "sam, 1,234 profiles");
     saved.accounts.retain(|account| account.id == "alex");
     assert_eq!(enter_with(&saved).on(), "Add an account");
     saved.accounts.clear();
@@ -219,7 +219,7 @@ fn a_return_to_an_account_that_is_gone_starts_again() {
     let mut saved = household();
     saved.accounts.retain(|account| account.id != "alex");
     visit.enter_as(above(&saved));
-    assert_eq!(visit.on(), "sam, 1234 profiles");
+    assert_eq!(visit.on(), "sam, 1,234 profiles");
 }
 
 #[test]
@@ -242,7 +242,7 @@ fn the_host_brings_focus_back_to_the_page() {
     for told in [Told::RestoreFocus, Told::Entered] {
         visit.told(told);
         assert_eq!(visit.asked.pop(), Some(Request::FocusPage));
-        assert_eq!(visit.on(), "sam, 1234 profiles");
+        assert_eq!(visit.on(), "sam, 1,234 profiles");
     }
 }
 

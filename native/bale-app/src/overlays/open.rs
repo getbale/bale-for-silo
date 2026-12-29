@@ -12,6 +12,7 @@ use super::dialogs::{Answer, Dialog, Does, Kind};
 use super::menu::{self, OpenMenu};
 use super::pin_pad::PinPad;
 use super::{Overlays, Step, Toast, Window};
+use crate::failure_text::COULDNT_OPEN;
 use crate::host::{ToastKind, Told};
 
 /// Whoever asked, and gets the answer.
@@ -174,7 +175,7 @@ impl Overlays {
 
     pub(super) fn say_it_did_not_open(&mut self) -> Vec<Step> {
         let toast = Toast {
-            title: "This couldn't open".into(),
+            title: COULDNT_OPEN.into(),
             detail: None,
             kind: ToastKind::Info,
         };

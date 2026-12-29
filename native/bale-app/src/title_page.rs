@@ -17,6 +17,7 @@ use std::time::Duration;
 use bale_core::artwork_settings::{ArtworkSettings, EpisodeImages};
 use bale_core::catalog::title::Title;
 use bale_core::catalog::wire::Date;
+use bale_core::region_formats::Grouping;
 use bale_core::title_choice::{AudioCapabilities, Viewer};
 use bale_core::title_page::{self, Played, Read, Side};
 use ui::detail_content;
@@ -62,6 +63,7 @@ pub struct TitlePage {
     tomorrow: Option<i64>,
     now: i64,
     artwork: ArtworkSettings,
+    thousands: Grouping,
 
     // ---- What decides the tracks nobody picked
     viewer: Viewer,
@@ -120,6 +122,7 @@ impl TitlePage {
             tomorrow: None,
             now: 0,
             artwork: UNKNOWN_ARTWORK,
+            thousands: Grouping::default(),
             viewer: Viewer::default(),
             audio: AudioCapabilities::default(),
             changes: 0,
@@ -160,6 +163,7 @@ impl TitlePage {
         self.scale = scale;
         (self.today, self.tomorrow) = (Some(attach.today), attach.tomorrow);
         self.artwork = attach.artwork.unwrap_or(UNKNOWN_ARTWORK);
+        self.thousands = attach.thousands;
         let mut played = None;
         let mut audio_language = None;
         if let Some(playback) = attach.playback {
@@ -333,6 +337,7 @@ impl TitlePage {
             }
             Told::MenuChosen { row } => self.choose_row(row),
             Told::MenuBack => self.leave_menu(),
+            Told::MenuLeft => self.leave_selector(),
             Told::MenuFailed => self.close_menu(),
             Told::Link { opened } => self.on_link(opened),
             Told::PlayFailed => self.on_play_failed(),
@@ -350,7 +355,7 @@ impl TitlePage {
             }
             #[cfg(any(test, feature = "debug-probes"))]
             Told::Play { start } => self.play_target(start, start.is_some()),
-            // Left leads nowhere from a selector here, and the rest is for other pages.
+            // Of other pages.
             _ => {}
         }
     }

@@ -9,6 +9,7 @@ use super::address::{Address, Resolver};
 use super::episodes::{Episode, synopsis};
 use super::metadata::{join, long_date, short_date, short_day};
 use super::wire::{self, Date};
+use crate::region_formats::Grouping;
 
 /// So many missing episodes in a row keep a card each.
 const LOOSE: usize = 3;
@@ -132,10 +133,10 @@ impl RailCard<'_> {
     }
 }
 
-pub fn run_words(gaps: &[&EpisodeGap]) -> GapWords {
+pub fn run_words(gaps: &[&EpisodeGap], thousands: &Grouping) -> GapWords {
     let numbers = || gaps.iter().map(|gap| gap.number);
     let dates = || gaps.iter().map(|gap| gap.air_date);
-    let count = gaps.len();
+    let count = thousands.count(gaps.len() as u64);
     let (first, last) = (numbers().min().unwrap_or(0), numbers().max().unwrap_or(0));
     let aired = dates().min().zip(dates().max());
     GapWords {

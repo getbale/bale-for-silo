@@ -5,6 +5,7 @@
 
 mod rows;
 
+use bale_core::region_formats::Grouping;
 use bale_core::saved_servers::SavedServerState;
 use ui::input::Action;
 use ui::settings_content;
@@ -25,6 +26,7 @@ pub const TITLE: &str = "Change account";
 #[derive(Default)]
 pub struct ChangeAccountPage {
     saved: SavedServerState,
+    thousands: Grouping,
     shown: Shown,
     /// Where focus is, and comes back to after a sign-in; None: the page was never shown.
     target: Option<Target>,
@@ -49,6 +51,7 @@ impl ChangeAccountPage {
             shown: self.can_go_back,
         });
         self.saved = attach.saved.unwrap_or_default();
+        self.thousands = attach.thousands;
         self.changing = false;
         // The drawn page is a new one, with its focus on the first server.
         self.shown = Shown::default();
@@ -62,7 +65,7 @@ impl ChangeAccountPage {
 
     /// Draws what is new since the last event, and puts focus where it belongs.
     fn update(&mut self) {
-        let shown = Shown::of(&self.saved);
+        let shown = Shown::of(&self.saved, &self.thousands);
         if shown.content != self.shown.content {
             self.draw(Draw::Content(shown.content.clone()));
         }

@@ -161,7 +161,8 @@ impl SearchPage {
         }
         let shown = self.card_count() as u64;
         if self.is_request_filter() {
-            return Some(text::to_request(shown, self.to_request.has_more()));
+            let has_more = self.to_request.has_more();
+            return Some(text::to_request(shown, has_more, &self.thousands));
         }
         let is_all = self.chosen == Filter::Library(Media::All);
         let (total, amount) = match self.total.map(u64::try_from) {
@@ -174,7 +175,12 @@ impl SearchPage {
             _ if self.titles.has_more() => (shown, Amount::AtLeast),
             _ => (shown, Amount::Exact),
         };
-        Some(text::results(total, amount, self.has_people()))
+        Some(text::results(
+            total,
+            amount,
+            self.has_people(),
+            &self.thousands,
+        ))
     }
 
     fn show_people(&mut self) {

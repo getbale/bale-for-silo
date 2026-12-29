@@ -140,6 +140,10 @@ impl Detail {
         }
     }
 
+    pub fn has_synopsis(&self) -> bool {
+        self.synopsis
+    }
+
     /// The buttons that take focus, by their kinds' names. The remembered one stays, wherever it stands now; one that is
     /// gone gives way to the first.
     pub fn set_actions(&mut self, kinds: &[&'static str]) {
@@ -388,6 +392,14 @@ impl Detail {
         self.action = index;
         self.zone = Zone::Actions;
         true
+    }
+
+    /// Puts focus on the synopsis (a return to the page). False when it has no text.
+    pub fn focus_synopsis(&mut self) -> bool {
+        if self.synopsis {
+            self.zone = Zone::Synopsis;
+        }
+        self.synopsis
     }
 
     /// Puts focus on a card without a slide (a return to the page). False when there is no such card.

@@ -27,9 +27,23 @@ pub struct Left {
     /// The open client, when it was one of them: it ends its own session.
     client: Option<Arc<ApiSession>>,
     revocations: Vec<Revocation>,
+    /// Of the accounts that nobody signed out of: they are gone because their server is.
+    others: Vec<Revocation>,
 }
 
 impl Left {
+    /// The others that went along with their server, for whom whoever signs out needn't wait. None: there are none.
+    pub fn split_off_others(&mut self) -> Option<Self> {
+        let others = std::mem::take(&mut self.others);
+        (!others.is_empty()).then(|| Self {
+            accounts: others.len(),
+            was_active: false,
+            client: None,
+            revocations: others,
+            others: Vec::new(),
+        })
+    }
+
     /// The app works with nobody now.
     #[cfg(test)]
     pub fn ends_client(&self) -> bool {
@@ -56,6 +70,7 @@ impl AppSession {
             was_active,
             client,
             revocations,
+            others: Vec::new(),
         })
     }
 
@@ -66,6 +81,13 @@ impl AppSession {
         let account = account.ok_or(ListError::Refused("Saved account was not found."))?;
         let was_active = active(&state).is_some_and(|server| server.id == account.server_id);
         let revocations = self.revocations(&account.server_id, [account].into_iter())?;
+        let others = if removes_server {
+            let others = state.accounts.iter();
+            let others = others.filter(|a| a.server_id == account.server_id && a.id != id);
+            self.revocations(&account.server_id, others)?
+        } else {
+            Vec::new()
+        };
         let gone = self.list.remove_account(id, removes_server)?;
         let client = self.let_go(&gone);
         self.forget_secrets(&gone);
@@ -74,12 +96,21 @@ impl AppSession {
             was_active: was_active && removes_server,
             client,
             revocations,
+            others,
         })
     }
 
     /// Signs out of the open account. Nobody knows its client any more, so nothing that comes back late is saved.
     pub fn sign_out(&self, removes_server: bool) -> Result<Left, SessionError> {
         let state = self.list.state();
+        // All of them but the open one, whose client is let go below.
+        let others = match active(&state) {
+            Some(server) if removes_server => {
+                let accounts = state.accounts.iter().filter(|a| a.server_id == server.id);
+                self.revocations(&server.id, accounts)?
+            }
+            _ => Vec::new(),
+        };
         let gone = match (open_account(&state), active(&state)) {
             (Some(account), _) => self.list.remove_account(&account.id, removes_server)?,
             (None, Some(server)) if removes_server => self.list.remove_server(&server.id)?,
@@ -92,6 +123,7 @@ impl AppSession {
             was_active: removes_server,
             client,
             revocations: Vec::new(),
+            others,
         })
     }
 
@@ -171,11 +203,13 @@ impl AppSession {
         let Left {
             client,
             revocations,
+            others,
             ..
         } = left;
         std::thread::scope(|threads| {
             threads.spawn(|| client.as_deref().map(end_client));
-            let heard = revocations.into_iter().map(|it| self.revoke(it));
+            let all = revocations.into_iter().chain(others);
+            let heard = all.map(|it| self.revoke(it));
             heard.filter(|is_heard| !is_heard).count()
         })
     }

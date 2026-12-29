@@ -16,6 +16,7 @@ use ui::detail_event::Subject;
 
 use super::focus::card_of;
 use super::{Answer, Call, TitlePage};
+use crate::failure_text::COULDNT_OPEN;
 use crate::grid_page::source::Source;
 use crate::host::{Play, Request, ToastKind};
 
@@ -181,7 +182,7 @@ impl TitlePage {
     fn start_player(&mut self, start: Start, title: Arc<Title>) {
         // Bale's player never takes a series or a season.
         if title.plays_episodes() {
-            self.is_opening = false;
+            self.on_play_failed();
             return;
         }
         let tracks = self.title.launch(&title);
@@ -234,7 +235,7 @@ impl TitlePage {
                 self.is_opening = true;
                 self.ask(Request::Link { url });
             }
-            None => self.toast(LOAD_FAILED),
+            None => self.say(LOAD_FAILED),
         }
     }
 
@@ -258,10 +259,7 @@ impl TitlePage {
                     episode_number_end: None,
                 });
             }
-            _ => {
-                self.is_opening = false;
-                self.toast(LOAD_FAILED);
-            }
+            _ => self.on_play_failed(),
         }
     }
 
@@ -284,6 +282,7 @@ impl TitlePage {
         if self.is_opening {
             return;
         }
+        self.say("");
         match id {
             Some(person_id) => self.ask(Request::Person { person_id }),
             None => {
@@ -293,12 +292,15 @@ impl TitlePage {
         }
     }
 
+    /// ST-7: a press always has an answer.
     pub(super) fn on_person(&mut self, answer: Result<Answer, ApiError>) {
         self.is_opening = false;
         if let Ok(Answer::Person(Some(person_id))) = answer
             && !is_blank(Some(&person_id))
         {
             self.ask(Request::Person { person_id });
+        } else {
+            self.toast(COULDNT_OPEN);
         }
     }
 }

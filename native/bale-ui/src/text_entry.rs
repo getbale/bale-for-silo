@@ -10,8 +10,8 @@ pub enum Scope {
     Text,
     Search,
     Url,
-    /// A person's name or a username.
-    Name,
+    /// What an account is called, which begins in lower case.
+    UserName,
     Number,
     Password,
 }
