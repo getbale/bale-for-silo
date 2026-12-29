@@ -61,7 +61,7 @@ fn the_profiles_setting_removes_this_xboxs_and_reads_again() {
     assert_eq!(reads(&visit), before + 1);
     assert_eq!(
         value(&visit, "Playback", "Skip intros"),
-        "Skip automatically"
+        "Profile setting · Skip automatically"
     );
 }
 

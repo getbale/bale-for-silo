@@ -87,7 +87,7 @@ fn a_closed_panel_leaves_focus_on_its_row() {
     visit.key(Action::Down);
     assert_eq!(visit.on(), "Never");
     visit.key(Action::Back);
-    assert_eq!(visit.on(), "Skip intros, Ask to skip");
+    assert_eq!(visit.on(), "Skip intros, Profile setting · Ask to skip");
     assert!(changes(&visit).is_empty());
     assert_eq!(visit.screen.moves, 0);
 }

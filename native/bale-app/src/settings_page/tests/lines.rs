@@ -55,7 +55,7 @@ fn playback_on_a_server_without_the_newer_settings() {
             "# EPISODES",
             "Next episode: Profile setting · Auto-play ›",
             "Next up prompt: 30 seconds before end ›",
-            "Skip intros: Ask to skip ›",
+            "Skip intros: Profile setting · Ask to skip ›",
             "Skip credits: Profile setting · Off ›",
         ]
     );

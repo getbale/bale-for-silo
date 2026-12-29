@@ -213,8 +213,9 @@ fn episodes(lines: &mut Lines, facts: &Facts) {
         prompt_time(playback.next_up_prompt_seconds.value),
         (mode == NextEpisodeMode::Off).then_some(NEXT_UP_LOCK),
     );
-    let intros = intro_mode(playback.intro_skip_mode.value);
-    lines.row(RowId::SkipIntros, intros);
+    let intros = &playback.intro_skip_mode;
+    let mode = intro_mode(intros.value);
+    lines.row(RowId::SkipIntros, of_profile(intros.device_override, &mode));
     let credits = &playback.auto_skip_credits;
     let skips = on_off(credits.value);
     let credits = of_profile(credits.device_override, &skips);
