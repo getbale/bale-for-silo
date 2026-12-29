@@ -6,7 +6,7 @@ use std::sync::Arc;
 #[cfg(feature = "debug-probes")]
 use std::sync::Mutex;
 
-use bale_app::player_face::facts::Media as Runs;
+use bale_app::player_face::facts::Media as Plays;
 use bale_app::player_face::headline;
 use bale_app::player_flow::films::{
     AudioPick, Button, FilmNews, FilmNow, FilmStart, ForwardReads, Reads,
@@ -15,7 +15,7 @@ use bale_app::player_flow::order::{Event, FilmOrder, FilmParts};
 use bale_app::player_host::Ask;
 use bale_core::film_media::{Begin, Login, Media, NoOwner, ReaderFigures};
 use bale_core::film_opening::StreamKind;
-use bale_core::film_order::{Failure, watch};
+use bale_core::film_order::{Failure, watch::Runs};
 use bale_core::route::RouteDecision;
 use ui::win::UiThread;
 use windows::UI::Composition::ContainerVisual;
@@ -161,23 +161,20 @@ pub fn now(film: u64) -> FilmNow {
     } = film.moment();
     FilmNow {
         media: match runs {
-            1 => Runs::Opening,
-            2 => Runs::Buffering,
-            3 => Runs::Playing,
-            4 => Runs::Paused,
-            _ => Runs::None,
+            Runs::Opening => Plays::Opening,
+            Runs::Buffering => Plays::Buffering,
+            Runs::Playing => Plays::Playing,
+            Runs::Paused => Plays::Paused,
         },
         position,
         duration,
         width,
         height,
-        is_rav1g: is_rav1g != 0,
+        is_rav1g,
         packets_may_be_the_reason: (film.reader())
             .is_some_and(|reader| reader.packets_may_be_the_reason()),
     }
 }
-
-const _: () = assert!(watch::Runs::Opening as i32 == 1 && watch::Runs::Paused as i32 == 4);
 
 pub fn reads(film: u64) -> Reads {
     let Some(reader) = film::film(film).and_then(|film| film.reader()) else {

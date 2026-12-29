@@ -153,7 +153,6 @@ impl HoldScanState {
 }
 
 /// What a key does in the player.
-#[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyAction {
     None = 0,

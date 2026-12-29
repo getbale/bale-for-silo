@@ -275,7 +275,7 @@ impl PlayerFace {
             clocks: Clocks::at(position, &facts, !is_scrubbing),
             has_hours: facts.length().is_some_and(|length| length >= 3600.0),
             is_playing: matches!(
-                facts.media(),
+                facts.media,
                 Media::Playing | Media::Buffering | Media::Opening
             ),
             is_scrubbing,

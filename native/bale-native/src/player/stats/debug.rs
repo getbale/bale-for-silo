@@ -193,11 +193,11 @@ impl Visit {
         let frames = film.as_ref().map(|film| {
             let now = film.moment();
             EngineFrames {
-                rendered: now.frames_rendered,
-                dropped: now.frames_dropped,
-                corrupted: now.frames_corrupted,
-                frames_per_second: now.frames_per_second,
-                delay: now.frame_delay,
+                rendered: now.engine.frames_rendered,
+                dropped: now.engine.frames_dropped,
+                corrupted: now.engine.frames_corrupted,
+                frames_per_second: now.engine.frames_per_second,
+                delay: now.engine.frame_delay,
             }
         });
         let reader = film.and_then(|film| film.reader());

@@ -88,7 +88,7 @@ fn they_hide_five_seconds_after_the_last_key() {
     visit.wait(100);
     assert_eq!(visit.take(), ["subtitles covered false 160"]);
     // They go also while the film is paused.
-    visit.facts.media = Media::Paused as u32;
+    visit.facts.media = Media::Paused;
     visit.tap(ENTER);
     visit.wait(5000);
     assert!(!visit.screen.are_controls_shown);
@@ -242,12 +242,12 @@ fn the_bar_stands_as_soon_as_the_film_does() {
     let mut visit = Visit::plays(&film());
     visit.tap(ENTER);
     assert_eq!(visit.said(), "Pause");
-    visit.facts.media = Media::Paused as u32;
+    visit.facts.media = Media::Paused;
     visit.wait(300);
     assert!(!visit.screen.progress.as_ref().unwrap().playing);
     assert_eq!(visit.said(), "Play");
     // A wait for the network is no pause.
-    visit.facts.media = Media::Buffering as u32;
+    visit.facts.media = Media::Buffering;
     visit.wait(300);
     assert!(visit.screen.progress.as_ref().unwrap().playing);
 }

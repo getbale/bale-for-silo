@@ -175,7 +175,6 @@ impl<T> GuardState<T> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub(super) enum VerdictKind {
     Direct = 1,
     Stage = 2,

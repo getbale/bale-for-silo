@@ -37,7 +37,6 @@ const FETCH_SLOTS: usize = 3;
 pub use crate::auth_client::REFRESH_WAIT;
 
 /// Why a call failed.
-#[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamError {
     Disposed = 1,

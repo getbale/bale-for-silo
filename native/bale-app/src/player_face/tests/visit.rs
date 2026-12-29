@@ -157,7 +157,7 @@ pub fn playing() -> Facts {
         rate: 1.0,
         // 20:00.
         day_seconds: 72_000.0,
-        media: Media::Playing as u32,
+        media: Media::Playing,
         flags: Facts::ACTIVE
             | Facts::HAS_ATTEMPT
             | Facts::CAN_SEEK
@@ -294,13 +294,13 @@ impl Visit {
             Request::EndAt(target) => {
                 self.set(Facts::ENDED, true);
                 self.facts.position = target;
-                self.facts.media = Media::Paused as u32;
+                self.facts.media = Media::Paused;
             }
             Request::Toggle(_) => {
-                self.facts.media = match self.facts.media() {
+                self.facts.media = match self.facts.media {
                     Media::Paused => Media::Playing,
                     _ => Media::Paused,
-                } as u32;
+                };
             }
             Request::Leave => self.set(Facts::LEAVING, true),
             Request::ReadFigures => self.read_figures(),

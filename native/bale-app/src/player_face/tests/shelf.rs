@@ -434,7 +434,7 @@ fn it_keeps_the_controls_from_hiding_and_the_bar_going() {
     // Media keys still act.
     visit.take();
     visit.tap(MEDIA_PLAY_PAUSE);
-    assert_eq!(visit.facts.media(), Media::Paused);
+    assert_eq!(visit.facts.media, Media::Paused);
     assert!(visit.screen.shelf.is_some());
 }
 
