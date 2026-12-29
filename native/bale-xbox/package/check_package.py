@@ -51,6 +51,17 @@ LICENSES = (
     "libass/harfbuzz.txt",
     "libass/SOURCES.txt",
 )
+# The manifest's pictures and the size that Windows wants of each at scale 100. The package has them at 200, a console's scale at
+# 1080p; resources.pri says so, or the certification kit takes them for pictures of the wrong size.
+PICTURES = {
+    "StoreLogo": (50, 50),
+    "Square44x44Logo": (44, 44),
+    "Square71x71Logo": (71, 71),
+    "Square150x150Logo": (150, 150),
+    "Square310x310Logo": (310, 310),
+    "Wide310x150Logo": (310, 150),
+    "SplashScreen": (620, 300),
+}
 # Text that only debug code holds (Cargo feature debug-probes): in bale.exe refusals and answers of the debug server
 # (native/bale-app/src/debug_server) and the class with which it presses keys, in bale_gpu.dll reports of the probes and names
 # of exports. Of 17 characters or more: the compiler can take a shorter text apart into numbers.
@@ -141,6 +152,26 @@ def check_version(package: Package, kind: Kind) -> None:
 def check_no_symbol_files(package: Package, kind: Kind) -> None:
     if symbols := [name for name in package.files if name.lower().endswith(".pdb")]:
         raise Refused(f"The {kind.name} package carries symbol files: {', '.join(symbols)}")
+
+
+def png_size(content: bytes) -> tuple[int, int]:
+    if content[:8] != b"\x89PNG\r\n\x1a\n" or content[12:16] != b"IHDR":
+        raise Refused("not a PNG")
+    return struct.unpack(">II", content[16:24])
+
+
+def check_pictures(package: Package) -> None:
+    index = package.read("resources.pri")
+    named = set(re.findall(r"[\w\\]+\.png", Xml.tostring(package.manifest, encoding="unicode")))
+    if named != (known := {f"Assets\\{name}.png" for name in PICTURES}):
+        raise Refused(f"The manifest's pictures are not those of PICTURES: {', '.join(sorted(named ^ known))}")
+    for name, (width, height) in PICTURES.items():
+        file = f"{name}.scale-200.png"
+        size = png_size(package.read(f"Assets/{file}"))
+        if size != (2 * width, 2 * height):
+            raise Refused(f"{file} is {size[0]} x {size[1]}, not twice {width} x {height}")
+        if f"Assets\\{file}\0".encode() not in index:
+            raise Refused(f"resources.pri does not have {file}")
 
 
 def has_marker(content: bytes, marker: str) -> bool:
@@ -260,6 +291,7 @@ def check_store_rules(package: Package, kind: Kind) -> None:
     check_device_family(package, kind)
     check_version(package, kind)
     check_no_symbol_files(package, kind)
+    check_pictures(package)
     check_markers(package, kind)
     check_no_build_paths(package)
     if not package.files.get("rav1g.dll"):
@@ -270,7 +302,7 @@ def check_store_rules(package: Package, kind: Kind) -> None:
 def report(package: Package, kind: Kind) -> str:
     count = sum(len(markers) for markers in DEBUG_MARKERS.values())
     markers = f"all {count} debug markers (the production scan sees them)" if kind.is_debug else "no debug markers"
-    checked = f"Store rules, {markers}, classes, libraries and licences"
+    checked = f"Store rules, {markers}, pictures, classes, libraries and licences"
     lines = [f"{kind.name.capitalize()} package {package.identity('Version')}: {checked}: PASS"]
     if kind.is_for_store and package.identity("Publisher") == DEVELOPMENT_PUBLISHER:
         lines.append(

@@ -35,10 +35,11 @@ elif [[ $name == Bale.Xbox ]]; then
 fi
 
 : "${XWIN_DIR:?Set XWIN_DIR to the folder xwin/ in the cache of cargo xwin (with crt/ and sdk/)}"
-: "${MSIX_TOOLS_DIR:?Set MSIX_TOOLS_DIR to the folder with msix-build/ and osslsigncode-build/}"
+: "${MSIX_TOOLS_DIR:?Set MSIX_TOOLS_DIR to the folder with msix-build/, osslsigncode-build/ and pri/}"
 MAKEMSIX="$MSIX_TOOLS_DIR/msix-build/bin/makemsix"
 SIGN="$MSIX_TOOLS_DIR/osslsigncode-build/osslsigncode"
-for tool in "$MAKEMSIX" "$SIGN"; do
+PRI="$MSIX_TOOLS_DIR/pri/pri"
+for tool in "$MAKEMSIX" "$SIGN" "$PRI"; do
   [[ -x "$tool" ]] || { echo "Not found: $tool" >&2; exit 2; }
 done
 for tool in cargo clang-cl uv openssl jq; do
@@ -98,6 +99,8 @@ rm -rf "${LAYOUT:?}"
 mkdir -p "$LAYOUT"
 uv run --script "$CRATE/package/make_layout.py" "${as_debug[@]}" "${as_bale[@]}" --cache "$BALE_PARTS_CACHE" \
   --libass "$BALE_LIBASS_DIR" --program "$BUILT/bale.exe" --gpu-library "$BUILT/bale_gpu.dll" "$VERSION" "$LAYOUT"
+# resources.pri: the manifest names a picture without its size, and this says which file has it.
+"$PRI" new "$LAYOUT" > /dev/null
 
 # A throwaway certificate, kept so that a console that trusts it accepts the next build. Its subject is the publisher in the
 # manifest, which signing requires.

@@ -6,7 +6,6 @@
 
 import argparse
 import os
-import re
 import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -27,9 +26,6 @@ DEBUG_CAPABILITY = "inputInjectionBrokered"
 ASSETS = pins.ROOT / "assets/app"
 # In the packages of FFmpeg and FFmpegInteropX. Beside the libraries lie .lib and .pdb files, which stay out.
 LIBRARIES = "runtimes/win-x64/native"
-# Without a resource index each picture has one size. 200 is a console's at 1080p.
-SCALE = ".scale-200"
-SIZED = re.compile(r"\.(scale|targetsize)-")
 
 
 def write(path: Path, content: bytes) -> None:
@@ -68,17 +64,10 @@ def copy_libraries(parts: pins.Parts, options: argparse.Namespace) -> None:
         copy(built, options.layout / built.name)
 
 
-def picture_in_layout(name: str) -> str | None:
-    """The name that a picture or font has in the package. None: it is of another size and stays out."""
-    if not SIZED.search(name):
-        return name
-    return name.replace(SCALE, "") if PurePosixPath(name).stem.endswith(SCALE) else None
-
-
 def copy_assets(layout: Path) -> None:
     for path in sorted(ASSETS.rglob("*")):
-        if path.is_file() and (name := picture_in_layout(path.name)):
-            copy(path, layout / "Assets" / path.relative_to(ASSETS).with_name(name))
+        if path.is_file():
+            copy(path, layout / "Assets" / path.relative_to(ASSETS))
 
 
 def copy_licenses(parts: pins.Parts, options: argparse.Namespace) -> None:

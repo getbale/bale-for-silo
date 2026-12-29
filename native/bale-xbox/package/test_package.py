@@ -46,6 +46,11 @@ def binary(*texts: str) -> bytes:
     return b"MZ\0\0\xff" + b"".join(text.encode() + b"\0" for text in texts)
 
 
+def picture(width: int, height: int) -> bytes:
+    """As much of a PNG as says its size."""
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height)
+
+
 def library(imports: list[str], exports: list[str]) -> bytes:
     """The least that a 64-bit library is: headers and one section with both tables, its addresses those of the file."""
     data, start = bytearray(), 0x200
@@ -80,6 +85,11 @@ class PackageTest(unittest.TestCase):
             "bale.exe": binary("/api/v2/playback/start", *markers.get("bale.exe", ())),
             "bale_gpu.dll": binary("bale_memprobe_create_target", *markers.get("bale_gpu.dll", ())),
             "rav1g.dll": b"the library",
+            "resources.pri": binary(*(f"Assets\\{name}.scale-200.png" for name in check_package.PICTURES)),
+        }
+        files |= {
+            f"Assets/{name}.scale-200.png": picture(2 * width, 2 * height)
+            for name, (width, height) in check_package.PICTURES.items()
         }
         files |= {f"Licenses/{name}": b"text" for name in check_package.LICENSES}
         files |= {f"Licenses/rav1g/{name}": b"text" for name in pins.RAV1G_LICENSES}
@@ -123,6 +133,23 @@ class StoreRules(PackageTest):
                 self.assert_refused(message, self.package({"AppxManifest.xml": manifest(change=(last, new))}))
         without = self.package({"AppxManifest.xml": manifest()}, is_debug=True)
         self.assert_refused("lacks the capabilities: inputInjectionBrokered", without, DEBUG)
+
+    def test_pictures(self) -> None:
+        logo = "Assets/StoreLogo.scale-200.png"
+        others = binary(*(f"Assets\\{name}.scale-200.png" for name in check_package.PICTURES if name != "StoreLogo"))
+        for changes, message in (
+            ({logo: picture(50, 50)}, "StoreLogo.scale-200.png is 50 x 50, not twice 50 x 50"),
+            ({logo: None, "Assets/StoreLogo.png": picture(100, 100)}, f"{logo} missing from the MSIX"),
+            ({logo: b"GIF89a"}, "not a PNG"),
+            ({"resources.pri": None}, "resources.pri missing from the MSIX"),
+            ({"resources.pri": others}, "resources.pri does not have StoreLogo.scale-200.png"),
+            (
+                {"AppxManifest.xml": manifest(change=("StoreLogo.png", "Logo.png"))},
+                r"PICTURES: Assets\Logo.png, Assets\StoreLogo.png",
+            ),
+        ):
+            with self.subTest(message=message):
+                self.assert_refused(message, self.package(changes))
 
     def test_xbox_alone(self) -> None:
         message = "must target Windows.Xbox alone"
@@ -314,22 +341,11 @@ class Manifest(unittest.TestCase):
         # What users see stays.
         self.assertEqual(package.findtext("{*}Properties/{*}DisplayName"), "Bale")
 
-    def test_pictures_have_one_size(self) -> None:
-        for name, expected in (
-            ("Square44x44Logo.scale-200.png", "Square44x44Logo.png"),
-            ("Square44x44Logo.scale-100.png", None),
-            ("Square44x44Logo.targetsize-24_altform-unplated.png", None),
-            ("StartupWordmark.png", "StartupWordmark.png"),
-            ("Inter-OFL.txt", "Inter-OFL.txt"),
-        ):
-            self.assertEqual(make_layout.picture_in_layout(name), expected)
-
-    def test_every_picture_that_the_manifest_names_is_there(self) -> None:
-        there = {make_layout.picture_in_layout(path.name) for path in make_layout.ASSETS.glob("*.png")}
-        named = {each.removesuffix('"').rpartition("\\")[2] for each in TEMPLATE.split() if "Assets\\" in each}
-        named = {each.partition(".png")[0] + ".png" for each in named}
-        self.assertEqual(len(named), 7)
-        self.assertLessEqual(named, there)
+    def test_the_manifests_pictures_are_there_in_their_size(self) -> None:
+        for name, (width, height) in check_package.PICTURES.items():
+            self.assertIn(rf"Assets\{name}.png", TEMPLATE)
+            made = (make_layout.ASSETS / f"{name}.scale-200.png").read_bytes()
+            self.assertEqual(check_package.png_size(made), (2 * width, 2 * height), name)
 
 
 class Notices(unittest.TestCase):

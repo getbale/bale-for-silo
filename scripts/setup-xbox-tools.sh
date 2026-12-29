@@ -135,14 +135,19 @@ install_cmake() {
   replace "$WORK/cmake" "$TOOLS/cmake"
 }
 
+# fetch_source NAME: a pinned commit in $WORK/NAME.
+fetch_source() {
+  git init --quiet "$WORK/$1"
+  git -C "$WORK/$1" fetch --quiet --depth 1 "$(pinned ".sources[\"$1\"].repository")" "$(pinned ".sources[\"$1\"].commit")"
+  git -C "$WORK/$1" checkout --quiet FETCH_HEAD
+}
+
 # build_source NAME BUILD: a pinned commit, built with CMake in msix/BUILD.
 build_source() {
   local source="$WORK/$1" build="$TOOLS/msix/$2"
   local -a options
   mapfile -t options < <(pinned ".sources[\"$1\"].options[]?")
-  git init --quiet "$source"
-  git -C "$source" fetch --quiet --depth 1 "$(pinned ".sources[\"$1\"].repository")" "$(pinned ".sources[\"$1\"].commit")"
-  git -C "$source" checkout --quiet FETCH_HEAD
+  fetch_source "$1"
   rm -rf "${build:?}"
   PYTHONPATH="$TOOLS/cmake" "$TOOLS/cmake/bin/cmake" -S "$source" -B "$build" -G 'Unix Makefiles' \
     -DCMAKE_BUILD_TYPE=Release "${options[@]}"
@@ -157,6 +162,15 @@ install_makemsix() {
 install_osslsigncode() {
   build_source osslsigncode osslsigncode-build
   "$TOOLS/msix/osslsigncode-build/osslsigncode" --version
+}
+
+# It writes resources.pri, the package's index of its pictures by size: Microsoft's makepri.exe doesn't run under Wine.
+install_pri() {
+  fetch_source pri-rs
+  CARGO_TARGET_DIR="$WORK/pri-target" cargo install --locked --no-track --jobs "$JOBS" --path "$WORK/pri-rs" \
+    --root "$WORK/pri-made"
+  mkdir -p "$TOOLS/msix"
+  replace "$WORK/pri-made/bin" "$TOOLS/msix/pri"
 }
 
 # Microsoft's headers and libraries, as cargo xwin unpacks them. It takes the list of the packages, with their SHA-256, from a
@@ -200,6 +214,7 @@ once cargo_xwin '.archives["cargo-xwin"]'
 once cmake .cmake
 once makemsix .cmake '.sources["msix-packaging"]'
 once osslsigncode .cmake .sources.osslsigncode
+once pri '.sources["pri-rs"]'
 once windows .windows
 write_env
 say "done. For a build: . $TOOLS/env"

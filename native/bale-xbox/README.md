@@ -39,12 +39,12 @@ a build with `--release` refuses them.
 What has to be installed: Rust (rustup) with the target `x86_64-pc-windows-msvc`, and the few packages of the distribution that
 `scripts/setup-xbox-tools.sh` names in its first lines. That script puts everything else in one folder, pinned in
 `scripts/xbox-tools.json`: LLVM (`clang`, `clang-cl`, `lld-link`, `llvm-lib`, `llvm-rc`), `nasm`, `uv`, `cargo xwin` with Microsoft's
-headers and libraries, `makemsix` and `osslsigncode`. Its `env` sets the first two variables:
+headers and libraries, `makemsix`, `osslsigncode` and `pri` (pri-rs). Its `env` sets the first two variables:
 
 | Variable | What |
 | --- | --- |
 | `XWIN_DIR` | the folder `xwin/` in the cache of `cargo xwin`, with Microsoft's headers and libraries. `bale.exe` holds the C runtime from it: another copy than the script's may have another one |
-| `MSIX_TOOLS_DIR` | the folder with `msix-build/` and `osslsigncode-build/` |
+| `MSIX_TOOLS_DIR` | the folder with `msix-build/`, `osslsigncode-build/` and `pri/` |
 | `BALE_PARTS_CACHE` | where the downloads and the built libass are kept; without it the ignored `.cache/` of the repository |
 | `CARGO_TARGET_DIR` | where cargo builds, and where the layout and the certificate are (`package/`); without it `target/` here |
 | `BALE_FXC_CACHE`, `BALE_WINE_CACHE` | the shader compiler and its Wine (`scripts/fxc/setup.sh`) |
@@ -58,6 +58,7 @@ What `build.sh` does, step by step:
 | `scripts/build-libass-native.sh` | libass with FreeType, FriBidi and HarfBuzz, static, once for each pin and compiler |
 | `cargo xwin build` | `bale_gpu.dll` (native/bale-gpu, its shaders with Microsoft's fxc under Wine) and `bale.exe`; `package/rustc.sh` and a flag take the build machine's paths out of the panic messages |
 | `package/make_layout.py` | the package's files, and its manifest from `package/AppxManifest.xml` |
+| `pri new` | `resources.pri`, the index by which Windows finds a picture's file for a size: `StoreLogo.png` in the manifest is `StoreLogo.scale-200.png` |
 | `makemsix`, `osslsigncode` | the package, signed with a throwaway certificate that is kept for the next build; its subject is the publisher that `package/identity.py` names |
 | `package/check_package.py` | the Store's rules, the classes of FFmpegInteropX, the libraries and the licences; a package that breaks one is not delivered |
 

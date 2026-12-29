@@ -45,6 +45,10 @@
       "repository": "https://github.com/mtrojnar/osslsigncode",
       "commit": "0df442e75c8330756682f06373b218f6312d598d",
       "options": []
+    },
+    "pri-rs": {
+      "repository": "https://github.com/iSimonWeb/pri-rs",
+      "commit": "eea5e17c69496443b7e8f3f9206da0b48f96d556"
     }
   },
   "windows": {
