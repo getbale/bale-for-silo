@@ -325,6 +325,12 @@ so that app can't be packaged any more. On the Xbox, as an update over 0.2.9032.
 tour 131 → 549 → 127 MiB, four films without a missed frame or a stall, 1.0 ms for a key on Home. A walk through
 90 views of the pages gave the pictures of 0.2.9032.465, but for what had changed on the server meanwhile.
 
+The clean-up (step 10, 0.2.9032.475, 2026-12-29): the release `bale.exe` is 150 KB smaller and `bale_gpu.dll` lost 14 functions that nobody
+called. Readings: 1.0 ms for a key on Home, four films without a missed frame or a stall, the first page 0.43 s after the launch, asked on
+the Xbox itself. The player's log is the one of 0.2.9032.474 for pause, skips, another sound track, Back while a film loads, the next episode
+and leaving for another app. A walk through 97 views gave the pictures of 0.2.9032.474, but for what had changed on the server and for the
+new wording of "Skip intros".
+
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
 pictures from the network and fewer features, so the real gain will be smaller. Nothing changes in what a viewer sees.
