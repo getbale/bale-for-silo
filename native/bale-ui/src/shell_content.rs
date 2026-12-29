@@ -58,7 +58,7 @@ pub struct Profile {
 /// The top of the Library and For You menus, in the window.
 const MENU_TOP: f32 = 66.0;
 
-/// The menus' text as XAML measured it at the console's scale of 2: the rows' line, the headers' and the width of the glyph at a
+/// The menus' text as measured at the console's scale of 2: the rows' line, the headers' and the width of the glyph at a
 /// row's end.
 pub const METRICS: cascade::Metrics = cascade::Metrics {
     row_line: 15.0,
@@ -160,7 +160,7 @@ fn profile_style(l: &Layout) -> profile_menu::Style {
         body_line: l.body.line,
         caption_size: l.caption.size,
         caption_line: l.caption.line,
-        // As XAML measured Inter's line at the console's scale of 2.
+        // Inter's line at the console's scale of 2.
         label_line: 15.0,
         label_bottom: 2.0 * l.label_lift,
         name_color: color::PRIMARY,

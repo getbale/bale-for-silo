@@ -15,7 +15,7 @@ use crate::icon::{Glyph, Icon};
 use crate::layout::{Layout, Slots, color, timing};
 use crate::trueline::{CardParts, Rect};
 
-/// The marks' look: the watch-status corner as Bale's XAML card draws it (Themes/MediaCards.xaml), and the play sign.
+/// The marks' look: the watch-status corner and the play sign.
 mod status {
     pub const WATCHED: u32 = 0xFF00_BC7D;
     pub const WATCHED_EDGE: u32 = 0x59FF_FFFF;

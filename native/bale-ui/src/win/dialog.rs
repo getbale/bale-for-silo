@@ -2,7 +2,7 @@
 //! what the buttons do: the dialog scrim over the window, the dialog surface centred, the title (semibold, centred),
 //! the message (tertiary ink, left-aligned, its block centred), and one row of buttons a button high, M apart, centred:
 //! the rest fill, white with dark text when focused (a destructive label red on both) and the focus ring around it.
-//! It has a slot of its own beside the page's, so it opens over a Rust page as over a XAML one. Events: focus, a
+//! It has a slot of its own beside the page's, so it opens over any page. Events: focus, a
 //! button chosen.
 
 use std::sync::Arc;

@@ -203,7 +203,7 @@ impl Ground<'_> {
         Ok([words, label])
     }
 
-    /// The hairline is around the colour, not over it, as XAML draws a border.
+    /// The hairline is around the colour, not over it.
     fn button(&self, at: Rect, has_focus: bool) -> Result<()> {
         let line = (BUTTON_LINE * self.scale).max(1.0).round();
         let (width, height) = (self.px(at[2]), self.px(at[3]));

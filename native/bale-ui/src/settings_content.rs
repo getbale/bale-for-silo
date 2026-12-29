@@ -1,5 +1,5 @@
 //! What Settings and the pages drawn like it show and tell their host, without a call of Windows: `win/settings.rs` draws
-//! it. Settings' logic (native/bale-app) makes it, and the C functions for the pages that are still C#.
+//! it. Settings' logic (native/bale-app) makes it.
 
 use crate::settings::Look;
 

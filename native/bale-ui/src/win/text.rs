@@ -246,7 +246,7 @@ impl TextEngine {
         // Inter's ascent and descent (ui-tokens.yaml tokens.inter): the line box is centred on them.
         const ASCENT: f32 = 1984.0 / 2048.0;
         const DESCENT: f32 = 494.0 / 2048.0;
-        // Plus Jakarta Sans' cap height (Bale.Core `CardOverlayMetrics`): a badge's capitals are centred in its line.
+        // Plus Jakarta Sans' cap height: a badge's capitals are centred in its line.
         const JAKARTA_CAP: f32 = 745.0 / 1000.0;
         let baseline = match text.font {
             Font::Badge(_) if self.badge.is_some() => (text.line + JAKARTA_CAP * text.size) / 2.0,
@@ -274,8 +274,9 @@ impl TextEngine {
             )?;
             format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
             if key.opsz != 0 {
-                // InterVariable's opsz axis (14-32, default 14): set from the size in epx, as XAML does, so Rust text
-                // is as wide as XAML's. The weight still picks wght. A system without axis support keeps the default.
+                // InterVariable's opsz axis (14-32, default 14): set from the size in epx, as Windows does for its
+                // own text (layout.rs `optical_size`). The weight still picks wght. A system without axis support
+                // keeps the default.
                 let weight_axis = DWRITE_FONT_AXIS_VALUE {
                     axisTag: DWRITE_FONT_AXIS_TAG(u32::from_le_bytes(*b"wght")),
                     value: f32::from(weight),

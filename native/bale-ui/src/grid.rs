@@ -757,7 +757,7 @@ impl Grid {
     }
 
     /// Keeps the focused row on one of the two resting lines, moving the scroll as little as possible from the last
-    /// target (as Bale.Core's `CatalogGridLayout.RestingOffset`).
+    /// target.
     fn rest(&mut self) {
         let row = self.row();
         let last_row = self.rows().saturating_sub(1);

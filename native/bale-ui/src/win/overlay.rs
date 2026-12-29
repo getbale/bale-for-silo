@@ -1,4 +1,4 @@
-//! Parts of a XAML overlay drawn by Rust from the host's measured snapshot: boxes, text and a countdown fill, placed in
+//! Parts of an overlay drawn from the host's measured snapshot: boxes, text and a countdown fill, placed in
 //! epx from the host's top left. The player's skip pill, buffering pill and Up Next card use it.
 //!
 //! Cost: a part is drawn only when its pieces change (a focus move, a new text). A countdown fill is one composition
@@ -416,7 +416,7 @@ impl Part {
                         size: size * scale,
                         line: px(*line),
                         color: *color,
-                        // A little slack for the rounded box from XAML.
+                        // A little slack for the rounded box.
                         max_width: px(rect[2]) + 2.0,
                         max_lines: (*lines).max(1),
                         spacing: spacing * scale,

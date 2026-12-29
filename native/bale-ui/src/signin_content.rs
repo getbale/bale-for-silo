@@ -61,7 +61,7 @@ pub enum Item {
         alert: String,
     },
     Buttons(Vec<Button>),
-    /// Toggle pills in a row, one of them on (Advanced's Auto / HTTPS / HTTP, LayoutV2Pill).
+    /// Toggle pills in a row, one of them on (Advanced's Auto / HTTPS / HTTP).
     Pills(Vec<Pill>),
     /// A caption over rows (FOUND NEARBY).
     Header(String),

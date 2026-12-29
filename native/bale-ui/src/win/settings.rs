@@ -1,7 +1,7 @@
 //! Settings (ui-pages.md B.2 item 8): the page title, the category column in the first quarter, the focused
 //! category's rows (label, value, ›) in groups under small headers, and the focused row's description on the bottom
-//! safe edge. The list scrolls with focus above the description, faded at its edges as the XAML VerticalListFadeHost,
-//! and never covers the description.
+//! safe edge. The list scrolls with focus above the description, faded at its edges, and never covers the
+//! description.
 //!
 //! The host owns every setting: it gives the categories and their lines as they are now, opens its own panels when a
 //! row is chosen, and puts focus back on the row when they close. A row's look (destructive, locked) and its
@@ -126,7 +126,7 @@ pub struct SettingsView {
     accent: Option<AccentView>,
 }
 
-/// The XAML preview's gradient, its corner to corner (Skyline.xaml SkylineSettingsSubtitlePreviewStyle).
+/// The subtitle preview's gradient, corner to corner.
 const SAMPLE_TOP: u32 = 0xFF55_575A;
 const SAMPLE_BOTTOM: u32 = 0xFF10_1113;
 
@@ -193,7 +193,7 @@ fn draw_sample(
         drawn.push(sample);
         return Ok((visual, drawn));
     };
-    // XAML's TextBlock line for a font at this size (about 1.33 of the size: the system fonts' ascent and descent).
+    // The line of a font at this size (about 1.33 of the size: the system fonts' ascent and descent).
     let line = (look.size * 1.33 * scale).ceil();
     let shown = |color| Text {
         text,
@@ -201,7 +201,7 @@ fn draw_sample(
         size: look.size * scale,
         line,
         color,
-        // Laid out whole, no ellipsis: XAML's NoWrap TextBlock is cut by its box, not trimmed.
+        // Laid out whole, no ellipsis: a long line is cut by its box, not trimmed.
         max_width: 16384.0,
         max_lines: 1,
         spacing: 0.0,
@@ -214,7 +214,7 @@ fn draw_sample(
     } else {
         (0.0, 0.0)
     };
-    // XAML gives the centred box at most the preview's width: wider text starts at the box's left padding and is cut
+    // The centred box is at most as wide as the preview: wider text starts at the box's left padding and is cut
     // at its right one.
     let (box_w, box_h) = ((ink + 2.0 * pad_x).min(width), line + 2.0 * pad_y);
     let left = ((width - box_w) / 2.0).round();
@@ -518,8 +518,7 @@ impl SettingsView {
         Ok(true)
     }
 
-    /// The list and its fades show, or give the chooser their place; the row's description stays on the bottom edge,
-    /// as in C#.
+    /// The list and its fades show, or give the chooser their place; the row's description stays on the bottom edge.
     fn show_list(&mut self, shown: bool) -> Result<()> {
         let Some(scene) = &mut self.scene else {
             return Ok(());
@@ -1144,7 +1143,7 @@ struct Piece {
 
 /// A button-high surface `width` pixels wide with M padding: `texts` from the left, a `true` one right-aligned after
 /// the others (a value, the ›), `reserve` pixels kept free at the right (the choice panel's check). The texts sit
-/// raised by the label lift, as LayoutV2 buttons' labels. `plate` is the opacity of fill and ring under them. Returns
+/// raised by the label lift, as buttons' labels. `plate` is the opacity of fill and ring under them. Returns
 /// its visual and the texts in `texts`' order.
 #[allow(clippy::too_many_arguments)]
 fn surface(

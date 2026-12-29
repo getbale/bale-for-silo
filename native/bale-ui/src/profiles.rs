@@ -243,7 +243,7 @@ mod tests {
     }
 }
 
-/// The layers of a round XAML ProfilePicture, from back to front.
+/// The layers of a round profile picture, from back to front.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AvatarPicture {
     pub tint: u32,

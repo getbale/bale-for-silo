@@ -251,9 +251,8 @@ fn section_height(gfx: &Graphics, layout: &Layout, section: &Section) -> f32 {
     }
 }
 
-/// The Details facts (DetailPage.xaml's Details list, Skyline SkylineDetailFact*): each row a label column (caption,
-/// bold, upper case, spaced, white 70 %) and the value (body, primary), both wrapping, the gap S above and below,
-/// a hairline between rows; the list half the content wide.
+/// The Details facts: each row a label column (caption, bold, upper case, spaced, white 70 %) and the value (body,
+/// primary), both wrapping, the gap S above and below, a hairline between rows; the list half the content wide.
 const FACT_LABEL_WIDTH: f32 = 140.0;
 const FACT_LABEL_SPACING: f32 = 0.071;
 const FACT_LABEL_INK: f32 = 0.7;
@@ -1788,7 +1787,7 @@ fn section_view(
 }
 
 /// The facts rows under the heading (the gap M between), their hairlines, and the block's focus highlight around
-/// them: white 6 %, the synopsis highlight's corner, padded M across and S down (C#: 20 and 12), hidden at rest.
+/// them: white 6 %, the synopsis highlight's corner, padded M across and S down, hidden at rest.
 fn facts_block(
     gfx: &Graphics,
     layout: &Layout,

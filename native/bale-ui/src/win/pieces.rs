@@ -312,8 +312,7 @@ pub(super) fn draw(
                         }
                         continue;
                     }
-                    // A gradient chrome: the stroke's gradient over the whole box, the fill's inside it (as XAML's
-                    // Border paints its background inside its border).
+                    // A gradient chrome: the stroke's gradient over the whole box, the fill's inside it.
                     let radius = radius * scale;
                     let line = if *stroke >> 24 == 0 && stroke_end.is_none_or(|c| c >> 24 == 0) {
                         0.0
@@ -376,7 +375,8 @@ pub(super) fn draw(
                         max_lines: 1,
                         spacing: spacing * scale,
                     })?;
-                    // As the profile menu: the baseline where XAML's line box puts it, rounded to whole pixels.
+                    // As the profile menu: the baseline where a line box puts it, rounded to whole
+                    // pixels.
                     let xaml = line * ASCENT / (ASCENT + DESCENT);
                     let engine = ((line + (ASCENT - DESCENT) * size) / 2.0).round();
                     let top = (y * scale + xaml).round() - engine;

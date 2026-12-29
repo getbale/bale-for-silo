@@ -30,7 +30,7 @@ pub struct Rating {
 pub struct Hero {
     /// In the logo slot when there is no logo, or it could not be had.
     pub title: String,
-    /// The title's second part, on a smaller line under it (TitleBlock.SetTitle); empty if none.
+    /// The title's second part, on a smaller line under it; empty if none.
     pub subtitle: String,
     /// The host's keys for the logo and the backdrop.
     pub logo: Option<String>,

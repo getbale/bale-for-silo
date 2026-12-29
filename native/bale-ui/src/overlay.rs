@@ -26,7 +26,7 @@ pub enum Piece {
         landing: String,
     },
     TransportShade([f32; 4]),
-    /// A rounded box with an optional border inside its edge (a XAML Border).
+    /// A rounded box with an optional border inside its edge.
     Box {
         rect: [f32; 4],
         radius: f32,
@@ -34,7 +34,7 @@ pub enum Piece {
         border: u32,
         border_width: f32,
     },
-    /// Text in its XAML box: `weight` 400 to 700; `centered` lines are centred on the widest.
+    /// Text in its box: `weight` 400 to 700; `centered` lines are centred on the widest.
     Text {
         rect: [f32; 4],
         text: String,
@@ -59,7 +59,7 @@ pub enum Piece {
 }
 
 /// A countdown fill: from `from` to `to` (0 to 1 of the box's width) over `ms`, linear; `ms` 0 holds it at `from`.
-/// `grow`: a rounded box as wide as the fill (a XAML Border whose width is the fill); else the box clipped from the
+/// `grow`: a rounded box as wide as the fill; else the box clipped from the
 /// left to the fill's width (a capsule's fill clipped to its shape).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fill {

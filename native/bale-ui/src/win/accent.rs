@@ -536,8 +536,8 @@ fn sample_plate(
     Ok(plate)
 }
 
-/// The colours of C#'s `SettingsAccentWheel.png` every 30° clockwise from the top: a plain conic hue ring with no
-/// white centre, read from the image so both draw the same swatch.
+/// The colours of the custom swatch every 30° clockwise from the top: a plain conic hue ring with no white
+/// centre.
 const WHEEL: [(u8, u8, u8); 12] = [
     (239, 69, 67),
     (242, 114, 39),

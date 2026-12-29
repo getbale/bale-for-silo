@@ -1078,7 +1078,7 @@ impl HomeView {
         };
         let title = self.gfx.text(&Text {
             font: Font::Title,
-            // TitleBlock's LayoutV2 (tokens `text.page_title`), as every hero title.
+            // Tokens `text.page_title`, as every hero title.
             size: layout.page_title.size * scale,
             line: px(layout.page_title.line),
             max_width: px(layout.logo_width),

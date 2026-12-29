@@ -39,12 +39,12 @@ use crate::line::{cut, first_gives_way, join, joined_width, separator_gap};
 use crate::log;
 use crate::trueline::{Item, Rect, Screen, push_card};
 
-/// The subtitle line under a split title: TitleBlock's LayoutV2 heading text (tokens `text.heading`), letter
+/// The subtitle line under a split title: the heading text (tokens `text.heading`), letter
 /// spacing 38/1000 em (SkylineDetailSubtitleStyle), white at 0xF2, right under the title (TextTitle.Spacing 0).
 const SUBTITLE_COLOR: u32 = 0xF2FF_FFFF;
 const SUBTITLE_SPACING: f32 = 38.0 / 1000.0;
 
-/// The hero title's own shadow (TitleBlock.AttachTitleShadow): black at 0.55, blur 8, 2 down, in epx.
+/// The hero title's own shadow: black at 0.55, blur 8, 2 down, in epx.
 const TITLE_SHADOW: (f32, f32, f32) = (0.55, 8.0, 2.0);
 
 /// Where focus is, and what is held.
@@ -1074,7 +1074,7 @@ impl LandingView {
         let px = |epx: f32| (epx * scale).round();
         // B.1 rails swap in place: the stack stays on the first-row line, each row slides and fades to its rest.
         let y = px(layout.first_row_line);
-        // Whole rows only (XAML Home): the clip ends under the focused row's captions, never through a heading.
+        // Whole rows only: the clip ends under the focused row's captions, never through a heading.
         if let Some(row) = rows.get(model.row()) {
             let end = px(layout.first_row_line + layout.row_height(slots(&layout, row.shape)));
             scene
@@ -1794,7 +1794,7 @@ pub(super) fn hero_text(
 }
 
 /// The title in the logo slot (Inter Tight Black, bottom on the slot's bottom): two lines, or one and its subtitle
-/// under it (TitleBlock.SetTitle), each under the title's own shadow.
+/// under it, each under the title's own shadow.
 pub(super) fn title(
     gfx: &Graphics,
     layout: &Layout,
@@ -1834,7 +1834,7 @@ pub(super) fn title(
     let title = gfx.text(&Text {
         text: &hero.title,
         font: Font::Title,
-        // TitleBlock's LayoutV2: tokens `text.page_title`, at most two lines in `logo_max_width`.
+        // Tokens `text.page_title`, at most two lines in `logo_max_width`.
         size: layout.page_title.size * scale,
         line: px(layout.page_title.line),
         color: color::PRIMARY,
