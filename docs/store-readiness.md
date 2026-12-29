@@ -114,7 +114,7 @@ The debug server's `rescap:inputInjectionBrokered` is not in production packages
   Bale sends credentials, viewing progress and device identity (device name, model, a random device id, client name,
   version and channel) to the Silo server the user chooses. It also loads images straight from DiceBear (preset
   avatars), TMDB (Requests posters) and YouTube (trailer thumbnails), and opens trailers on YouTube. Keep the policy's
-  table in step with any new outside address. Settings › Server › About › Privacy policy shows the link and a QR code
+  table in step with any new outside address. Settings › About › Privacy policy shows the link and a QR code
   (`LinkQrDialog`, `PRIVACY_POLICY` in `native/bale-app/src/settings_page/actions.rs`; Android's TvPrivacyPolicyDialog). Diagnostics are not built; if they are, opt-in uploads to
   the user's own server only, with the policy updated first.
 - **10.5.4, secure transport.** Server setup tries HTTPS first (Auto order: HTTPS, then HTTP, then HTTP on 8090, as
@@ -171,7 +171,7 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
 - Bale is AGPL-3.0-or-later. Partner Center lets a publisher supply its own licence terms instead of the Store's
   standard application licence; with copyleft components (Bale's AGPL, FFmpeg's LGPL) the owner should decide whether to
   do so, and say where the corresponding source is.
-- In the app: Settings › Server › About › Licences names the AGPL and links the source, the licences and the notices
+- In the app: Settings › About › Licences names the AGPL and links the source, the licences and the notices
   (text and QR code, `SOURCE` in `native/bale-app/src/settings_page/actions.rs`), next to App Version. The package carries Bale's `LICENSE` and
   `THIRD_PARTY_NOTICES.md` in `Licenses/` beside the components' texts.
 
@@ -192,7 +192,10 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
    with the controller only: add the demo server, sign in, pick a profile, browse, play something (one HEVC/4K title
    and one AV1 title if the demo has them), seek, open Options, press Back to Home, suspend by launching a game,
    resume, play again. Check the title-safe edges on screenshots.
-5. Check `bale.log` from that run (`scripts/xbox-logs.sh`): no addresses, tokens or server problem text.
+   Done on 2026-12-29 with a release build under the test identity: all of it but an AV1 title, which the demo server
+   doesn't seem to have, and without another app in front (the Xbox button to Home and back).
+5. Check `bale.log` from that run (`scripts/xbox-logs.sh`): no addresses, tokens or server problem text. Done on
+   2026-12-29 for the same run: nothing of the kind, and no error.
 6. Upload the production `.msix` from the same run.
 
 ## Decisions for the owner

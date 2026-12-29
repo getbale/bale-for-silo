@@ -112,7 +112,8 @@ Answer for what the app itself contains and does. Facts to answer from:
 - It doesn't collect or share personal information with the publisher or with other users. It sends what PRIVACY.md
   lists to the user's own server, and loads images from DiceBear, TMDB and YouTube.
 - It has no purchases, ads, gambling or location sharing.
-- It isn't a web browser and can't open arbitrary web addresses. Trailers open in the YouTube app.
+- It isn't a web browser and can't open arbitrary web addresses. A trailer, the privacy policy and the licences show a QR
+  code for the viewer's phone, with a button that opens that one address in Microsoft Edge.
 - Profiles and PINs are the Silo server's own controls; Bale applies them.
 
 If the questionnaire asks whether users can reach unrestricted content, answer from the first point: the content
@@ -131,17 +132,19 @@ server, run by the Silo project, not by Bale):
 > Password: <demo password>
 >
 > To test:
-> 1. Launch Bale. On "Enter your server address", type the server address and choose Connect.
+> 1. Launch Bale. On "Connect to your server", type the server address and choose Connect.
 > 2. Choose "Sign in with a password" and enter the username and password, then choose Sign in.
-> 3. Pick any profile.
-> 4. Home shows the server's rows. Choose a movie or an episode and press Play. In the player, the D-pad shows the
->    controls, A pauses and resumes, the triggers skip, and the bumpers move between chapters. Back leaves the player.
-> 5. Settings is in the profile menu (the avatar at the top right).
+> 3. Pick any profile. Bale asks once whether to open it by itself from now on; either answer is fine.
+> 4. Home shows the server's rows. Choose a movie or an episode and press Play. In the player, A or the D-pad shows the
+>    controls with Pause selected, so a second A pauses. The triggers skip back and forward, and the bumpers move between
+>    chapters. B leaves the player.
+> 5. Settings is in the profile menu (the picture or letter at the top right). Settings › About has the version, the
+>    privacy policy and the licences.
 >
 > The demo server belongs to the Silo project and its content can change. If it's down, any Silo server works.
 >
 > hevcPlayback is used for HEVC, 4K and HDR video through the console's decoders, as Microsoft's Xbox HEVC guidance
 > requires. Bale has no in-app purchases, ads or account creation; it never asks for a Microsoft account.
 
-Before pasting, check the steps against the production build in the reviewer-style run (`docs/store-readiness.md`,
-owner checklist step 4): the button names above must match what the screen shows.
+Checked on the console on 2026-12-29 with the release build and the demo server: the names above are what the screens
+show. Check again before pasting (`docs/store-readiness.md`, owner checklist step 4).
