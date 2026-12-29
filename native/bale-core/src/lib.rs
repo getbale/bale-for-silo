@@ -1,8 +1,6 @@
 //! Bale's platform-independent logic (docs/rust-port.md).
 //!
-//! [`abi`] has one generic call for callers outside: a function name and a JSON argument in, a JSON
-//! result out. These calls run once per playback decision, not per frame, so JSON costs nothing that
-//! matters and keeps the interface two functions wide.
+//! A library for the crates beside it: bale-app's pages and player, bale-native, which has the window, and bale-cli.
 //!
 //! Nothing here logs. Error messages never carry argument values: they could hold URLs, tokens or
 //! media titles.
@@ -11,16 +9,6 @@ mod counting_allocator;
 #[cfg(feature = "debug-probes")]
 pub use counting_allocator::heap_bytes;
 
-pub mod abi;
-pub mod abi_api;
-pub mod abi_calendar_locale;
-pub mod abi_card_overlay;
-pub mod abi_layout;
-pub mod abi_meters;
-pub mod abi_page;
-pub mod abi_player;
-pub mod abi_progressive;
-pub mod abi_stream;
 pub mod account_calls;
 pub mod api;
 pub mod api_session;

@@ -198,9 +198,6 @@
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
-// Linked for its exports.
-use bale_core as _;
-
 #[cfg(windows)]
 mod abi;
 #[cfg(windows)]

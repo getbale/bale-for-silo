@@ -45,7 +45,6 @@ pub const TICKS_PER_MICROSECOND: i64 = 10;
 /// earlier bytes took an unknown time, and Apple likewise drops a new reader's first total. Counters that go back on the
 /// same stream (a reused stream object) become the new baseline; the open window keeps what it had.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-#[repr(C)]
 pub struct PlanThroughputState {
     pub last_bytes: i64,
     pub window_start_ms: i64,
@@ -53,7 +52,6 @@ pub struct PlanThroughputState {
     pub bytes: i64,
     pub ms: i64,
     pub window_open: u8,
-    pub _pad: [u8; 7],
 }
 
 /// Fixed-layout state for `SegmentThroughput`, which its owner keeps.
@@ -78,7 +76,6 @@ pub struct PlanThroughputState {
 /// plan is only a baseline: what it counted so far was the old plan's, as Apple ties the relay's totals to the load that
 /// counted them. Totals that go back on the same stream object become the new baseline.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-#[repr(C)]
 pub struct SegmentThroughputState {
     pub last_bytes: i64,
     pub last_us: i64,

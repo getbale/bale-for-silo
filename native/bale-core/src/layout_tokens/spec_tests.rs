@@ -28,7 +28,6 @@ fn slots(expected: &mut Expected, kind: &str, slots: CardSlots) {
         artwork_left_offset,
         first_left,
         count,
-        _pad: _,
     } = slots;
     let path = format!("/derived/slots/{kind}");
     let art_height = format!("/derived/art/{kind}_height");

@@ -3,22 +3,18 @@ name = "bale-core"
 version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
-description = "Bale's requests to the server and its logic (C ABI for Bale.Core, exported by native/bale-native)"
+description = "Bale's requests to the server and its logic, for the pages, the player and the command-line tool"
 publish = false
 
 [features]
 # Debug-server builds only (native/bale-xbox/package/build.sh without --release): the media fault switch (bale-debug.sh
 # media-fault, media_fault.rs: the outage hook and empty tail; the engine's own outage switch looks after every connection
-# 40 times a second, so measure processor time without it), frame delivery handle exports (abi_meters.rs, frames.rs), and
-# the live Rust heap read-out (counting_allocator.rs; allocations count in every build). Production bale_native.dll has
-# none of these debug JSON calls or frame exports; CI checks the packaged DLL.
+# 40 times a second, so measure processor time without it), the trace of a film's frames (frames.rs), and the live Rust
+# heap read-out (counting_allocator.rs; allocations count in every build). The production program has none of this
+# (native/bale-xbox/package/check_package.py).
 debug-probes = ["huitzil-transport-http/outage"]
 # The loopback server of the tests, for the tests of the crates that use this one.
 test-server = []
-
-[lib]
-name = "bale_core"
-crate-type = ["rlib"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -1,4 +1,4 @@
-//! The player's requests, as calls of `abi_api.rs`. What a start or replan asks for, and whose play it is, is
+//! The player's requests, as calls. What a start or replan asks for, and whose play it is, is
 //! player_session's. Here is how often each request may be sent, and what Bale reads of the answers.
 //!
 //! What these calls send and get holds stream addresses and grants. So nothing here has a `Debug`, and an error says no

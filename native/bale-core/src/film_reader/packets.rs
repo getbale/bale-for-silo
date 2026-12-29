@@ -34,7 +34,6 @@ unsafe impl Send for Packets {}
 unsafe impl Sync for Packets {}
 
 /// What FFmpegInteropX needs to take the packets, and where the film was opened.
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Addresses {
     pub api: *const c_void,

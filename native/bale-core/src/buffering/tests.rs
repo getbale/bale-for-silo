@@ -735,22 +735,6 @@ fn a_replaced_source_is_a_reload_once_the_plan_has_run() {
 }
 
 #[test]
-fn snapshot_bits() {
-    assert_eq!(Snapshot::from_bits(1 | 2 | 4), PLAYING);
-    assert_eq!(
-        Snapshot::from_bits(63),
-        Snapshot {
-            has_mount: true,
-            wants_to_play: true,
-            playing: true,
-            seek_in_flight: true,
-            reached_end: true,
-            upstream_silent: true,
-        }
-    );
-}
-
-#[test]
 fn a_local_track_switch_waits_as_its_own_until_playback_runs_again() {
     let mut s = Signals::new();
     s.plan_adopted();

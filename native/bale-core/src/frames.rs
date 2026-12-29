@@ -1,6 +1,5 @@
 //! Per-frame delivery diagnostics of the debug server. These run for every decoded video sample, so
-//! they keep their state here behind a handle and take plain structs (abi_meters), never JSON. Times
-//! are ticks of 100 ns or milliseconds.
+//! they take plain numbers. Times are ticks of 100 ns or milliseconds.
 
 use std::collections::VecDeque;
 
@@ -20,7 +19,6 @@ fn seconds(ticks: i64) -> f64 {
 }
 
 /// How a film's pictures were delivered so far, without the rate per second.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct DeliverySnapshot {
     pub late_frames: i64,
@@ -149,7 +147,6 @@ impl DeliveryMeter {
 
 /// The trace's environment at a delivery: cumulative counters. Those of collections come from a
 /// host whose memory is collected, and are 0 without one.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Environment {
     pub now_milliseconds: f64,
@@ -342,7 +339,6 @@ impl LateFrameTrace {
 /// One entry of the timeline: kind 1 = video sample, 2 = Starting, 3 = seeking on, 4 = seeking off;
 /// flags bit 0 = playing, bit 1 = discontinuous, bit 2 = no player clock (position 0, never playing;
 /// unused here); times in ticks, `now` in QPC milliseconds.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct FrameRecord {
     pub kind: u32,

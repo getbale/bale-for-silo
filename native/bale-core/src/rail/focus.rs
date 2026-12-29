@@ -28,7 +28,6 @@ pub struct ReturnTarget {
     pub item_index: i32,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReturnPosition {
     pub section_index: i32,

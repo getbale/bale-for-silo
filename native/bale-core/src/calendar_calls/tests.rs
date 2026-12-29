@@ -44,12 +44,6 @@ fn read(events: Value) -> Result<(MonthFacts, Month), ApiError> {
     )
 }
 
-/// February with one release "a" on its first day.
-pub(crate) fn a_month() -> Month {
-    let events = json!([{ "date": "2024-02-01", "items": [release("a", json!({}))] }]);
-    read(events).ok().unwrap().1
-}
-
 fn release(id: &str, change: Value) -> Value {
     let mut json = json!({ "content_id": id, "type": "episode", "title": id });
     let changes = change.as_object().unwrap().clone();

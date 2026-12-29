@@ -28,7 +28,7 @@ pub mod saved_list;
 mod saved_logins;
 mod start;
 
-pub use calls::{Opened, Opening, call, here, open_page, set_on_screen};
+pub use calls::{Opened, Opening, here, open_page, set_on_screen};
 pub use client::Shown;
 pub use leaving::Left;
 pub use profile::ClosedCheck;

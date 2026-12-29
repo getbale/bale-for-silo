@@ -1,5 +1,5 @@
 //! The data of a page of cards, from the server's answer to what `bale-ui` draws and the pages ask
-//! about (docs/rust-port.md, "Page data"). The exports are in `abi_page.rs`.
+//! about (docs/rust-port.md, "Page data").
 //!
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
 

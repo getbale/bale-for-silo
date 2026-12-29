@@ -65,7 +65,6 @@ pub enum StreamError {
 pub use crate::auth_client::Refresher;
 
 /// Diagnostics. Times are microseconds.
-#[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RangeStats {
     pub reads: u64,

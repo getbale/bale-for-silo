@@ -9,16 +9,15 @@ use serde_json::{Value, value::RawValue};
 use crate::dotnet::{dotnet_max, dotnet_min, format_fixed, lower};
 use crate::language::tag_name;
 
-/// Where on the card a badge is. The numbers cross the C interface.
+/// Where on the card a badge is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[repr(i32)]
 pub enum CardOverlayPosition {
-    TopLeft = 0,
-    BottomLeft = 1,
-    BottomRight = 2,
-    LeftEdge = 3,
-    RightEdge = 4,
+    TopLeft,
+    BottomLeft,
+    BottomRight,
+    LeftEdge,
+    RightEdge,
 }
 
 impl CardOverlayPosition {
@@ -34,32 +33,17 @@ impl CardOverlayPosition {
     }
 }
 
-/// How large the badges are. The numbers cross the C interface.
+/// How large the badges are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[repr(i32)]
 pub enum CardOverlayPreset {
-    Minimal = 0,
-    Classic = 1,
-    Vibrant = 2,
-    Pill = 3,
-    Square = 4,
-    Plate = 5,
-    Band = 6,
-}
-
-impl CardOverlayPreset {
-    pub fn from_i32(value: i32) -> Self {
-        match value {
-            0 => Self::Minimal,
-            2 => Self::Vibrant,
-            3 => Self::Pill,
-            4 => Self::Square,
-            5 => Self::Plate,
-            6 => Self::Band,
-            _ => Self::Classic,
-        }
-    }
+    Minimal,
+    Classic,
+    Vibrant,
+    Pill,
+    Square,
+    Plate,
+    Band,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -842,7 +826,7 @@ fn is_image_ref(value: &str) -> bool {
             .all(|&b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-// --- Metrics & Color (#[repr(C)] ABI in abi_card_overlay.rs) ---
+// --- Metrics & Color ---
 
 pub const REFERENCE_WIDTH: f64 = 185.0;
 
@@ -995,23 +979,11 @@ fn round_to_byte(v: f64) -> u8 {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StyleShape {
-    None = 0,
-    Pill = 1,
-    Rounded = 2,
-    Square = 3,
-    Other = 4,
-}
-
-impl StyleShape {
-    pub fn from_i32(value: i32) -> Self {
-        match value {
-            1 => Self::Pill,
-            2 => Self::Rounded,
-            3 => Self::Square,
-            4 => Self::Other,
-            _ => Self::None,
-        }
-    }
+    None,
+    Pill,
+    Rounded,
+    Square,
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -1,4 +1,4 @@
-//! The Calendar's reads as calls of `abi_api.rs` (docs/rust-port.md, "Page data").
+//! The Calendar's reads as calls (docs/rust-port.md, "Page data").
 
 mod air_time;
 mod art;

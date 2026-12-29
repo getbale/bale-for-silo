@@ -1358,7 +1358,6 @@ fn active_bitrate(plan: &Plan) -> Option<i32> {
 
 /// One controller call a snapshot asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
 pub enum Signal {
     TroubleStarted,
     TroubleEnded,
@@ -1384,21 +1383,6 @@ pub struct Snapshot {
     pub reached_end: bool,
     /// No media bytes arrived for the plan's silence limit.
     pub upstream_silent: bool,
-}
-
-impl Snapshot {
-    /// The handle ABI's bit layout: has_mount 1, wants_to_play 2, playing 4, seek_in_flight 8,
-    /// reached_end 16, upstream_silent 32.
-    pub fn from_bits(bits: u32) -> Self {
-        Self {
-            has_mount: bits & 1 != 0,
-            wants_to_play: bits & 2 != 0,
-            playing: bits & 4 != 0,
-            seek_in_flight: bits & 8 != 0,
-            reached_end: bits & 16 != 0,
-            upstream_silent: bits & 32 != 0,
-        }
-    }
 }
 
 /// Turns the page's playback facts into the controller's media events, so only the network's own

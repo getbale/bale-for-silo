@@ -22,7 +22,6 @@ const INTER_DESCENT_EM: f64 = (INTER_DESCENT_UNITS as f64) / (INTER_UNITS_PER_EM
 
 pub const SETTINGS_DESCRIPTION_LINES: i32 = 2;
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayoutPlatform {
     pub width: f64,
@@ -43,14 +42,12 @@ impl LayoutPlatform {
     };
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayoutText {
     pub size: f64,
     pub line_height: f64,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayoutBand {
     pub top: f64,
@@ -70,7 +67,6 @@ impl LayoutBand {
     }
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct InfoBoxLayout {
     pub logo: LayoutBand,
@@ -81,7 +77,6 @@ pub struct InfoBoxLayout {
     pub synopsis_width: f64,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CardSlots {
     pub minimum_width: f64,
@@ -92,10 +87,8 @@ pub struct CardSlots {
     pub artwork_left_offset: f64,
     pub first_left: f64,
     pub count: i32,
-    pub _pad: i32,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FirstRowHeights {
     pub poster: f64,
@@ -113,7 +106,6 @@ impl FirstRowHeights {
     }
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BackdropLayout {
     pub height: f64,
@@ -124,7 +116,6 @@ pub struct BackdropLayout {
     pub row_scrim_y: f64,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct LayoutTokensTable {
     pub platform: LayoutPlatform,
@@ -408,7 +399,6 @@ fn fit(
         artwork_left_offset,
         first_left,
         count,
-        _pad: 0,
     })
 }
 
