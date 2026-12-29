@@ -235,7 +235,7 @@ impl TitlePage {
                 self.is_opening = true;
                 self.ask(Request::Link { url });
             }
-            None => self.toast(LOAD_FAILED),
+            None => self.say(LOAD_FAILED),
         }
     }
 
@@ -259,10 +259,7 @@ impl TitlePage {
                     episode_number_end: None,
                 });
             }
-            _ => {
-                self.is_opening = false;
-                self.toast(LOAD_FAILED);
-            }
+            _ => self.on_play_failed(),
         }
     }
 
@@ -285,6 +282,7 @@ impl TitlePage {
         if self.is_opening {
             return;
         }
+        self.say("");
         match id {
             Some(person_id) => self.ask(Request::Person { person_id }),
             None => {

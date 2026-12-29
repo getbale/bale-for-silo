@@ -224,22 +224,29 @@ fn an_extra_of_the_server_plays_from_its_start_on_its_own_file() {
 }
 
 #[test]
-fn an_extra_that_cannot_be_read_is_a_toast() {
-    let toast = || Request::Toast {
-        text: LOAD_FAILED.to_owned(),
-        kind: ToastKind::Info,
-    };
+fn an_extra_that_cannot_be_read_says_so_on_the_details_line_until_the_next_press() {
+    let alert = |visit: &Visit| visit.screen.content.hero.alert.clone();
     let mut visit = film();
     visit.library().refuse("catalog/items/extra-1");
     visit.go_to(Action::Down, "Ann Lee");
     visit.go_to(Action::Down, "Making Of");
     visit.select();
-    let asked = plays(&mut visit);
-    assert_eq!(asked, [Request::PreparePlayer, toast()]);
+    assert_eq!(plays(&mut visit), [Request::PreparePlayer]);
+    assert_eq!(alert(&visit), LOAD_FAILED);
+    // Whatever is pressed next removes it, also what opens a page.
+    visit.go_to(Action::Up, "Ann Lee");
+    visit.select();
+    assert_eq!(alert(&visit), "");
     // One that the server plays nowhere starts nothing.
+    visit.go_to(Action::Down, "Making Of");
     visit.go_to(Action::Right, "Broken");
     visit.select();
-    assert_eq!(plays(&mut visit), [toast()]);
+    assert_eq!(plays(&mut visit), []);
+    assert_eq!(alert(&visit), LOAD_FAILED);
+    visit.go_to(Action::Right, "First Look");
+    visit.select();
+    assert_eq!(alert(&visit), "");
+    visit.told(Told::Link { opened: true });
     // Nor does one that is a series.
     let series = json!({ "content_id": "extra-1", "type": "series" });
     visit.library().refused.clear();
@@ -247,7 +254,8 @@ fn an_extra_that_cannot_be_read_is_a_toast() {
     visit.library().answers.insert(path, series);
     visit.go_to(Action::Left, "Making Of");
     visit.select();
-    assert_eq!(plays(&mut visit), [Request::PreparePlayer, toast()]);
+    assert_eq!(plays(&mut visit), [Request::PreparePlayer]);
+    assert_eq!(alert(&visit), LOAD_FAILED);
 }
 
 #[test]
