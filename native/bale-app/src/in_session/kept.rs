@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::app_session::{self, saved_list};
 use bale_core::app_storage::profile::{self, LibraryBrowse};
 use bale_core::app_storage::{StoreError, Stores, device, server};

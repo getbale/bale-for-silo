@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bale_app::player_face::{Console, Opened, PlayerFace};
 use bale_app::player_flow::order::{Event, Leave};
 use bale_app::player_host::{Answer, Opening};
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::player_subtitles::layout::Panel;
 use bale_core::title_choice::AudioCapabilities;
 use ui::win::UiThread;

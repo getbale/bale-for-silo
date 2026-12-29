@@ -9,7 +9,7 @@ use bale_app::host::Request;
 use bale_app::reading::Part;
 use bale_app::window::host::{Ask, Holder};
 use bale_app::window::keys::Key;
-use bale_core::abi_pictures;
+use bale_core::picture_folder;
 use ui::win::ms_since_process_start;
 
 use super::{note, screen};
@@ -59,7 +59,7 @@ pub fn settled() {
 }
 
 fn comes(page: PageNote) {
-    let stats = abi_pictures::stats();
+    let stats = picture_folder::stats();
     LOADS.with_borrow_mut(|loads| loads.begin(page.load, stats.as_deref()));
     note("page", &page.entry);
 }
@@ -138,9 +138,9 @@ pub fn back(how: &str) {
 
 pub fn artwork_loads(clears: bool) -> String {
     if clears {
-        abi_pictures::clear();
+        picture_folder::clear();
         return LOADS.with_borrow_mut(ArtworkLoads::clear).to_owned();
     }
-    let stats = abi_pictures::stats();
+    let stats = picture_folder::stats();
     LOADS.with_borrow(|loads| loads.describe(stats.as_deref()))
 }

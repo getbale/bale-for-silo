@@ -14,10 +14,10 @@ use bale_app::player_face::request::{Picture, Request, Step, Timer};
 use bale_app::player_face::{Now, PlayerFace, Playing};
 use bale_app::player_flow::order::Event;
 use bale_app::player_flow::world::ControlsNews;
-use bale_core::abi_pictures;
 use bale_core::api::{ApiError, Stop};
 use bale_core::catalog::address::Address;
 use bale_core::models::DecodeClaim;
+use bale_core::picture_folder;
 use bale_core::playback_stats::rows::ShelfArgs;
 use bale_core::title_choice::AudioCapabilities;
 use ui::log;
@@ -259,7 +259,7 @@ impl Visit {
             });
             with(visit, |visit| visit.tell_controls(come));
         };
-        abi_pictures::file(
+        picture_folder::file(
             address,
             Box::new(move |path, is_at_hand| {
                 if is_at_hand {

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use super::error::SessionError;
-use crate::abi_api::ApiSession;
 use crate::api::{Api, ApiError, Stop};
+use crate::api_session::ApiSession;
 use crate::sign_in::{
     ActingAs, Asking, Headers, MayRefuseLogin, NoLogin, Renewal, SignIn, Unanswered, Viewer,
 };

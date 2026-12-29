@@ -16,12 +16,12 @@ use bale_app::over_page::OverPage;
 use bale_app::overlays::Asked;
 use bale_app::page::{Call, Event, Page, Step};
 use bale_app::text_fields::Change;
-use bale_core::abi_api::ApiSession;
-use bale_core::abi_pictures;
 use bale_core::api::Stop;
+use bale_core::api_session::ApiSession;
 use bale_core::catalog::address::Address;
 use bale_core::catalog::title::Title;
 use bale_core::lan_search::{LanSearch, Told as Nearby};
+use bale_core::picture_folder;
 use bale_core::title_calls::TitleArguments;
 use ui::input::Action;
 use ui::log;
@@ -898,7 +898,7 @@ fn picture<V: View>(handle: u64, key: String, address: Option<&Address>) {
     let Some(ui) = UI.get().cloned() else {
         return;
     };
-    abi_pictures::file(
+    picture_folder::file(
         address,
         Box::new(move |path, cached| {
             if cached {

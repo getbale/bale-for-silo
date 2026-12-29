@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::home_follow::{Follow, Told};
 use ui::log;
 

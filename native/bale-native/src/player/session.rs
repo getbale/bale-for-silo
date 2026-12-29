@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use bale_app::player_flow::errors::Trouble;
 use bale_app::player_flow::order::Number;
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::app_session;
 use bale_core::app_storage::{self, names, profile};
 use bale_core::http;

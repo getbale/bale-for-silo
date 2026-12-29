@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 pub use bale_app::failure_text::failure_kind as kind_of;
 use bale_app::page::Call;
-use bale_core::abi_api::ApiSession;
 use bale_core::api::{Api, ApiError, Stop};
+use bale_core::api_session::ApiSession;
 use bale_core::session_memory::Memory;
 use ui::log;
 use ui::win::UiThread;

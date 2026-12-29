@@ -45,7 +45,7 @@ use bale_app::settings_page::SettingsPage;
 use bale_app::shell::Shell;
 use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use ui::log;
 use ui::win::over_page as drawn_over_page;
 use windows_core::HRESULT;

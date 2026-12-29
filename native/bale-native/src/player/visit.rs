@@ -10,7 +10,7 @@ use bale_app::player_flow::order::{Event, Number};
 use bale_app::player_flow::request::PlayRequest;
 use bale_app::player_flow::{PlayerFlow, Turn};
 use bale_app::player_host::Ask;
-use bale_core::abi_api::ApiSession;
+use bale_core::api_session::ApiSession;
 use bale_core::catalog::title::Title;
 use ui::log;
 use ui::win::UiThread;

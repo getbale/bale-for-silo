@@ -11,8 +11,8 @@ use std::time::Duration;
 use bale_app::overlays::dialogs::Dialog;
 use bale_app::overlays::host::{Ask, Tell};
 use bale_app::overlays::{Asked, Asker, Event, Overlays, Step, Timer, Toast, Window};
-use bale_core::abi_pictures;
 use bale_core::catalog::address::Address;
+use bale_core::picture_folder;
 use ui::input::Press;
 use ui::log;
 use ui::win::UiThread;
@@ -413,7 +413,7 @@ fn picture(number: u64, url: &str) {
         let path = path.to_string_lossy().into_owned();
         ui.post(move || _ = guarded(|| step(Event::Picture { number, path })));
     };
-    abi_pictures::file(&address, Box::new(came));
+    picture_folder::file(&address, Box::new(came));
 }
 
 fn time_up(timer: Timer) {
