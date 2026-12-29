@@ -157,6 +157,87 @@ fn what_failed_is_read_again_on_a_return() {
     assert_eq!(page.play(), "Play S01E02");
 }
 
+/// A series that the server gives no answer about, but for what `reads` leaves out; and those answers.
+fn silent(reads: &[&'static str]) -> (Driven, Vec<(&'static str, Value)>) {
+    let mut server = Server::series(&[2, 2]);
+    let answers = reads.iter().map(|read| (*read, server.refuse(read)));
+    let answers = answers.collect();
+    let mut page = Driven::new(server);
+    page.is_silent = true;
+    page.open("s", "series");
+    page.answer_all();
+    (page, answers)
+}
+
+fn server_is_back(page: &mut Driven, answers: Vec<(&str, Value)>) {
+    for (read, answer) in answers {
+        page.server.put(read, answer);
+    }
+    page.event(json!({ "event": "server_back" }));
+}
+
+#[test]
+fn a_title_without_an_answer_is_read_again_once_the_server_is_back() {
+    let (mut page, answers) = silent(&["title s"]);
+    assert_eq!(page.ask("debug", json!({}))["state"], "failed");
+    server_is_back(&mut page, answers);
+    let loading = [json!({ "step": "state", "loading": "series" })];
+    assert_eq!(page.steps, loading);
+    assert_eq!(page.asked(), names(&["title s"]));
+    page.answer_all();
+    assert_eq!(page.play(), "Play S01E02");
+}
+
+#[test]
+fn parts_without_an_answer_are_read_again_once_the_server_is_back() {
+    let missing = ["art", "similar", "collections", "episodes 2", "title 1.2"];
+    let (mut page, answers) = silent(&missing);
+    assert_eq!(page.rail(), "S1: 1.1 [1.2]");
+    page.on_button("play");
+    server_is_back(&mut page, answers);
+    let again = ["art", "episodes 2", "episode 1.2", "collections", "similar"];
+    assert_eq!(page.asked(), names(&again));
+    page.answer_all();
+    assert_eq!(page.rail(), "S1: 1.1 [1.2] 2.1 2.2");
+    assert_eq!(page.cards("related"), names(&["m1", "m2"]));
+    assert_eq!(page.focus(), "play");
+    // Once for each time.
+    page.event(json!({ "event": "server_back" }));
+    assert_eq!((page.asked(), page.drew.as_str()), (names(&[]), ""));
+
+    let (mut page, answers) = silent(&["seasons"]);
+    server_is_back(&mut page, answers);
+    assert_eq!(page.rail(), "loading");
+    page.answer_all();
+    assert_eq!(page.play(), "Play S01E02");
+}
+
+#[test]
+fn what_the_server_refused_stays_as_it_is_when_it_is_back() {
+    for reads in [&["title s"][..], &["art", "similar", "seasons"]] {
+        let mut server = Server::series(&[2]);
+        let answers = reads.iter().map(|read| (*read, server.refuse(read)));
+        let answers: Vec<_> = answers.collect();
+        let mut page = Driven::opened(server, "s", "series");
+        server_is_back(&mut page, answers);
+        assert_eq!((page.asked(), page.drew.as_str()), (names(&[]), ""));
+        assert_eq!(page.steps, [Value::Null; 0]);
+    }
+}
+
+#[test]
+fn a_change_the_page_could_not_read_is_read_once_the_server_is_back() {
+    let (mut page, _) = silent(&["state"]);
+    page.leave_and_return(true, Value::Null);
+    page.answer_all();
+    assert_eq!(page.play(), "Play S01E02");
+    page.server.watch(&["1.2"]);
+    server_is_back(&mut page, vec![("state", Value::Null)]);
+    assert_eq!(page.asked(), names(&["state"]));
+    page.answer_all();
+    assert_eq!(page.asked(), names(&[]));
+}
+
 #[test]
 fn the_collections_stay_until_their_new_answer_and_when_it_fails() {
     let row = |title: &str| {

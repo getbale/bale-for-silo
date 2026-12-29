@@ -324,6 +324,57 @@ fn a_library_with_rows_warns_of_a_failure_and_for_you_keeps_still() {
 }
 
 #[test]
+fn a_feed_that_failed_is_read_once_more_when_the_server_is_back() {
+    for feed in feeds() {
+        let broken = Library {
+            rows: None,
+            ..library()
+        };
+        let mut visit = visit(feed, broken);
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.screen.state, error("Couldn't load this page."));
+        assert_eq!(visit.reads(), 2);
+        visit.library().rows = library().rows;
+        visit.is_slow = true;
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.screen.state, State::Loading);
+        visit.answer();
+        assert_eq!(visit.on(), Focus::Card(0, 0));
+        // There is nothing left to do.
+        visit.told(Told::ServerBack);
+        assert_eq!((visit.reads(), visit.waiting.len()), (3, 0));
+    }
+}
+
+#[test]
+fn a_feed_that_was_refused_waits_for_the_viewer() {
+    for feed in feeds() {
+        let mut visit = Visit::of(LandingPage::new(feed), library());
+        visit.is_slow = true;
+        visit.enter();
+        visit.fail(crate::failure_text::refused(403, None, None));
+        visit.told(Told::ServerBack);
+        assert!(matches!(visit.screen.state, State::Error { .. }));
+        assert!(visit.waiting.is_empty());
+    }
+}
+
+#[test]
+fn a_warning_stays_until_the_server_that_is_back_has_answered() {
+    let mut visit = visit(recommended(None), library());
+    visit.library().rows = None;
+    visit.told(Told::WarningRetry);
+    visit.new_requests();
+    visit.library().rows = library().rows;
+    visit.is_slow = true;
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.new_requests(), []);
+    assert_eq!(visit.screen.state, State::Content);
+    visit.answer();
+    assert_eq!(visit.new_requests(), [warning(None, false)]);
+}
+
+#[test]
 fn a_page_of_a_viewer_who_left_reads_nothing() {
     for feed in feeds() {
         let mut visit = Visit::of(LandingPage::new(feed), library());

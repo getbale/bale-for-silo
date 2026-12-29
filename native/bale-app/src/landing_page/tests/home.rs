@@ -191,6 +191,50 @@ fn a_failure_that_cannot_pass_waits_for_the_viewer() {
 }
 
 #[test]
+fn a_server_that_is_back_has_home_read_at_once_with_all_its_tries() {
+    // While a try is waited for, after the last one, and while one is on its way.
+    for tries in 0..5 {
+        let mut visit = failed_home();
+        for _ in 0..tries.min(3) {
+            visit.time_up();
+            visit.fail(LOST);
+        }
+        let is_reading = tries == 4;
+        if is_reading {
+            visit.told(Told::ServerBack);
+        }
+        visit.told(Told::ServerBack);
+        let message = "Network error. Check your connection.";
+        assert_eq!(visit.screen.state, error(message));
+        for _ in 0..3 {
+            assert_eq!(visit.waiting.len(), 1, "{tries}");
+            visit.fail(LOST);
+            visit.time_up();
+        }
+        visit.answer();
+        assert_eq!(visit.screen.state, State::Content);
+        visit.told(Told::ServerBack);
+        assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+    }
+}
+
+#[test]
+fn rows_whose_reading_failed_come_when_the_server_is_back_and_what_was_refused_does_not() {
+    let mut visit = read_home();
+    visit.is_slow = true;
+    visit.come_back();
+    visit.fail(crate::failure_text::refused(403, None, None));
+    visit.told(Told::ServerBack);
+    assert!(visit.waiting.is_empty() && visit.waits.is_empty());
+    visit.come_back();
+    visit.fail(LOST);
+    visit.told(Told::ServerBack);
+    visit.library().rows = new_row("z");
+    visit.answer();
+    assert_eq!(visit.rows().len(), 1);
+}
+
+#[test]
 fn no_try_is_made_while_home_is_away_and_the_return_reads_at_once() {
     let mut visit = failed_home();
     visit.time_up();

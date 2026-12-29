@@ -52,6 +52,8 @@ enum EventJson {
     Failed {
         ask: u32,
         not_found: bool,
+        #[serde(default)]
+        can_pass: bool,
         message: String,
     },
     Focus(FocusMoved),
@@ -96,6 +98,7 @@ enum EventJson {
     Alert {
         text: String,
     },
+    ServerBack,
     Left,
     Back {
         changed: bool,
@@ -209,10 +212,12 @@ impl TitlePage {
             EventJson::Failed {
                 ask,
                 not_found,
+                can_pass,
                 message,
             } => Event::Failed {
                 ask,
                 not_found,
+                can_pass,
                 message,
             },
             EventJson::Focus(moved) => Event::Focus(moved.into()),
@@ -254,6 +259,7 @@ impl TitlePage {
             EventJson::CardRestore { id } => Event::CardRestore { id },
             EventJson::CardWatched { id } => Event::CardWatched { id },
             EventJson::Alert { text } => Event::Alert { text },
+            EventJson::ServerBack => Event::ServerBack,
             EventJson::Left => Event::Left,
             EventJson::Back { changed, played } => Event::Back { changed, played },
         })

@@ -237,6 +237,8 @@ pub struct Driven {
     at: Value,
     /// While the viewer is away there is no view, and nothing is drawn.
     is_away: bool,
+    /// What fails gets no answer, rather than a refusal.
+    pub is_silent: bool,
 }
 
 impl Driven {
@@ -253,6 +255,7 @@ impl Driven {
             screen: Value::Null,
             at: Value::Null,
             is_away: false,
+            is_silent: false,
         }
     }
 
@@ -292,7 +295,7 @@ impl Driven {
                 self.step(&event, page.as_ref());
             }
             None => self.event(json!({ "event": "failed", "ask": ask, "not_found": false,
-                "message": "It failed." })),
+                "can_pass": self.is_silent, "message": "It failed." })),
         }
     }
 

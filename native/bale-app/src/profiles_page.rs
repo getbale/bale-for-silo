@@ -134,6 +134,8 @@ pub struct ProfilesPage {
     /// The read on its way.
     reading: Option<u64>,
     error: Option<String>,
+    /// The list couldn't be read, and may be the next time.
+    can_pass: bool,
     tickets: Tickets,
     waits: Waits,
 
@@ -170,6 +172,7 @@ impl ProfilesPage {
             actions: vec![Action::ChangeAccount, Action::SignOut],
             reading: None,
             error: None,
+            can_pass: false,
             tickets: Tickets::default(),
             waits: Waits::Nothing,
             is_on_buttons: false,
@@ -242,6 +245,7 @@ impl ProfilesPage {
         let ticket = self.tickets.issue();
         self.reading = Some(ticket);
         self.error = None;
+        self.can_pass = false;
         self.show();
         self.steps.push(Step::Call(Call::Profiles {
             household: Arc::clone(&self.household),
@@ -267,6 +271,7 @@ impl ProfilesPage {
             Ok(_) => return,
             Err(error) if is_stopped(&error) => return,
             Err(error) => {
+                self.can_pass = error.can_pass();
                 self.fail(profile_failure_text(&error, "Failed to load profiles"));
                 return;
             }
@@ -566,6 +571,11 @@ impl ProfilesPage {
             }
             Told::WarningRetry if self.is_usable() => {
                 self.is_returning = false;
+                self.read();
+            }
+            Told::ServerBack if self.is_usable() && self.can_pass => {
+                // Focus stays where it is.
+                self.is_returning = !self.tiles.is_empty();
                 self.read();
             }
             Told::Entered | Told::RestoreFocus => self.focus(),

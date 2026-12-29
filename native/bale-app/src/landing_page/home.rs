@@ -106,6 +106,11 @@ impl LandingPage {
         self.read_home(read);
     }
 
+    pub(super) fn retry_home(&mut self) {
+        let read = self.home.reads.server_back();
+        self.read_home(read);
+    }
+
     fn read_home(&mut self, read: Option<Read>) {
         let Some(read) = read else {
             return;

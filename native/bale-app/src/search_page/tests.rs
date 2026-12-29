@@ -557,6 +557,76 @@ fn a_failed_search_keeps_the_titles_and_retry_starts_it_over() {
 }
 
 #[test]
+fn a_search_that_failed_starts_over_when_the_server_is_back() {
+    let mut visit = Visit::open(&["ab"]);
+    visit.library().pages[0] = None;
+    visit.search("x");
+    // Who is typing keeps the field, and who is on Retry gets the filter.
+    for is_below in [false, true] {
+        if is_below {
+            visit.go_down();
+            visit.press("Movies");
+            assert_eq!(visit.screen.focus, Focus::Button);
+        }
+        let searches = visit.searches().len();
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.searches().len(), searches + 1);
+        assert_eq!(visit.heading(), "Search is unavailable");
+        assert_eq!(visit.is_in_field(), !is_below);
+    }
+    visit.library().pages[0] = Some("ab");
+    visit.told(Told::ServerBack);
+    assert_eq!(
+        (visit.titles().as_str(), visit.pill()),
+        ("ab", Some("Movies"))
+    );
+    let requests = visit.requests().len();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.requests().len(), requests);
+}
+
+#[test]
+fn a_next_page_that_failed_comes_when_the_server_is_back_and_on_a_return() {
+    for by_return in [false, true] {
+        let mut visit = Visit::found(&["ab", "c"]);
+        visit.library().pages[1] = None;
+        visit.go_to(0, 1);
+        assert_eq!(visit.screen.more, More::Failed);
+        visit.library().pages[1] = Some("c");
+        if by_return {
+            visit.come_back();
+        } else {
+            visit.told(Told::ServerBack);
+        }
+        assert_eq!(
+            (visit.titles().as_str(), visit.count()),
+            ("abc", Some("3 results"))
+        );
+    }
+}
+
+#[test]
+fn people_who_were_not_found_for_want_of_an_answer_are_searched_for_again() {
+    let mut visit = Visit::new(&["ab"]);
+    visit.library().people = vec!["ann"];
+    visit.enter();
+    visit.is_slow = true;
+    visit.search("x");
+    let people = |call: &Call| matches!(call, Call::People { .. });
+    let index = visit.waiting.iter().position(people).unwrap();
+    visit.fail_at(index, ApiError::NoAnswer(Failure::Lost));
+    while !visit.waiting.is_empty() {
+        visit.answer();
+    }
+    let searches = visit.searches().len();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.waiting.len(), 1);
+    visit.answer();
+    assert_eq!(visit.screen.people.len(), 1);
+    assert_eq!(visit.searches().len(), searches);
+}
+
+#[test]
 fn the_next_page_comes_near_the_end_and_only_to_a_viewer_among_the_cards() {
     let first = "bcdfghijkl";
     let mut visit = Visit::found(&[first, "bmn"]);

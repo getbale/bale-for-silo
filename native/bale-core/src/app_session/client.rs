@@ -71,6 +71,8 @@ impl AppSession {
         let sign_in = session.sign_in().ok_or(SessionError::NotOpen)?.clone();
         let account = open_account(&self.list.state()).cloned();
         let reachability = self.watch(&session.server);
+        let watch = reachability.clone();
+        session.on_no_answer(Box::new(move || watch.got_no_answer()));
         let (is_on_screen, prepared) = {
             let mut open = self.open();
             let key = account.as_ref().map(|account| &account.credential_key);
@@ -114,9 +116,9 @@ impl AppSession {
             };
             server_probe::info(api).unwrap_or(false)
         };
-        let changed = move || {
+        let changed = move |is_back| {
             if let Some(session) = myself.upgrade() {
-                session.tell(News::Reachability);
+                session.tell(News::Reachability { is_back });
             }
         };
         Reachability::new(Box::new(probe), Box::new(changed), Waits::default())

@@ -33,6 +33,8 @@ pub enum Event {
     Failed {
         ask: u32,
         not_found: bool,
+        /// The same read may succeed later.
+        can_pass: bool,
         /// What the page can say about it.
         message: String,
     },
@@ -78,6 +80,8 @@ pub enum Event {
     /// An action of the host's failed: it couldn't start the player. Empty: the next one has
     /// started.
     Alert { text: String },
+    /// The server answers again after a silence.
+    ServerBack,
     /// The viewer left the page, for another one or for the player.
     Left,
     Back {

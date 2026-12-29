@@ -35,7 +35,7 @@ use other_titles::{Collections, OtherTitles};
 use part::Part;
 use picks::Picks;
 use reads::Reads;
-use returns::PlayerReturn;
+use returns::{Lost, PlayerReturn};
 use seasons::{Seasons, Start};
 use writes::{Outdated, Writes};
 
@@ -78,6 +78,7 @@ pub struct TitlePage {
     /// What a return reads again although it is here or has failed; it stays on screen meanwhile.
     is_art_due: bool,
     are_collections_due: bool,
+    lost: Lost,
     player_return: Option<PlayerReturn>,
     reads: Reads,
     /// What has changed since the last step.
@@ -128,8 +129,9 @@ impl TitlePage {
             Event::Failed {
                 ask,
                 not_found,
+                can_pass,
                 message,
-            } => self.failed(ask, not_found, message, &mut steps),
+            } => self.failed(ask, can_pass, not_found, message, &mut steps),
             Event::Focus(to) => self.focus_moved(to),
             Event::Key => self.key_pressed(),
             Event::Rested { tab } if self.focus.is_on_tab(tab) => self.pick_season(tab, false),
@@ -167,6 +169,7 @@ impl TitlePage {
             Event::CardRestore { id } => self.restore_card(&id),
             Event::CardWatched { id } => self.card_watched(&id),
             Event::Alert { text } => self.say(&text),
+            Event::ServerBack => self.server_back(&mut steps),
             Event::Left => self.left(),
             Event::Back { changed, played } => self.came_back(changed, played, &mut steps),
         }

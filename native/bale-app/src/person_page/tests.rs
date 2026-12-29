@@ -412,3 +412,40 @@ fn a_person_who_cannot_be_read_leaves_only_retry() {
         ("ab", Some("All 2"))
     );
 }
+
+#[test]
+fn what_failed_is_read_once_more_when_the_server_is_back() {
+    let mut visit = Visit::new(&["ab", "c"]);
+    let person = visit.library().person.take();
+    let types = visit.library().types.take();
+    visit.enter();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.heading(), "Couldn't load this person.");
+    // The person, then the titles, then the next page.
+    visit.library().person = person;
+    visit.library().types = types;
+    visit.library().pages[0] = None;
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.person().name, "Ann Marie Lee");
+    assert_eq!(visit.heading(), "Couldn't load works. Try again.");
+    assert!(visit.page.is_offer_known);
+    visit.library().pages[0] = Some("ab");
+    visit.told(Told::ServerBack);
+    assert_eq!((&*visit.titles(), visit.pill()), ("ab", Some("All")));
+    for by_return in [false, true] {
+        visit.library().pages[1] = None;
+        visit.near_end();
+        assert_eq!(visit.screen.more, More::Failed);
+        visit.library().pages[1] = Some("c");
+        if by_return {
+            visit.come_back();
+        } else {
+            visit.told(Told::ServerBack);
+        }
+        assert_eq!(visit.titles(), "abc");
+        visit = Visit::open(&["ab", "c"]);
+    }
+    let reads = visit.requests().len();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.requests().len(), reads);
+}

@@ -8,7 +8,7 @@ use super::*;
 use crate::test_visit::Library as _;
 
 impl Visit {
-    fn refuse(&mut self, status: u16, detail: &str) {
+    pub(super) fn refuse(&mut self, status: u16, detail: &str) {
         self.library().refusal = Some((status, json!({ "title": "Refused", "detail": detail })));
     }
 }
@@ -115,6 +115,72 @@ fn each_page_says_what_failed() {
         let on_sort = source["kind"] == "library";
         assert_eq!(visit.pill().is_some(), on_sort, "{source}");
     }
+}
+
+#[test]
+fn what_failed_is_read_once_more_when_the_server_is_back() {
+    for source in [history(), favorites(), row(), collection(), movies()] {
+        let mut visit = Visit::new(source.clone(), "ab|cd");
+        visit.refuse(500, "Down");
+        visit.enter();
+        let reads = visit.reads().len();
+        visit.told(Told::ServerBack);
+        assert!(matches!(visit.screen.state, State::Error { .. }));
+        assert_eq!(visit.reads().len(), reads + 1, "{source}");
+        visit.library().refusal = None;
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.titles(), "ab");
+        assert_eq!(visit.pill().is_some(), source["kind"] == "library");
+        // The next page.
+        visit.library().pages[1] = None;
+        visit.near_end();
+        visit.library().hold("ab|cd");
+        visit.told(Told::ServerBack);
+        visit.near_end();
+        assert_eq!(visit.titles(), "abcd", "{source}");
+        let reads = visit.reads().len();
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.reads().len(), reads);
+    }
+}
+
+#[test]
+fn a_read_on_its_way_is_enough_when_the_server_is_back() {
+    let mut visit = Visit::new(movies(), "ab");
+    visit.refuse(500, "Down");
+    visit.enter();
+    visit.library().refusal = None;
+    visit.is_slow = true;
+    visit.drawn(grid_content::Event::Retry);
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.waiting.len(), 1);
+    visit.answer();
+    assert_eq!(visit.titles(), "ab");
+}
+
+#[test]
+fn what_was_refused_waits_for_the_viewer() {
+    let mut visit = Visit::new(movies(), "ab");
+    visit.refuse(403, "Not for you");
+    visit.enter();
+    let reads = visit.reads().len();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.reads().len(), reads);
+    assert_eq!(visit.heading(), "Not for you");
+}
+
+#[test]
+fn a_return_reads_a_next_page_that_failed() {
+    let mut visit = Visit::open(movies(), "ab|cd");
+    visit.library().pages[1] = None;
+    visit.near_end();
+    visit.leave();
+    visit.library().hold("ab|cd");
+    visit.enter();
+    assert_eq!(
+        (visit.titles().as_str(), visit.screen.more),
+        ("abcd", More::Idle)
+    );
 }
 
 #[test]

@@ -103,6 +103,16 @@ impl ApiError {
     pub fn is_login_rejected(&self) -> bool {
         matches!(self, ApiError::Refused(refusal) if refusal.login_rejected)
     }
+
+    /// The same call may succeed later: there was no answer, or that of a server that is busy or has a fault
+    /// (HomeSectionHydrator.kt isTransientHomeReadFailure). What was refused stays refused.
+    pub fn can_pass(&self) -> bool {
+        match self {
+            ApiError::NoAnswer(_) => true,
+            ApiError::Refused(refusal) => matches!(refusal.status, 408 | 429 | 500..=599),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]

@@ -35,6 +35,8 @@ pub struct HomeReads {
     was_shown: bool,
     /// A read has ended, whether or not it had an answer.
     has_result: bool,
+    /// The last one failed for a reason that can pass.
+    has_failed: bool,
     /// Something changed since the last read began.
     is_wanted: bool,
 }
@@ -90,8 +92,18 @@ impl HomeReads {
         Some(self.start(true, number))
     }
 
+    /// The server answers again: a read that failed is made at once, and has all its retries ahead of it.
+    pub fn server_back(&mut self) -> Option<Read> {
+        if let Some((_, retry)) = &mut self.reading {
+            *retry = 0;
+            return None;
+        }
+        (self.is_shown && self.has_failed).then(|| self.start(true, 0))
+    }
+
     fn start(&mut self, is_quiet: bool, retry: u32) -> Read {
         self.waiting = None;
+        self.has_failed = false;
         self.is_wanted &= !is_quiet;
         let ticket = self.tickets.issue();
         let read = Read { ticket, is_quiet };
@@ -105,7 +117,8 @@ impl HomeReads {
             return false;
         };
         self.has_result = true;
-        if error.is_some_and(can_pass) && self.is_shown && retry < RETRIES {
+        self.has_failed = error.is_some_and(ApiError::can_pass);
+        if self.has_failed && self.is_shown && retry < RETRIES {
             let wait = Wait {
                 ticket: self.tickets.issue(),
                 after: Duration::from_secs(1 << retry),
@@ -123,15 +136,6 @@ impl HomeReads {
     /// What the next read waits for.
     pub fn wait(&self) -> Option<Wait> {
         self.waiting.map(|(wait, _)| wait)
-    }
-}
-
-/// HomeSectionHydrator.kt isTransientHomeReadFailure: no answer, or that of a server that is busy or has a fault.
-fn can_pass(error: &ApiError) -> bool {
-    match error {
-        ApiError::NoAnswer(_) => true,
-        ApiError::Refused(refusal) => matches!(refusal.status, 408 | 429 | 500..=599),
-        _ => false,
     }
 }
 

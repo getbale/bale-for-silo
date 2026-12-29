@@ -176,7 +176,10 @@ impl SearchPage {
                     next = self.next_requests();
                 }
             }
-            Err(_) => self.to_request.is_failed = true,
+            Err(error) => {
+                self.to_request.is_failed = true;
+                self.can_pass |= error.can_pass();
+            }
         }
         self.show();
         self.steps.extend(next.map(Step::Call));

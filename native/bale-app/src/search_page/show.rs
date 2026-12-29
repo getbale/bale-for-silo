@@ -95,7 +95,7 @@ impl SearchPage {
     }
 
     /// A page of the grid failed.
-    fn is_failed(&self) -> bool {
+    pub(super) fn is_failed(&self) -> bool {
         if self.is_request_filter() {
             self.to_request.is_failed()
         } else {

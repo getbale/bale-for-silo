@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use super::TitlePage;
 use super::draw::middle_slot;
-use super::events::{Extent, Step};
+use super::events::{Extent, Read, Step};
 use super::seasons::Seasons;
 use super::writes::Outdated;
 use crate::catalog::episodes::{Episode, Season, playing};
@@ -24,6 +24,21 @@ pub struct Played {
     pub finished: Option<i64>,
     /// The episode the page started the player with.
     pub started: Option<String>,
+}
+
+/// What couldn't be read since the page came on screen, but may be the next time.
+#[derive(Debug, Default)]
+pub struct Lost {
+    is_any: bool,
+    /// What the server knows of the viewer, for which the page has no place of its own to say so.
+    is_state: bool,
+}
+
+impl Lost {
+    pub fn add(&mut self, read: &Read) {
+        self.is_any = true;
+        self.is_state |= matches!(read, Read::State { .. });
+    }
 }
 
 /// A return from the player that the page still has to follow.
@@ -58,29 +73,20 @@ impl TitlePage {
     ) {
         self.is_away = false;
         self.are_files_old |= has_changed;
+        let lost = std::mem::take(&mut self.lost);
         if self.title().is_none() {
             // Its reads go on, or start again after a failure; also when what they bring may be from before a change.
-            self.opened.retry();
+            self.retry_title(steps);
             if has_changed {
                 self.reads.drop_watched();
             }
-            steps.push(Step::State {
-                loading: Some(self.loading),
-                error: None,
-            });
             return;
         }
-        if has_changed {
+        if has_changed || lost.is_state {
             self.is_outdated(Outdated::ByReturn);
         }
-        // Cards that were drawn without the settings stay until those are known.
-        self.is_art_due = self.art.has_failed();
+        self.retry_parts();
         self.are_collections_due = true;
-        self.similar.retry();
-        self.seasons.retry();
-        if let Some(own) = &mut self.own {
-            own.title.retry();
-        }
         self.focus.came_back();
         // Without a new record an earlier one is still followed.
         if let Some(played) = played {
@@ -92,6 +98,42 @@ impl TitlePage {
             });
         }
         self.show(Extent::All);
+    }
+
+    /// What was missing is read once more (behavior-spec.md ST-2), and nothing else: the viewer hasn't been away.
+    pub(super) fn server_back(&mut self, steps: &mut Vec<Step>) {
+        let lost = std::mem::take(&mut self.lost);
+        if !lost.is_any {
+            return;
+        }
+        if self.title().is_none() {
+            self.retry_title(steps);
+            return;
+        }
+        if lost.is_state {
+            self.is_outdated(Outdated::ByReturn);
+        }
+        self.retry_parts();
+        self.are_collections_due |= self.collections.has_failed();
+        self.show(Extent::All);
+    }
+
+    fn retry_title(&mut self, steps: &mut Vec<Step>) {
+        self.opened.retry();
+        steps.push(Step::State {
+            loading: Some(self.loading),
+            error: None,
+        });
+    }
+
+    fn retry_parts(&mut self) {
+        // Cards that were drawn without the settings stay until those are known.
+        self.is_art_due = self.art.has_failed();
+        self.similar.retry();
+        self.seasons.retry();
+        if let Some(own) = &mut self.own {
+            own.title.retry();
+        }
     }
 
     /// The viewer pressed a direction.

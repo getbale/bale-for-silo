@@ -45,8 +45,9 @@ use start::Prepared;
 pub enum News {
     /// The saved servers and accounts.
     List,
-    /// Whether the server can be reached.
-    Reachability,
+    /// Whether the server can be reached. `is_back`: it answers, and nobody knew that it does: after a silence, after the app
+    /// was off the screen, and first of all.
+    Reachability { is_back: bool },
     /// The server said which version it is, or that nobody knows.
     ServerVersion,
     /// The device joined another network.

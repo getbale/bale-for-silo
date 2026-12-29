@@ -13,8 +13,15 @@ struct Server {
     asked: Receiver<Sender<bool>>,
 }
 
-/// A monitor of it, and what it said when it told that something changed.
-fn monitor(waits: Waits) -> (Arc<Reachability>, Server, Arc<Mutex<Vec<Reached>>>) {
+/// What a monitor said each time something changed, and whether the server was back.
+type Told = Arc<Mutex<Vec<(Reached, bool)>>>;
+
+const GONE: (Reached, bool) = (Reached::No, false);
+const BACK: (Reached, bool) = (Reached::Yes, true);
+const STILL_THERE: (Reached, bool) = (Reached::Yes, false);
+const LEFT: (Reached, bool) = (Reached::Unknown, false);
+
+fn monitor(waits: Waits) -> (Arc<Reachability>, Server, Told) {
     let (ask, asked) = channel();
     let ask = Mutex::new(ask);
     let probe = move |_: &Stop| {
@@ -22,12 +29,12 @@ fn monitor(waits: Waits) -> (Arc<Reachability>, Server, Arc<Mutex<Vec<Reached>>>
         ask.lock().unwrap().send(answer).unwrap();
         answered.recv().unwrap_or(false)
     };
-    let told = Arc::<Mutex<Vec<Reached>>>::default();
+    let told = Told::default();
     let itself = Arc::<Mutex<std::sync::Weak<Reachability>>>::default();
     let (tell, of) = (told.clone(), itself.clone());
-    let changed = move || {
+    let changed = move |is_back| {
         if let Some(monitor) = of.lock().unwrap().upgrade() {
-            tell.lock().unwrap().push(monitor.reached());
+            tell.lock().unwrap().push((monitor.reached(), is_back));
         }
     };
     let monitor = Reachability::new(Box::new(probe), Box::new(changed), waits);
@@ -49,6 +56,15 @@ fn wait_for(monitor: &Reachability, reached: Reached) {
     let end = Instant::now() + Duration::from_secs(10);
     while monitor.reached() != reached {
         assert!(Instant::now() < end, "it never became {reached:?}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// It tells a moment after it knows.
+fn wait_until_told(told: &Told, all: &[(Reached, bool)]) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while *told.lock().unwrap() != all {
+        assert!(Instant::now() < end, "{:?}", told.lock().unwrap());
         std::thread::sleep(Duration::from_millis(1));
     }
 }
@@ -94,24 +110,83 @@ fn a_server_that_is_gone_is_asked_sooner() {
 }
 
 #[test]
-fn only_the_newest_question_counts_and_those_between_are_not_asked() {
+fn one_question_at_a_time_and_the_app_may_come_and_go_meanwhile() {
     let (monitor, server, told) = monitor(Waits {
         reachable: NEVER,
         unreachable: NEVER,
     });
     monitor.start();
     let first = server.is_asked();
-    monitor.retry();
-    monitor.retry();
-    let waits_for_its_turn = || monitor.state().asked == 3;
-    while !waits_for_its_turn() {
-        std::thread::sleep(Duration::from_millis(1));
+    for _ in 0..2 {
+        monitor.stop();
+        monitor.start();
     }
+    server.is_left_alone();
     first.send(false).unwrap();
     server.is_asked().send(true).unwrap();
-    wait_for(&monitor, Reached::Yes);
+    wait_until_told(&told, &[LEFT, LEFT, BACK]);
     server.is_left_alone();
-    assert_eq!(*told.lock().unwrap(), [Reached::Yes]);
+    monitor.end();
+}
+
+#[test]
+fn a_server_is_back_once_after_every_silence() {
+    let (monitor, server, told) = monitor(Waits {
+        reachable: SOON,
+        unreachable: SOON,
+    });
+    monitor.start();
+    for answer in [true, true, false, false, true, true] {
+        server.is_asked().send(answer).unwrap();
+    }
+    let all = [BACK, STILL_THERE, GONE, GONE, BACK, STILL_THERE];
+    wait_until_told(&told, &all);
+    monitor.end();
+}
+
+#[test]
+fn a_call_without_an_answer_has_the_server_asked_at_once() {
+    let (monitor, server, told) = monitor(Waits {
+        reachable: NEVER,
+        unreachable: NEVER,
+    });
+    // Off the screen nobody asks.
+    monitor.got_no_answer();
+    monitor.start();
+    server.is_asked().send(true).unwrap();
+    wait_until_told(&told, &[BACK]);
+    server.is_left_alone();
+    monitor.got_no_answer();
+    let on_its_way = server.is_asked();
+    monitor.got_no_answer();
+    on_its_way.send(false).unwrap();
+    wait_until_told(&told, &[BACK, GONE]);
+    // One that is known to be gone has its own time.
+    monitor.got_no_answer();
+    server.is_left_alone();
+    monitor.end();
+}
+
+#[test]
+fn a_server_that_is_there_after_all_is_back_but_not_time_and_again() {
+    let (monitor, server, told) = monitor(Waits {
+        reachable: NEVER,
+        unreachable: NEVER,
+    });
+    monitor.start();
+    server.is_asked().send(true).unwrap();
+    wait_until_told(&told, &[BACK]);
+    for _ in 0..2 {
+        monitor.got_no_answer();
+        server.is_asked().send(true).unwrap();
+        server.is_left_alone();
+    }
+    wait_until_told(&told, &[BACK, BACK, STILL_THERE]);
+    let long_ago = Instant::now().checked_sub(BETWEEN_DOUBTS).unwrap();
+    monitor.state().doubted = Some(long_ago);
+    monitor.got_no_answer();
+    server.is_asked().send(true).unwrap();
+    wait_until_told(&told, &[BACK, BACK, STILL_THERE, BACK]);
     monitor.end();
 }
 
@@ -127,22 +202,15 @@ fn an_answer_that_comes_after_the_app_left_the_screen_counts_for_nothing() {
     late.send(false).unwrap();
     server.is_left_alone();
     assert_eq!(monitor.reached(), Reached::Unknown);
-    monitor.retry();
+    monitor.got_no_answer();
     server.is_left_alone();
     // Back on screen it starts afresh.
     monitor.start();
     server.is_asked().send(true).unwrap();
-    wait_for(&monitor, Reached::Yes);
-    // It says so a moment after it knows.
-    while told.lock().unwrap().last() != Some(&Reached::Yes) {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    wait_until_told(&told, &[LEFT, BACK]);
     monitor.stop();
     assert_eq!(monitor.reached(), Reached::Unknown);
-    assert_eq!(
-        *told.lock().unwrap(),
-        [Reached::Unknown, Reached::Yes, Reached::Unknown]
-    );
+    assert_eq!(*told.lock().unwrap(), [LEFT, BACK, LEFT]);
 }
 
 #[test]
@@ -153,11 +221,11 @@ fn a_server_that_was_left_says_nothing_any_more() {
     old.end();
     late.send(true).unwrap();
     old.start();
-    old.retry();
+    old.got_no_answer();
     server.is_left_alone();
     assert_eq!(old.reached(), Reached::Unknown);
     // Once: that nothing is known any more.
-    assert_eq!(*told.lock().unwrap(), [Reached::Unknown]);
+    assert_eq!(*told.lock().unwrap(), [LEFT]);
 }
 
 #[test]
@@ -170,7 +238,7 @@ fn leaving_the_screen_ends_the_question_on_its_way() {
         saw.store(!stop.wait(NEVER), Ordering::SeqCst);
         false
     };
-    let monitor = Reachability::new(Box::new(probe), Box::new(|| {}), Waits::default());
+    let monitor = Reachability::new(Box::new(probe), Box::new(|_| {}), Waits::default());
     monitor.start();
     while asked.load(Ordering::SeqCst) == 0 {
         std::thread::sleep(Duration::from_millis(1));

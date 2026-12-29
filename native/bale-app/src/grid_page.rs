@@ -56,6 +56,8 @@ struct Reading {
     library_has_items: Option<bool>,
     /// Why there is no first page.
     error: String,
+    /// The last read failed, and may not the next time.
+    can_pass: bool,
 }
 
 /// The pages of the cards on screen, read again behind them on a return.
@@ -131,6 +133,7 @@ impl GridPage {
                 total: None,
                 library_has_items: None,
                 error: String::new(),
+                can_pass: false,
             },
             quiet: None,
             grid: CardGrid::default(),
@@ -173,6 +176,7 @@ impl GridPage {
                     self.draw(Draw::FocusItem(0));
                 }
             }
+            Told::ServerBack => self.retry_lost(),
             // Of other pages.
             _ => {}
         }
@@ -205,8 +209,8 @@ impl GridPage {
         self.show(false);
         if self.source.is_reread_on_return() {
             self.start_quiet();
-        } else if self.reading.list.failed().is_none() {
-            self.read_more(false);
+        } else if self.reading.list.failed().is_none() || self.reading.can_pass {
+            self.read_more(true);
         }
     }
 
@@ -243,7 +247,24 @@ impl GridPage {
         true
     }
 
+    /// The server answers again: what couldn't be read is read once more.
+    fn retry_lost(&mut self) {
+        if self.quiet.is_some() || !std::mem::take(&mut self.reading.can_pass) {
+            return;
+        }
+        if self.error().is_some() {
+            self.refresh();
+        } else if self.reading.list.failed().is_some() {
+            self.read_more(true);
+        } else {
+            self.start_quiet();
+        }
+    }
+
     fn read(&mut self, serial: u64, ask: Ask) {
+        if serial == self.reading.serial {
+            self.reading.can_pass = false;
+        }
         let cards = self.source.cards(self.query.as_ref());
         let call = Call::Cards { serial, cards, ask };
         self.steps.push(Step::Call(call));
@@ -333,6 +354,7 @@ impl GridPage {
                 total: self.reading.total,
                 library_has_items: self.reading.library_has_items,
                 error: String::new(),
+                can_pass: false,
             },
             near_end: false,
         });
@@ -353,6 +375,7 @@ impl GridPage {
             return;
         };
         let has_failed = reading.list.failed().is_some();
+        self.reading.can_pass |= reading.can_pass;
         if !has_failed && !reading.list.is_same() {
             self.reading = reading;
             self.show(false);
@@ -580,6 +603,7 @@ impl Reading {
                     return false;
                 }
                 self.total = total;
+                self.can_pass = false;
                 if is_first {
                     self.library_has_items = library_has_items;
                 }
@@ -588,6 +612,7 @@ impl Reading {
                 if !self.list.refuse(generation, source.is_gone(&error)) {
                     return false;
                 }
+                self.can_pass = error.can_pass();
                 let (own, has_server_words) = source.failure();
                 self.error = match has_server_words {
                     true => failure_text(&error, own),

@@ -93,6 +93,8 @@ pub struct HomeSectionsPage {
     error: Option<&'static str>,
     /// In the place of rows.
     message: Option<&'static str>,
+    /// The layout couldn't be read, and may be the next time.
+    can_pass: bool,
     hint: &'static str,
     drawn: Content,
     is_open: bool,
@@ -113,6 +115,7 @@ impl Default for HomeSectionsPage {
             awaited: None,
             error: None,
             message: None,
+            can_pass: false,
             hint: "",
             drawn: Content::default(),
             is_open: false,
@@ -151,6 +154,7 @@ impl HomeSectionsPage {
     }
 
     fn read_rows(&mut self) {
+        self.can_pass = false;
         self.steps.push(Step::End(READS));
         let home = HomeArguments {
             widths: Widths::TV,
@@ -478,7 +482,8 @@ impl HomeSectionsPage {
     fn on_answer(&mut self, call: &Call, answer: Result<Answer, ApiError>) {
         match (call, answer) {
             (Call::Layout, Ok(Answer::Layout(layout))) => self.on_layout(layout),
-            (Call::Layout, _) => {
+            (Call::Layout, answer) => {
+                self.can_pass = answer.is_err_and(|error| error.can_pass());
                 self.message = Some(LOAD_FAILED);
                 self.set_mode(Mode::Rest);
                 self.focus_pill(Pill::Done);
@@ -537,6 +542,10 @@ impl HomeSectionsPage {
             Told::MenuFailed if matches!(self.mode, Mode::Panel(_)) => self.set_mode(Mode::Rest),
             Told::Confirmed => self.on_question_answered(true),
             Told::Dismissed => self.on_question_answered(false),
+            Told::ServerBack if self.can_pass => {
+                self.show_loading();
+                self.read_rows();
+            }
             _ => {}
         }
     }

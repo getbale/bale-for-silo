@@ -96,6 +96,8 @@ pub struct CalendarPage {
     /// None: nobody is signed in.
     terms: Option<Terms>,
     months: Months,
+    /// One of them couldn't be read, and may be the next time.
+    can_pass: bool,
     /// The day whose cards are on screen: while a newly selected day waits, still the one before.
     shown: Option<(MonthId, i32)>,
     state: DayState,
@@ -143,6 +145,7 @@ impl CalendarPage {
             is_new: true,
             terms: None,
             months: Months::new(),
+            can_pass: false,
             shown: None,
             state: DayState::Loading,
             loading: None,
@@ -390,10 +393,7 @@ impl CalendarPage {
             Event::Enter => self.focus(At::Grid, 0),
             Event::Press(press) => self.card_pressed(press),
             Event::Open(index, id) => self.open_release(index, id),
-            Event::Retry => {
-                self.focus(At::Strip, 0);
-                self.load_day(&[], false);
-            }
+            Event::Retry => self.retry(),
             Event::Chosen(At::Month, _) => self.open_picker(),
             Event::Chosen(_, button) => {
                 self.is_menu_open = true;
@@ -429,6 +429,7 @@ impl CalendarPage {
             Told::Entered => self.focus(At::Strip, 0),
             Told::RestoreFocus => self.restore_focus(),
             Told::OverShellFailed => self.close_picker(At::Month),
+            Told::ServerBack => self.retry_lost(),
             // Of other pages.
             _ => {}
         }

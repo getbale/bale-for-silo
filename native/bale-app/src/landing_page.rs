@@ -72,6 +72,8 @@ pub struct LandingPage {
     /// None before the first answer.
     content: Option<Content>,
     reads: FeedReads,
+    /// The last read of a library or of For You failed, or part of it, and may not the next time.
+    can_pass: bool,
     home: Home,
     shown: Shown,
     /// The rows on screen and the badges they were drawn with.
@@ -109,6 +111,7 @@ impl LandingPage {
             feed,
             content: None,
             reads: FeedReads::default(),
+            can_pass: false,
             home: Home::default(),
             shown: Shown::Loading,
             drawn: None,
@@ -202,6 +205,7 @@ impl LandingPage {
         if let Some(call) = self.feed_call()
             && self.reads.begin()
         {
+            self.can_pass = false;
             self.call(call);
         }
     }
@@ -235,13 +239,17 @@ impl LandingPage {
         match answer {
             Ok(Answer::Rows(answer)) if self.reads.takes() => {
                 let is_incomplete = answer.facts.incomplete;
+                self.can_pass = is_incomplete;
                 self.take(answer);
                 self.show(is_incomplete);
                 self.warn_of(is_incomplete);
             }
             // Another viewer came, whose page this isn't.
             Ok(_) | Err(ApiError::Stopped) => {}
-            Err(error) => self.show_failure(&error),
+            Err(error) => {
+                self.can_pass = error.can_pass();
+                self.show_failure(&error);
+            }
         }
         if self.reads.end() {
             self.read(true);
@@ -329,6 +337,8 @@ impl LandingPage {
                 self.warn(None);
                 self.read(true);
             }
+            Told::ServerBack if self.is_home() => self.retry_home(),
+            Told::ServerBack if self.can_pass => self.read(self.has_rows()),
             _ => {}
         }
     }

@@ -68,6 +68,7 @@ impl CalendarPage {
     /// Reads the selected day, and the months around it. `again`: months to read too when they are near enough.
     pub(super) fn load_day(&mut self, again: &[i32], enters_grid: bool) {
         self.end_load();
+        self.can_pass = false;
         let day = self.selected;
         let Some(terms) = &self.terms else {
             let message = self.words.label(Label::SignedOut).to_owned();
@@ -107,6 +108,25 @@ impl CalendarPage {
         }
     }
 
+    /// Focus leaves the button, which goes.
+    pub(super) fn retry(&mut self) {
+        self.focus(At::Strip, 0);
+        self.load_day(&[], false);
+    }
+
+    /// The server answers again: the months that couldn't be read are read once more. A day that waits does it by itself.
+    pub(super) fn retry_lost(&mut self) {
+        if self.dwell.is_some() || !self.can_pass {
+            return;
+        }
+        let is_on_button = self.has_host_focus && self.at == At::Grid;
+        if is_on_button && matches!(self.state, DayState::Error(_)) {
+            self.retry();
+        } else {
+            self.load_day(&[], false);
+        }
+    }
+
     /// The day on screen goes with its month. Whoever calls this shows the next state in the same step.
     pub(super) fn forget_gone_day(&mut self) {
         let is_gone = |(month, _): (MonthId, i32)| !self.months.is_of_page(month);
@@ -127,6 +147,7 @@ impl CalendarPage {
         let Some(terms) = &mut self.terms else {
             return;
         };
+        self.can_pass |= answer.as_ref().is_err_and(ApiError::can_pass);
         let error = answer.as_ref().err().map(error_text);
         let arrival = self.months.answered(id, given, answer.ok(), terms);
         self.calls.extend(arrival.calls);

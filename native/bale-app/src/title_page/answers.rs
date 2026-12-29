@@ -21,6 +21,7 @@ impl TitlePage {
                 Err(_) => title_page::Event::Failed {
                     ask,
                     not_found: false,
+                    can_pass: false,
                     message: String::new(),
                 },
             }),
@@ -56,6 +57,7 @@ impl TitlePage {
                 return self.tell(title_page::Event::Failed {
                     ask,
                     not_found: is_missing(&error),
+                    can_pass: error.can_pass(),
                     message: failure_text(&error, "Couldn't load this title."),
                 });
             }

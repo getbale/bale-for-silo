@@ -206,6 +206,29 @@ fn a_month_that_fails_says_why_and_retry_reads_it_again() {
 }
 
 #[test]
+fn a_month_that_failed_is_read_once_more_when_the_server_is_back() {
+    let mut visit = Visit::new(&a_week());
+    visit.is_slow = true;
+    visit.enter_on("2026-12-26");
+    visit.fail(refused(403, None, Some("Not for you")));
+    visit.told(Told::ServerBack);
+    assert_eq!((visit.error(), visit.waiting.len()), ("Not for you", 0));
+    visit.drawn(Drawn::Enter);
+    visit.drawn(Drawn::Retry);
+    visit.fail(ApiError::NoAnswer(Failure::Timeout));
+    visit.drawn(Drawn::Enter);
+    assert_eq!(visit.last_said(), "Retry");
+    visit.told(Told::ServerBack);
+    // The button is gone, and focus with it to the strip.
+    assert_eq!((visit.state(), visit.screen.at), ("loading", At::Strip));
+    visit.answer();
+    assert_eq!(visit.screen.cards(), ["a", "b"]);
+    let months = visit.months();
+    visit.told(Told::ServerBack);
+    assert_eq!((visit.awaited().len(), visit.months()), (0, months));
+}
+
+#[test]
 fn an_answer_for_a_day_that_was_left_does_not_show_it() {
     let mut visit = Visit::open(&[("2026-12-26", movie("a")), ("2027-01-02", movie("n"))]);
     visit.is_slow = true;

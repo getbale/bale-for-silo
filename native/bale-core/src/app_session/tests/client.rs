@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::account_calls::session::{Account, Tokens};
+use crate::api::{ApiError, Stop};
 use crate::app_session::handover::{self, Login};
+use crate::http_request::Failure;
 
 fn silent() -> TestServer {
     TestServer::start(|_| Reply::status(503))
@@ -284,6 +286,28 @@ const INFO: &str = r#"{"server_version":"abc123+dirty","api_major":2,"contract_d
     "links":{"openapi":"o","capabilities":"c"}}"#;
 
 #[test]
+fn a_pages_call_without_an_answer_has_the_server_looked_at_at_once() {
+    let app = app();
+    let server = TestServer::start(|_| json(INFO));
+    app.uses(&server);
+    app.add("alex");
+    let client = app.client();
+    // The version, and that it is there.
+    app.session.set_on_screen(true);
+    wait_until("the first look", || server.requests().len() == 2);
+    let call = |error: fn() -> ApiError| {
+        let answer = client.with_login(&Stop::default(), |_| Err::<(), _>(error()));
+        assert!(answer.is_err());
+    };
+    call(|| ApiError::Unreadable);
+    call(|| ApiError::Stopped);
+    call(|| ApiError::NoAnswer(Failure::Lost));
+    wait_until("the second look", || server.requests().len() == 3);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(server.requests().len(), 3);
+}
+
+#[test]
 fn the_server_is_looked_at_only_while_the_app_is_on_screen() {
     let app = app();
     let server = TestServer::start(|_| json(INFO));
@@ -301,7 +325,7 @@ fn the_server_is_looked_at_only_while_the_app_is_on_screen() {
     app.session.set_on_screen(true);
     wait_until("the question", || server.requests().len() == 2);
     wait_until("the news", || {
-        lock(&hears.news).contains(&News::Reachability)
+        lock(&hears.news).contains(&News::Reachability { is_back: true })
     });
     assert!(!app.session.known().is_unreachable);
     for request in server.requests() {

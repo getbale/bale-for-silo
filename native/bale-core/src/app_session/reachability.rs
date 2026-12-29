@@ -1,16 +1,18 @@
 //! Whether the server can be reached, while the app is on screen: it is asked every 20 seconds, and every 8 once it didn't
-//! answer. Android's ServerReachabilityMonitor.kt does the same.
+//! answer. Android's ServerReachabilityMonitor.kt does the same. A page's call that got no answer has it asked at once.
 //!
 //! One monitor belongs to one server that was opened. What it asked before the app left the screen, or before the server was
 //! changed, counts for nothing any more.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::api::Stop;
 
 const WHILE_REACHABLE: Duration = Duration::from_secs(20);
 const WHILE_UNREACHABLE: Duration = Duration::from_secs(8);
+/// A call that never gets an answer would have the pages read again and again from a server that is there.
+const BETWEEN_DOUBTS: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Reached {
@@ -22,8 +24,9 @@ pub enum Reached {
 
 /// Asks the server. False also when it can't be asked.
 type Probe = Box<dyn Fn(&Stop) -> bool + Send + Sync>;
-/// Runs after every answer that counts, and when what was known counts no more.
-type Changed = Box<dyn Fn() + Send + Sync>;
+/// Runs after every answer that counts, and when what was known counts no more. True: the server answers, and nobody knew
+/// that it does.
+type Changed = Box<dyn Fn(bool) + Send + Sync>;
 
 pub struct Reachability {
     probe: Probe,
@@ -54,9 +57,11 @@ struct State {
     reached: Reached,
     /// While the app is on screen; ends what it asks then.
     on_screen: Option<Arc<Stop>>,
-    /// Counts the questions: only the newest one's answer counts.
-    asked: u64,
     is_asking: bool,
+    /// The wait for the next question ends now.
+    is_due: bool,
+    /// When a call without an answer last made it unknown whether the server is there.
+    doubted: Option<Instant>,
     is_over: bool,
 }
 
@@ -97,14 +102,13 @@ impl Reachability {
     pub fn stop(&self) {
         {
             let mut state = self.state();
-            state.asked += 1;
             state.reached = Reached::Unknown;
             if let Some(stop) = state.on_screen.take() {
                 stop.stop();
             }
         }
         self.news.notify_all();
-        (self.changed)();
+        (self.changed)(false);
     }
 
     /// The server was left. It is never asked again.
@@ -114,16 +118,23 @@ impl Reachability {
         }
     }
 
-    /// Asks now, because the viewer wants to know. Does nothing while the app isn't on screen.
-    #[cfg(test)]
-    pub fn retry(self: &Arc<Self>) {
-        let Some(stop) = self.state().on_screen.clone() else {
-            return;
-        };
-        let monitor = self.clone();
-        self.run("bale-retry", move || {
-            monitor.ask(&stop);
-        });
+    /// A call got no answer. It is asked at once whether the server is there, so that the app says so with the call's error.
+    /// When it is there by then, its answer counts as a return, though not more often than once a minute.
+    pub fn got_no_answer(&self) {
+        {
+            let mut state = self.state();
+            // One that is gone is asked soon enough.
+            if state.on_screen.is_none() || state.reached == Reached::No {
+                return;
+            }
+            state.is_due = true;
+            let is_new = |doubted: Instant| doubted.elapsed() >= BETWEEN_DOUBTS;
+            if state.doubted.is_none_or(is_new) {
+                state.doubted = Some(Instant::now());
+                state.reached = Reached::Unknown;
+            }
+        }
+        self.news.notify_all();
     }
 
     fn run(&self, name: &str, work: impl FnOnce() + Send + 'static) {
@@ -137,42 +148,48 @@ impl Reachability {
                 Reached::No => self.waits.unreachable,
                 Reached::Yes | Reached::Unknown => self.waits.reachable,
             };
-            if !stop.wait(wait) {
-                return;
-            }
+            self.wait(stop, wait);
         }
     }
 
-    /// One question at a time. A question that a newer one overtook while it waited isn't asked at all.
+    /// Until the time is over, a question is due, or the app leaves the screen.
+    fn wait(&self, stop: &Stop, wait: Duration) {
+        let waits = |state: &mut State| !stop.is_stopped() && !state.is_due;
+        let waited = self.news.wait_timeout_while(self.state(), wait, waits);
+        drop(waited.unwrap_or_else(PoisonError::into_inner));
+    }
+
+    /// One question at a time: the one from before the app left the screen may still be on its way.
     fn ask(&self, stop: &Stop) -> Reached {
-        let mine = {
+        {
             let mut state = self.state();
-            state.asked += 1;
-            let mine = state.asked;
             while state.is_asking && !stop.is_stopped() {
                 // Every end of a question and of the monitor is told, so the time only guards against a lost one.
                 let waited = self.news.wait_timeout(state, Duration::from_secs(1));
                 state = waited.unwrap_or_else(PoisonError::into_inner).0;
             }
-            if stop.is_stopped() || state.asked != mine {
+            if stop.is_stopped() {
                 return state.reached;
             }
             state.is_asking = true;
-            mine
-        };
+            state.is_due = false;
+        }
         let answered = (self.probe)(stop);
-        let (reached, counts) = {
+        let (reached, counts, is_back) = {
             let mut state = self.state();
             state.is_asking = false;
-            let counts = state.asked == mine && !stop.is_stopped();
+            let counts = !stop.is_stopped();
+            let is_back = counts && answered && state.reached != Reached::Yes;
             if counts {
                 state.reached = if answered { Reached::Yes } else { Reached::No };
+                // A server that is gone has its own time.
+                state.is_due &= answered;
             }
-            (state.reached, counts)
+            (state.reached, counts, is_back)
         };
         self.news.notify_all();
         if counts {
-            (self.changed)();
+            (self.changed)(is_back);
         }
         reached
     }

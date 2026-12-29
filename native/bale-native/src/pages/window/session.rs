@@ -214,8 +214,9 @@ impl Listener for Hears {
     fn heard(&self, news: News) {
         match news {
             News::List => list_changed_later(&self.0, false),
-            News::Reachability => {
-                (self.0).post(|| _ = guarded("the server's silence", tell_reachability));
+            News::Reachability { is_back } => {
+                let tell = move || tell_reachability(is_back);
+                (self.0).post(move || _ = guarded("the server's silence", tell));
             }
             News::ServerVersion => {
                 let known = app_session::here().and_then(|app| app.known().server_version);
@@ -252,12 +253,19 @@ fn login_over(sign_in: &Arc<SignIn>) {
     }
 }
 
-fn tell_reachability() {
+fn tell_reachability(is_back: bool) {
     let is_offline = app_session::here().is_some_and(|app| app.known().is_unreachable);
     let shell = with(|window| window.stage.shell().map(|shell| shell.app)).flatten();
     if let Some(shell) = shell {
         tell(shell, Told::Reachability { is_offline });
     }
+    if let (true, Some(page)) = (is_back && !is_offline, page_in_front()) {
+        tell(page, Told::ServerBack);
+    }
+}
+
+fn page_in_front() -> Option<u64> {
+    with(|window| window.stage.page().map(|page| page.app)).flatten()
 }
 
 /// The servers and accounts are others than before: the page about them gets them.
@@ -266,7 +274,7 @@ fn list_changed_later(ui: &UiThread, is_sample: bool) {
 }
 
 fn tell_list(is_sample: bool) {
-    let page = with(|window| window.stage.page().map(|page| page.app)).flatten();
+    let page = page_in_front();
     let shows_it =
         |target: &Target| target.is_nobodys() && target.is_sample_connection() == is_sample;
     let page = page.filter(|page| way(|way| way.target(*page).is_some_and(shows_it)) == Some(true));

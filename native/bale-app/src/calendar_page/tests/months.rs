@@ -50,6 +50,23 @@ fn a_neighbour_that_fails_only_lacks_its_marks_and_is_read_when_it_is_wanted_aga
 }
 
 #[test]
+fn a_neighbour_that_failed_gets_its_marks_when_the_server_is_back() {
+    let mut visit = Visit::new(&[("2026-12-29", movie("a")), ("2027-01-01", movie("n"))]);
+    visit.library().broken.insert("2027-01");
+    visit.enter_on("2026-12-29");
+    visit.drawn(calendar_content::Event::Enter);
+    visit.library().broken.clear();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.screen.marked(), ["29", "1"]);
+    // The day stays, and focus on its card.
+    assert_eq!(
+        (visit.screen.cards(), visit.screen.at),
+        (vec!["a"], At::Grid)
+    );
+    assert_eq!(visit.months(), months(&["2026-12", "2027-01", "2027-01"]));
+}
+
+#[test]
 fn the_selected_days_month_and_its_neighbours_are_kept() {
     let mut visit = Visit::new(&[]);
     visit.enter_on("2026-11-28");

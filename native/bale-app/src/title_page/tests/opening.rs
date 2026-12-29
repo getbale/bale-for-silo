@@ -85,6 +85,18 @@ fn a_title_that_cannot_be_read_says_why_and_retry_reads_it_again() {
     }
 }
 
+#[test]
+fn a_title_that_failed_is_read_once_more_when_the_server_is_back() {
+    for (status, comes) in [(404, false), (500, true)] {
+        let mut silo = Silo::default();
+        silo.refused.insert(TITLE.to_owned(), status);
+        let mut visit = visit(silo, "show", "series");
+        visit.library().refused.clear();
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.screen.state == State::Content, comes, "{status}");
+    }
+}
+
 /// A release in the Calendar opens its series there, also when that is only read the second time.
 #[test]
 fn a_series_opens_on_the_episode_it_was_opened_with() {

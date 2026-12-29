@@ -186,6 +186,8 @@ pub struct SearchPage {
     /// The ticket of the people the page waits for.
     awaited_people: Option<u64>,
     to_request: ToRequest,
+    /// Something of this search failed, and may not the next time.
+    can_pass: bool,
     /// How many of its titles the rail shows.
     rail_count: usize,
     tickets: Tickets,
@@ -226,6 +228,7 @@ impl Default for SearchPage {
             people: None,
             awaited_people: None,
             to_request: ToRequest::default(),
+            can_pass: false,
             rail_count: 0,
             tickets: Tickets::default(),
             pause: None,
@@ -282,6 +285,9 @@ impl SearchPage {
             is_search && self.people.is_none(),
             self.looks_for_requests() && !self.to_request.is_loaded(),
         );
+        if self.can_pass && self.is_loaded() {
+            self.read_more(true);
+        }
         self.focus_first();
         self.grid.place = Place::default();
         if !self.is_offer_known {
@@ -500,8 +506,38 @@ impl SearchPage {
         }
     }
 
+    /// The server answers again: what couldn't be searched for is once more. While the viewer types that comes by itself.
+    fn retry_lost(&mut self) {
+        if self.is_idle() || self.pause.is_some() || !std::mem::take(&mut self.can_pass) {
+            return;
+        }
+        let has_failed = self.is_failed();
+        if has_failed && !self.is_loaded() {
+            self.retry();
+            return;
+        }
+        let are_people_missing = self.people.is_none() && self.awaited_people.is_none();
+        self.read_first(
+            false,
+            are_people_missing && !self.is_request_filter(),
+            self.to_request.is_failed() && !self.to_request.is_loaded(),
+        );
+        if has_failed {
+            self.read_more(true);
+        }
+    }
+
+    /// Focus leaves the button, which goes. Who is typing keeps the field.
+    fn retry(&mut self) {
+        if self.is_unavailable() && self.at == At::Below {
+            self.focus_filter();
+        }
+        self.search();
+    }
+
     /// The search before this one ends, with what it found besides titles.
     fn forget_results(&mut self) {
+        self.can_pass = false;
         self.steps.push(Step::End(SEARCH));
         self.people = None;
         self.awaited_people = None;
@@ -544,6 +580,7 @@ impl SearchPage {
     }
 
     fn on_answer(&mut self, call: Call, answer: Result<Answer, ApiError>) {
+        let can_pass = answer.as_ref().is_err_and(ApiError::can_pass);
         match (call, answer) {
             (Call::Libraries, Ok(Answer::Libraries(libraries))) => {
                 self.offer(&libraries.unwrap_or_default());
@@ -560,12 +597,14 @@ impl SearchPage {
             }
             (Call::Titles { ask, .. }, Err(_)) => {
                 if self.titles.refuse(ask.generation, false) {
+                    self.can_pass |= can_pass;
                     self.show();
                     self.focus_retry();
                 }
             }
             (Call::People { ticket, .. }, answer) if self.awaited_people == Some(ticket) => {
                 self.awaited_people = None;
+                self.can_pass |= can_pass;
                 if let Ok(Answer::People(people)) = answer {
                     self.people = Some(people);
                 }
@@ -754,6 +793,7 @@ impl SearchPage {
             Told::RestoreFocus => self.ask(Request::FocusPage),
             Told::Look(look) => self.grid.look = *look,
             Told::Requester { viewer } => self.on_requester(self.requester(viewer)),
+            Told::ServerBack => self.retry_lost(),
             _ => {}
         }
     }

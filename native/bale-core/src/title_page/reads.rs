@@ -219,11 +219,15 @@ impl TitlePage {
     pub(super) fn failed(
         &mut self,
         ask: u32,
+        can_pass: bool,
         not_found: bool,
         message: String,
         steps: &mut Vec<Step>,
     ) {
         if let Some(read) = self.reads.end(ask) {
+            if can_pass {
+                self.lost.add(&read);
+            }
             self.read_failed(read, not_found, message, steps);
         }
     }

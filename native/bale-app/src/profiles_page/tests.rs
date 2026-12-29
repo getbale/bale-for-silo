@@ -242,6 +242,33 @@ fn a_failure_beside_profiles_is_a_line() {
 }
 
 #[test]
+fn profiles_that_could_not_be_read_are_once_more_when_the_server_is_back() {
+    let mut visit = family();
+    visit.is_slow = true;
+    visit.enter_as(attached(Some("child")));
+    visit.fail(ApiError::Unreadable);
+    visit.told(Told::ServerBack);
+    assert!(visit.waiting.is_empty());
+    visit.told(Told::WarningRetry);
+    visit.fail(ApiError::NoAnswer(Failure::Timeout));
+    visit.told(Told::ServerBack);
+    visit.answer();
+    assert_eq!(visit.screen.focused(), "Kids");
+
+    // Beside profiles focus stays where it is.
+    let mut visit = shown();
+    visit.press("Change account");
+    visit.leave();
+    visit.is_slow = true;
+    visit.enter_as(attached(None));
+    visit.fail(ApiError::NoAnswer(Failure::Timeout));
+    visit.told(Told::ServerBack);
+    visit.answer();
+    assert!(visit.screen.content().error.is_empty());
+    assert_eq!(visit.screen.focused(), "Change account");
+}
+
+#[test]
 fn an_account_without_profiles_has_only_its_buttons() {
     let mut visit = visit_of(Start::default(), Vec::new());
     visit.enter_as(attached(None));

@@ -53,6 +53,8 @@ pub struct RequestTitlePage {
     reading: Option<u64>,
     /// The error stands in place of the title.
     has_failed: bool,
+    /// The last read failed, and may not the next time.
+    can_pass: bool,
     /// The title as it was last drawn: what the buttons do.
     drawn: Shown,
     /// Why the last action failed; empty for none. It stays until the next one.
@@ -79,6 +81,7 @@ impl RequestTitlePage {
             title: None,
             reading: None,
             has_failed: false,
+            can_pass: false,
             drawn: Shown::default(),
             alert: String::new(),
             changes: Changes::default(),
@@ -110,6 +113,7 @@ impl RequestTitlePage {
         self.title = None;
         self.reading = None;
         self.has_failed = false;
+        self.can_pass = false;
         self.drawn = Shown::default();
         self.alert.clear();
         self.changes = Changes::default();
@@ -125,6 +129,7 @@ impl RequestTitlePage {
         let ticket = self.tickets.issue();
         self.reading = Some(ticket);
         self.has_failed = false;
+        self.can_pass = false;
         self.call(Call::Title {
             ticket,
             arguments: TitleArguments {
@@ -134,6 +139,12 @@ impl RequestTitlePage {
                 force: true,
             },
         });
+    }
+
+    /// In place of the error.
+    fn retry(&mut self) {
+        self.draw(Draw::State(State::Loading(LoadingShape::Movie)));
+        self.read();
     }
 
     fn on_title(&mut self, ticket: u64, answer: Result<Answer, ApiError>) {
@@ -147,7 +158,10 @@ impl RequestTitlePage {
             }
             // Another viewer came, whose page this isn't.
             Err(ApiError::Stopped) | Ok(_) => {}
-            Err(error) => self.show_failure(&error),
+            Err(error) => {
+                self.can_pass = error.can_pass();
+                self.show_failure(&error);
+            }
         }
     }
 
@@ -181,10 +195,7 @@ impl RequestTitlePage {
                 self.steps.push(Step::Pictures(pictures));
             }
             // Retry.
-            Event::Button => {
-                self.draw(Draw::State(State::Loading(LoadingShape::Movie)));
-                self.read();
-            }
+            Event::Button => self.retry(),
             // There are no seasons here, and no card has a menu.
             Event::Tab(_) | Event::Edge(_) | Event::Press(_) => {}
         }
@@ -255,6 +266,10 @@ impl Page for RequestTitlePage {
             Event::Drawn { event, .. } => self.on_drawn(event),
             Event::Answered { call, answer } => self.on_answer(call, answer),
             Event::Told(Told::Day { time, day }) => self.on_day(time, day),
+            Event::Told(Told::ServerBack) if self.can_pass => match self.title {
+                Some(_) => self.read(),
+                None => self.retry(),
+            },
             Event::HostFocus(_)
             | Event::TimeUp { .. }
             | Event::Told(_)

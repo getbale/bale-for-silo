@@ -123,6 +123,10 @@ pub struct PersonPage {
     is_open: bool,
     /// The page shows that there is no such person, or none who can be read.
     is_unreadable: bool,
+    /// The last read of the person or of the titles failed, and may not the next time.
+    can_pass: bool,
+    /// The same of the media types.
+    can_types_pass: bool,
     today: Option<Date>,
     thousands: Grouping,
     steps: Vec<Step>,
@@ -145,6 +149,8 @@ impl PersonPage {
             card_menu: FlagMenu::default(),
             is_open: false,
             is_unreadable: false,
+            can_pass: false,
+            can_types_pass: false,
             today: None,
             thousands: Grouping::default(),
             steps: Vec::new(),
@@ -176,15 +182,15 @@ impl PersonPage {
         if !self.is_offer_known {
             // TvPersonDetailViewModel.kt: audiobooks wait for Settings › General › Show Audiobooks.
             self.show_audiobooks = attach.audiobooks;
-            self.call(Call::Types {
-                person_id: self.person_id.clone(),
-                show_audiobooks: self.show_audiobooks,
-            });
+            self.read_types();
         }
         if self.profile.is_none() {
             self.read_profile();
         } else if self.titles.is_loaded() {
             self.show(false);
+            if self.can_pass {
+                self.read_more(true);
+            }
         } else {
             self.read_titles();
         }
@@ -199,10 +205,43 @@ impl PersonPage {
 
     // ---- Reading
 
+    fn read_types(&mut self) {
+        self.can_types_pass = false;
+        self.call(Call::Types {
+            person_id: self.person_id.clone(),
+            show_audiobooks: self.show_audiobooks,
+        });
+    }
+
+    /// The server answers again: what couldn't be read is read once more.
+    fn retry_lost(&mut self) {
+        if self.can_types_pass {
+            self.read_types();
+        }
+        if !self.can_pass {
+            return;
+        }
+        if self.profile.is_none() {
+            self.retry_profile();
+        } else if self.titles.count() == 0 {
+            self.read_titles();
+        } else {
+            self.read_more(true);
+        }
+    }
+
+    fn retry_profile(&mut self) {
+        self.is_unreadable = false;
+        self.show_header();
+        self.draw(Draw::FocusControl(0));
+        self.read_profile();
+    }
+
     fn read_profile(&mut self) {
         let Some(today) = self.today else {
             return;
         };
+        self.can_pass = false;
         self.draw(Draw::Action(None));
         self.draw(Draw::State(State::Loading));
         let person_id = self.person_id.clone();
@@ -228,6 +267,7 @@ impl PersonPage {
     }
 
     fn read(&mut self, ask: Ask) {
+        self.can_pass = false;
         let cards = self.cards.clone();
         self.call(Call::Titles { cards, ask });
     }
@@ -240,10 +280,13 @@ impl PersonPage {
                 self.show_person();
                 self.read_titles();
             }
-            (Call::Profile { .. }, Err(_)) => self.show_unreadable(),
+            (Call::Profile { .. }, Err(error)) => {
+                self.can_pass = error.can_pass();
+                self.show_unreadable();
+            }
             (Call::Types { .. }, Ok(Answer::Types(types))) => self.offer(&types),
             // The pills stay as they are, and are asked for on the next visit.
-            (Call::Types { .. }, Err(_)) => {}
+            (Call::Types { .. }, Err(error)) => self.can_types_pass = error.can_pass(),
             (Call::Titles { ask, .. }, Ok(Answer::Titles(read))) => {
                 let total = read.total;
                 let is_append = self.titles.awaits() == Some(Part::More);
@@ -252,9 +295,10 @@ impl PersonPage {
                     self.show(is_append);
                 }
             }
-            (Call::Titles { ask, .. }, Err(_)) => {
+            (Call::Titles { ask, .. }, Err(error)) => {
                 let is_append = self.titles.awaits() == Some(Part::More);
                 if self.titles.refuse(ask.generation, false) {
+                    self.can_pass = error.can_pass();
                     self.show(is_append);
                 }
             }
@@ -340,12 +384,7 @@ impl PersonPage {
                 self.steps.push(Step::Pictures(pictures));
             }
             Event::NearEnd { .. } => self.read_more(false),
-            Event::Retry if self.profile.is_none() => {
-                self.is_unreadable = false;
-                self.show_header();
-                self.draw(Draw::FocusControl(0));
-                self.read_profile();
-            }
+            Event::Retry if self.profile.is_none() => self.retry_profile(),
             Event::Retry => self.read_titles(),
             Event::RetryMore => self.read_more(true),
             Event::Press(press) => self.card_pressed(press),
@@ -387,8 +426,11 @@ impl PersonPage {
         if self.told_of_menu(&told) {
             return;
         }
-        if let Told::Look(look) = told {
-            self.grid.look = *look;
+        match told {
+            Told::Look(look) => self.grid.look = *look,
+            Told::ServerBack => self.retry_lost(),
+            // Of other pages.
+            _ => {}
         }
     }
 

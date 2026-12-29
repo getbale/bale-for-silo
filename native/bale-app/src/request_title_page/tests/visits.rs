@@ -107,6 +107,29 @@ fn a_title_that_cant_be_read_is_read_again_with_retry() {
 }
 
 #[test]
+fn a_title_that_failed_is_read_once_more_when_the_server_is_back() {
+    let mut broken = library();
+    let title = broken.title.take();
+    let mut visit = visit(broken);
+    visit.library().title = title;
+    visit.is_slow = true;
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.screen.state, loading());
+    visit.answer();
+    assert_eq!(visit.on(), "Request");
+    visit.told(Told::ServerBack);
+    assert!(visit.waiting.is_empty());
+
+    let mut visit = before(library());
+    visit.is_slow = true;
+    visit.enter();
+    visit.fail(crate::failure_text::refused(403, None, Some("Not for you")));
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.screen.state, failure("Not for you"));
+    assert!(visit.waiting.is_empty());
+}
+
+#[test]
 fn a_failure_says_why() {
     let read = |error| {
         let mut visit = before(library());

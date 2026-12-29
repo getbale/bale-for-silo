@@ -1,8 +1,8 @@
 //! One Silo server as one client uses it: the login its calls carry, and what they remember for each other.
 
 use std::cell::Cell;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use crate::account_calls::session::{Account, account};
 use crate::api::{Api, ApiError, Stop};
@@ -31,6 +31,7 @@ pub struct ApiSession {
     /// Tells sessions apart as long as the program runs.
     id: u64,
     pub memory: Arc<Memory>,
+    no_answer: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl ApiSession {
@@ -42,6 +43,7 @@ impl ApiSession {
             login,
             id: OPENED.fetch_add(1, Ordering::Relaxed),
             memory,
+            no_answer: OnceLock::new(),
         }
     }
 
@@ -103,6 +105,11 @@ impl ApiSession {
         find(self.api(&headers, &Stop::default()))
     }
 
+    /// Who hears of every call by [`Self::with_login`] that gets no answer, on the caller's thread. Once.
+    pub fn on_no_answer(&self, heard: Box<dyn Fn() + Send + Sync>) {
+        let _ = self.no_answer.set(heard);
+    }
+
     /// Runs a page's call with the login of the moment, and once more with a renewed one when the server refused it.
     pub fn with_login<T>(
         &self,
@@ -120,7 +127,11 @@ impl ApiSession {
             stop,
             renewal: Renewal::Once,
         };
-        sign_in.ask(asking, call).map_err(|why| why.for_page())
+        let answer = sign_in.ask(asking, call).map_err(|why| why.for_page());
+        if let (Err(ApiError::NoAnswer(_)), Some(heard)) = (&answer, self.no_answer.get()) {
+            heard();
+        }
+        answer
     }
 
     /// Whose account it is, as the server says it, which the login remembers. None: it doesn't say, or nobody signs in here.

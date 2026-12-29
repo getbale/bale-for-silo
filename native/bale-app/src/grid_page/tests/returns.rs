@@ -96,6 +96,20 @@ fn while_nothing_has_changed_the_cards_stay() {
 }
 
 #[test]
+fn a_list_that_could_not_be_read_behind_its_cards_is_once_the_server_is_back() {
+    let mut visit = scrolled(history(), 1);
+    visit.refuse(500, "Down");
+    visit.come_back();
+    assert_eq!(visit.titles(), "abcdef");
+    visit.library().refusal = None;
+    visit.library().hold("na|bc");
+    visit.told(Told::ServerBack);
+    // The new list up to the card that was left, which keeps focus.
+    assert_eq!(visit.titles(), "nabc");
+    assert_eq!(visit.screen.focus, Focus::Card(2));
+}
+
+#[test]
 fn from_the_first_changed_page_on_the_list_is_new() {
     // What the server has now; the title that was opened; how many pages are read; the cards; the one with focus.
     let cases = [

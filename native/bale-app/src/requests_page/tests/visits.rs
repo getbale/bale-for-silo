@@ -97,6 +97,28 @@ fn a_list_that_cant_be_read_is_read_again_with_retry() {
 }
 
 #[test]
+fn a_list_that_failed_is_read_once_more_when_the_server_is_back() {
+    // On Retry, and in the top bar: focus isn't taken from there.
+    for is_on_page in [true, false] {
+        let mut library = library();
+        library.own = None;
+        let mut visit = visit(library);
+        visit.step(Event::HostFocus(is_on_page));
+        visit.told(Told::ServerBack);
+        assert_reads(&visit, 2);
+        assert_eq!(visit.screen.state, failure("Failed to load requests"));
+        visit.library().own = Some(Vec::new());
+        asked(&mut visit);
+        visit.told(Told::ServerBack);
+        assert_eq!(visit.screen.state, CONTENT);
+        let wants_focus = asked(&mut visit) == [Request::FocusPage];
+        assert_eq!(wants_focus, is_on_page);
+        visit.told(Told::ServerBack);
+        assert_reads(&visit, 3);
+    }
+}
+
+#[test]
 fn a_failure_says_why() {
     let mut visit = Visit::of(RequestsPage::new(start()), library());
     visit.is_slow = true;

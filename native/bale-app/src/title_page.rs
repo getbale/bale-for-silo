@@ -341,6 +341,7 @@ impl TitlePage {
             Told::MenuFailed => self.close_menu(),
             Told::Link { opened } => self.on_link(opened),
             Told::PlayFailed => self.on_play_failed(),
+            Told::ServerBack => self.tell(title_page::Event::ServerBack),
             #[cfg(any(test, feature = "debug-probes"))]
             Told::PickFile { file } => {
                 let target = self.title.play_target();

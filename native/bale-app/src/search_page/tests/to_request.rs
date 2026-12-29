@@ -307,6 +307,33 @@ fn neither_search_fails_with_the_other() {
 }
 
 #[test]
+fn titles_to_request_that_failed_are_read_again_when_the_server_is_back() {
+    let mut visit = Visit::wanting(&["ab"], [titles(1..=2), titles(3..=4)]);
+    visit.library().to_request[0] = None;
+    visit.search("harbor");
+    let searches = visit.searches().len();
+    // The rail.
+    visit.want([titles(1..=2), titles(3..=4)]);
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.rail(), [1, 2]);
+    assert_eq!(visit.searches().len(), searches);
+    // The filter's first page, and its next one.
+    visit.go_down();
+    visit.library().to_request[0] = None;
+    visit.press("Request");
+    assert_eq!(visit.screen.focus, Focus::Button);
+    visit.want([titles(1..=2), titles(3..=4)]);
+    visit.library().to_request[1] = None;
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.pill(), Some("Request"));
+    visit.go_to(1, 1);
+    assert_eq!(visit.screen.more, More::Failed);
+    visit.library().to_request[1] = Some(titles(3..=4));
+    visit.told(Told::ServerBack);
+    assert_eq!(numbers(&visit.screen.items), [1, 2, 3, 4]);
+}
+
+#[test]
 fn it_begins_with_two_characters_once_a_pause() {
     let mut visit = Visit::wanting(&["ab"], [titles(1..=2)]);
     visit.search("h");

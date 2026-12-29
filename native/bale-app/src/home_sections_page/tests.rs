@@ -243,6 +243,22 @@ fn home_is_asked_for_its_rows_only_when_nobody_read_it_yet() {
 
 /// The rows don't wait for Home, and don't need it.
 #[test]
+fn a_layout_that_failed_is_read_once_more_when_the_server_is_back() {
+    let mut library = Library::new();
+    library.refuses.push("/api/v2/profile/sections/settings");
+    let mut visit = Visit::open(library);
+    assert_eq!(visit.message(), Some(LOAD_FAILED));
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.message(), Some(LOAD_FAILED));
+    visit.library().refuses.clear();
+    visit.told(Told::ServerBack);
+    assert_ne!(visit.message(), Some(LOAD_FAILED));
+    let reads = visit.server.requests().len();
+    visit.told(Told::ServerBack);
+    assert_eq!(visit.server.requests().len(), reads);
+}
+
+#[test]
 fn the_previews_may_come_late_or_not_at_all() {
     let mut visit = Visit::of(HomeSectionsPage::default(), movies_on_home());
     visit.is_slow = true;

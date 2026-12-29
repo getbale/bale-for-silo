@@ -297,6 +297,10 @@ pub enum Told {
         time: String,
         day: Option<String>,
     },
+    /// The server answers again after a silence, or after the app was off the screen. Whatever the page couldn't read for a
+    /// reason that can pass ([`ApiError::can_pass`](bale_core::api::ApiError::can_pass)) it reads once more, as if the viewer
+    /// had pressed Retry (behavior-spec.md ST-2).
+    ServerBack,
     /// The connected display is known now, or is another one ([`Playback::display`]).
     Display {
         display: Option<DisplayMatch>,

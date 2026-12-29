@@ -61,6 +61,8 @@ pub struct RequestsPage {
     list: RequestList,
     /// The read on its way.
     reading: Option<u64>,
+    /// The last one failed, and may not the next time.
+    can_pass: bool,
     shown: Shown,
 
     /// Where focus comes back to.
@@ -91,6 +93,7 @@ impl RequestsPage {
             is_sample: start.is_sample,
             list: RequestList::default(),
             reading: None,
+            can_pass: false,
             shown: Shown::Loading,
             focus: ListFocus::default(),
             focused: None,
@@ -158,6 +161,7 @@ impl RequestsPage {
         self.say_removal();
         let ticket = self.tickets.issue();
         self.reading = Some(ticket);
+        self.can_pass = false;
         if self.list.rows().is_empty() {
             self.shown = Shown::Loading;
             self.draw(Draw::State(State::Loading));
@@ -205,7 +209,10 @@ impl RequestsPage {
             }
             // Another viewer came, whose page this isn't.
             Err(ApiError::Stopped) => return,
-            Err(error) => self.show_failure(&error),
+            Err(error) => {
+                self.can_pass = error.can_pass();
+                self.show_failure(&error);
+            }
             Ok(_) => {}
         }
         if std::mem::take(&mut self.wants_focus) && !self.is_leaving && self.question.is_none() {
@@ -348,6 +355,10 @@ impl RequestsPage {
             Told::Reenter { .. } => self.enter_again(),
             Told::Confirmed => self.on_confirmed(),
             Told::Dismissed => self.question = None,
+            Told::ServerBack if self.can_pass => {
+                self.wants_focus = self.has_host_focus;
+                self.read();
+            }
             _ => {}
         }
     }
