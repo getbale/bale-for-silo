@@ -302,6 +302,13 @@ class Manifest(unittest.TestCase):
         self.assertEqual(values(is_debug=False, as_bale=True), ("Bale.ClientForSilo", "1.2.3.4", "Bale", False))
         self.assertEqual(values(is_debug=True, as_bale=False), ("Bale.RustTest", "1.2.3.4", "Bale Rust", True))
 
+    def test_the_versions_of_windows(self) -> None:
+        family = Xml.fromstring(TEMPLATE).find(".//{*}TargetDeviceFamily")
+        oldest, tested = (tuple(map(int, family.get(name).split("."))) for name in ("MinVersion", "MaxVersionTested"))
+        # What a package for Windows.Xbox alone needs (schema of TargetDeviceFamily).
+        self.assertGreaterEqual(oldest, (10, 0, 14393, 0))
+        self.assertGreaterEqual(tested, oldest)
+
     def test_the_reserved_identity(self) -> None:
         reserved = identity.StoreIdentity("1234Example.Bale", "CN=0-1", "An example")
         made = make_layout.make_manifest(TEMPLATE, "1.2.3.0", is_debug=False, as_bale=True, reserved=reserved)
