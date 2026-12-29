@@ -190,11 +190,29 @@ fn a_return_puts_focus_on_the_button_it_was_on() {
 }
 
 #[test]
-fn a_return_from_the_synopsis_goes_to_the_pages_entry() {
+fn a_return_from_the_synopsis_goes_back_to_it() {
     let mut visit = visit(library());
     visit.go_to(Action::Up, "A harbor.");
     assert_eq!(said_last(&visit), Some("A harbor."));
+    // The reader is over the page, and closes onto it.
+    visit.select();
+    visit.step(Event::HostFocus(false));
+    visit.step(Event::HostFocus(true));
+    assert_eq!(visit.on(), "A harbor.");
     visit.come_back();
+    assert_eq!(visit.on(), "A harbor.");
+    assert_eq!(said_last(&visit), Some("A harbor."));
+    // Down returns to the button.
+    visit.go_to(Action::Down, "Request");
+}
+
+#[test]
+fn a_synopsis_that_is_gone_leaves_focus_to_the_pages_entry() {
+    let mut visit = visit(library());
+    visit.go_to(Action::Up, "A harbor.");
+    visit.leave();
+    visit.library().title.as_mut().unwrap()["overview"] = Value::Null;
+    visit.enter();
     assert_eq!(visit.on(), "Request");
 }
 

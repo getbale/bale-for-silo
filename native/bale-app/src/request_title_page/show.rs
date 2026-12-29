@@ -134,6 +134,9 @@ impl Place {
             let column = cards.iter().position(|card| card.key == *key)?;
             return Some(FocusPlace::Card { section: 0, column });
         }
+        if *self == Self::Synopsis {
+            return Some(FocusPlace::Synopsis);
+        }
         let is_it = |action: &ActionItem| {
             action.kind.focusable() && Self::of_action(action.kind.name()) == *self
         };
