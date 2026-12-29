@@ -362,7 +362,7 @@ Collected as we find them; a short note for the owner to send later.
 ## Focus router preview (owner 2026-12-02)
 
 The router is part of every build since rail model phase 4 (2026-12-03); the `focus-router` switch and the original
-handlers it fell back to are gone (docs/rust-port.md "Rail model (phase 4: all builds)"). Run the landing and Detail
+handlers it fell back to are gone (docs/rust-port.md "Rail model"). Run the landing and Detail
 checks with compact layout on, then spot-check the same routes with default layout. Drive real keys
 with `press` and `key`. Use `focus` and screenshots to check the focused control, heading and offset.
 

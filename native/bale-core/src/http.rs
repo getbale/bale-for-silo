@@ -384,7 +384,7 @@ fn warm_now(url: &str) {
 
 /// How often a busy server is asked again: 429, 503 and 504 are retried up to three times, after
 /// the response's Retry-After (seconds or an HTTP date) or else 3 s doubling per attempt (3, 6, 12
-/// s), never more than 180 s. (docs/rust-port.md, slice 7 step 6.)
+/// s), never more than 180 s. (docs/rust-port.md, "Connections".)
 pub const MAX_RETRIES: u32 = 3;
 const RETRY_BASE: Duration = Duration::from_secs(3);
 const RETRY_CAP: Duration = Duration::from_secs(180);
