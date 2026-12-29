@@ -1,6 +1,6 @@
 # Plan: the rest of Bale in Rust, without .NET and XAML
 
-Status: approved by the owner on 2026-12-26. Steps 0 to 8 and, of step 9, 9a to 9c are done; next is 9d, the switch itself. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
+Status: approved by the owner on 2026-12-26. Steps 0 to 9 are done, but for the Store's certification kit, which waits for the owner's word; next is step 10. When a step is done, its row gets the date and the readings. docs/rust-port.md holds what is ported already and the rules every port follows; they apply here too.
 
 ## Where Bale stands
 
@@ -102,7 +102,7 @@ the C# app still runs, so that the switch itself is small.
 | 9a (done 2026-12-28) | What this Xbox can decode, show and pass on as sound: the decoder probe, the claims, rav1g's check and warm-up, the tone map's shaders, the display, who this device is | touches nothing of the player's page, so it runs beside 7e |
 | 9b (done 2026-12-28) | What the pages still ask C# for: settings kept on this Xbox, the accent, a library's filters, the Xbox's caption style, days and numbers in the viewer's language, QR codes, links, the network and the connection test. Second half, after 7e: the settings that the player shares (audio language, buffering quality, the Xbox's caption style) | each of them goes from Rust to C# and often back to Rust today |
 | 9c (done 2026-12-28) | The Rust program, in a test package beside the C# one: the window, keys, Back, leaving and coming back, the on-screen keyboard, Narrator, and the debug server that step 8 left | the frame is proven by the test app (step 0) |
-| 9d (its package done 2026-12-28) | The switch: the package, every Xbox check once more, the Store's certification kit, an update over the version before | |
+| 9d (done 2026-12-28, but for the certification kit) | The switch: the package, the repository's build and CI, every Xbox check once more, an update over the version before. The Store's certification kit runs with the first production build, on the owner's word | |
 
 C# that only serves XAML (elements, focus helpers, Narrator's stand-ins, the memory collection around a film) isn't ported: it goes.
 
@@ -316,6 +316,14 @@ Narrator, which can only be turned on with a controller in hand.
 
 In the C# app a page doesn't fade as one picture: for a moment its backdrop shows a hard left edge, as composition inside XAML's window
 fades each part on its own. In the Rust program it does (seen in pictures from the middle of a fade, 2026-12-28).
+
+The switch (9d, 0.2.9032.470, 2026-12-28): `build.sh` makes every package, with Bale's own identity (`--as-bale`), for users (`--release`)
+and for the Store (the reserved identity from the environment), and refuses one that breaks a rule. CI runs the same script on Linux and
+then Microsoft's certification kit on Windows. `scripts/setup-xbox-tools.sh` installs the pinned tools for both CI and a new machine; it ran
+in an empty Ubuntu 26.04, not yet on GitHub. The packages no longer say where they were built. The scripts of the C# app's package are gone,
+so that app can't be packaged any more. On the Xbox, as an update over 0.2.9032.469, it kept the sign-ins and the profile. Readings: the
+tour 131 → 549 → 127 MiB, four films without a missed frame or a stall, 1.0 ms for a key on Home. A walk through
+90 views of the pages gave the pictures of 0.2.9032.465, but for what had changed on the server meanwhile.
 
 What to expect: less memory in the menus, no more pauses from .NET's memory collection, a quicker start, a smaller package, much quicker
 builds, and one language. The test app used 68 to 80 MiB where Bale's Home used 211 to 235 (2026-12-11), but it had no server, no
