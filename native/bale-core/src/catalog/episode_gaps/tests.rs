@@ -181,7 +181,7 @@ fn a_run_says_how_many_are_missing_and_from_when() {
                 .collect(),
         );
         let run: Vec<&EpisodeGap> = gaps.iter().map(|gap| &**gap).collect();
-        run_words(&run)
+        run_words(&run, &Grouping::default())
     };
     let run = words(&[(4, "2024-10-18"), (5, "2024-10-25"), (7, "2024-11-22")]);
     assert_eq!(run.heading, "3 missing");

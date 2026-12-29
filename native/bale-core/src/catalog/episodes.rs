@@ -12,6 +12,7 @@ use super::title::{Title, resume_position, season_name};
 use super::wire::{self, Date};
 use crate::artwork_settings::EpisodeImages;
 use crate::dotnet::{is_blank, ordinal_cmp};
+use crate::region_formats::Grouping;
 
 /// Serializes without the tab, which only the page's drawing shows.
 #[derive(Clone, Debug, Serialize)]
@@ -27,15 +28,42 @@ pub struct Season {
 }
 
 /// The season's tab over its episodes.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 pub struct Tab {
     pub name: String,
-    /// "4 left" on a started season, else "13 episodes".
-    pub count: String,
+    pub count: EpisodeCount,
     /// The watched share of a started season.
     pub watched: f64,
-    /// The count as Narrator says it: "4 episodes left".
-    pub accessible_count: String,
+}
+
+/// The number of episodes on a season's tab.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EpisodeCount {
+    All(u64),
+    /// Of a started season.
+    Left(u64),
+}
+
+impl EpisodeCount {
+    /// "4 left", "13 episodes".
+    pub fn text(self, thousands: &Grouping) -> String {
+        match self {
+            Self::All(count) => episode_count(count, thousands),
+            Self::Left(count) => format!("{} left", thousands.count(count)),
+        }
+    }
+
+    /// As Narrator says it: "4 episodes left".
+    pub fn spoken(self, thousands: &Grouping) -> String {
+        match self {
+            Self::All(count) => episode_count(count, thousands),
+            Self::Left(count) => format!("{} left", episode_count(count, thousands)),
+        }
+    }
+}
+
+fn episode_count(count: u64, thousands: &Grouping) -> String {
+    thousands.counted(count, "episode", "episodes")
 }
 
 /// Specials first, then by number, as the server, the web and the other Silo clients list them (CatalogModels.kt
@@ -73,27 +101,21 @@ fn tab(name: String, season: &wire::Season) -> Tab {
     let watched = watched.unwrap_or(0).max(0);
     let left = counts.and_then(|counts| counts.unplayed_count);
     let left = left.unwrap_or(total - watched).max(0);
-    let episodes = |count| match count {
-        1 => "1 episode".to_owned(),
-        count => format!("{count} episodes"),
-    };
     if is_played(counts) || watched == 0 || left == 0 {
         return Tab {
             name,
-            count: episodes(total),
+            count: EpisodeCount::All(total.unsigned_abs()),
             watched: 0.0,
-            accessible_count: episodes(total),
         };
     }
     Tab {
         name,
-        count: format!("{left} left"),
+        count: EpisodeCount::Left(left.unsigned_abs()),
         watched: if watched < total {
             watched as f64 / total as f64
         } else {
             0.0
         },
-        accessible_count: format!("{} left", episodes(left)),
     }
 }
 

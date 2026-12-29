@@ -1,4 +1,3 @@
-use bale_core::catalog::episodes::Tab;
 use bale_core::catalog::face;
 use bale_core::catalog::hero;
 use bale_core::catalog::title::credits::DetailFact;
@@ -48,26 +47,23 @@ fn gap() -> GapFace<'static> {
     }
 }
 
-fn season_tab() -> Tab {
-    Tab {
-        name: "Season 11".to_owned(),
-        count: "4 left".to_owned(),
-        watched: 0.5,
-        accessible_count: "4 episodes left".to_owned(),
-    }
-}
-
 /// A season's row with tabs.
-fn season(tab: &Tab) -> title_json::Section<'_> {
+fn season<'a>() -> title_json::Section<'a> {
+    let tab = title_json::SeasonTab {
+        name: "Season 11",
+        count: "4 left".to_owned(),
+        accessible_count: "4 episodes left".to_owned(),
+        watched: 0.5,
+        number: 11,
+    };
     title_json::Section {
-        tabs: vec![title_json::SeasonTab { tab, number: 11 }],
+        tabs: vec![tab],
         ..row(SectionKind::Episodes, "wide")
     }
 }
 
 #[test]
 fn a_row_has_everything_that_is_said_of_it() {
-    let tab = season_tab();
     let drawn = section(title_json::Section {
         count: Some("3".to_owned()),
         cards: vec![face("1-1", None)],
@@ -76,7 +72,7 @@ fn a_row_has_everything_that_is_said_of_it() {
         remember_slot: Some(1),
         skeletons_before: 4,
         skeletons_after: 5,
-        ..season(&tab)
+        ..season()
     });
     assert_eq!(drawn.kind.as_deref(), Some("episodes"));
     assert_eq!(
@@ -126,7 +122,6 @@ fn every_row_has_a_name_and_a_shape() {
 
 #[test]
 fn a_loading_row_waits_for_its_episodes_until_it_has_something_to_show() {
-    let tab = season_tab();
     let waiting = |section| title_json::Section {
         loading: true,
         ..section
@@ -142,7 +137,7 @@ fn a_loading_row_waits_for_its_episodes_until_it_has_something_to_show() {
         skeletons_after: 8,
         ..row(SectionKind::Episodes, "wide")
     };
-    for shown in [with_card, with_skeletons, season(&tab)] {
+    for shown in [with_card, with_skeletons, season()] {
         assert!(!section(waiting(shown)).awaited);
     }
     assert!(!section(row(SectionKind::Episodes, "wide")).awaited);
@@ -150,12 +145,11 @@ fn a_loading_row_waits_for_its_episodes_until_it_has_something_to_show() {
 
 #[test]
 fn an_empty_season_says_so_in_the_place_of_its_cards() {
-    let tab = season_tab();
     let empty = || title_json::Section {
         empty: Some("No episodes available"),
         // Those of a neighbour, which would lie under the text.
         skeletons_after: 8,
-        ..season(&tab)
+        ..season()
     };
     let drawn = section(empty());
     assert_eq!(drawn.empty.as_deref(), Some("No episodes available"));

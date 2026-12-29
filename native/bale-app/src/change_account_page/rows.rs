@@ -1,6 +1,7 @@
 //! What the page shows: the servers, the open one first, each with its accounts.
 
 use bale_core::dotnet;
+use bale_core::region_formats::Grouping;
 use bale_core::saved_servers::{self, SavedAccount, SavedServerState};
 use ui::settings_content::{Account, Category, Content, Line, Row};
 use unicode_segmentation::UnicodeSegmentation;
@@ -43,7 +44,7 @@ pub struct Shown {
 }
 
 impl Shown {
-    pub fn of(saved: &SavedServerState) -> Self {
+    pub fn of(saved: &SavedServerState, thousands: &Grouping) -> Self {
         let mut categories = Vec::new();
         let mut targets = Vec::new();
         let mut open = None;
@@ -55,7 +56,7 @@ impl Shown {
                 if is_open && targets.is_empty() {
                     open = Some(rows.len());
                 }
-                lines.push(account_line(account, is_open));
+                lines.push(account_line(account, is_open, thousands));
                 rows.push(Target::Account(account.id.clone()));
             }
             lines.push(line(ADD_ACCOUNT, String::new(), Account::default()));
@@ -116,13 +117,13 @@ impl Shown {
     }
 }
 
-fn account_line(account: &SavedAccount, is_open: bool) -> Line {
+fn account_line(account: &SavedAccount, is_open: bool, thousands: &Grouping) -> Line {
     let name = account_name(account);
     let marks = Account {
         initial: Some(initial(&name)),
         current: is_open,
     };
-    line(&name, account_detail(account), marks)
+    line(&name, account_detail(account, thousands), marks)
 }
 
 fn line(label: &str, value: String, account: Account) -> Line {
@@ -135,13 +136,15 @@ fn line(label: &str, value: String, account: Account) -> Line {
 }
 
 /// How many profiles it has, as far as that was ever read.
-fn account_detail(account: &SavedAccount) -> String {
+fn account_detail(account: &SavedAccount, thousands: &Grouping) -> String {
     if account.needs_sign_in {
         return SIGN_IN_AGAIN.to_owned();
     }
-    match account.profile_count {
-        Some(1) => "1 profile".to_owned(),
-        Some(count) if count > 1 => format!("{count} profiles"),
+    let count = account
+        .profile_count
+        .and_then(|count| u64::try_from(count).ok());
+    match count {
+        Some(count) if count > 0 => thousands.counted(count, "profile", "profiles"),
         _ => String::new(),
     }
 }

@@ -16,6 +16,7 @@ use bale_core::catalog::edits::{Flags, Restore};
 use bale_core::catalog::grid_list::{Ask, GridList, Part, Read};
 use bale_core::grid_calls::{self, Cards, FoundPerson, SearchArguments, Source};
 use bale_core::page_calls::Widths;
+use bale_core::region_formats::Grouping;
 use bale_core::request_calls::{self, FoundTitles};
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
@@ -170,6 +171,7 @@ pub struct SearchPage {
     chosen: Filter,
     /// Settings › General › Show Audiobooks.
     shows_audiobooks: bool,
+    thousands: Grouping,
 
     titles: GridList,
     /// Where they come from.
@@ -216,6 +218,7 @@ impl Default for SearchPage {
             is_offer_known: false,
             chosen: ALL,
             shows_audiobooks: false,
+            thousands: Grouping::default(),
             titles: GridList::default(),
             is_new: false,
             total: None,
@@ -248,6 +251,7 @@ impl SearchPage {
         self.grid.scale = scale;
         self.is_new = true;
         self.shows_audiobooks = attach.audiobooks;
+        self.thousands = attach.thousands;
         self.is_open = attach.current;
         let requester = self.requester(attach.requester);
         if requester != self.to_request.viewer {

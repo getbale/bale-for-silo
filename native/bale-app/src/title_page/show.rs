@@ -49,6 +49,7 @@ impl TitlePage {
             poster_width: f64::from(Layout::new(XBOX).poster.width),
             raster_scale: f64::from(self.scale),
             today,
+            thousands: self.thousands.clone(),
         };
         let mut more_button = None;
         let draw = self.title.drawing(what, &options, |drawing| {

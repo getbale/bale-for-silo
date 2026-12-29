@@ -19,6 +19,33 @@ fn on_tabs() -> Visit {
     visit
 }
 
+/// As every count of the app, with the separators of the viewer's region (ui-pages B.2 item 5).
+#[test]
+fn large_numbers_of_episodes_are_grouped() {
+    let season = json!({ "content_id": "s-1", "season_number": 1, "episode_count": 2_284,
+        "user_data": { "watched_count": 1_000, "unplayed_count": 1_284 } });
+    let gaps = (3..=1_286).map(|number| {
+        json!({ "content_id": format!("1-{number}"), "season_number": 1, "episode_number": number,
+            "title": "Part", "air_date": "2024-10-04" })
+    });
+    let mut silo = Silo::with("catalog/series/show/seasons", json!({ "items": [season] }));
+    silo.answers.insert(
+        "catalog/items/s-1/unavailable-episodes".to_owned(),
+        json!({ "items": gaps.collect::<Vec<_>>() }),
+    );
+    let mut visit = before(silo, start("show", "series"));
+    let mut attach = attach();
+    attach.thousands.separator = ".".to_owned();
+    visit.enter_as(attach);
+    visit.key(Action::Down);
+    let section = &visit.screen.content.sections[0];
+    assert_eq!(section.tabs[0].count, "1.284 left");
+    assert_eq!(section.tabs[0].accessible_count, "1.284 episodes left");
+    let run = section.cards.last().unwrap();
+    assert_eq!(run.name, "1.284 missing episodes, 3 to 1286, show all");
+    assert_eq!(run.gap.as_ref().unwrap().heading, "1.284 missing");
+}
+
 /// PM-Series-2, TM-10: a tab counts once focus has rested on it, and a fast pass selects nothing.
 #[test]
 fn a_seasons_tab_shows_it_once_focus_has_rested_on_it() {
