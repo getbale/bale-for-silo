@@ -204,8 +204,13 @@ impl SignInPage {
             Notice::Text { id, text } => self.typed(&id, text),
             Notice::Submit { id } => match id.as_str() {
                 USERNAME => {
-                    self.fields.close_keyboard(&mut self.steps);
+                    let stays = self.fields.is_keyboard_the_controllers();
                     self.focus_at(At::Password);
+                    if stays {
+                        self.fields.open_keyboard(&mut self.steps);
+                    } else {
+                        self.fields.close_keyboard(&mut self.steps);
+                    }
                 }
                 PASSWORD if self.can_send_password() => self.send_password(),
                 ADDRESS | PORT => self.connect(),

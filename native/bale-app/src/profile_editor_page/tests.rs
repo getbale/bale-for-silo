@@ -320,11 +320,17 @@ fn a_press_on_the_name_opens_the_keyboard_and_back_closes_it() {
     let mut visit = shown(None);
     visit.press("Name");
     assert!(visit.is_keyboard_up);
-    visit.step(Event::Field(Notice::Keyboard { shown: true }));
+    visit.step(Event::Field(Notice::Keyboard {
+        shown: true,
+        by_controller: true,
+    }));
     visit.asked.clear();
     assert!(visit.go_on(Key::Back));
     assert!(!visit.is_keyboard_up && visit.asked.is_empty());
-    visit.step(Event::Field(Notice::Keyboard { shown: false }));
+    visit.step(Event::Field(Notice::Keyboard {
+        shown: false,
+        by_controller: true,
+    }));
     visit.press("Name");
     let id = NAME.to_owned();
     visit.step(Event::Field(Notice::Submit { id }));

@@ -133,6 +133,33 @@ fn enter_goes_on_to_the_password_and_sends_it() {
 }
 
 #[test]
+fn the_keyboard_that_the_controller_opened_goes_on_to_the_password() {
+    for by_controller in [true, false] {
+        let mut visit = password_form(Silo::default());
+        visit.press("Username");
+        visit.step(Event::Field(Notice::Keyboard {
+            shown: true,
+            by_controller,
+        }));
+        visit.type_in("fox");
+        visit.submit();
+        assert_eq!(visit.typing.as_deref(), Some("password"));
+        assert_eq!(visit.is_keyboard_up, by_controller);
+    }
+    // It was closed, and Enter on a real keyboard goes on.
+    let mut visit = password_form(Silo::default());
+    visit.press("Username");
+    for shown in [true, false] {
+        visit.step(Event::Field(Notice::Keyboard {
+            shown,
+            by_controller: true,
+        }));
+    }
+    visit.submit();
+    assert!(!visit.is_keyboard_up);
+}
+
+#[test]
 fn a_server_that_takes_no_passwords_closes_the_form() {
     let mut visit = before(Opens::Login, Silo::default());
     visit.is_slow = true;

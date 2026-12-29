@@ -14,7 +14,8 @@ pub enum Change {
     Define(Vec<Field>),
     /// Another text in a field. The page is not told of it.
     Text { id: String, text: Text },
-    /// Typing goes to this field, or to none, which closes the keyboard. That alone doesn't open it.
+    /// Typing goes to this field, or to none, which closes the keyboard unless the page opens it right after. That alone
+    /// doesn't open it.
     Focus(Option<String>),
     /// Open the on-screen keyboard for the field that is typed in, or close it.
     Keyboard(bool),
@@ -36,6 +37,7 @@ pub struct TextFields {
     /// The field that is typed in.
     active: Option<String>,
     is_keyboard_up: bool,
+    is_keyboard_the_controllers: bool,
 }
 
 impl TextFields {
@@ -104,6 +106,11 @@ impl TextFields {
         self.is_keyboard_up
     }
 
+    /// The keyboard is up, and the controller opened it.
+    pub fn is_keyboard_the_controllers(&self) -> bool {
+        self.is_keyboard_up && self.is_keyboard_the_controllers
+    }
+
     /// Takes note of what a field told. The page reads the same notice for what follows from it.
     pub fn hear<D, C>(&mut self, notice: &Notice, steps: &mut Vec<Step<D, C>>) {
         match notice {
@@ -113,7 +120,13 @@ impl TextFields {
                 }
             }
             Notice::Submit { .. } => {}
-            Notice::Keyboard { shown } => self.is_keyboard_up = *shown,
+            Notice::Keyboard {
+                shown,
+                by_controller,
+            } => {
+                self.is_keyboard_up = *shown;
+                self.is_keyboard_the_controllers = *by_controller;
+            }
         }
     }
 
@@ -305,9 +318,21 @@ mod tests {
         steps.clear();
         fields.open_keyboard(&mut steps);
         assert_eq!(steps, [Step::Fields(Change::Keyboard(true))]);
-        fields.hear(&Notice::Keyboard { shown: true }, &mut steps);
+        fields.hear(
+            &Notice::Keyboard {
+                shown: true,
+                by_controller: true,
+            },
+            &mut steps,
+        );
         assert!(fields.is_keyboard_up());
-        fields.hear(&Notice::Keyboard { shown: false }, &mut steps);
+        fields.hear(
+            &Notice::Keyboard {
+                shown: false,
+                by_controller: true,
+            },
+            &mut steps,
+        );
         assert!(!fields.is_keyboard_up());
         let mut off = field("name");
         off.spec.enabled = false;

@@ -92,6 +92,10 @@ struct State {
     /// The text services have been told the active field has focus.
     entered: bool,
     keyboard: bool,
+    /// The controller's A was the last to ask for the keyboard.
+    by_controller: bool,
+    /// Typing went to another field, and the keyboard goes unless it is asked for there.
+    closing: bool,
     occluded: Rect,
     hidden_at: Option<Instant>,
     hooks: Option<Hooks>,
@@ -372,10 +376,13 @@ fn keyboard_changed(shown: bool, occluded: Rect) {
         let changed = s.keyboard != shown;
         s.keyboard = shown;
         s.occluded = occluded;
-        changed
+        changed.then_some(s.by_controller)
     });
-    if changed {
-        notify(Notice::Keyboard { shown });
+    if let Some(by_controller) = changed {
+        notify(Notice::Keyboard {
+            shown,
+            by_controller,
+        });
     }
     refresh_later();
 }
@@ -605,14 +612,19 @@ fn report(what: &str, result: Result<()>) {
     }
 }
 
-/// Moves typing to the field `id`, or ends it (which closes the keyboard).
+/// Moves typing to the field `id`, or ends it. The keyboard closes, unless the page asks for it in the new field before
+/// the current call is over: then it stays up.
 pub fn focus(id: Option<&str>) {
     let key = state(|s| id.and_then(|id| s.by_id(id)).map(|slot| slot.key));
     if state(|s| s.active) == key {
         return;
     }
     set_entered(false);
-    hide_keyboard();
+    if key.is_some() {
+        hide_keyboard_later();
+    } else {
+        hide_keyboard();
+    }
     state(|s| {
         s.active = key;
         s.target = None;
@@ -656,10 +668,23 @@ fn set_entered(enter: bool) {
     }
 }
 
-/// Shows the on-screen keyboard for the active field.
+/// Shows the on-screen keyboard for the active field, as the page asks for it.
 pub fn show_keyboard() {
+    open_keyboard(false);
+}
+
+fn open_keyboard(by_controller: bool) {
     set_entered(true);
-    let pane = state(|s| s.pane.clone());
+    let (pane, is_up) = state(|s| {
+        s.closing = false;
+        if !s.keyboard {
+            s.by_controller = by_controller;
+        }
+        (s.pane.clone(), s.keyboard)
+    });
+    if is_up {
+        return;
+    }
     let shown = pane.map(|pane| pane.TryShow());
     log::write(&format!("InputPane.TryShow: {shown:?}"));
     if !matches!(shown, Some(Ok(true))) {
@@ -691,8 +716,25 @@ fn show_core_keyboard() {
     log::write(&format!("CoreInputView.TryShow: {shown:?}"));
 }
 
+fn hide_keyboard_later() {
+    let ui = state(|s| {
+        s.closing = s.keyboard;
+        s.ui.clone().filter(|_| s.closing)
+    });
+    if let Some(ui) = ui {
+        ui.post(|| {
+            if state(|s| s.closing) {
+                hide_keyboard();
+            }
+        });
+    }
+}
+
 pub fn hide_keyboard() {
-    let pane = state(|s| if s.keyboard { s.pane.clone() } else { None });
+    let pane = state(|s| {
+        s.closing = false;
+        if s.keyboard { s.pane.clone() } else { None }
+    });
     if let Some(pane) = pane {
         let hidden = pane.TryHide();
         log::write(&format!("InputPane.TryHide: {hidden:?}"));
@@ -813,7 +855,7 @@ pub fn key(key: i32, repeat: bool) -> Key {
         195 if keyboard => {}
         13 | 195 => {
             if !repeat && spec.enabled && spec.opens {
-                show_keyboard();
+                open_keyboard(key == 195);
             }
         }
         // Escape or B.

@@ -6,12 +6,18 @@ use super::*;
 fn the_keyboard_goes_first() {
     let mut visit = enter();
     visit.press("media.example.com");
-    visit.step(Event::Field(Notice::Keyboard { shown: true }));
+    visit.step(Event::Field(Notice::Keyboard {
+        shown: true,
+        by_controller: true,
+    }));
     let count = visit.asked.len();
     visit.press_back();
     assert!(!visit.is_keyboard_up);
     assert!(visit.since(count).is_empty());
-    visit.step(Event::Field(Notice::Keyboard { shown: false }));
+    visit.step(Event::Field(Notice::Keyboard {
+        shown: false,
+        by_controller: true,
+    }));
     visit.press_back();
     assert_eq!(visit.since(count), [&Request::LeaveApp]);
 }

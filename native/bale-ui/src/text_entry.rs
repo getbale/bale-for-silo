@@ -87,7 +87,11 @@ pub enum Notice {
     /// The keyboard's done key, or Enter while it is up.
     Submit { id: String },
     /// The on-screen keyboard showed or hid.
-    Keyboard { shown: bool },
+    Keyboard {
+        shown: bool,
+        /// The controller opened it: A on a field, not Enter on a real keyboard, and not the page.
+        by_controller: bool,
+    },
 }
 
 /// Without the text, which can be a password.
@@ -96,7 +100,7 @@ impl std::fmt::Debug for Notice {
         match self {
             Self::Text { id, .. } => write!(f, "Text({id})"),
             Self::Submit { id } => write!(f, "Submit({id})"),
-            Self::Keyboard { shown } => write!(f, "Keyboard({shown})"),
+            Self::Keyboard { shown, .. } => write!(f, "Keyboard({shown})"),
         }
     }
 }
