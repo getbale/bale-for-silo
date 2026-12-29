@@ -83,14 +83,20 @@ pub struct CardGrid {
 
 impl CardGrid {
     /// Draws the cards the drawn page doesn't have yet: all of them when `drawn` is 0, with focus on the card to come back
-    /// to, when there is one.
-    pub fn draw_new(&mut self, list: &GridList) -> (Draw, Request) {
+    /// to, when there is one. `total`: how many there are, as far as the server says.
+    pub fn draw_new(&mut self, list: &GridList, total: Option<i64>) -> (Draw, Request) {
         let drawn = self.cards(list, self.drawn, usize::MAX);
-        self.draw_cards(drawn, self.place_index(list))
+        let total = total.and_then(|total| usize::try_from(total).ok());
+        self.draw_cards(drawn, self.place_index(list), total)
     }
 
     /// The same for cards of another list. `index`: the card to come back to.
-    pub fn draw_cards(&mut self, drawn: Drawn, index: Option<usize>) -> (Draw, Request) {
+    pub fn draw_cards(
+        &mut self,
+        drawn: Drawn,
+        index: Option<usize>,
+        total: Option<usize>,
+    ) -> (Draw, Request) {
         let from = self.drawn;
         self.drawn += drawn.items.len();
         let is_return = from == 0 && self.place.id.is_some();
@@ -103,7 +109,12 @@ impl CardGrid {
             append,
             focus,
         };
-        (draw, Request::Names { names, append })
+        let names = Request::Names {
+            names,
+            append,
+            total,
+        };
+        (draw, names)
     }
 
     /// Draws a title's card anew in its place.

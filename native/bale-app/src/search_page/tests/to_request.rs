@@ -4,6 +4,7 @@ use bale_core::api::{Api, Stop};
 use bale_core::request_calls::{
     CreateArguments, NewRequest, Outcome, RequestArguments, ViewerArguments,
 };
+use ui::access::InRow;
 use ui::card::Mark;
 use ui::card_press::CardPress;
 
@@ -545,7 +546,10 @@ fn a_title_under_way_has_the_clock_and_says_so() {
     assert_eq!(cards[0].face.title, "Title 1");
     assert!(cards.iter().all(|card| card.face.badges.is_empty()));
     visit.go_to_rail(1, 1);
-    assert_eq!(visit.said.last(), Some(&(None, requested)));
+    assert_eq!(visit.said.last(), Some(&(Some(1), requested)));
+    let row = "Available to request".to_owned();
+    let (index, count) = (1, 3);
+    assert_eq!(visit.in_row, Some(InRow { row, index, count }));
 }
 
 #[test]

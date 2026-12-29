@@ -21,7 +21,7 @@ use ui::home_sections_content::{self, Content};
 pub use self::calls::Call;
 use self::calls::{Answer, READS};
 use self::panels::{Action, Panel};
-use crate::host::{Attach, Button, Menu, Request, Told};
+use crate::host::{Attach, Button, Menu, Request, Told, focus_in_list};
 use crate::page::{self, Page, Tickets};
 
 pub type Event = page::Event<home_sections_content::Event, Call>;
@@ -260,8 +260,11 @@ impl HomeSectionsPage {
         if is_row && let Some(id) = self.row_at(index) {
             self.focused = Some(id);
         }
-        let index = is_row.then_some(index);
-        self.ask(Request::Focused { index, name });
+        let rows = self.editor.as_ref().filter(|_| is_row);
+        self.ask(match rows.map(|editor| editor.shown().count()) {
+            Some(count) => focus_in_list("", index, count, name),
+            None => Request::Focused { index: None, name },
+        });
     }
 
     fn select(&mut self, index: usize, top: f32) {

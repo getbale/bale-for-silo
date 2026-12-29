@@ -14,7 +14,7 @@ use ui::card_press::CardPress;
 use ui::landing_content::{self, State};
 
 use crate::card_menu::hold::{self, CardHold, Meant};
-use crate::host::{Attach, Request, Told};
+use crate::host::{Attach, Request, Told, focus_in_rows};
 use crate::landing_cards::Draw;
 use crate::page::{self, Page, Tickets};
 
@@ -254,10 +254,14 @@ impl RequestsPage {
     fn on_drawn(&mut self, event: landing_content::Event, slot: usize) {
         use landing_content::Event;
         match event {
-            Event::Focus { row, column, name } => {
+            Event::Focus {
+                row,
+                column,
+                name,
+                in_row,
+            } => {
                 self.focused = row.map(|row| (row, column));
-                let index = self.focused_index();
-                self.ask(Request::Focused { index, name });
+                self.ask(focus_in_rows(row, column, name, in_row));
                 self.remember(slot);
             }
             Event::Press(press) => self.on_press(press),
@@ -285,14 +289,6 @@ impl RequestsPage {
         let card = self.focused_card()?.key.clone();
         let row = self.list.rows().get(self.focused?.0)?.key.clone();
         Some(CardKeys { row, card })
-    }
-
-    /// Its place among all cards.
-    fn focused_index(&self) -> Option<usize> {
-        let (row, column) = self.focused?;
-        let before = self.list.rows().get(..row)?.iter();
-        self.focused_card()?;
-        Some(before.map(|row| row.cards.len()).sum::<usize>() + column)
     }
 
     /// The viewer's own moves are what to come back to, not those of new rows while focus is elsewhere.

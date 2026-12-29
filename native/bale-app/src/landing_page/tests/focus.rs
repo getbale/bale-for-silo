@@ -1,6 +1,9 @@
 //! Where focus is, before and after the page was away.
 
+use ui::access::InRow;
+
 use super::*;
+use crate::host::place_in_rows;
 
 /// The columns the rows come back on, with their slots.
 fn columns(visit: &Visit) -> Vec<(usize, usize)> {
@@ -72,6 +75,10 @@ fn a_screen_reader_hears_the_card_or_the_button_with_focus() {
     visit.said.clear();
     visit.focus_card(1, 0, 0);
     visit.focus_card(1, 3, 3);
+    let row = visit.screen.rows[1].title.clone();
+    let (index, count) = (3, 4);
+    let last = InRow { row, index, count };
+    assert_eq!(visit.in_row, Some(last));
     visit.library().rows = None;
     visit.leave();
     visit.page.content = None;

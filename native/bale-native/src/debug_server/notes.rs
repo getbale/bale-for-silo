@@ -51,7 +51,7 @@ pub fn window_asks(ask: &Ask) {
         Ask::Request {
             page,
             is_on_screen: true,
-            request: Request::Focused { .. },
+            request: Request::Focused { .. } | Request::FocusedCard { .. },
             ..
         } => settings_focus(*page),
         _ => {}

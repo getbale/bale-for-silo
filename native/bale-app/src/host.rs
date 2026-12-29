@@ -30,6 +30,7 @@ use bale_core::saved_servers::SavedServerState;
 use bale_core::server_probe::Branding;
 use bale_core::title_choice::{AudioCapabilities, Launch};
 use bale_core::track_preferences::PlayerTrackChoiceReturn;
+use ui::access::InRow;
 
 /// Which page to make, and what it starts with.
 #[derive(Debug)]
@@ -386,9 +387,40 @@ pub struct ReadyServer {
     pub can_go_back: bool,
 }
 
-/// For [`Request::Focused`], on a page whose cards are in rows and have no list of names.
+/// For [`Request::FocusedCard`] and [`Request::Focused`], on a page whose cards are in rows.
 pub fn place_in_rows(row: usize, column: usize) -> usize {
     row << 16 | column
+}
+
+/// For a screen reader: a card on a page of rows, or without one something else, such as Retry.
+pub fn focus_in_rows(
+    row: Option<usize>,
+    column: usize,
+    name: String,
+    in_row: Option<InRow>,
+) -> Request {
+    match row.zip(in_row) {
+        Some((row, in_row)) => Request::FocusedCard {
+            place: place_in_rows(row, column),
+            name,
+            in_row,
+        },
+        None => Request::Focused { index: None, name },
+    }
+}
+
+/// The same for a card of the only list of this name; empty: of the page's own, which isn't in [`Request::Names`].
+pub fn focus_in_list(list: &str, index: usize, count: usize, name: String) -> Request {
+    let in_row = InRow {
+        row: list.to_owned(),
+        index,
+        count,
+    };
+    Request::FocusedCard {
+        place: index,
+        name,
+        in_row,
+    }
 }
 
 /// What a page wants done: by the host, by the way between the pages ([`crate::navigation::Navigation::takes`]) or by the layer
@@ -456,10 +488,22 @@ pub enum Request {
     /// Keep the library's choices from now on, or forget them.
     Preserve { on: bool, filter: Filter },
     /// The cards' names for a screen reader.
-    Names { names: Vec<String>, append: bool },
+    Names {
+        names: Vec<String>,
+        append: bool,
+        /// How many there are, if more of them can come.
+        total: Option<usize>,
+    },
     /// What has focus: one of [`Self::Names`] by its index, or something else by its name. Where two things that aren't in
     /// the names can be called the same, `index` tells them apart ([`place_in_rows`]).
     Focused { index: Option<usize>, name: String },
+    /// A card that isn't in the names has focus, and a screen reader says where it is.
+    FocusedCard {
+        /// Tells it apart from another one with this name.
+        place: usize,
+        name: String,
+        in_row: InRow,
+    },
     /// A text field has focus, or another text: for a screen reader, which can put a text in it ([`Told::FieldText`]).
     FocusedField {
         name: String,

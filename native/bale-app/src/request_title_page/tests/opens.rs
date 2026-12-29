@@ -61,6 +61,7 @@ fn a_card_of_an_older_drawing_opens_nothing() {
         second,
         about,
         name,
+        in_row: None,
     }));
     assert_eq!(asked(&mut visit), []);
 }

@@ -28,6 +28,7 @@ impl Visit {
         visit.says(&Request::Names {
             names,
             append: false,
+            total: None,
         });
         visit.focuses(0, "One");
         visit
@@ -108,7 +109,8 @@ fn each_move_is_heard_also_to_the_same_card() {
         visit
             .says(&Request::Names {
                 names,
-                append: true
+                append: true,
+                total: None,
             })
             .is_empty()
     );
@@ -121,6 +123,7 @@ fn whatever_gets_the_focus_has_a_number_of_its_own() {
     visit.says(&Request::Names {
         names: Vec::new(),
         append: false,
+        total: None,
     });
     let other = |index, name: &str| Request::Focused {
         index,
@@ -142,6 +145,7 @@ fn whatever_gets_the_focus_has_a_number_of_its_own() {
         visit.says(&Request::Names {
             names: Vec::new(),
             append: false,
+            total: None,
         });
         assert_eq!(visit.says(&other(index, name)), heard);
         numbers.extend(heard);
@@ -169,6 +173,33 @@ fn whatever_gets_the_focus_has_a_number_of_its_own() {
 }
 
 #[test]
+fn a_row_is_heard_by_its_name_and_then_its_cards() {
+    let mut visit = Visit::on_a_page();
+    let mut focus = |row: &str, index, name: &str| {
+        let card = crate::host::focus_in_list(row, index, 3, name.into());
+        let heard = visit.says(&card);
+        let tree = visit.tree();
+        let heard: Vec<_> = heard
+            .iter()
+            .map(|heard| match heard {
+                Hears::Focus(id) => tree.node(*id).unwrap().name.clone(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        (heard, tree.node(tree.focus).unwrap().place, tree.focus)
+    };
+    let (heard, place, first) = focus("Continue Watching", 0, "One");
+    assert_eq!(heard, ["Continue Watching", "One"]);
+    assert_eq!(place, Some((1, 3)));
+    let (heard, place, _) = focus("Continue Watching", 1, "Two");
+    assert_eq!((heard, place), (vec!["Two".to_owned()], Some((2, 3))));
+    // The same title in the same place of another row.
+    let (heard, _, other) = focus("Recently added", 0, "One");
+    assert_eq!(heard, ["Recently added", "One"]);
+    assert_ne!(first, other);
+}
+
+#[test]
 fn cards_that_take_the_place_of_others_are_other_things() {
     let mut visit = Visit::on_a_page();
     let before = visit.focuses(0, "One");
@@ -176,6 +207,7 @@ fn cards_that_take_the_place_of_others_are_other_things() {
     visit.says(&Request::Names {
         names,
         append: false,
+        total: None,
     });
     let after = visit.focuses(0, "Three");
     assert_eq!(visit.focused(&after).as_deref(), Some("Three"));

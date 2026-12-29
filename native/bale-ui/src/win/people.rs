@@ -10,14 +10,11 @@ use super::card::Rings;
 use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::text::{Font, Text};
-use crate::grid_content::PersonItem;
+use crate::grid_content::{PEOPLE, PersonItem};
 use crate::icon::Icon;
 use crate::layout::{Layout, color, timing};
 use crate::rail::Rail;
 use crate::trueline::{CardParts, Item as Part, Rect, Screen, push_card};
-
-/// The People heading over the photos.
-pub const HEADING: &str = "People";
 
 /// A circle, its photo once decoded, and the name under it.
 pub struct PersonCard {
@@ -54,7 +51,7 @@ impl PeopleRow {
         visual.SetOffset(point(0.0, px(top)))?;
         // As Detail's section headings: semibold, primary, one line on the content's left edge.
         let heading = gfx.text(&Text {
-            text: HEADING,
+            text: PEOPLE,
             font: Font::Semibold,
             size: layout.heading.size * scale,
             line: px(layout.heading.line),

@@ -22,7 +22,7 @@ use bale_core::page_calls::Widths;
 use ui::landing_content::{self, State};
 
 use crate::card_menu::hold::{CardHold, HOLD_TIMER};
-use crate::host::{Attach, Look, Request, Told, place_in_rows};
+use crate::host::{Attach, Look, Request, Told, focus_in_rows};
 use crate::landing_cards::Draw;
 use crate::landing_rows::RowPlace;
 use crate::page::{self, Page, Tickets};
@@ -276,7 +276,16 @@ impl LandingPage {
     fn on_drawn(&mut self, event: landing_content::Event, slot: usize) {
         use landing_content::Event;
         match event {
-            Event::Focus { row, column, name } => self.on_focus(row, column, slot, name),
+            Event::Focus {
+                row,
+                column,
+                name,
+                in_row,
+            } => {
+                self.on_focus(row, column, slot);
+                self.ask(focus_in_rows(row, column, name, in_row));
+                self.tell_warning();
+            }
             Event::Hero { row, column, id } => self.read_hero(row, column, &id),
             Event::Activate { row, column, id } => self.open_card(row, column, &id),
             Event::WantPictures(keys) => {
@@ -295,7 +304,7 @@ impl LandingPage {
         }
     }
 
-    fn on_focus(&mut self, row: Option<usize>, column: usize, slot: usize, name: String) {
+    fn on_focus(&mut self, row: Option<usize>, column: usize, slot: usize) {
         self.focused = row.map(|row| (row, column));
         let at = row.map(|row| Position::new(row, column));
         if let (Some(at), Some(landing)) = (at, self.landing())
@@ -308,11 +317,6 @@ impl LandingPage {
             self.places.insert(target.section_id.clone(), place);
             self.target = Some(target);
         }
-        self.ask(Request::Focused {
-            index: row.map(|row| place_in_rows(row, column)),
-            name,
-        });
-        self.tell_warning();
     }
 
     // ---- The host

@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 
-use ui::access::{Frame, Node, ROOT, Role, Tree};
+use ui::access::{Frame, InRow, Node, ROOT, Role, Tree};
 
 use crate::host::{BarItem, BarItemKind, Request};
 use crate::overlays::host::Tell;
@@ -61,6 +61,8 @@ pub struct Reading {
 struct Items {
     title: String,
     list: Vec<Named>,
+    /// How many of the list there are, if more of them can come.
+    total: Option<usize>,
     /// What isn't in the list and had the focus last, such as Retry. It keeps its number while everything is drawn anew.
     other: Other,
     focused: Focused,
@@ -89,6 +91,8 @@ impl Numbers {
 struct Other {
     /// Where on the page it is, if the page says so: two can have one name.
     place: Option<usize>,
+    /// Of a card.
+    in_row: Option<InRow>,
     named: Named,
 }
 
@@ -175,7 +179,7 @@ impl Reading {
                 self.is_layer_open = false;
                 self.layer.clear();
             }
-            Tell::Focused { index, name } => self.layer.focus_other(Some(*index), name),
+            Tell::Focused { index, name } => self.layer.focus_other(Some(*index), name, None),
             Tell::Look | Tell::Announce { .. } => {}
         }
     }
@@ -183,7 +187,7 @@ impl Reading {
     pub fn player_asks(&mut self, ask: &player_host::Ask) {
         use player_host::Ask;
         match ask {
-            Ask::Announce { name } => self.controls.focus_other(None, name),
+            Ask::Announce { name } => self.controls.focus_other(None, name, None),
             Ask::CloseLayer => self.controls.clear(),
             Ask::NamePage { name } => (*name).clone_into(&mut self.player_name),
             Ask::FocusHost => self.is_in_controls = true,
@@ -232,8 +236,8 @@ impl Reading {
             Part::Bar => (Role::Bar, "Top bar"),
             Part::Player => (Role::Page, self.player_name.as_str()),
             Part::Controls => (Role::List, "Player controls"),
-            Part::Page => (Role::List, self.page.title.as_str()),
-            Part::Layer => (Role::List, self.layer.title.as_str()),
+            Part::Page => (Role::List, self.page.title()),
+            Part::Layer => (Role::List, self.layer.title()),
         };
         let mut tree = Tree::default();
         tree.add(0, ROOT, role, title, Frame::default());
@@ -276,7 +280,12 @@ impl Items {
     fn hear(&mut self, request: &Request) {
         match request {
             Request::Page { title } => self.title.clone_from(title),
-            Request::Names { names, append } => {
+            Request::Names {
+                names,
+                append,
+                total,
+            } => {
+                self.total = *total;
                 if !append {
                     self.list.clear();
                     // A field isn't one of the list: it stays where the viewer types while its results come.
@@ -291,8 +300,13 @@ impl Items {
             }
             Request::Focused { index, name } => match *index {
                 Some(index) if index < self.list.len() => self.focus_item(index, name),
-                place => self.focus_other(place, name),
+                place => self.focus_other(place, name, None),
             },
+            Request::FocusedCard {
+                place,
+                name,
+                in_row,
+            } => self.focus_other(Some(*place), name, Some(in_row)),
             Request::FocusedField {
                 name,
                 text,
@@ -326,12 +340,30 @@ impl Items {
         self.focused = Focused::Item(index);
     }
 
-    fn focus_other(&mut self, place: Option<usize>, name: &str) {
-        if self.other.place != place || self.other.named.name != name {
-            let named = self.named(name);
-            self.other = Other { place, named };
+    fn focus_other(&mut self, place: Option<usize>, name: &str, in_row: Option<&InRow>) {
+        let before = self.other.in_row.as_ref().map(|before| &before.row);
+        let is_in_another = before != in_row.map(|in_row| &in_row.row);
+        if is_in_another || self.other.place != place || self.other.named.name != name {
+            self.other.named = self.named(name);
         }
+        self.other.place = place;
+        // Cards can have come to its row since.
+        self.other.in_row = in_row.cloned();
         self.focused = Focused::Other;
+    }
+
+    /// The row of the card with the focus, while it has one.
+    fn row(&self) -> Option<&InRow> {
+        match self.focused {
+            Focused::Other => self.other.in_row.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// What all of it is called: the row that the focus is in, or else the page. A screen reader says it when it changes.
+    fn title(&self) -> &str {
+        let row = self.row().map(|in_row| in_row.row.as_str());
+        row.filter(|row| !row.is_empty()).unwrap_or(&self.title)
     }
 
     fn focused(&self) -> Option<&Named> {
@@ -349,15 +381,27 @@ impl Items {
 
     /// Adds what is in it, and gives the number of what has the focus.
     fn add_to(&self, tree: &mut Tree, part: Part) -> Option<u32> {
-        let mut add = |role, Named { number, name }: &Named| {
-            tree.add(ROOT, part.id(*number), role, name, Frame::default());
+        let mut add = |role, Named { number, name }: &Named, place| {
+            tree.nodes.push(Node {
+                place,
+                ..Node::new(ROOT, part.id(*number), role, name)
+            });
         };
-        for named in &self.list {
-            add(Role::Item, named);
+        let count = self.total.unwrap_or_default().max(self.list.len());
+        for (index, named) in self.list.iter().enumerate() {
+            add(Role::Item, named, Some((index + 1, count)));
         }
         match &self.focused {
             Focused::Nothing | Focused::Item(_) => {}
-            Focused::Other => add(Role::Button, &self.other.named),
+            Focused::Other => {
+                let place = self.row().map(|at| (at.index + 1, at.count));
+                let role = if place.is_some() {
+                    Role::Item
+                } else {
+                    Role::Button
+                };
+                add(role, &self.other.named, place);
+            }
             Focused::Field(field) => tree.nodes.push(Node {
                 value: field.text.clone(),
                 password: field.is_password,
@@ -405,19 +449,25 @@ impl Bar {
     }
 }
 
-/// The names in one line each, for the debug server: the one with the focus has a star.
+/// The names in one line each, for the debug server: the one with the focus has a star, and its place.
 pub fn lines(tree: &Tree) -> Vec<String> {
     tree.nodes
         .iter()
         .map(|node| {
-            let mark = if node.id == tree.focus { '*' } else { ' ' };
+            let has_focus = node.id == tree.focus;
+            let mark = if has_focus { '*' } else { ' ' };
+            let place = node.place.filter(|_| has_focus);
+            let place = place.map_or_else(String::new, |(at, of)| format!(" {at} of {of}"));
             let text = match (node.role, node.password) {
                 (Role::Edit, true) => Cow::Borrowed(" (a password)"),
                 (Role::Edit, false) => Cow::Owned(format!(" = \"{}\"", node.value)),
                 _ => Cow::Borrowed(""),
             };
             let selected = if node.selected { " (selected)" } else { "" };
-            format!("{mark} {:?} \"{}\"{text}{selected}", node.role, node.name)
+            format!(
+                "{mark} {:?} \"{}\"{text}{selected}{place}",
+                node.role, node.name
+            )
         })
         .collect()
 }

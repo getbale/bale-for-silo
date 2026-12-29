@@ -19,20 +19,29 @@ const DWELL: Duration = Duration::from_millis(70);
 pub(super) const REST_TIMER: u8 = 0;
 pub(super) const DWELL_TIMER: u8 = 1;
 
-/// For a screen reader ([`Request::Focused`]).
-pub fn place_on_page(subject: &Subject) -> usize {
+/// What a screen reader hears of it.
+pub fn focus_on_page(subject: &Subject) -> Request {
     // The first of all is above the sections: `Subject::first`.
     const HIGHEST: i32 = -5;
     let number = |place: i32| usize::try_from(place).unwrap_or_default();
-    place_in_rows(number(subject.first - HIGHEST), number(subject.second))
+    let place = place_in_rows(number(subject.first - HIGHEST), number(subject.second));
+    let name = subject.name.clone();
+    match subject.in_row.clone() {
+        Some(in_row) => Request::FocusedCard {
+            place,
+            name,
+            in_row,
+        },
+        None => Request::Focused {
+            index: Some(place),
+            name,
+        },
+    }
 }
 
 impl TitlePage {
     pub(super) fn on_focus(&mut self, subject: Subject) {
-        self.ask(Request::Focused {
-            index: Some(place_on_page(&subject)),
-            name: subject.name.clone(),
-        });
+        self.ask(focus_on_page(&subject));
         self.tell(title_page::Event::Focus(spot(&subject)));
         (self.rest, self.dwell) = (None, None);
         match &subject.about {

@@ -129,6 +129,7 @@ impl LandingPage {
         self.ask(Request::Names {
             names: Vec::new(),
             append: false,
+            total: None,
         });
     }
 

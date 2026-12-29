@@ -12,13 +12,10 @@ use super::card::CardView;
 use super::gfx::{EdgeFade, Fade, Graphics, point};
 use super::motion::Motion;
 use super::rows::RowView;
-use crate::grid_content::Item;
+use crate::grid_content::{Item, TO_REQUEST};
 use crate::layout::{Layout, timing};
 use crate::rail::Rail;
 use crate::trueline::{Item as Part, Rect, Screen, push_card};
-
-/// The heading over the posters.
-pub const HEADING: &str = "Available to request";
 
 pub struct RequestRail {
     /// In the grid's scrolling visual, its top at the heading's.
@@ -39,7 +36,7 @@ impl RequestRail {
         let px = |epx: f32| (epx * scale).round();
         let compositor = &gfx.compositor;
         let visual = compositor.CreateContainerVisual()?;
-        let row = RowView::new(gfx, layout, scale, HEADING, &layout.poster)?;
+        let row = RowView::new(gfx, layout, scale, TO_REQUEST, &layout.poster)?;
         // As a landing's rows: drawn directly between the safe edges, in the side margins a picture of them through the
         // edge fade. The picture's source has no transform or clip of its own.
         let host = compositor.CreateContainerVisual()?;
@@ -149,11 +146,11 @@ impl RequestRail {
             return;
         }
         let id = "requests";
-        screen.push(Part::new(id, "row", HEADING, row_box));
+        screen.push(Part::new(id, "row", TO_REQUEST, row_box));
         if let Ok(heading) = self.row.heading.rect() {
             let at = Rect::from_px(heading, scale, (0.0, y));
             screen.push(
-                Part::new(format!("{id}-heading"), "heading", HEADING, at)
+                Part::new(format!("{id}-heading"), "heading", TO_REQUEST, at)
                     .with("in", id)
                     .with("edge", "left"),
             );

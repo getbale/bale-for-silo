@@ -984,25 +984,27 @@ impl LandingView {
         let focus = match self.model.body() {
             Body::Rows => self.model.card().and_then(|(row, column)| {
                 let card = self.rows.get(row)?.cards.get(column)?;
-                Some(((Some(row), column), card.name.clone()))
+                let in_row = self.rows[row].in_row(column);
+                Some(((Some(row), column), card.name.clone(), Some(in_row)))
             }),
             Body::Button => match &self.state {
                 State::Error { button, .. }
                 | State::Empty {
                     button: Some(button),
                     ..
-                } => Some(((None, 0), button.clone())),
+                } => Some(((None, 0), button.clone(), None)),
                 _ => None,
             },
             Body::Nothing => None,
         };
         match focus {
-            Some((told, name)) if self.told != Some(told) => {
+            Some((told, name, in_row)) if self.told != Some(told) => {
                 self.told = Some(told);
                 self.send(Event::Focus {
                     row: told.0,
                     column: told.1,
                     name,
+                    in_row,
                 });
             }
             Some(_) => {}

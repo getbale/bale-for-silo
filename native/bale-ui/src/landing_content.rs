@@ -1,6 +1,7 @@
 //! What a page of rows with a hero shows and tells its host, without a call of Windows: `win/landing.rs` draws it, and the
 //! page's logic (native/bale-app) makes it.
 
+use crate::access::InRow;
 use crate::card::{BadgeStyle, Face};
 use crate::card_art::CardArt;
 use crate::card_press::CardPress;
@@ -72,6 +73,17 @@ pub struct Row {
     pub badges: Option<BadgeStyle>,
 }
 
+impl Row {
+    /// For a screen reader: which card of the row it is.
+    pub fn in_row(&self, column: usize) -> InRow {
+        InRow {
+            row: self.title.clone(),
+            index: column,
+            count: self.cards.len(),
+        }
+    }
+}
+
 /// What the page shows besides rows.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
@@ -106,6 +118,8 @@ pub enum Event {
         row: Option<usize>,
         column: usize,
         name: String,
+        /// Of a card, for a screen reader.
+        in_row: Option<InRow>,
     },
     /// The hero settled on a card: the host may add what it knows more of it (ratings, the credit).
     Hero {

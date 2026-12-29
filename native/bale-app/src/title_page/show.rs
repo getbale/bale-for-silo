@@ -76,6 +76,7 @@ impl TitlePage {
         self.ask(Request::Names {
             names: Vec::new(),
             append: false,
+            total: None,
         });
     }
 

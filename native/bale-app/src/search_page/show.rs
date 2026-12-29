@@ -35,7 +35,8 @@ impl SearchPage {
             let (cards, names) = if self.is_request_filter() {
                 self.draw_grid_requests()
             } else {
-                self.grid.draw_new(&self.titles)
+                self.grid
+                    .draw_new(&self.titles, self.total.filter(|_| self.is_total_exact))
             };
             self.draw(cards);
             self.ask(names);

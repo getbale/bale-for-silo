@@ -19,13 +19,13 @@ use bale_core::page_calls::Widths;
 use bale_core::request_calls::{self, FoundTitles};
 use bale_core::session_memory::Memory;
 use bale_core::title_calls::{TitleArguments, TitleMemory, Write};
-use ui::grid_content;
+use ui::grid_content::{self, PEOPLE, TO_REQUEST};
 use ui::input::Action;
 use ui::text_entry::Notice;
 
 use crate::card_grid::{self, CardGrid, Draw, Place};
 use crate::card_menu::flags::{CardAnswer, CardCall, FlagMenu, HasFlagMenu, Subject};
-use crate::host::{Attach, Request, Told};
+use crate::host::{Attach, Request, Told, focus_in_list};
 use crate::media::Media;
 use crate::page::{self, Page, Tickets};
 use crate::text_fields::TextFields;
@@ -638,12 +638,13 @@ impl SearchPage {
                 if let (Some(id), Some(Opened::Person(_))) = (self.person_id(index), &self.opened) {
                     self.opened = Some(Opened::Person(id));
                 }
-                self.ask(Request::Focused { index: None, name });
+                let count = self.people.as_ref().map_or(0, Vec::len);
+                self.ask(focus_in_list(PEOPLE, index, count, name));
             }
             Event::RequestFocus { index, name } => {
                 self.leave_cards();
                 self.request_has_focus(index, line);
-                self.ask(Request::Focused { index: None, name });
+                self.ask(focus_in_list(TO_REQUEST, index, self.rail_count, name));
             }
             Event::ControlFocus { name, .. } => {
                 self.leave_cards();

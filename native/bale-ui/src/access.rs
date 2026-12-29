@@ -68,6 +68,16 @@ pub enum Role {
     MenuRow,
 }
 
+/// Which one of a row's cards, or of a list's, something is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InRow {
+    /// What they are called together; empty: as the page is.
+    pub row: String,
+    /// From 0.
+    pub index: usize,
+    pub count: usize,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Frame {
     pub left: f32,
@@ -101,6 +111,8 @@ pub struct Node {
     pub read_only: bool,
     /// What it says changes by itself: read at once (true), or when there is nothing else to say.
     pub live: Option<bool>,
+    /// Which one it is, from 1, and of how many.
+    pub place: Option<(usize, usize)>,
     /// What it is called among those who made the screen reader; empty when nobody asks.
     pub class: &'static str,
 }
@@ -119,6 +131,7 @@ impl Node {
             selected: false,
             read_only: false,
             live: None,
+            place: None,
             class: "",
         }
     }

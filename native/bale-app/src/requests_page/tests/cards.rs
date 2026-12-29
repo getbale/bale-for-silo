@@ -3,6 +3,7 @@
 use bale_core::api::ApiError;
 
 use super::*;
+use crate::host::place_in_rows;
 use crate::landing_cards::HeroUpdate;
 
 fn heroes(visit: &mut Visit) -> Vec<HeroUpdate> {
@@ -25,13 +26,17 @@ fn a_card_shows_its_poster_and_what_the_list_says_of_it() {
 }
 
 #[test]
-fn the_screen_reader_gets_the_cards_place_among_all() {
+fn the_screen_reader_gets_the_cards_row_and_its_place() {
     let mut visit = visit(library());
     visit.focus_card(2, 1, 1);
+    let said = visit.said.last().cloned();
     assert_eq!(
-        visit.said.last().cloned(),
-        Some((Some(6), "Movie 5".to_owned()))
+        said,
+        Some((Some(place_in_rows(2, 1)), "Movie 5".to_owned()))
     );
+    let row = &visit.screen.rows[2];
+    assert_eq!(visit.in_row, Some(row.in_row(1)));
+    assert!(!row.title.is_empty() && row.cards.len() > 1);
 }
 
 #[test]

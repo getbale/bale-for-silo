@@ -22,6 +22,7 @@ use bale_core::session_memory::Memory;
 use bale_core::test_http::{Reply, TestServer};
 use bale_core::title_calls::{TitleArguments, Write};
 use serde_json::json;
+use ui::access::InRow;
 use ui::input::Action;
 use ui::text_entry::{Field, Notice};
 
@@ -107,6 +108,8 @@ pub struct Visit<P: Page, S, L> {
     pub headers: Vec<(String, String)>,
     /// What a screen reader was told of the focus.
     pub said: Vec<(Option<usize>, String)>,
+    /// Which one of its row that was, if it was a card.
+    pub in_row: Option<InRow>,
 }
 
 pub fn day(date: &str) -> Date {
@@ -155,6 +158,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
             now: 0,
             headers: Vec::new(),
             said: Vec::new(),
+            in_row: None,
         }
     }
 
@@ -305,7 +309,7 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
         for step in steps {
             match step {
                 page::Step::Draw(draw) => self.screen.draw(draw),
-                page::Step::Ask(Request::Names { names, append }) => {
+                page::Step::Ask(Request::Names { names, append, .. }) => {
                     let shown = self.screen.names();
                     assert!(append || names.len() == shown.len());
                     assert_eq!(
@@ -313,7 +317,18 @@ impl<P: Page, S: Screen<Draw = P::Draw, Told = P::Drawn>, L: Library> Visit<P, S
                         names.iter().collect::<Vec<_>>()
                     );
                 }
-                page::Step::Ask(Request::Focused { index, name }) => self.said.push((index, name)),
+                page::Step::Ask(Request::Focused { index, name }) => {
+                    self.said.push((index, name));
+                    self.in_row = None;
+                }
+                page::Step::Ask(Request::FocusedCard {
+                    place,
+                    name,
+                    in_row,
+                }) => {
+                    self.said.push((Some(place), name));
+                    self.in_row = Some(in_row);
+                }
                 page::Step::Ask(request) => self.asked.push(request),
                 page::Step::Wait {
                     timer,

@@ -1021,7 +1021,7 @@ fn show_over(app: u64, handle: u64, wanted: Wanted) {
 fn ask(app: u64, handle: u64, request: Request) {
     let request = Arc::new(request);
     match &*request {
-        Request::Focused { .. } | Request::FocusedField { .. } => {
+        Request::Focused { .. } | Request::FocusedCard { .. } | Request::FocusedField { .. } => {
             let is_elsewhere = shown(app, |shown| {
                 shown.said = Some(Arc::clone(&request));
                 shown.is_focus_elsewhere()

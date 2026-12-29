@@ -62,6 +62,7 @@ fn open(visit: &mut Visit, name: &str) -> Vec<Request> {
         second: column as i32,
         about,
         name: name.to_owned(),
+        in_row: rows[row].in_row(column),
     };
     visit.drawn(detail_content::Event::Focus(subject.clone()));
     asked(visit);

@@ -3,6 +3,7 @@
 #[cfg(any(windows, test))]
 use std::time::{Duration, Instant};
 
+use crate::access::InRow;
 use crate::card::Face;
 use crate::card_art::CardArt;
 use crate::icon::Icon;
@@ -329,11 +330,58 @@ impl Section {
     pub fn stop_name(&self, stop: usize) -> &str {
         self.cards.get(stop).map_or(&self.title, |card| &card.name)
     }
+
+    /// For a screen reader: which one of its row the card is, or which one of its season. None for the facts block.
+    pub fn in_row(&self, column: usize) -> Option<InRow> {
+        let season = self.cards.get(column)?.season;
+        let is_beside = |card: &&SectionCard| card.season == season;
+        let index = self.cards[..column].iter().filter(is_beside).count();
+        let after = self.cards[column..].iter().filter(is_beside).count();
+        let tab = season.and_then(|season| self.tabs.get(season));
+        Some(InRow {
+            row: tab.map_or(&self.title, |tab| &tab.name).clone(),
+            index,
+            count: index + after,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_card_is_counted_in_its_row_and_an_episode_in_its_season() {
+        let card = |season| SectionCard {
+            season,
+            ..SectionCard::default()
+        };
+        let mut section = Section {
+            title: "More like this".into(),
+            cards: vec![card(None); 3],
+            ..Section::default()
+        };
+        let place = |section: &Section, column| {
+            let at = section.in_row(column)?;
+            Some((at.row, at.index, at.count))
+        };
+        let expected = Some(("More like this".to_owned(), 2, 3));
+        assert_eq!(place(&section, 2), expected);
+        assert_eq!(place(&section, 3), None);
+        section.tabs = ["Season 1", "Season 2"].map(tab_named).to_vec();
+        section.cards = [0, 0, 1, 1, 1].map(|season| card(Some(season))).to_vec();
+        let season = |name: &str, index, count| Some((name.to_owned(), index, count));
+        assert_eq!(place(&section, 1), season("Season 1", 1, 2));
+        assert_eq!(place(&section, 2), season("Season 2", 0, 3));
+        assert_eq!(place(&section, 4), season("Season 2", 2, 3));
+    }
+
+    fn tab_named(name: &str) -> SeasonTab {
+        SeasonTab {
+            name: name.into(),
+            ..SeasonTab::default()
+        }
+    }
 
     #[test]
     fn failed_logo_settles_once_and_late_completions_cannot_replace_a_new_hero() {

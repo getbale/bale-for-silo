@@ -33,7 +33,16 @@ fn says(reading: &mut Reading, page: u64, request: &Request) {
 
 fn lists(reading: &mut Reading, list: &[&str], append: bool) {
     let names = names(list);
-    says(reading, 4, &Request::Names { names, append });
+    let total = None;
+    says(
+        reading,
+        4,
+        &Request::Names {
+            names,
+            append,
+            total,
+        },
+    );
 }
 
 fn focuses(reading: &mut Reading, index: Option<usize>, name: &str) {
@@ -55,7 +64,7 @@ fn a_page_is_a_list_with_one_that_has_the_focus() {
     // With the focus it says more of itself.
     focuses(&mut reading, Some(1), "Two, watched");
     assert_eq!(reading.focused_name(), "Two, watched");
-    assert_eq!(shown(&reading)[2], "* Item \"Two, watched\"");
+    assert_eq!(shown(&reading)[2], "* Item \"Two, watched\" 2 of 2");
     let id = reading.tree().focus;
     lists(&mut reading, &["Three"], true);
     assert_eq!(
@@ -69,6 +78,48 @@ fn a_page_is_a_list_with_one_that_has_the_focus() {
     assert_eq!(shown(&reading)[4], "* Button \"Retry\"");
     lists(&mut reading, &["Four"], false);
     assert_eq!(shown(&reading), ["* List \"Home\"", "  Item \"Four\""]);
+}
+
+#[test]
+fn a_card_has_its_row_and_its_place_in_it() {
+    let mut reading = on_a_page();
+    lists(&mut reading, &[], false);
+    let mut focus = |row: &str, index, name: &str| {
+        let card = crate::host::focus_in_list(row, index, 16, name.into());
+        says(&mut reading, 4, &card);
+        shown(&reading)
+    };
+    let expected = ["  List \"Continue Watching\"", "* Item \"One\" 1 of 16"];
+    assert_eq!(focus("Continue Watching", 0, "One"), expected);
+    // A list of the page's own is called what the page is.
+    assert_eq!(
+        focus("", 1, "Two"),
+        ["  List \"Home\"", "* Item \"Two\" 2 of 16"]
+    );
+    focuses(&mut reading, None, "Retry");
+    let expected = ["  List \"Home\"", "* Button \"Retry\""];
+    assert_eq!(shown(&reading), expected);
+}
+
+#[test]
+fn a_card_of_a_list_is_counted_also_while_more_can_come() {
+    let mut reading = on_a_page();
+    focuses(&mut reading, Some(1), "Two");
+    assert_eq!(shown(&reading)[2], "* Item \"Two\" 2 of 2");
+    let mut more = |total| {
+        let names = names(&["Three"]);
+        let append = true;
+        let more = Request::Names {
+            names,
+            append,
+            total,
+        };
+        says(&mut reading, 4, &more);
+        shown(&reading)[2].clone()
+    };
+    assert_eq!(more(Some(340)), "* Item \"Two\" 2 of 340");
+    // The server said less than came.
+    assert_eq!(more(Some(1)), "* Item \"Two\" 2 of 4");
 }
 
 #[test]
@@ -115,7 +166,7 @@ fn a_field_keeps_the_focus_while_its_results_come() {
     ];
     assert_eq!(shown(&reading), expected);
     focuses(&mut reading, Some(0), "Three");
-    assert_eq!(shown(&reading)[1..], ["* Item \"Three\""]);
+    assert_eq!(shown(&reading)[1..], ["* Item \"Three\" 1 of 1"]);
 }
 
 #[test]

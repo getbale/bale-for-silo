@@ -75,6 +75,7 @@ pub fn is_for_reading(request: &Request) -> bool {
         Request::Page { .. }
             | Request::Names { .. }
             | Request::Focused { .. }
+            | Request::FocusedCard { .. }
             | Request::FocusedField { .. }
             | Request::BarItems { .. }
     )

@@ -30,7 +30,7 @@ impl GridPage {
         let count = list.count();
         let (is_done, is_unavailable) = (list.is_loaded(), list.is_unavailable());
         if count > self.grid.drawn || self.grid.drawn == 0 {
-            let (cards, names) = self.grid.draw_new(list);
+            let (cards, names) = self.grid.draw_new(list, self.reading.total);
             self.draw(cards);
             self.ask(names);
         }

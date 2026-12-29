@@ -223,7 +223,7 @@ impl SearchPage {
             ..Drawn::default()
         };
         let place = self.to_request.place_index(&self.grid.place);
-        self.grid.draw_cards(drawn, place)
+        self.grid.draw_cards(drawn, place, None)
     }
 
     /// Focus on the title of the rail that was opened. False: the rail is gone.

@@ -88,6 +88,7 @@ impl Narrator {
                             | Request::Page { .. }
                             | Request::Names { .. }
                             | Request::Focused { .. }
+                            | Request::FocusedCard { .. }
                             | Request::FocusedField { .. }
                     )
             }
@@ -171,7 +172,7 @@ fn moves_focus(part: Part, said: Said<'_>) -> bool {
     match (part, said) {
         (Part::Page, Said::Window(Ask::Request { request, .. })) => matches!(
             request,
-            Request::Focused { .. } | Request::FocusedField { .. }
+            Request::Focused { .. } | Request::FocusedCard { .. } | Request::FocusedField { .. }
         ),
         (Part::Bar, Said::Window(Ask::Request { request, .. })) => {
             matches!(

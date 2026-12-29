@@ -14,7 +14,7 @@ use ui::detail_loading::LoadingShape;
 use crate::detail_cards::Draw;
 use crate::host::{Attach, Request, Told};
 use crate::page::{self, Page, Tickets};
-use crate::title_page::place_on_page;
+use crate::title_page::focus_on_page;
 
 use self::actions::Changes;
 pub use self::calls::{Answer, Call};
@@ -198,10 +198,7 @@ impl RequestTitlePage {
             self.ask(Request::FocusAbove);
             return;
         }
-        self.ask(Request::Focused {
-            index: Some(place_on_page(&subject)),
-            name: subject.name,
-        });
+        self.ask(focus_on_page(&subject));
         let index = usize::try_from(subject.second).unwrap_or_default();
         self.focused = match subject.about {
             About::Card { item, column, .. } => {

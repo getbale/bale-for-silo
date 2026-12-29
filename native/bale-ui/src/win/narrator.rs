@@ -41,9 +41,10 @@ use windows::Win32::UI::Accessibility::{
     UIA_IsKeyboardFocusablePropertyId, UIA_IsPasswordPropertyId, UIA_ListControlTypeId,
     UIA_ListItemControlTypeId, UIA_LiveRegionChangedEventId, UIA_LiveSettingPropertyId,
     UIA_MenuItemControlTypeId, UIA_NamePropertyId, UIA_PATTERN_ID, UIA_PROPERTY_ID,
-    UIA_PaneControlTypeId, UIA_SelectionItemPatternId, UIA_TabItemControlTypeId,
-    UIA_TextControlTypeId, UIA_ToolBarControlTypeId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
-    UiaAppendRuntimeId, UiaRect,
+    UIA_PaneControlTypeId, UIA_PositionInSetPropertyId, UIA_SelectionItemPatternId,
+    UIA_SizeOfSetPropertyId, UIA_TabItemControlTypeId, UIA_TextControlTypeId,
+    UIA_ToolBarControlTypeId, UIA_ValuePatternId, UIA_ValueValuePropertyId, UiaAppendRuntimeId,
+    UiaRect,
 };
 use windows_core::{
     BOOL, BSTR, HRESULT, IInspectable, IUnknown, IUnknownImpl, Interface, PCWSTR, Result,
@@ -329,6 +330,9 @@ impl Shared {
             }),
             UIA_HasKeyboardFocusPropertyId => VARIANT::from(tree.focus == id),
             UIA_IsPasswordPropertyId => VARIANT::from(node.password),
+            // Without these a screen reader counts what is there itself.
+            UIA_PositionInSetPropertyId => count(node.place.map(|(place, _)| place)),
+            UIA_SizeOfSetPropertyId => count(node.place.map(|(_, of)| of)),
             _ => VARIANT::default(),
         })
     }
@@ -371,6 +375,11 @@ impl Shared {
         self.ui.post(move || go_to(id, press));
         Ok(())
     }
+}
+
+fn count(number: Option<usize>) -> VARIANT {
+    let number = number.and_then(|number| i32::try_from(number).ok());
+    number.map_or_else(VARIANT::default, VARIANT::from)
 }
 
 fn control_type(role: Role) -> UIA_CONTROLTYPE_ID {

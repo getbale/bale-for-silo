@@ -181,6 +181,8 @@ fn the_rows_come_as_the_profile_has_them_with_the_hidden_ones_last() {
     assert_eq!(content.rows[4].label, "Moods, Server, Hidden");
     let spoken = visit.said.last().unwrap();
     assert_eq!(spoken, &(Some(0), "Movies, Server".to_owned()));
+    let place = visit.in_row.as_ref().map(|at| (at.index, at.count));
+    assert_eq!(place, Some((0, 5)));
 }
 
 fn movies_on_home() -> Library {

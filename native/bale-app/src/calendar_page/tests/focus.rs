@@ -136,6 +136,8 @@ fn every_focus_is_said() {
         said(Some(2), "m1, Movie"),
     ];
     assert_eq!(visit.said, expected);
+    let place = visit.in_row.map(|at| (at.index, at.count));
+    assert_eq!(place, Some((2, visit.page.shown_cards().len())));
 }
 
 #[test]

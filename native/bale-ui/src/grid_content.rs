@@ -5,6 +5,12 @@ use crate::card::Face;
 use crate::card_press::CardPress;
 use crate::icon::Glyph;
 
+/// The heading over Search's round photos.
+pub const PEOPLE: &str = "People";
+
+/// The heading over Search's titles that aren't on the server.
+pub const TO_REQUEST: &str = "Available to request";
+
 /// One card of the grid.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {

@@ -57,7 +57,7 @@ impl PersonPage {
     }
 
     pub(super) fn show_cards(&mut self) {
-        let (cards, names) = self.grid.draw_new(&self.titles);
+        let (cards, names) = self.grid.draw_new(&self.titles, Some(self.total));
         self.draw(cards);
         self.ask(names);
     }

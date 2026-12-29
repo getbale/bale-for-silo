@@ -116,15 +116,21 @@ impl Screen for LandingScreen {
     }
 
     fn focus_told(&self) -> Option<Event> {
-        let (row, column, name) = match self.focus().0 {
+        Some(match self.focus().0 {
             Focus::Nothing => return None,
-            Focus::Card(row, column) => {
-                let name = &self.rows[row].cards[column].name;
-                (Some(row), column, name.clone())
-            }
-            Focus::Button => (None, 0, "Retry".to_owned()),
-        };
-        Some(Event::Focus { row, column, name })
+            Focus::Card(row, column) => Event::Focus {
+                row: Some(row),
+                column,
+                name: self.rows[row].cards[column].name.clone(),
+                in_row: Some(self.rows[row].in_row(column)),
+            },
+            Focus::Button => Event::Focus {
+                row: None,
+                column: 0,
+                name: "Retry".to_owned(),
+                in_row: None,
+            },
+        })
     }
 
     fn place(&self) -> usize {

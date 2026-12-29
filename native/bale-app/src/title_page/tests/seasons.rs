@@ -52,6 +52,7 @@ fn the_dwell_is_told_with_its_time() {
             second: 1,
             about: About::Tab(2),
             name: "Season 2".to_owned(),
+            in_row: None,
         }),
         place: 0,
     };

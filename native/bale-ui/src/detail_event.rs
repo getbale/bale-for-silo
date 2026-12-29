@@ -1,6 +1,7 @@
 //! What the title page's events say about the place they name. The events are posted to the host, so their indices may
 //! belong to an older drawing by the time it reads them: a card's id, a season's number and an action's kind don't.
 
+use crate::access::InRow;
 use crate::detail::{Detail, Zone};
 use crate::detail_page::{ActionItem, Section, lead};
 
@@ -14,6 +15,8 @@ pub struct Subject {
     pub about: About,
     /// What a screen reader says.
     pub name: String,
+    /// Of a card, for a screen reader too.
+    pub in_row: Option<InRow>,
 }
 
 /// What a [`Subject`] is.
@@ -43,6 +46,7 @@ impl Subject {
             second,
             about,
             name: name.to_owned(),
+            in_row: None,
         }
     }
 
@@ -82,11 +86,11 @@ impl Subject {
                     column,
                     slot: column - model.rail(row).first(),
                 };
-                Self::new(
-                    (index(row), index(column)),
-                    about,
-                    section.stop_name(column),
-                )
+                let place = (index(row), index(column));
+                Self {
+                    in_row: section.in_row(column),
+                    ..Self::new(place, about, section.stop_name(column))
+                }
             }
         })
     }
@@ -164,6 +168,11 @@ mod tests {
         let subject = Subject::focused(&page, "", &[], &sections).unwrap();
         assert_eq!((subject.first, subject.second), (1, 4));
         assert_eq!(subject.name, "Card 4");
+        let in_row = subject.in_row.as_ref().unwrap();
+        assert_eq!(
+            (&*in_row.row, in_row.index, in_row.count),
+            ("Heading", 4, 9)
+        );
         assert!(subject.is_card());
         let expected = About::Card {
             row: Some("related".into()),
@@ -198,7 +207,7 @@ mod tests {
         assert!(page.focus_card(0, 0));
         let subject = Subject::focused(&page, "", &[], &sections).unwrap();
         assert_eq!((subject.first, subject.second), (0, 0));
-        assert_eq!(subject.name, "Heading");
+        assert_eq!((&*subject.name, &subject.in_row), ("Heading", &None));
         assert!(!subject.is_card());
         let expected = About::Card {
             row: Some("facts".into()),

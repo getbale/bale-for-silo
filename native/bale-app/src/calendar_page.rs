@@ -36,7 +36,7 @@ use self::months::{Months, Terms};
 use self::words::Words;
 use crate::card_grid::CARD_RESTS;
 use crate::card_menu::flags::{FlagMenu, HasFlagMenu};
-use crate::host::{Attach, Request, Setting, Told};
+use crate::host::{Attach, Request, Setting, Told, focus_in_list};
 use crate::page::{self, Page, REST, Tickets};
 
 pub type Event = page::Event<calendar_content::Event, Call>;
@@ -243,8 +243,11 @@ impl CalendarPage {
         self.rest_card();
         // Under the picker, a screen reader follows the picker.
         if self.picker.is_none() {
-            let index = self.card;
-            self.ask(Request::Focused { index, name });
+            let count = self.shown_cards().len();
+            self.ask(match self.card {
+                Some(index) => focus_in_list("", index, count, name),
+                None => Request::Focused { index: None, name },
+            });
         }
     }
 
