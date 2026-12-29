@@ -33,6 +33,7 @@ impl Shell {
             (Call::Profiles, Ok(Answer::Profiles(members))) => self.on_profiles(&members),
             (Call::Requests { .. }, Ok(Answer::Requests(status))) => {
                 self.on_requests(status.is_enabled());
+                self.ask(Request::RequestsRead);
             }
             // Also without an answer: then the cards get Bale's own badges.
             (Call::Badges { .. } | Call::Ratings, _) => self.ask(Request::LookRead),

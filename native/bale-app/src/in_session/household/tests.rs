@@ -93,6 +93,43 @@ fn another_viewer_has_another_number() {
 }
 
 #[test]
+fn search_knows_who_may_request_titles() {
+    use bale_core::api::{Api, Stop};
+    use bale_core::request_calls::{self, ViewerArguments};
+    use bale_core::test_http::{Reply, TestServer};
+    let home = Home::signed_in(silent);
+    let requester = || page(&Target::Search, &home, &home.sessions).requester;
+    assert_eq!(requester(), None, "nobody has asked");
+    let session = home.client();
+    let ask = |allowed: bool| {
+        let answer = serde_json::json!({ "requests_enabled": true, "allowed": allowed, "state": "available" });
+        let server = TestServer::start(move |_| Reply::Full {
+            status: 200,
+            headers: Vec::new(),
+            body: answer.to_string().into_bytes(),
+        });
+        let api = Api {
+            server: &server.base,
+            headers: &[],
+            stop: &Stop::default(),
+        };
+        let viewer = requests_viewer(&session);
+        request_calls::status(api, &session.memory.requests, &ViewerArguments { viewer }).unwrap();
+        viewer
+    };
+    let viewer = ask(true);
+    assert_eq!(requester(), Some(viewer));
+    // Another viewer is asked for anew.
+    home.app().use_profile(Some("p2".into())).unwrap();
+    assert_eq!(requester(), None);
+    let next = ask(true);
+    assert!(next > viewer);
+    assert_eq!(requester(), Some(next));
+    ask(false);
+    assert_eq!(requester(), None);
+}
+
+#[test]
 fn settings_shows_who_and_where() {
     let home = Home::signed_in(silent);
     let xbox = || {

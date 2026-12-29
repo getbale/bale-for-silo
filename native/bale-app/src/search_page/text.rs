@@ -24,6 +24,15 @@ pub fn results(total: u64, amount: Amount, has_people: bool) -> String {
     }
 }
 
+/// The count of the filter "Request".
+pub fn to_request(shown: u64, has_more: bool) -> String {
+    match (shown, has_more) {
+        (0, _) => "None to request".to_owned(),
+        (_, true) => format!("{shown}+ to request"),
+        (_, false) => format!("{shown} to request"),
+    }
+}
+
 /// The empty field's hint.
 pub fn placeholder(offered: &[Media]) -> String {
     format!("Search {}", names(offered))
@@ -64,6 +73,18 @@ mod tests {
             (42, Exact, false, "42 results"),
         ] {
             assert_eq!(results(total, amount, has_people), expected);
+        }
+    }
+
+    #[test]
+    fn the_titles_to_request_are_counted() {
+        for (shown, has_more, expected) in [
+            (0, false, "None to request"),
+            (1, false, "1 to request"),
+            (16, false, "16 to request"),
+            (40, true, "40+ to request"),
+        ] {
+            assert_eq!(to_request(shown, has_more), expected);
         }
     }
 

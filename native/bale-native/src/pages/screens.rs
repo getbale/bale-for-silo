@@ -138,9 +138,9 @@ impl View for GridView {
     }
 
     fn place(told: &Self::Told) -> usize {
-        use grid_content::Event::{Activate, Focus};
+        use grid_content::Event::{Activate, Focus, Request, RequestFocus};
         match told {
-            Activate { .. } | Focus { .. } => {
+            Activate { .. } | Focus { .. } | Request { .. } | RequestFocus { .. } => {
                 Self::with("line", |view| Ok(view.return_slot())).unwrap_or_default()
             }
             _ => 0,
@@ -708,9 +708,11 @@ fn draw_grid(view: &mut GridView, draw: Draw) -> Result<()> {
         Draw::Card { index, item } => view.set_card(index, item),
         Draw::Person(person) => view.set_person(person),
         Draw::People(people) => view.set_people(people),
+        Draw::Requests(titles) => view.set_requests(titles),
         Draw::FocusItem(index) => view.focus_item(index),
         Draw::FocusControl(index) => view.focus_control(index),
         Draw::FocusPerson(index) => view.focus_person(index),
+        Draw::FocusRequest { index, slot } => view.focus_request(index, slot),
         Draw::FocusBody => view.focus_body(),
         Draw::TimeCards => {
             view.time_cards();

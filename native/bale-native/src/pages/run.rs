@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bale_app::back_bar::BackBar;
 use bale_app::grid_page::saved::SavedLists;
 use bale_app::host::{Attach, Look, Request, Told};
-use bale_app::in_session;
+use bale_app::in_session::{self, household};
 use bale_app::over_page::OverPage;
 use bale_app::overlays::Asked;
 use bale_app::page::{Call, Event, Page, Step};
@@ -652,6 +652,7 @@ fn carry_out<P: Screen>(app: u64, step: Step<P::Draw, P::Call>) {
         (Step::End(group), Some(_)) => end(app, group),
         // Also while the page is covered: another one is on screen then.
         (Step::Ask(Request::LookRead), _) => look_was_read(app),
+        (Step::Ask(Request::RequestsRead), _) => requests_were_read(app),
         (Step::Fields(change), Some(handle)) => change_fields::<P>(app, handle, change),
         (Step::Draw(draw), Some(_)) => _ = P::View::with("app page", |view| P::draw(view, draw)),
         (Step::Pictures(pictures), Some(handle)) => {
@@ -872,20 +873,39 @@ fn look_was_read(app: u64) {
     };
     ui.post(move || {
         let version = session.memory.look.version();
-        let pages = APPS.with_borrow(|apps| -> Vec<_> {
-            let is_of_session = |app: &u64| {
-                let page = apps.pages.get(app);
-                page.is_some_and(|page| page.session.id() == session.id())
-            };
-            let shown = apps.shown.iter().filter(|shown| shown.look != version);
-            let pages = shown.map(|shown| (shown.app, shown.colours.clone()));
-            pages.filter(|(app, _)| is_of_session(app)).collect()
-        });
-        for (app, mut look) in pages {
+        let colours = |shown: &Shown| (shown.look != version).then(|| shown.colours.clone());
+        for (app, mut look) in pages_of(&session, colours) {
             complete_look(app, &mut look);
             guarded(app, || tell(app, Common::Told(Told::Look(Box::new(look)))));
         }
     });
+}
+
+/// Whether the server takes requests was read: every page on screen of the shell's session hears what came of it.
+fn requests_were_read(app: u64) {
+    let (Some(session), Some(ui)) = (session_of(app), UI.get()) else {
+        return;
+    };
+    ui.post(move || {
+        let viewer = household::requester(&session);
+        for (app, ()) in pages_of(&session, |_| Some(())) {
+            guarded(app, || tell(app, Common::Told(Told::Requester { viewer })));
+        }
+    });
+}
+
+/// The pages of this session that are on screen, with what `read` gives of them; without those it gives nothing for.
+fn pages_of<T>(session: &ApiSession, read: impl Fn(&Shown) -> Option<T>) -> Vec<(u64, T)> {
+    APPS.with_borrow(|apps| {
+        let is_of_session = |shown: &&Shown| {
+            let page = apps.pages.get(&shown.app);
+            page.is_some_and(|page| page.session.id() == session.id())
+        };
+        let pages = apps.shown.iter().filter(is_of_session);
+        pages
+            .filter_map(|shown| Some((shown.app, read(shown)?)))
+            .collect()
+    })
 }
 
 // ---- Pictures

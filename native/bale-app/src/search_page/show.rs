@@ -8,6 +8,7 @@ use ui::grid_content::{Clear, Control, Header, More, PersonItem, SearchField, St
 use ui::icon::Icon;
 use ui::text_entry::{Field, Kind, Scope, Spec};
 
+use super::filter::Filter;
 use super::text::{self, Amount};
 use super::{At, FIELD, SearchPage};
 use crate::card_grid::Draw;
@@ -25,32 +26,41 @@ impl SearchPage {
     pub(super) fn show(&mut self) {
         self.show_header();
         self.show_people();
-        let count = self.titles.count();
+        let count = self.card_count();
         if self.is_new || count != self.grid.drawn {
             if self.is_new || count < self.grid.drawn {
                 self.grid.drawn = 0;
             }
             self.is_new = false;
-            let (cards, names) = self.grid.draw_new(&self.titles);
+            let (cards, names) = if self.is_request_filter() {
+                self.draw_grid_requests()
+            } else {
+                self.grid.draw_new(&self.titles)
+            };
             self.draw(cards);
             self.ask(names);
         }
+        let rail = self.rail();
+        self.rail_count = rail.len();
+        self.draw(Draw::Requests(rail));
         let state = self.state();
         self.draw(Draw::State(state));
-        self.draw(Draw::More(match self.titles.failed() {
-            Some(_) if count > 0 => More::Failed,
-            _ if self.titles.awaits() == Some(Part::More) => More::Loading,
-            _ => More::Idle,
+        self.draw(Draw::More(if self.is_failed() && count > 0 {
+            More::Failed
+        } else if self.is_reading_on() {
+            More::Loading
+        } else {
+            More::Idle
         }));
     }
 
     fn state(&self) -> State {
-        if self.is_blank() {
+        if self.is_idle() {
             State::Empty {
                 heading: "Search your library".to_owned(),
                 hint: text::description(&self.offered),
             }
-        } else if self.titles.count() > 0 {
+        } else if self.card_count() > 0 {
             State::Content
         } else if self.is_unavailable() {
             State::Error {
@@ -64,20 +74,46 @@ impl SearchPage {
         } else {
             State::Empty {
                 heading: format!("No matches for “{}”", self.query()),
-                hint: "Try a shorter title or a different filter.".to_owned(),
+                hint: if self.rail_count > 0 {
+                    "You can request a title below."
+                } else {
+                    "Try a shorter title or a different filter."
+                }
+                .to_owned(),
             }
         }
     }
 
-    /// The titles aren't known yet; or there are none, and it isn't known yet whether there are people.
+    /// The titles aren't known yet; or there are none, and it isn't known yet whether there is something else.
     fn is_searching(&self) -> bool {
-        let knows_titles = self.titles.is_loaded() || self.titles.failed().is_some();
-        !knows_titles || self.titles.count() == 0 && self.awaited_people.is_some()
+        let knows_titles = self.is_loaded() || self.is_failed();
+        // People alone are an answer, whatever comes below them.
+        let awaits_requests = self.to_request.is_awaited() && !self.has_people();
+        let awaits_others = self.awaited_people.is_some() || awaits_requests;
+        !knows_titles || self.card_count() == 0 && awaits_others
+    }
+
+    /// A page of the grid failed.
+    fn is_failed(&self) -> bool {
+        if self.is_request_filter() {
+            self.to_request.is_failed()
+        } else {
+            self.titles.failed().is_some()
+        }
+    }
+
+    /// The grid's next page is on its way.
+    fn is_reading_on(&self) -> bool {
+        if self.is_request_filter() {
+            self.to_request.is_loaded() && self.to_request.is_awaited()
+        } else {
+            self.titles.awaits() == Some(Part::More)
+        }
     }
 
     /// The search failed, and nothing but Retry is there.
     pub(super) fn is_unavailable(&self) -> bool {
-        self.titles.failed().is_some() && self.titles.count() == 0
+        self.is_failed() && self.card_count() == 0
     }
 
     fn has_people(&self) -> bool {
@@ -88,10 +124,10 @@ impl SearchPage {
 
     /// The pills and the count, with a gap for the field and, once there is text, Clear.
     pub(super) fn show_header(&mut self) {
-        let controls = self.offered.iter().map(|&media| Control {
-            label: media.label().to_owned(),
-            active: media == self.chosen,
-            name: media.label().to_owned(),
+        let controls = self.filters().into_iter().map(|filter| Control {
+            label: filter.label().to_owned(),
+            active: filter == self.chosen,
+            name: filter.label().to_owned(),
             ..Control::default()
         });
         let clear = match self.at {
@@ -112,21 +148,25 @@ impl SearchPage {
     }
 
     fn status(&self) -> Option<String> {
-        if self.is_blank() {
+        if self.is_idle() {
             return None;
         }
         // A failed search says so at once, whoever is still being looked for.
-        if self.titles.failed().is_some() {
+        if self.is_failed() {
             return Some("Couldn't update results".to_owned());
         }
         if self.is_searching() {
             return Some("Searching…".to_owned());
         }
-        let shown = self.titles.count() as u64;
+        let shown = self.card_count() as u64;
+        if self.is_request_filter() {
+            return Some(text::to_request(shown, self.to_request.has_more()));
+        }
+        let is_all = self.chosen == Filter::Library(Media::All);
         let (total, amount) = match self.total.map(u64::try_from) {
             // Among all are titles of kinds that Bale doesn't show, which the server counts.
-            _ if self.chosen == Media::All && self.titles.has_more() => (shown, Amount::AtLeast),
-            _ if self.chosen == Media::All => (shown, Amount::Exact),
+            _ if is_all && self.titles.has_more() => (shown, Amount::AtLeast),
+            _ if is_all => (shown, Amount::Exact),
             Some(Ok(total)) if self.is_total_exact => (total, Amount::Exact),
             Some(Ok(total)) => (total, Amount::About),
             // The server doesn't say.

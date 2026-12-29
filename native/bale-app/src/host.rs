@@ -97,6 +97,8 @@ pub struct Attach {
     pub is_under_shell: bool,
     /// For the shell: who may request what, as in [`requests_page::Start`].
     pub viewer: u64,
+    /// For Search: who may request titles, as in `viewer`; None: the server takes no requests from them.
+    pub requester: Option<u64>,
     /// There is a page behind this one. For a page that is the first of all at times.
     pub can_go_back: bool,
     /// For sign-in.
@@ -123,6 +125,7 @@ impl Attach {
             saved: None,
             is_under_shell: false,
             viewer: 0,
+            requester: None,
             can_go_back: false,
             sign_in: None,
             is_offline: false,
@@ -227,6 +230,10 @@ pub struct Look {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {
     Look(Box<Look>),
+    /// Whether the server takes requests from the viewer was read again: [`Attach::requester`].
+    Requester {
+        viewer: Option<u64>,
+    },
     /// The viewer has left the page. It may still be on screen, fading out.
     Left,
     /// A row of the menu was chosen.
@@ -615,6 +622,9 @@ pub enum Request {
     ResetLearnedLimit,
     /// The session knows other badges or rating sources perhaps: every page on screen gets them. It never reaches the host.
     LookRead,
+    /// The session knows whether the server takes requests from the viewer: every page on screen hears of it
+    /// ([`Told::Requester`]). It never reaches the host.
+    RequestsRead,
     /// Look for servers on the network from now on, or stop: [`Told::ServersFound`]. It never reaches the host.
     FindServers { on: bool },
     /// Ask whether to go on, for something that `decline`, which has focus, is the safe answer to: [`Told::Confirmed`] or

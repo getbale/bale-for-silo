@@ -178,6 +178,25 @@ fn an_unread_profile_list_leaves_the_menu_with_switch() {
 }
 
 #[test]
+fn whether_requests_are_taken_is_said_to_every_page() {
+    let told = |shell: &Visit| {
+        let is_read = |request: &&Request| **request == Request::RequestsRead;
+        shell.asked.iter().filter(is_read).count()
+    };
+    let mut shell = Visit::open(Server::default());
+    assert_eq!(told(&shell), 1);
+    // Also when the answer is the shell's own from before: another page may have asked in between.
+    shell.told(Told::Foreground);
+    assert_eq!(told(&shell), 2);
+    // Without an answer nothing is known better.
+    let shell = Visit::open(Server {
+        fails: Some("requests"),
+        ..Server::default()
+    });
+    assert_eq!(told(&shell), 0);
+}
+
+#[test]
 fn the_badges_and_ratings_are_read_for_every_page() {
     let mut shell = Visit::open(Server::default());
     let (_, look) = shell.memory.look.known();

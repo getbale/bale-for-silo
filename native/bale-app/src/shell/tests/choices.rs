@@ -255,7 +255,10 @@ fn while_bale_signs_out_nothing_else_about_accounts_works() {
         let is_harmless = |request: &Request| {
             matches!(
                 request,
-                Request::FocusPage | Request::BarItems { .. } | Request::LookRead
+                Request::FocusPage
+                    | Request::BarItems { .. }
+                    | Request::LookRead
+                    | Request::RequestsRead
             )
         };
         assert!(shell.asked[asked..].iter().all(is_harmless));

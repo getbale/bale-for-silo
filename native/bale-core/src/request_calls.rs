@@ -35,8 +35,8 @@ pub use requested_title::{Doing, RequestedTitle, Shown};
 pub use sample::sample;
 pub use search::{FoundTitles, RequestableTitles, SearchArguments, search};
 pub use writes::{
-    CreateArguments, FollowArguments, Followed, Outcome, RequestArguments, cancel, create, follow,
-    is_uncertain, remove,
+    CreateArguments, FollowArguments, Followed, NewRequest, Outcome, RequestArguments, cancel,
+    create, follow, is_uncertain, remove,
 };
 
 /// Whose call it is: the caller counts the viewers, and the memory knows whose it is by that

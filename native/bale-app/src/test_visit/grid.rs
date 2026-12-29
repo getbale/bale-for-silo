@@ -14,6 +14,8 @@ pub enum Focus {
     Card(usize),
     Pill(usize),
     Person(usize),
+    /// A title of the rail to request.
+    Request(usize),
     Button,
 }
 
@@ -23,6 +25,8 @@ pub struct GridScreen {
     pub header: Header,
     pub person: Option<Person>,
     pub people: Vec<PersonItem>,
+    /// The rail of titles to request.
+    pub requests: Vec<Item>,
     pub state: State,
     pub action: Option<&'static str>,
     pub more: More,
@@ -31,7 +35,7 @@ pub struct GridScreen {
     is_forced: bool,
     times_cards: bool,
     is_pressed: bool,
-    /// The line the card with focus was put on.
+    /// The line the card with focus was put on, or the slot of the rail.
     pub line: usize,
     /// How often the cards were replaced.
     pub drawings: usize,
@@ -118,6 +122,7 @@ impl Screen for GridScreen {
             header: Header::default(),
             person: None,
             people: Vec::new(),
+            requests: Vec::new(),
             state: State::Loading,
             action: None,
             more: More::Idle,
@@ -149,6 +154,10 @@ impl Screen for GridScreen {
             Focus::Person(index) => Event::PersonFocus {
                 index,
                 name: self.people[index].name.clone(),
+            },
+            Focus::Request(index) => Event::RequestFocus {
+                index,
+                name: self.requests[index].name.clone(),
             },
             Focus::Button => Event::Focus {
                 index: None,
@@ -194,6 +203,7 @@ impl Screen for GridScreen {
                 let chosen = !std::mem::take(&mut self.is_forced);
                 self.focus = match (&self.state, self.focus) {
                     (_, Focus::Person(person)) => Focus::Person(person),
+                    (_, Focus::Request(title)) => Focus::Request(title),
                     (State::Content | State::Error { .. }, Focus::Pill(pill)) if chosen => {
                         Focus::Pill(pill)
                     }
@@ -246,6 +256,19 @@ impl Screen for GridScreen {
                     self.focus = Focus::Pill(chosen.unwrap());
                 }
                 self.people = people;
+            }
+            Draw::Requests(titles) => {
+                if let Focus::Request(_) = self.focus
+                    && titles.is_empty()
+                {
+                    self.focus = Focus::Nothing;
+                }
+                self.requests = titles;
+            }
+            Draw::FocusRequest { index, slot } => {
+                assert!(index < self.requests.len());
+                self.focus = Focus::Request(index);
+                self.line = slot;
             }
             Draw::FocusPerson(index) => {
                 assert!(index < self.people.len());

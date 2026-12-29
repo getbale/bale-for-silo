@@ -38,9 +38,16 @@ pub enum Draw {
     Person(Person),
     /// Search's row of people.
     People(Vec<PersonItem>),
+    /// Search's rail of titles to request.
+    Requests(Vec<Item>),
     FocusItem(usize),
     FocusControl(usize),
     FocusPerson(usize),
+    /// A title of the rail to request, and the slot of the rail it is put in.
+    FocusRequest {
+        index: usize,
+        slot: usize,
+    },
     /// Focus on what is under the header: a card, or the button under a message.
     FocusBody,
     /// The page times Select and Menu on a card itself (`ui::card_press`).
@@ -78,11 +85,16 @@ impl CardGrid {
     /// Draws the cards the drawn page doesn't have yet: all of them when `drawn` is 0, with focus on the card to come back
     /// to, when there is one.
     pub fn draw_new(&mut self, list: &GridList) -> (Draw, Request) {
+        let drawn = self.cards(list, self.drawn, usize::MAX);
+        self.draw_cards(drawn, self.place_index(list))
+    }
+
+    /// The same for cards of another list. `index`: the card to come back to.
+    pub fn draw_cards(&mut self, drawn: Drawn, index: Option<usize>) -> (Draw, Request) {
         let from = self.drawn;
-        self.drawn = list.count();
-        let drawn = self.cards(list, from, usize::MAX);
+        self.drawn += drawn.items.len();
         let is_return = from == 0 && self.place.id.is_some();
-        let index = self.place_index(list).filter(|_| is_return);
+        let index = index.filter(|_| is_return);
         let names = drawn.items.iter().map(|item| item.name.clone()).collect();
         let append = from > 0;
         let focus = index.map(|index| (index, self.place.line));

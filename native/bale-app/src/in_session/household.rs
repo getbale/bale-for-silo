@@ -26,6 +26,13 @@ pub fn requests_viewer(session: &ApiSession) -> u64 {
     sign_in.map_or(0, |sign_in| sign_in.known().viewer.number())
 }
 
+/// The same of whoever the server takes requests from, as it last said; None: it takes none from this viewer.
+pub fn requester(session: &ApiSession) -> Option<u64> {
+    let viewer = requests_viewer(session);
+    let is_on = session.memory.requests.are_on(viewer);
+    is_on.then_some(viewer)
+}
+
 /// Completes what a new page starts with.
 pub fn start(target: &Target, facts: &mut Facts, session: &ApiSession, app: Option<&AppSession>) {
     match target {
@@ -67,6 +74,7 @@ pub fn attach(
     let saved = || Some((*sessions.list(is_sample)?.state()).clone());
     match target {
         Target::Shell => attach.viewer = requests_viewer(session),
+        Target::Search => attach.requester = requester(session),
         Target::Settings => {
             if let Some(app) = app {
                 on_this_xbox(attach, session, app);
