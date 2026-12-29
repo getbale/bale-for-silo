@@ -86,7 +86,7 @@ fn time_left(position: f64, duration: f64) -> Option<(String, f64)> {
         return None;
     }
     let minutes = ((duration - position) / 60.0).ceil().max(1.0);
-    // .NET writes a double this long with an exponent, "1E+15".
+    // A number this long is written with an exponent, "1E+15".
     let minutes = if minutes < 1e15 {
         format!("{minutes}")
     } else {

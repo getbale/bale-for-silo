@@ -1,5 +1,5 @@
-//! What the comparison with C# (TitleFeedTests.cs) does not see: what the choice of a file and its tracks goes by, and
-//! that every kind of page knows its own questions only.
+//! What the choice of a file and its tracks goes by, and that every kind of page knows its own
+//! questions only.
 
 use std::sync::Arc;
 

@@ -1,5 +1,4 @@
-//! What the first version of the player (C#) made of the same files and places. The two agreed on every one when they
-//! were recorded.
+//! What the app's first version made of the same files and places.
 
 use serde::Deserialize;
 

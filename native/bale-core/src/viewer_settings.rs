@@ -1,5 +1,5 @@
 //! The settings of the profile that watches, as they were last known. There is one copy, of which the pages and the player of
-//! native/bale-app read what they need, and the .NET tests' `PlaybackSettingsFeed` and `SubtitleSettingsFeed` in C#.
+//! native/bale-app read what they need.
 //!
 //! The defaults count before a read, and a failed read keeps what is known. A stored value counts at once: a read that
 //! began before it may still bring the old one, so what it says of that setting is dropped.
@@ -56,7 +56,7 @@ pub struct KnownSettings {
     pub subtitles: SubtitleSettings,
 }
 
-/// For a call that C# starts: whose it is.
+/// For a call that comes from outside: whose it is.
 #[derive(Deserialize)]
 pub struct ReadArguments {
     pub viewer: u64,

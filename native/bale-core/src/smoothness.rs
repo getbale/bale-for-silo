@@ -1,7 +1,7 @@
 //! Playback smoothness meter (owner, 2026-11-22): renderer drops plus frames lost while the clock
 //! waits for data.
 //!
-//! The film feeds it and the player's page in C# reads it (`abi_meters.rs`; docs/rust-port.md, slice 15).
+//! The film feeds it and the player reads it (docs/rust-port.md, slice 15).
 
 use std::collections::VecDeque;
 

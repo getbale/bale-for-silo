@@ -26,7 +26,7 @@ pub enum Repeat {
 }
 
 impl Rules {
-    /// As the generated C# client sent everything.
+    /// As everything is sent that has no rules of its own.
     pub const USUAL: Rules = Rules {
         // HttpClient's own limit.
         limit: Duration::from_secs(100),

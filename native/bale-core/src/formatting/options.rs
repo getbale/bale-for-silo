@@ -36,7 +36,7 @@ pub struct MenuChoice<'a> {
     pub preferred_subtitle_language: Option<&'a str>,
 }
 
-/// C#'s `PlaybackSelectorOption`.
+/// One choice of a selector.
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub struct SelectorOption {
     pub title: String,

@@ -212,8 +212,8 @@ fn make_agent(resolver: CachingResolver, idle: Idle, roots: RootCerts) -> ureq::
 }
 
 /// ureq resolves the host before it looks in its connection pool, so every request paid a DNS
-/// lookup (on a spawned thread, with a timeout set) even on a warm connection; .NET takes a pooled
-/// connection without one. Resolve each host once a minute instead.
+/// lookup (on a spawned thread, with a timeout set) even on a warm connection. Resolve each host
+/// once a minute instead.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CachingResolver(Arc<AddressCache>);
 
@@ -382,15 +382,14 @@ fn warm_now(url: &str) {
     }
 }
 
-/// Kiota's `RetryHandler` defaults, which every API request went through in C#: 429, 503 and 504 are
-/// retried up to three times, after the response's Retry-After (seconds or an HTTP date) or else
-/// 3 s doubling per attempt (3, 6, 12 s), never more than 180 s. Measured over a
-/// loopback server on the C# media stream this one replaced (docs/rust-port.md, slice 7 step 6).
+/// How often a busy server is asked again: 429, 503 and 504 are retried up to three times, after
+/// the response's Retry-After (seconds or an HTTP date) or else 3 s doubling per attempt (3, 6, 12
+/// s), never more than 180 s. (docs/rust-port.md, slice 7 step 6.)
 pub const MAX_RETRIES: u32 = 3;
 const RETRY_BASE: Duration = Duration::from_secs(3);
 const RETRY_CAP: Duration = Duration::from_secs(180);
 
-/// A server that asks to be left alone for a while: the statuses Kiota's RetryHandler retries.
+/// A server that asks to be left alone for a while.
 pub fn is_busy(status: u16) -> bool {
     matches!(status, 429 | 503 | 504)
 }

@@ -1,4 +1,4 @@
-//! A series' seasons and their episodes as its page and the player know them (`SeasonChoice`, `EpisodeCard`), and the
+//! A series' seasons and their episodes as its page and the player know them, and the
 //! rules of a season: which one opens, which of its episodes is suggested, what an episode is called and shows.
 
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use super::wire::{self, Date};
 use crate::artwork_settings::EpisodeImages;
 use crate::dotnet::{is_blank, ordinal_cmp};
 
-/// Serializes as C# reads it (`SeasonChoice`), without the tab, which only the page's drawing shows.
+/// Serializes without the tab, which only the page's drawing shows.
 #[derive(Clone, Debug, Serialize)]
 pub struct Season {
     pub number: i64,
@@ -116,7 +116,7 @@ pub fn opening_season<'a>(
         .or_else(|| seasons.clone().next().map(|_| 0))
 }
 
-/// Serializes as C# reads it (`EpisodeCard`), without what only the choice of an episode and its art goes by.
+/// Serializes without what only the choice of an episode and its art goes by.
 #[derive(Clone, Debug, Serialize)]
 pub struct Episode {
     pub content_id: String,

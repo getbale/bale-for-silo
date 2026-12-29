@@ -1,16 +1,14 @@
 //! Foundation tokens and TV layout geometry from `docs/ui/ui-spec.md`.
 //!
-//! Ported from `src/Bale.Core/Layout/LayoutTokens.cs` (docs/rust-port.md, slice 12).
-//! Computed once per platform into a fixed-layout struct so C# callers read cached values
-//! with no per-property FFI calls or allocations.
+//! Computed once per platform into a fixed-layout struct (docs/rust-port.md, slice 12).
 
 pub const SYNOPSIS_LINES: i32 = 2;
 pub const POSTER_ASPECT: f64 = 2.0 / 3.0;
 pub const WIDE_ASPECT: f64 = 16.0 / 9.0;
 pub const CAST_ASPECT: f64 = 1.0;
 
-// Inter Variable, the bundled UI font (assets/app/Fonts/InterVariable.ttf), in font units
-// from its head, hhea and OS/2 tables; LayoutTokensTests reads the file and checks them.
+// Inter Variable, the bundled UI font (assets/app/Fonts/InterVariable.ttf), in font units from its
+// head, hhea and OS/2 tables; native/bale-ui/src/font_tests.rs reads the file and checks them.
 pub const INTER_UNITS_PER_EM: i32 = 2048;
 pub const INTER_CAP_HEIGHT_UNITS: i32 = 1490;
 pub const INTER_X_HEIGHT_UNITS: i32 = 1118;
@@ -35,7 +33,7 @@ pub struct LayoutPlatform {
 }
 
 impl LayoutPlatform {
-    /// `LayoutPlatform.Xbox` in C#.
+    /// The Xbox at the television's distance.
     pub const XBOX: Self = Self {
         width: 960.0,
         height: 540.0,
@@ -441,8 +439,8 @@ pub fn dialog_button_width(
 }
 
 pub fn compute(platform: LayoutPlatform) -> Result<LayoutTokensTable, LayoutError> {
-    // Match the exact order of C#'s ArgumentOutOfRangeException / ArgumentException checks
-    // (including .NET's sign-bit check on NaN in ThrowIfNegativeOrZero / ThrowIfNegative).
+    // The first wrong value in this order is the one that is reported; a NaN counts by its sign
+    // bit.
     if platform.width <= 0.0 || (platform.width.is_nan() && platform.width.is_sign_negative()) {
         return Err(LayoutError::InvalidWidth);
     }

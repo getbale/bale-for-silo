@@ -452,7 +452,8 @@ fn a_month_has_the_art_the_session_knows_from_the_start() {
         kinds(&read(json!({}))),
         ["title", "none", "none", "poster", "cover"]
     );
-    // The settings that count are the ones this visit has, else those just read, else what C# knew.
+    // The settings that count are the ones this visit has, else those just read, else what was
+    // known before.
     let hidden = json!({ "title_art": false, "episode_images": "hide_unwatched" });
     let now_hidden = read(json!({ "settings": hidden }));
     assert_eq!(

@@ -213,7 +213,7 @@ impl Viewer {
     }
 }
 
-/// As C# reads it.
+/// As the caller reads it.
 fn json_of(reported: Reported) -> Answer {
     match reported {
         Reported::Done => json(&()),

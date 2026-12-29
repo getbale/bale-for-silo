@@ -1,4 +1,4 @@
-//! When a release airs, as the viewer's clock shows it (CalendarTimeFormatter.kt; in C#: `CalendarFeedReference.DisplayAirTime`).
+//! When a release airs, as the viewer's clock shows it (CalendarTimeFormatter.kt).
 
 use serde::Deserialize;
 
@@ -62,9 +62,8 @@ impl AirTime {
     }
 }
 
-/// `TimeOnly.TryParse` with the invariant culture: `20:00`, `8:00:30.5 PM`, `8 pm`, with spaces around each part, and
-/// since .NET 11 `24:00` as midnight. It also takes seconds with a dot and nothing before or after it (`8:00:30.`), which
-/// no server writes.
+/// A time of day as servers write it: `20:00`, `8:00:30.5 PM`, `8 pm`, with spaces around each part, and `24:00` as
+/// midnight. It also takes seconds with a dot and nothing before or after it (`8:00:30.`), which no server writes.
 fn time_of_day(text: &str) -> Option<(u32, u32)> {
     let text = text.trim();
     let (clock, afternoon) = match text

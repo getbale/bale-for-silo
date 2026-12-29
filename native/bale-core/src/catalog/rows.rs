@@ -1,4 +1,4 @@
-//! A page's rows (in C#: `MediaRow`, `LandingRowsReference`). Order and contents are the server's; a row without a card is
+//! A page's rows. Order and contents are the server's; a row without a card is
 //! left out.
 
 use std::borrow::Cow;
@@ -275,7 +275,7 @@ pub fn posters(items: Vec<CatalogItem>, resolver: &Resolver) -> Vec<Arc<Card>> {
         .collect()
 }
 
-/// `BrowseFeed.IsVisibleTvType`: audiobooks only with `show_audiobooks`.
+/// What a TV shows: audiobooks only with `show_audiobooks`.
 pub fn is_visible_with(kind: Option<&str>, show_audiobooks: bool) -> bool {
     is_visible_type(kind)
         && (show_audiobooks
@@ -285,7 +285,7 @@ pub fn is_visible_with(kind: Option<&str>, show_audiobooks: bool) -> bool {
             ))
 }
 
-/// TvMediaTypeFilters.kt / MediaMode.kt: TV has no ebook, comic or manga reader (`BrowseFeed.IsVisibleTvType` with
+/// TvMediaTypeFilters.kt / MediaMode.kt: TV has no ebook, comic or manga reader (here with
 /// audiobooks shown).
 pub fn is_visible_type(kind: Option<&str>) -> bool {
     !matches!(

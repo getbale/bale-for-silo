@@ -115,7 +115,6 @@ fn what_an_address_cannot_hold_is_escaped() {
         let address = resolve(Some(&raw), SERVER).unwrap();
         address.rsplit_once('/').unwrap().1.to_owned()
     };
-    // What .NET's Uri makes of them.
     assert_eq!(resolved("a b.srt"), "a%20b.srt");
     assert_eq!(resolved("é.srt"), "%C3%A9.srt");
     assert_eq!(resolved("%41%7e.srt"), "A~.srt");

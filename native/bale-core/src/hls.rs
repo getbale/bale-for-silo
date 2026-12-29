@@ -5,8 +5,7 @@
 //! an EXT-X-MAP init segment; both concatenate into one stream FFmpeg can demux.
 //!
 //! The playlist, init and every segment go through the shared `AuthClient` (401 refresh, busy
-//! retries), and every child URI must stay on the server's media routes, as the C#
-//! `PlaybackMediaUrl.IsAllowedChild` requires of Windows' HLS downloads. Anything this reader can't
+//! retries), and every child URI must stay on the server's media routes. Anything this reader can't
 //! play safely (encryption, byte ranges, discontinuities, separate audio renditions) is reported as
 //! unsupported so the caller can keep Windows' own HLS source. Nothing logs; URLs carry tokens.
 //!
@@ -241,7 +240,7 @@ fn percent_decoded_is_dot(segment: &str) -> bool {
     decoded == "." || decoded == ".."
 }
 
-/// `PlaybackMediaUrl.IsSafePath`: no encoded or literal slash tricks, no dot segments.
+/// No encoded or literal slash tricks, no dot segments.
 pub(crate) fn is_safe_path(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     !lower.contains("%2f")
@@ -250,11 +249,9 @@ pub(crate) fn is_safe_path(path: &str) -> bool {
         && !path.split('/').any(percent_decoded_is_dot)
 }
 
-/// Resolves a playlist reference against the playlist's URL and checks it the way
-/// `PlaybackMediaUrl.IsAllowedChild` checks Windows' HLS downloads: same scheme, host and port as
-/// the server, a path on the server's media routes, no traversal. Stricter than .NET's `Uri`:
-/// references with spaces or control characters, and network-path (`//host`) references, are
-/// refused rather than escaped.
+/// Resolves a playlist reference against the playlist's URL and checks it: same scheme, host and
+/// port as the server, a path on the server's media routes, no traversal. References with spaces or
+/// control characters, and network-path (`//host`) references, are refused rather than escaped.
 pub fn resolve_child(base: &str, reference: &str, server: &str) -> Option<String> {
     let reference = reference.trim();
     if reference.is_empty()

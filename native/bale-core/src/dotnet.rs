@@ -1,4 +1,5 @@
-//! .NET semantics the C# originals relied on, so ports match exactly.
+//! Text and number rules of .NET, by which Bale has always compared, sorted and written. What the
+//! server, the log and stored names hold depends on them, so they stay as they are.
 
 /// .NET `EqualityComparer<double>.Default.Equals` semantics: `NaN == NaN`, `-0.0 == +0.0`.
 #[inline]
@@ -184,9 +185,9 @@ pub fn double<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f64, 
 }
 
 /// `value.ToString("0.0")` (more generally `"0." + decimals zeros`) with the invariant culture, as
-/// .NET Core 3.0+ formats a double for a custom format: 15 significant digits first, then the
-/// digit string rounded half away from zero. Rust's `{:.1}` rounds the exact binary value instead,
-/// so 0.15 would print "0.1" where .NET prints "0.2". Checked against .NET by BaleCoreNativeTests.
+/// .NET Core 3.0+ formats a double for a custom format: 15 significant digits first, then the digit
+/// string rounded half away from zero. Rust's `{:.1}` rounds the exact binary value instead, so
+/// 0.15 would print "0.1" where .NET prints "0.2".
 pub fn format_fixed(value: f64, decimals: usize) -> String {
     if value.is_nan() {
         return "NaN".to_owned();
@@ -265,8 +266,7 @@ pub fn format_fixed(value: f64, decimals: usize) -> String {
 }
 
 /// `Math.Round(value, decimals, MidpointRounding.AwayFromZero)` for one or more decimals. .NET 11 rounds the double's
-/// exact value (1.0005 is just below the half, so it gives 1), not `value * 1000`. Checked against .NET by
-/// RustPortPlaybackStatsDifferentialTests.
+/// exact value (1.0005 is just below the half, so it gives 1), not `value * 1000`.
 pub fn round_half_away(value: f64, decimals: usize) -> f64 {
     if !value.is_finite() {
         return value;
@@ -558,7 +558,6 @@ mod tests {
         assert!(round_half_away(-0.04, 1).is_sign_negative());
     }
 
-    // The whole range is compared with .NET by RustPortProfilesDifferentialTests.
     #[test]
     fn upper_mappings_are_simple() {
         assert!(!eq_ignore_case(Some("ſ"), "s"));
@@ -623,7 +622,7 @@ mod tests {
         assert_eq!(ordinal_ignore_case_cmp(None, Some("")), Less);
     }
 
-    // Compared with .NET for every character by TitleFeedTests.
+    // Compared with .NET for every character when it was written.
     #[test]
     fn title_case_leaves_words_without_a_lower_case_letter() {
         for (value, expected) in [

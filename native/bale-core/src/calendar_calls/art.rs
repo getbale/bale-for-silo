@@ -1,5 +1,5 @@
 //! A card's art: an episode's own still, its series' wide art, the title's logo over the poster, the poster (ui-pages.md
-//! B.2 item 6; in C#: `CalendarArtwork`).
+//! B.2 item 6).
 
 use serde::{Deserialize, Serialize};
 

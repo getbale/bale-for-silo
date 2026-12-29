@@ -1,4 +1,4 @@
-//! What the drawing decides; that every field is as C# made it is compared in TitlePageDrawingTests.cs.
+//! What the drawing of a title's page decides.
 
 use std::sync::Arc;
 

@@ -1,4 +1,4 @@
-//! What a file of the debug server's is told: PlayerPage.DebugUrl.cs had these words.
+//! What a file of the debug server's is told.
 
 use serde_json::json;
 

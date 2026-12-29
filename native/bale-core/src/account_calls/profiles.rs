@@ -80,8 +80,7 @@ pub struct UserLibrary {
     pub sort_order: Option<i64>,
 }
 
-/// In their order, those without one first. None when the server answers with nothing: that lets no closed profile back in
-/// (`SiloClient.ClosedProfile`).
+/// In their order, those without one first. None when the server answers with nothing: that lets no closed profile back in.
 pub fn libraries(api: Api) -> Result<Option<Vec<UserLibrary>>, ApiError> {
     let problems = [400, 401, 403, 404, 406, 422, 429, 500, 503];
     let path = "/api/v2/user/libraries";

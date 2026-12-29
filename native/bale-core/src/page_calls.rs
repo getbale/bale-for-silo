@@ -11,7 +11,7 @@ use crate::catalog::rows::is_visible_type;
 use crate::catalog::wire::{self, UserLibraries, Wire};
 use crate::dotnet::is_blank;
 
-/// The widths pictures are asked for in (`ArtworkWidths`).
+/// The widths pictures are asked for in.
 #[derive(Clone, Copy, Debug, PartialEq, Hash, Deserialize)]
 pub struct Widths {
     pub poster: i32,

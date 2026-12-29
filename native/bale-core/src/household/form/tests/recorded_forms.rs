@@ -1,4 +1,4 @@
-//! Forms that were filled in at random, and what the C# form made of them.
+//! Forms that were filled in at random, and what the app's first version made of them.
 
 use serde::Deserialize;
 

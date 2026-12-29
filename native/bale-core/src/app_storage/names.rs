@@ -267,7 +267,7 @@ pub const JOURNAL_FILE: &str = "playback.v1.json";
 /// Goes with any sign-in that goes.
 pub const FILM_SERVERS_FILE: &str = "film-servers.v1.json";
 const FILM_SERVERS_PART: &str = "film-servers.v1.part";
-/// Written by the log itself (Log.cs).
+/// Written by the log itself (app_log.rs).
 const LOG_FILES: [&str; 2] = ["bale.log", "bale.1.log"];
 
 /// Whether Bale writes a file of this name, or left it when it was interrupted while it wrote one.

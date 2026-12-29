@@ -1,11 +1,11 @@
-//! Ported from `DolbyVision7Policy`: silo-server candidate_routes_v3.go, DV7 originals are a
+//! Dolby Vision profile 7 (silo-server candidate_routes_v3.go): DV7 originals are a
 //! client-executed base-layer promise.
 
 use crate::dotnet::eq_ignore_case;
 use crate::models::PlaybackPlan;
 use crate::software_decode::normalize_codec;
 
-/// `PlaybackProtocol.ClientDolbyVision7ToHdr10`, the recipe name and decision reason.
+/// The recipe name and decision reason.
 pub const RECIPE: &str = "client_dv7_to_hdr10";
 pub const RECIPE_VERSION: &str = "1";
 pub const VALIDATED_CLAIMS: [&str; 3] = [
@@ -40,7 +40,7 @@ pub fn validate_plan(plan: &PlaybackPlan) -> Result<bool, &'static str> {
         .flatten()
         .filter(|t| t.executor.as_deref() == Some("client"))
         .collect();
-    // C# compares the claims as sorted sequences; sorted ordinal multisets agree for real names.
+    // Which decoders are claimed counts, not in which order.
     let expected = sorted(
         VALIDATED_CLAIMS
             .iter()

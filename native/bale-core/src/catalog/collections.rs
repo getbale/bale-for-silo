@@ -1,5 +1,5 @@
 //! Rows of collections (section type `collection_posters`): their cards come in `collections`, not `items`
-//! (in C#: `CollectionRowsReference`; Android TV's SectionModels.kt, TvHomeSections.withTvShownCollections and
+//! (Android TV's SectionModels.kt, TvHomeSections.withTvShownCollections and
 //! TvCollectionRow.kt).
 //!
 //! No page draws the caption under a card ("by Name", "3 items"), so it is not here.

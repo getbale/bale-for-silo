@@ -1,6 +1,6 @@
-//! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded (in C#:
-//! `RustLandingItemsReference.Hero`), on a title's page the title or an episode of it.
-//! The heroes of Requests are put together in request_calls/.
+//! What a hero shows (ui-pages.md B.1): on a landing a card before its title's detail has loaded, on a
+//! title's page the title or an episode of it. The heroes of Requests are put together in
+//! request_calls/.
 
 use serde::Serialize;
 
@@ -137,7 +137,7 @@ fn split_title(title: &str) -> (&str, Option<&str>) {
     (title, None)
 }
 
-/// `DetailsLine.Landing`: a card's overlay gives the channels and the quality, never the audio language or the
+/// A card's overlay gives the channels and the quality, never the audio language or the
 /// subtitles.
 pub fn details(resolution: Option<&str>, audio_channels: Option<&str>) -> String {
     if is_blank(resolution) && is_blank(audio_channels) {

@@ -9,8 +9,8 @@ use super::rows::Row;
 use super::wire::CatalogItem;
 use crate::dotnet::is_blank;
 
-/// A page without a card has no row. `own_episode_titles`: an episode shows its own title instead of its series'
-/// (in C#: `GridLoaderReference.CatalogPageAsync`).
+/// A page without a card has no row. `own_episode_titles`: an episode shows its own title instead of its
+/// series'.
 pub fn page(items: Vec<CatalogItem>, server: &str, own_episode_titles: bool) -> Landing {
     let resolver = Resolver::new(server);
     let cards = items.into_iter().map(|item| {
@@ -36,7 +36,7 @@ pub fn page(items: Vec<CatalogItem>, server: &str, own_episode_titles: bool) -> 
     }
 }
 
-/// The fields of a history entry that its card shows (in C#: `GridLoaderReference.HistoryItem`); without the others it has
+/// The fields of a history entry that its card shows; without the others it has
 /// fewer badges and facts than the same title's elsewhere.
 pub fn history_item(item: CatalogItem) -> CatalogItem {
     CatalogItem {

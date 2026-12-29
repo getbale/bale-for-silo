@@ -101,7 +101,7 @@ pub struct Stores {
     pub folder: Result<PathBuf, StoreError>,
 }
 
-/// Windows' own on the Xbox. Elsewhere, for the .NET tests and bale-cli, they last as long as the program.
+/// Windows' own on the Xbox. Elsewhere, for the tests and bale-cli, they last as long as the program.
 pub fn here() -> &'static Stores {
     static HERE: std::sync::OnceLock<Stores> = std::sync::OnceLock::new();
     #[cfg(windows)]

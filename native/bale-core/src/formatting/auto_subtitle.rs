@@ -16,8 +16,8 @@ use crate::language::{is_same_language_variant, subtitle_language_key};
 use crate::models::{FileVersion, SubtitleTrackSignature, VersionSubtitleTrack};
 use crate::track_preferences::combined_subtitle_selection_indexes;
 
-/// What Auto goes by; without it the resolution is unknown. C# sends the viewer's own settings (`SubtitleAutoContext`),
-/// and `summary` lays the title's over them.
+/// What Auto goes by; without it the resolution is unknown. These are the viewer's own settings, and `summary` lays the
+/// title's over them.
 #[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub struct AutoContext {
     pub preferred_language: Option<String>,

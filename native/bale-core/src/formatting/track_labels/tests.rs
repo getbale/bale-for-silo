@@ -1,4 +1,4 @@
-//! The labels of audio and subtitle tracks, partly under the names the checks had in C# (TvPlaybackFormattingTest.kt).
+//! The labels of audio and subtitle tracks (TvPlaybackFormattingTest.kt).
 
 use serde_json::{Value, json};
 

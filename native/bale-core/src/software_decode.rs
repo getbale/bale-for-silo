@@ -272,9 +272,9 @@ pub const AUDIO_CODECS: &[&str] = &[
     "wmapro",
 ];
 
-/// `PlaybackProtocol.SoftwareVideoDecodeFeature`.
+/// The feature of the protocol for video decoded in software.
 pub const SOFTWARE_VIDEO_DECODE_FEATURE: &str = "software_video_decode_v1";
-/// `PlaybackProtocol.ClientDolbyVision8BaseLayerClaim`.
+/// The claim to play Dolby Vision 8 by its base layer.
 pub const DOLBY_VISION8_BASE_LAYER_CLAIM: &str = "client_dv8_base_layer_fallback_v1";
 
 /// `list.Contains(value)` where a null value is never contained.
@@ -627,7 +627,7 @@ mod fallback_tests {
     use crate::models::{DecodeClaim, FileVersion};
 
     /// The production claims of a Series console (hardware entries from its probe report, AV1, the
-    /// software-only codecs and the phase A fallback), as the C# side would send them back.
+    /// software-only codecs and the phase A fallback).
     fn series_claims() -> Vec<DecodeClaim> {
         let limits: crate::hardware::Limits = serde_json::from_value(json!({
             "h264": { "width": 1920, "height": 1080 },

@@ -634,7 +634,7 @@ fn measured(
 
 fn result_of(answer: &SpeedTestAnswer) -> Result<Measured, Tested> {
     let Some(report) = &answer.report else {
-        // As .NET reads the header, more seconds than an int holds are none.
+        // More seconds than 32 bits hold are none.
         let most = i64::from(i32::MAX) * 1000;
         let wait = answer.retry_after_ms.filter(|wait| *wait <= most);
         let wait_ms = wait.map_or(USUAL_WAIT_MS, |wait| wait.max(1000));

@@ -4,7 +4,6 @@
 
 use serde::Serialize;
 
-/// The C# side of the player reads it too (`SystemCaptionStyle`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct SystemCaptions {
     /// #rrggbb, like `background_color`.

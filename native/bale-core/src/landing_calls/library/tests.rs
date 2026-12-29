@@ -1,4 +1,5 @@
-//! A library's rows and their refills. The samples were compared with the C# this replaced when they were made.
+//! A library's rows and their refills. The samples agree with what the app's first version made of
+//! them.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

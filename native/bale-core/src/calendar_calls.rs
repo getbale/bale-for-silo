@@ -1,4 +1,4 @@
-//! The Calendar's reads as calls of `abi_api.rs` (docs/rust-port.md, "Page data"; in C#: `CalendarFeedReference`).
+//! The Calendar's reads as calls of `abi_api.rs` (docs/rust-port.md, "Page data").
 
 mod air_time;
 mod art;
@@ -26,7 +26,7 @@ pub use month::{Card, Month, SeriesEntry};
 
 #[derive(Deserialize)]
 pub struct MonthArguments {
-    /// .NET day numbers, as everywhere in the Calendar (calendar_view.rs); both days belong to it.
+    /// Day numbers, as everywhere in the Calendar (calendar_view.rs); both days belong to it.
     pub start: i32,
     pub end: i32,
     pub filter: String,

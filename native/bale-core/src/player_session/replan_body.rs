@@ -11,7 +11,7 @@ use crate::dotnet::{eq_ignore_case, is_blank};
 use crate::home_layout::new_id;
 use crate::playback_plan::{PlaybackPlan, TrackIdentity};
 
-/// The delivery that is one stream without ranges (`PlaybackProgressive`).
+/// The delivery that is one stream without ranges.
 pub const PROGRESSIVE: &str = "server_remux_progressive";
 /// The picked audio track couldn't be found or decoded in the original.
 const AUDIO_SELECTION: &str = "audio_track_selection_failed";

@@ -1,4 +1,4 @@
-//! The titles like another one. The collections that hold a title are compared with C# (TitleFeedTests.Rows.cs).
+//! The titles like another one.
 
 use serde_json::{Value, json};
 

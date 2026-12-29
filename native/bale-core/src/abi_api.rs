@@ -54,7 +54,7 @@ struct Start {
     arguments: Value,
 }
 
-/// What C# makes its exceptions of (BaleCoreApi.cs).
+/// What the caller makes its errors of.
 #[derive(Serialize)]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub(crate) enum Failed {

@@ -1,7 +1,6 @@
-//! What Bale reads of the server's answers, read as the generated API client (Kiota) reads them: an unknown field is
-//! ignored; a field that is missing, null or of another JSON type counts as absent. Where that client would throw (a
-//! fraction in an integer field, an entry of `items` that is not an object), the one field or entry counts as absent
-//! too: one odd field must never cost the page.
+//! What Bale reads of the server's answers: an unknown field is ignored; a field that is missing, null or of another
+//! JSON type counts as absent. So does a fraction in an integer field, and an entry of `items` that is not an
+//! object: one odd field must never cost the page.
 
 mod repair;
 
@@ -764,7 +763,7 @@ impl Serialize for Date {
     }
 }
 
-/// In what C# sends.
+/// In what a caller sends.
 impl<'de> Deserialize<'de> for Date {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = Cow::deserialize(deserializer)?;
@@ -815,7 +814,7 @@ impl Date {
 }
 
 /// A point in time: the server's own text, which goes back to it unchanged, and the instant two of them are compared
-/// by, in .NET's 100 ns steps.
+/// by, in steps of 100 ns.
 #[derive(Clone, Debug)]
 pub struct Stamp {
     pub text: String,
@@ -851,7 +850,7 @@ impl Wire for Stamp {
 pub enum Moment {
     /// Unix seconds.
     Instant(i64),
-    /// Without an offset, .NET takes a time for one on this device's own clock.
+    /// Without an offset, a time is one on this device's own clock.
     Local { hour: u32, minute: u32 },
 }
 
@@ -894,7 +893,7 @@ fn date_and_time(text: &str) -> Option<(i64, Option<i64>)> {
             let end = fraction
                 .find(|c: char| !c.is_ascii_digit())
                 .unwrap_or(fraction.len());
-            // .NET drops what is finer than a tick.
+            // What is finer than 100 ns is dropped.
             ticks = format!("{:0<7}", &fraction[..end.min(7)]).parse().ok()?;
             rest = &fraction[end..];
         }
@@ -913,7 +912,7 @@ fn date_and_time(text: &str) -> Option<(i64, Option<i64>)> {
         }
         Some(_) => return None,
     };
-    // Hour 24 is the end of the day, as .NET 11 reads it.
+    // Hour 24 is the end of the day.
     let end_of_day = hour == 24 && minute == 0 && second == 0 && ticks == 0;
     if (hour > 23 && !end_of_day) || minute > 59 || second > 59 {
         return None;

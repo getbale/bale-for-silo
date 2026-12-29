@@ -1,5 +1,5 @@
-//! Where focus goes in a landing's rows, and what is read ahead. The samples were compared with the C# rows this
-//! replaced when they were made.
+//! Where focus goes in a landing's rows, and what is read ahead. The samples agree with what the
+//! app's first version made of the same rows.
 
 use serde_json::{Value, json};
 
@@ -213,7 +213,7 @@ fn facts(card: &Card) -> Value {
     ])
 }
 
-/// Numbers as doubles: C# writes a whole one without its fraction.
+/// Numbers as doubles: the samples have a whole one without its fraction.
 fn as_doubles(facts: &Value) -> Vec<Value> {
     let facts = facts.as_array().unwrap().iter();
     facts

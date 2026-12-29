@@ -1,5 +1,5 @@
 //! A version's label text (TvPlaybackFormatting.kt versionCompactLabel, versionShortLabel and versionDetailLabel) and its
-//! quality, "4K" (`DetailsLine.Landing` in C#).
+//! quality, "4K".
 
 use super::track_labels::{compact_layout, normalized_audio_codec, resolved_audio_ordinal};
 use super::{hdr_format_indicates_dolby_vision, is_dolby_vision, resolution_rank};

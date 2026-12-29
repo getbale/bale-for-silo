@@ -1,5 +1,4 @@
-//! That every question takes the title's own files. The rules' own tests are in their modules, and the comparison with
-//! C# in tests/Bale.Core.Tests.
+//! That every question takes the title's own files. The rules' own tests are in their modules.
 
 mod player_rows;
 

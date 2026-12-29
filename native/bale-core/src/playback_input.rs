@@ -251,7 +251,7 @@ pub const CHAPTER_RESTART_WINDOW_SECONDS: f64 = 3.0;
 
 /// Bumper chapter jump target.
 ///
-/// `starts` may contain NaN (representing C# `null` or `double.NaN`), infinities, negatives,
+/// `starts` may contain NaN (a chapter without a start), infinities, negatives,
 /// duplicates, and `-0.0`.
 pub fn chapter_target(starts: &[f64], position: f64, forward: bool) -> Option<f64> {
     let mut seen = HashSet::with_capacity(starts.len());

@@ -1,4 +1,4 @@
-//! What the player set in C# for every kind of film, recorded while the two could still be compared: settings and options in
+//! What the app's first version set for every kind of film, recorded: settings and options in
 //! their order, the log's lines, the engine's output and what is checked of the picture.
 
 use serde_json::{Value, json};

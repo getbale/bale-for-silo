@@ -558,7 +558,7 @@ pub(crate) fn hearing_impaired_title(title: &str) -> bool {
     false
 }
 
-// Generated from .NET CultureInfo.GetCultures(CultureTypes.NeutralCultures) (EnglishName -> Name).
+// The names of languages in English and their tags, from .NET's list of cultures without a region.
 const NEUTRAL_CULTURES: &[(&str, &str)] = &[
     ("invariant language (invariant country)", ""),
     ("afrikaans", "af"),

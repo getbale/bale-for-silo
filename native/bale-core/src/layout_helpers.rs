@@ -1,4 +1,4 @@
-//! Pure TV layout helpers ported from `src/Bale.Core/Layout/` (docs/rust-port.md, slice 12):
+//! Pure TV layout helpers (docs/rust-port.md, slice 12):
 //! - `AccentMark`: 3:1 non-text and 4.5:1 text accent color derivation against UI surfaces
 //! - `OverlayMenuLayout`: detail, calendar-filter and card menu placement
 
@@ -51,7 +51,7 @@ fn mix_argb(from: u32, to: u32, amount: f64) -> u32 {
     let blend = |shift: u32| -> u32 {
         let start = ((from >> shift) & 0xFF) as f64;
         let end = ((to >> shift) & 0xFF) as f64;
-        // C# Math.Round(double) uses round-half-to-even.
+        // A half goes to the even number.
         let rounded = (start + (end - start) * amount).round_ties_even() as u32;
         rounded << shift
     };
@@ -386,7 +386,8 @@ mod tests {
         }
     }
 
-    /// Colours with what C# made of them: parsed, for marks, and for text. No backdrop is too light for white text.
+    /// Colours with what the app's first version made of them: parsed, for marks, and for text. No backdrop is too
+    /// light for white text.
     #[test]
     fn any_text_gives_the_colours_it_always_gave() {
         type Row = (String, Option<String>, String, String);

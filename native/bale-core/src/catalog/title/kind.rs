@@ -1,4 +1,4 @@
-//! What a title's type means for its page (ui-pages.md B.1 "Other item types", decisions #42; `Playability` in C#). A
+//! What a title's type means for its page (ui-pages.md B.1 "Other item types", decisions #42). A
 //! type that nothing here names, also one Bale doesn't know, has a movie's page.
 
 use super::Title;

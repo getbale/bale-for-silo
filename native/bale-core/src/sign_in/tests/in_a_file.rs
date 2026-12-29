@@ -1,4 +1,4 @@
-//! The command-line tool's file: written by .NET before, and read by whoever still has an older tool.
+//! The command-line tool's file, as earlier versions of it left one.
 
 use std::path::PathBuf;
 

@@ -40,7 +40,7 @@ pub const PROMPT_MS: i64 = PROMPT_SECONDS * 1000;
 pub const AUTO_QUALITY: &str = "auto";
 pub const QUALITY_CHANGE_OPERATION: &str = "quality_change";
 pub const OBSERVED_REBUFFER_SOURCE: &str = "observed_rebuffer";
-/// `PlaybackProtocol.LearnedLimitClear`.
+/// The mode that makes the server forget a limit it learned.
 pub const LEARNED_LIMIT_CLEAR: &str = "clear";
 
 /// One `available_qualities` entry.
@@ -172,7 +172,7 @@ pub struct Summary {
     pub bandwidth_estimate_kbps: Option<i32>,
 }
 
-/// The controller's one-shot timers. Each maps to one timer field of the C# original.
+/// The controller's one-shot timers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Timer {
@@ -188,13 +188,12 @@ impl Timer {
     }
 }
 
-/// What a call leaves for the host, in the order the C# original did it.
+/// What a call leaves for the host, in the order in which it is to be done.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "step", rename_all = "snake_case")]
 pub enum Step {
     /// Schedule `timer` to fire at `at` on the host's clock (now if `at` has passed). A timer
-    /// scheduled while the last one of its kind is still waiting leaves that one waiting too, as
-    /// the original's overwritten timer field did.
+    /// scheduled while the last one of its kind is still waiting leaves that one waiting too.
     Schedule {
         timer: Timer,
         at: i64,
@@ -344,7 +343,7 @@ pub struct Controller {
     pending_replan: Option<PendingReplan>,
     pick_pending: bool,
     presented: Option<PresentedPill>,
-    /// Which timers are waiting on the host's clock (the original's non-null timer fields).
+    /// Which timers are waiting on the host's clock.
     armed: [bool; 4],
 }
 

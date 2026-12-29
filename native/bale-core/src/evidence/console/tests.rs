@@ -1,4 +1,4 @@
-//! Against what the C# code answered (`PlaybackClaims.cs`, `DisplayHdrOutput.cs`), recorded from a run of it: every
+//! Against what the app's first version answered, recorded from a run of it: every
 //! combination of four consoles, four displays and seven switches, and what a start then told the server.
 
 use serde_json::{Value, json};
@@ -11,7 +11,8 @@ fn recorded() -> Value {
     serde_json::from_str(text).unwrap()
 }
 
-/// Every number as a double: C# wrote a whole frame rate as `60`, which is `60.0` here and the same to whoever reads it.
+/// Every number as a double: the recording has a whole frame rate as `60`, which is `60.0` here and the same to whoever
+/// reads it.
 fn numbers(value: impl Serialize) -> Value {
     match json!(value) {
         Value::Number(number) => json!(number.as_f64()),
@@ -57,7 +58,7 @@ impl<'a> Case<'a> {
     fn claims(&self) -> (ClaimsOfConsole, String) {
         let stage = Stage {
             is_available: self.is(3),
-            // The C# code asked for this only of a stage that is there.
+            // Asked only of a stage that is there.
             scales_sdr: self.is(4),
             takes_software_frames: crate::tone_map::software_stage_wrapper_supported(
                 if self.is(5) {
@@ -93,7 +94,7 @@ impl<'a> Case<'a> {
             .to_owned()
     }
 
-    /// `ConsoleEvidence`'s JSON as the C# code had it, put together of its parts.
+    /// The recorded JSON of a case, put together of its parts.
     fn expected(&self, case: &Value) -> Value {
         let part =
             |list: &str, at: usize| &self.recorded[list][case[at].as_u64().unwrap() as usize];
@@ -140,7 +141,7 @@ fn every_console_claims_what_it_always_did() {
             json!({ "display_max_height": height, "video_decode": decode })
         });
         assert_eq!(numbers(&found), numbers(&expected), "{place}");
-        // The pages read of it what they read of the C# code's JSON.
+        // The pages read the same of both.
         let read: Option<DisplayMatch> = serde_json::from_value(json!(expected)).unwrap();
         assert_eq!(found.map(|found| found.for_pages()), read, "{place}");
     }

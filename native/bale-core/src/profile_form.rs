@@ -341,7 +341,7 @@ mod tests {
         ratings: Vec<(Option<String>, Vec<Option<String>>, String)>,
     }
 
-    /// Random limits and what the C# original answered.
+    /// Random limits and what the app's first version answered.
     #[test]
     fn limits_and_ratings_are_as_recorded() {
         let samples = include_str!("../tests/fixtures/profile-rules.json");

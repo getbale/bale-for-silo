@@ -12,7 +12,7 @@ use crate::software_decode::{
 };
 use crate::tone_map::{self, DOLBY_VISION8_BASE_LAYER_REASON};
 
-/// `PlaybackProgressive.Delivery`.
+/// The delivery that is one stream without ranges.
 const PROGRESSIVE_DELIVERY: &str = "server_remux_progressive";
 
 pub struct DecideArgs {

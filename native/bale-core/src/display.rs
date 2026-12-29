@@ -1,4 +1,4 @@
-//! Ported from `DisplayHdrPolicy` and `DisplayMatchPolicy`: HDMI mode facts in, an index into the
+//! Which mode the display is switched to: HDMI mode facts in, an index into the
 //! supported modes out (never a synthesized HDMI mode).
 
 use std::cmp::Ordering;

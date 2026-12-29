@@ -1,5 +1,5 @@
-//! The rows of the selectors and which of them open, partly under the names the checks had in C#
-//! (TvPlaybackFormattingTest.kt, TvPlaybackSelectorRow.kt, PlaybackEditionsTest.kt).
+//! The rows of the selectors and which of them open (TvPlaybackFormattingTest.kt,
+//! TvPlaybackSelectorRow.kt, PlaybackEditionsTest.kt).
 
 use serde_json::{Value, json};
 

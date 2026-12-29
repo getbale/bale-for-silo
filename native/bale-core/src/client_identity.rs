@@ -130,7 +130,7 @@ fn comment(value: &str) -> String {
 mod tests {
     use super::*;
 
-    /// What the C# code (`DeviceIdentity.cs`, `SiloRequestHeaders.cs`) made of a name, a product and a kind of device.
+    /// What the app's first version made of a name, a product and a kind of device.
     type Recorded = (
         Option<String>,
         Option<String>,

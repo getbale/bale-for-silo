@@ -97,7 +97,7 @@ fn preset_at(style_id: &str, batch: i32, index: i32) -> Preset {
         .find(|id| *id == style_id)
         .unwrap_or(DEFAULT_STYLE_ID);
     let length = style.len() as i32;
-    // C#'s int arithmetic wraps.
+    // The hash wraps at 32 bits.
     let word = |words: &[&'static str; 32], step: i32, offset: i32| {
         let at = batch.wrapping_mul(step).wrapping_add(offset);
         words[at.rem_euclid(words.len() as i32) as usize]
@@ -356,7 +356,7 @@ mod tests {
         avatars: Vec<RecordedAvatar>,
     }
 
-    /// Random values and what the C# original answered.
+    /// Random values and what the app's first version answered.
     #[test]
     fn pictures_are_as_recorded() {
         let samples = include_str!("../tests/fixtures/profile-rules.json");

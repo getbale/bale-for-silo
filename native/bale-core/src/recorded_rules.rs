@@ -1,5 +1,5 @@
-//! The rules that a film goes by, asked with what C#'s own tests asked them, whose names the cases have: how it is opened and
-//! routed, its range, its tracks' rows and its figures. Those tests held when the answers were recorded.
+//! The rules that a film goes by, asked with what the first version's tests asked them, whose names the cases have: how it is
+//! opened and routed, its range, its tracks' rows and its figures. Those tests held when the answers were recorded.
 //!
 //! The fixture has one value a line that comes more than once, an empty line, and then a case a line: the rule, the test, the
 //! title's own JSON, the question and the answer. «n» stands for the value on line n, from 0.

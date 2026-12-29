@@ -1,4 +1,4 @@
-//! What the comparison with C# (GridFeedTests.cs) does not see.
+//! The reads of the grids, page by page, and what their answers become.
 
 mod lists;
 mod people;
@@ -167,7 +167,7 @@ fn a_persons_media_types_are_read_at_once() {
     assert_eq!(types, all);
 }
 
-/// What today's C# counts as "not found" when renewing the login didn't help either.
+/// Still refused after the login was renewed: that counts as "not found".
 #[test]
 fn a_rejected_login_ends_every_lookup() {
     for rejected in [CAPABILITIES, PEOPLE, LIBRARIES, TITLES] {

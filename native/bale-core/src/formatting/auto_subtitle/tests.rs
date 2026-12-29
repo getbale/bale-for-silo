@@ -1,5 +1,5 @@
 //! The subtitle Auto takes (AutoSubtitleResolverTest.kt, TvPlaybackFormattingTest.kt) and the pick that a Version change
-//! carries over (DetailVersionSelectionTests.swift, Apple 417508d9), partly under the names the checks had in C#.
+//! carries over (DetailVersionSelectionTests.swift, Apple 417508d9).
 
 use serde_json::{Value, json};
 

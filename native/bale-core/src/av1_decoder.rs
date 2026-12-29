@@ -74,12 +74,13 @@ pub struct SourceFacts {
 }
 
 /// The interface version the pinned wrapper's `BaleRav1g.h` is written against (its static_assert;
-/// scripts/rav1g.json `abi_version`, scripts/rav1g-common.ps1 `$Rav1gWrapperAbiVersion`). The fork
-/// refuses a library of any other version and decodes with dav1d.
+/// scripts/rav1g.json `abi_version`). The fork refuses a library of any other version and decodes
+/// with dav1d.
 pub const LIBRARY_ABI_VERSION: u32 = 4;
 
-/// The exports the fork resolves from rav1g.dll (`BaleRav1gExports`; scripts/rav1g-common.ps1
-/// `$Rav1gExports`, which CI checks in the package). A library without one of them is refused.
+/// The exports the fork resolves from rav1g.dll (`BaleRav1gExports`; `RAV1G_EXPORTS` in
+/// native/bale-xbox/package/pins.py, which are checked in the package). A library without one of
+/// them is refused.
 pub const LIBRARY_EXPORTS: &[&str] = &[
     "rav1g_abi_version",
     "rav1g_version",

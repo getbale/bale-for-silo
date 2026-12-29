@@ -1,8 +1,8 @@
-//! Bale's platform-independent playback logic, ported from `src/Bale.Core` (docs/rust-port.md).
+//! Bale's platform-independent logic (docs/rust-port.md).
 //!
-//! The C# side keeps its public API as thin wrappers over one generic call: a function name and a
-//! JSON argument in, a JSON result out ([`abi`]). These calls run once per playback decision, not per
-//! frame, so JSON costs nothing that matters and keeps the ABI two functions wide.
+//! [`abi`] has one generic call for callers outside: a function name and a JSON argument in, a JSON
+//! result out. These calls run once per playback decision, not per frame, so JSON costs nothing that
+//! matters and keeps the interface two functions wide.
 //!
 //! Nothing here logs. Error messages never carry argument values: they could hold URLs, tokens or
 //! media titles.

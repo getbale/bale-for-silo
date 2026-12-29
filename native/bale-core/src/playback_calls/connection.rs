@@ -1,5 +1,5 @@
 //! How fast this server reaches the console (connection_speed_v1), and what the server is told about it. None of it
-//! decides whether a play goes on: C# takes a refusal of these for an answer.
+//! decides whether a play goes on: a refusal of these is taken for an answer.
 
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
@@ -13,7 +13,7 @@ use crate::speed_test::SpeedTest;
 /// A probe that sends nothing for so long measures nothing.
 pub(super) const FIRST_BYTE_MS: u64 = 10_000;
 
-/// What the server knows of this connection, in its own words: C# reads them strictly (`ConnectionStateV2`).
+/// What the server knows of this connection, in its own words: the caller reads them strictly.
 pub fn state(api: Api) -> Result<Box<RawValue>, ApiError> {
     raw(&api.get_bytes("/api/v2/playback/connection", &[])?)
 }

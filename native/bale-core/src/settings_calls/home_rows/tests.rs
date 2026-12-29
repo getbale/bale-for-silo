@@ -150,7 +150,7 @@ fn a_config_that_is_no_json_is_not_sent() {
     assert!(server.requests().is_empty());
 }
 
-/// The app's first version (HomeSectionsFeed.cs) read these layouts and saved their changes as they were.
+/// The app's first version read these layouts and saved their changes as they were.
 #[derive(Deserialize)]
 struct Recorded {
     /// The two answers' bodies.

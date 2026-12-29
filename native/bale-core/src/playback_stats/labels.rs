@@ -67,7 +67,7 @@ pub fn rate(rate: f64) -> String {
     trimmed_number(rate) + "×"
 }
 
-/// The playback phase (Apple's playerStatsPhase labels), from the C# enum's name.
+/// The playback phase (Apple's playerStatsPhase labels), from its name.
 pub fn phase(phase: Option<&str>) -> Option<&'static str> {
     const PHASES: [&str; 7] = [
         "Loading",
@@ -143,7 +143,7 @@ pub fn decision_reason(code: Option<&str>) -> Option<String> {
     Some(text.to_owned())
 }
 
-/// "999 bps", "13 Kbps", "1.3 Mbps". Java's Formatter rounds halves up; .NET's and Rust's formats alone use ties-to-even.
+/// "999 bps", "13 Kbps", "1.3 Mbps". Java's Formatter rounds halves up; Rust's format alone uses ties-to-even.
 pub fn bitrate(bps: i64) -> String {
     if bps >= 1_000_000 {
         format!("{:.1} Mbps", round_half_away(bps as f64 / 1_000_000.0, 1))
@@ -167,7 +167,7 @@ pub fn grouped_count(count: Option<i64>) -> Option<String> {
     Some(text)
 }
 
-/// `Math.Round(value, 3, MidpointRounding.AwayFromZero).ToString("0.###")` with the invariant culture.
+/// Up to three decimals, without zeros at the end; a half goes away from zero.
 pub fn trimmed_number(value: f64) -> String {
     let rounded = round_half_away(value, 3);
     let text = format_fixed(rounded, 3);

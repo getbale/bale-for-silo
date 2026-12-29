@@ -27,7 +27,7 @@ pub fn format(format: Option<&str>, mime_type: Option<&str>) -> Option<u32> {
 }
 
 fn named(name: Option<&str>) -> Option<u32> {
-    // `?.Trim().TrimStart('.').ToLowerInvariant()`: no second trim after the dots.
+    // No second trim after the dots.
     let name = lower(name?.trim().trim_start_matches('.'));
     match name.as_str() {
         "ass" | "ssa" | "text/x-ssa" | "text/x-ass" => Some(ASS),

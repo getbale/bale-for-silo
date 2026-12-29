@@ -162,7 +162,7 @@ pub enum StartRefusal {
     NothingPlayable,
 }
 
-/// The same for C#.
+/// The same as JSON.
 #[derive(Serialize)]
 struct StartAnswer<'a> {
     file_id: Option<&'a str>,

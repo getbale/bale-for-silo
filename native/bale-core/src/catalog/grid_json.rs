@@ -1,5 +1,4 @@
-//! `{"badge_style": ..., "items": [...], "sections": [...]}`
-//! (in C#: `RustGridItemsReference.Json`).
+//! `{"badge_style": ..., "items": [...], "sections": [...]}`.
 
 use std::borrow::Cow;
 

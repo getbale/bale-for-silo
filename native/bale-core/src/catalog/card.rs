@@ -112,7 +112,7 @@ impl Card {
         }
     }
 
-    /// After the title was marked watched or unwatched (in C#: `LandingCard.WithPlayed`): there is no resume progress any
+    /// After the title was marked watched or unwatched: there is no resume progress any
     /// more, so only the watched mark can reveal a protected still.
     pub fn clear_progress(&mut self, played: bool) {
         self.position_seconds = Some(0.0);
@@ -136,7 +136,7 @@ impl Card {
         self.overlay.get(id)
     }
 
-    /// The card's facts for C# (`PageCard`).
+    /// The card's facts.
     pub fn facts(&self) -> Value {
         let url = |address: &Option<Address>| address.as_ref().map(|a| a.url().to_owned());
         json!({

@@ -28,7 +28,7 @@ pub fn optional_number<S: Serializer>(
     }
 }
 
-/// What the player knows of the console and its display (`DeviceCapabilities` in PlaybackCapabilities.cs).
+/// What the player knows of the console and its display.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Device {
     pub containers: Vec<String>,

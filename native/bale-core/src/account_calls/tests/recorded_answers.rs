@@ -1,5 +1,5 @@
 //! What each answer to a check of a PIN, a new profile, its change and its deletion comes to: every status with every kind
-//! of body, redirects here and to another server, and odd fields. Recorded from the C# class that made these calls.
+//! of body, redirects here and to another server, and odd fields. Recorded from the app's first version.
 
 use std::sync::{Arc, Mutex};
 

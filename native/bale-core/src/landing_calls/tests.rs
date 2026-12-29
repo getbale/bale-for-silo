@@ -1,4 +1,4 @@
-//! What the comparison with C# (LandingFeedTests.cs) does not see: the order of the requests, and the digest's parts.
+//! The order of a landing's requests, and the digest's parts.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;

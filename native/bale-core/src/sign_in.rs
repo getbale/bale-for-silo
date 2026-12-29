@@ -32,7 +32,7 @@ use switched::ClosedProfile;
 pub(crate) use switched::may_be_opened;
 pub use viewer::{ActingAs, Viewer};
 
-/// The end of the time that .NET can tell, in Unix milliseconds: C# reads these times.
+/// The end of the year 9999 in Unix milliseconds: a later time isn't kept.
 const LAST_MOMENT: i64 = 253_402_300_799_999;
 
 /// What the server answers to a renewal of this refresh token; None: with nothing.
@@ -43,7 +43,7 @@ pub struct SignIn {
     device: Headers,
     renew: Box<Renew>,
     memory: Arc<Memory>,
-    /// Never held while a store, the server or C# is asked: the UI thread waits for it.
+    /// Never held while a store, the server or a host is asked: the UI thread waits for it.
     state: Mutex<State>,
     turn: Arc<Turn>,
     owner: Mutex<Option<Arc<dyn Owner>>>,

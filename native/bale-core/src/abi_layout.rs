@@ -1,5 +1,4 @@
 //! Allocation-free C ABI for TV layout tokens and formulas (docs/rust-port.md, slice 12).
-//! Mirrors `BaleCoreLayout.cs`.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

@@ -1,4 +1,4 @@
-//! A title as its page, the player and Home's hero show it (`ItemDetail`), from the server's detail of it. Its texts are
+//! A title as its page, the player and Home's hero show it, from the server's detail of it. Its texts are
 //! finished; its files are read when something chooses or plays one of them.
 //!
 //! Wording and order follow Silo's Android TV app (TvDetailMetadata, TvDetailHero, TvItemDetailScreen).
@@ -29,7 +29,7 @@ use credits::{CastMember, DetailFact};
 use files::Files;
 use trailers::Trailer;
 
-/// Serializes as C# reads it (`ItemDetail`), without what only the choice of a file and its tracks and the art of its
+/// Serializes without what only the choice of a file and its tracks and the art of its
 /// episodes go by. A clone shares the files.
 #[derive(Clone, Debug, Serialize)]
 pub struct Title {

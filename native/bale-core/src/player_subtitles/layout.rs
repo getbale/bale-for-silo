@@ -3,7 +3,7 @@
 /// A layer has no more pixels than this to a side.
 const MAX_PIXELS: f64 = 16_384.0;
 
-/// The panel as XAML knows it. Before its first layout it has no size.
+/// The panel over the film. Before its first layout it has no size.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct Panel {

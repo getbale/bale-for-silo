@@ -1,6 +1,6 @@
 //! Per-frame delivery diagnostics of the debug server. These run for every decoded video sample, so
 //! they keep their state here behind a handle and take plain structs (abi_meters), never JSON. Times
-//! are .NET ticks (100 ns) or milliseconds.
+//! are ticks of 100 ns or milliseconds.
 
 use std::collections::VecDeque;
 
@@ -10,7 +10,7 @@ const TICKS_PER_MILLISECOND: f64 = 10_000.0;
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 pub const RECENT_WINDOW_MILLISECONDS: i64 = 10_000;
 
-/// `TimeSpan.TotalMilliseconds` / `TotalSeconds`.
+/// Ticks in milliseconds, and below in seconds.
 fn ms(ticks: i64) -> f64 {
     ticks as f64 / TICKS_PER_MILLISECOND
 }
@@ -19,7 +19,7 @@ fn seconds(ticks: i64) -> f64 {
     ticks as f64 / TICKS_PER_SECOND
 }
 
-/// `PlaybackFrameDeliverySnapshot` (without the derived per-second rate).
+/// How a film's pictures were delivered so far, without the rate per second.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct DeliverySnapshot {
@@ -147,7 +147,8 @@ impl DeliveryMeter {
     }
 }
 
-/// The trace's environment at a delivery: cumulative counters the C# side samples (GC is .NET's).
+/// The trace's environment at a delivery: cumulative counters. Those of collections come from a
+/// host whose memory is collected, and are 0 without one.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct Environment {
@@ -197,8 +198,8 @@ struct LateEvent {
 
 const TRACE_CAPACITY: usize = 300;
 
-/// Bounded delivery diagnostics correlating late samples with stream waits, GC pauses and delivery
-/// gaps. Classes describe concurrent evidence, not proven causes or renderer drops.
+/// Bounded delivery diagnostics correlating late samples with stream waits, a host's collections
+/// and delivery gaps. Classes describe concurrent evidence, not proven causes or renderer drops.
 #[derive(Debug, Default)]
 pub struct LateFrameTrace {
     events: VecDeque<LateEvent>,
@@ -338,7 +339,7 @@ impl LateFrameTrace {
     }
 }
 
-/// `PlaybackFrameRecord`: kind 1 = video sample, 2 = Starting, 3 = seeking on, 4 = seeking off;
+/// One entry of the timeline: kind 1 = video sample, 2 = Starting, 3 = seeking on, 4 = seeking off;
 /// flags bit 0 = playing, bit 1 = discontinuous, bit 2 = no player clock (position 0, never playing;
 /// unused here); times in ticks, `now` in QPC milliseconds.
 #[repr(C)]
@@ -353,7 +354,7 @@ pub struct FrameRecord {
 }
 
 /// Processes a native observer's ordered timeline. The caller serializes snapshot writes, record
-/// processing and reads (the C# wrapper also locks).
+/// processing and reads.
 #[derive(Debug)]
 pub struct FrameProcessor {
     meter: DeliveryMeter,
@@ -383,8 +384,8 @@ impl FrameProcessor {
         self.count = (self.count + 1).min(capacity);
     }
 
-    /// Latest snapshot at or before delivery + 50 ms, allowing the managed sampling thread to resume
-    /// just after a GC pause. If delivery predates retained history, use the oldest available baseline.
+    /// Latest snapshot at or before delivery + 50 ms, since the thread that samples may be held up. If
+    /// delivery predates retained history, use the oldest available baseline.
     pub fn snapshot_for(&self, now_ms: f64) -> Environment {
         let capacity = self.snapshots.len();
         for i in 0..self.count {
@@ -403,7 +404,7 @@ impl FrameProcessor {
     pub fn process(&mut self, record: &FrameRecord) {
         match record.kind {
             1 => {
-                // `(long)record.NowMilliseconds`: truncation toward zero, saturating like .NET 9+.
+                // Truncation toward zero, saturating.
                 let now = record.now_milliseconds as i64;
                 let late = self.meter.observe(
                     record.timestamp,

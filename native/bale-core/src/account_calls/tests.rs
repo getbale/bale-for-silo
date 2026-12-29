@@ -327,7 +327,7 @@ fn a_pin_is_right_only_with_a_proof() {
     }
 }
 
-/// The renewal ends the session only on a refusal that the server meant (`SiloClient.RejectsRefresh`), so what some other
+/// The renewal ends the session only on a refusal that the server meant, so what some other
 /// machine put under its number is told apart.
 #[test]
 fn only_the_servers_own_refusal_ends_the_login() {

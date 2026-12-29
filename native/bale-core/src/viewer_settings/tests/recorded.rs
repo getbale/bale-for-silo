@@ -1,5 +1,5 @@
-//! The changes as the app's first version (PlaybackSettingsFeed.cs, SubtitleSettingsFeed.cs) made them, with what the
-//! server answered, was asked and what was known afterwards.
+//! The changes as the app's first version made them, with what the server answered, was asked and what was known
+//! afterwards.
 
 use std::collections::BTreeMap;
 

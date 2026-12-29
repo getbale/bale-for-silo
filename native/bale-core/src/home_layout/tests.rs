@@ -73,7 +73,7 @@ pub fn counted() -> impl FnMut() -> String {
     }
 }
 
-/// One edit, and what the editor of the app's first version (HomeSectionsEditor.cs) said to it.
+/// One edit, and what the editor of the app's first version said to it.
 #[derive(Deserialize)]
 struct EditCase {
     #[serde(flatten)]
@@ -199,7 +199,7 @@ fn add(editor: &mut Editor, title: &str, source: &Source, ids: &mut Ids) -> Stri
     id
 }
 
-/// What HomeSectionsEditor.cs and ProfileHomeLayout.cs did with random layouts and edits.
+/// What the app's first version did with random layouts and edits.
 #[test]
 fn edits_and_saves_are_those_of_the_first_version() {
     let cases = include_str!("../../tests/fixtures/home-layout-editors.json");

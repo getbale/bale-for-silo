@@ -1,6 +1,6 @@
-//! An answer as the generated client (Kiota) takes it. The account's calls keep to that exactly, because it decides who is
-//! signed out: `SiloClient` ends the session when its renewal is refused with 400, 401 or 403, but not when a proxy
-//! answers with a page of its own (`session::refresh` is stricter there than the generated client was). So do the player's:
+//! What an answer counts as. The account's calls keep to that exactly, because it decides who is
+//! signed out: a session ends when its renewal is refused with 400, 401 or 403, but not when a proxy
+//! answers with a page of its own (`session::refresh`). So do the player's:
 //! a refusal's type decides whether a play is over (`PlaybackServerEnds`).
 
 use std::collections::BTreeMap;
@@ -279,7 +279,7 @@ mod tests {
         assert!(!refusal(&elsewhere).login_rejected);
     }
 
-    /// Such as a proxy's page while the server is down. Signing out goes on after it (`SiloClient.SignOutAsync`).
+    /// Such as a proxy's page while the server is down. Signing out goes on after it.
     #[test]
     fn a_server_that_stayed_busy_refuses_whatever_it_says() {
         for stayed_busy in [false, true] {

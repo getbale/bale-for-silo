@@ -286,7 +286,8 @@ impl TitlePage {
         Some(rows)
     }
 
-    /// The shown file when it is an AV1 one, whose decoder C# may warm up while the viewer reads the page.
+    /// The shown file when it is an AV1 one, whose decoder may be warmed up while the viewer reads the
+    /// page.
     pub fn av1_file(&mut self) -> Option<ShownFile> {
         let playable = Arc::clone(self.playable()?);
         let file = self.picks.choice.of(&playable).version()?;

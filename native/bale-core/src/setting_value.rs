@@ -5,7 +5,8 @@ use serde_json::Value;
 
 use crate::dotnet::{parse_bool, parse_long};
 
-/// C# read a number that isn't a whole one in its spelling (`30.0`) as a decimal, which ends here.
+/// A number that isn't a whole one in its spelling (`30.0`) is read as a decimal of 96 bits, which
+/// ends here.
 const DECIMAL_END: f64 = (1_u128 << 96) as f64;
 
 pub fn boolean(value: &Value) -> Option<bool> {

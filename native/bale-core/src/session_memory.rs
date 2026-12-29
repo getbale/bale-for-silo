@@ -1,4 +1,5 @@
-//! What the calls to one server remember for each other, whoever makes them: C# (abi_api.rs) or a page of native/bale-app.
+//! What the calls to one server remember for each other, whoever makes them: a page of native/bale-app, the player, or a
+//! caller of abi_api.rs.
 
 use std::sync::Arc;
 

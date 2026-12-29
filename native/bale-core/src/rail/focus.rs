@@ -1,5 +1,5 @@
 //! Which card a return to a page's rows lands on (`resolve_return`, behavior-spec RT-3). Ids are kept as UTF-16 code
-//! units, exactly as C# holds them, so every comparison is .NET's ordinal comparison.
+//! units, and every comparison is one of the units.
 
 use super::clamp_i64;
 
@@ -19,7 +19,7 @@ pub struct Row {
     pub explore_all: bool,
 }
 
-/// `BrowseReturnTarget`: the section and card to go back to, with index fallbacks.
+/// The section and card to go back to, with index fallbacks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReturnTarget {
     pub section_id: Id,

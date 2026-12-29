@@ -1,5 +1,4 @@
-//! A library's Collections list (in C#: `LibraryLoaderReference.CollectionsAsync`;
-//! TvLibraryDetailViewModel.buildCollectionSections).
+//! A library's Collections list (TvLibraryDetailViewModel.buildCollectionSections).
 
 use std::hash::{DefaultHasher, Hash};
 

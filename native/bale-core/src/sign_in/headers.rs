@@ -1,4 +1,4 @@
-//! What a request says of its sender (`SiloRequestHeaders` made the list before).
+//! What a request says of its sender.
 
 use std::sync::Arc;
 

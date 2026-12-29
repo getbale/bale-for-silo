@@ -7,7 +7,7 @@ use crate::test_http::{Reply, TestServer};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-/// The call's answer as C# gets it, and what it asked.
+/// The call's answer as its caller gets it, and what it asked.
 pub fn asked<T: Serialize>(
     server: &TestServer,
     call: impl Fn(Api) -> Result<T, ApiError>,
@@ -296,7 +296,8 @@ const OVERLAY_CONFIG: &str = "/api/v2/settings/overlay-config";
 const CHOSEN_OVERLAYS: &str =
     "GET /api/v2/settings/values/effective?keys=ui.card_overlays&keys=ui.card_overlays_enabled";
 
-/// The badges as C# gets them, and what was asked for them, sorted: both are asked for at once.
+/// The badges as the caller gets them, and what was asked for them, sorted: both are asked for at
+/// once.
 fn badges(
     has_profile: bool,
     config: impl Fn() -> Reply + Send + Sync + 'static,

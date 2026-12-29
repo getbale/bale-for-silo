@@ -1,5 +1,5 @@
-//! A card's badges as `bale-ui` draws them: text, corner and colours (in C#: `CardOverlayColors.ColorsFor`,
-//! `RustGridItemsReference.BadgeText`), and the measures all badges of one card shape share.
+//! A card's badges as `bale-ui` draws them: text, corner and colours, and the measures all badges of one
+//! card shape share.
 
 use serde::Serialize;
 
@@ -181,7 +181,7 @@ fn argb(color: CardOverlayColor) -> u32 {
     u32::from_be_bytes([color.a, color.r, color.g, color.b])
 }
 
-/// `badge_style` (in C#: `RustGridItems.WriteStyle`).
+/// `badge_style`.
 #[derive(Clone, Copy, Serialize)]
 pub struct BadgeStyle {
     pub band: bool,

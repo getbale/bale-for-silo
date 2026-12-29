@@ -1,5 +1,6 @@
-//! Artwork addresses: `BrowseFeed.Resolve`, and which picture an address names (`ArtworkIdentity.Of`). .NET's `Uri`
-//! writes an address in one normal form before anything compares it; [`Parts`] does the same for http addresses.
+//! Artwork addresses, and which picture an address names. [`Parts`] writes an http address in one
+//! normal form, which is .NET's, before anything compares it: names of stored pictures come from
+//! it.
 
 use std::sync::Arc;
 
@@ -38,7 +39,7 @@ impl Address {
         &self.url
     }
 
-    /// Host and path without the signature, which rotates while the picture stays the same (`ArtworkIdentity.Of`).
+    /// Host and path without the signature, which rotates while the picture stays the same.
     /// DiceBear avatars are generated from the query, so it stays in theirs.
     pub fn key(&self) -> &str {
         &self.key
@@ -117,7 +118,7 @@ impl<'a> Query<'a> {
         Self(query.map_or("", |(_, query)| query))
     }
 
-    /// `HttpUtility.ParseQueryString(..)[name]`: the name in any case; the values of a repeated one joined with commas.
+    /// A parameter of the query: the name in any case; the values of a repeated one joined with commas.
     fn value(&self, name: &str) -> Option<String> {
         let parameters = self.0.split('&').filter_map(|part| part.split_once('='));
         let of_name = parameters.filter(|(key, _)| unescaped(key).eq_ignore_ascii_case(name));
@@ -372,7 +373,7 @@ mod tests {
         }
     }
 
-    // The expected keys are ArtworkIdentity.Of's; RustPortCatalogDifferentialTests compares random addresses.
+    // The expected keys are those of earlier versions of Bale.
     #[test]
     fn a_picture_is_its_host_and_path_in_normal_form() {
         assert_eq!(

@@ -113,7 +113,7 @@ struct ReleaseFacts<'a> {
     art_over_poster: bool,
 }
 
-/// The season page an episode opens on (`SeriesDetailEntry`).
+/// The season page an episode opens on.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SeriesEntry<'a> {
     pub series_id: &'a str,
@@ -387,7 +387,7 @@ impl Release {
     }
 }
 
-/// "S01E02"; "E02" without a season (`EpisodeCode.Format`).
+/// "S01E02"; "E02" without a season.
 fn episode_code(season: Option<i64>, episode: i64) -> String {
     let number = |letter: char, number: i64| {
         let sign = if number < 0 { "-" } else { "" };

@@ -1,4 +1,4 @@
-//! Which file a page shows and Play starts, under the names the checks had in C# (DetailVersionSelectorTest.kt,
+//! Which file a page shows and Play starts (DetailVersionSelectorTest.kt,
 //! TvDetailVersionSelectionTest.kt, TvPlaybackFormattingTest.kt).
 
 use serde_json::{Value, json};

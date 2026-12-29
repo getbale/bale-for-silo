@@ -32,7 +32,7 @@ impl Clock {
     /// The language's own format, unless the region uses the other clock (12 or 24 hours): then the region's.
     pub fn time(&self, hour: u32, minute: u32) -> String {
         let utf16 = |text: &str| text.encode_utf16().collect::<Vec<_>>();
-        // As C# decided it: also an "h" in the pattern's quoted text counts (French in Canada).
+        // An "h" in the pattern's quoted text counts too (French in Canada).
         let twelve_hour = self.region.pattern.contains('h');
         let (am, pm) = (utf16(&self.region.am), utf16(&self.region.pm));
         calendar_locale::time(self.copy(), hour, minute, twelve_hour, &am, &pm).map_or_else(
@@ -43,7 +43,8 @@ impl Clock {
 }
 
 impl Region {
-    /// .NET's `ToString("t")`, for what a short time pattern has: hours, minutes, AM/PM, the separator and text.
+    /// The region's short time, for what such a pattern has: hours, minutes, AM/PM, the separator
+    /// and text.
     pub fn time(&self, hour: u32, minute: u32) -> String {
         let designator = if hour < 12 { &self.am } else { &self.pm };
         let mut text = String::new();

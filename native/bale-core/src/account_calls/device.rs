@@ -1,5 +1,5 @@
 //! Signing in with a code that somebody approves on a phone or computer. The sign-in page (native/bale-app) shows the code
-//! and waits for the approval; so does the command line's `DeviceLoginFlow`.
+//! and waits for the approval; so does the command-line tool (native/bale-cli).
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;

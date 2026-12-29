@@ -448,7 +448,7 @@ impl Driven {
         self.screen = self.ask("draw", options());
     }
 
-    /// Draws the whole page, as C# does by itself when the badges change.
+    /// Draws the whole page, as happens when the badges change.
     pub fn draw_again(&mut self) {
         self.draw();
         self.keep_focus();

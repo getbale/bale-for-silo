@@ -1,8 +1,7 @@
-//! The player's read-only, seekable HTTP body (C# wrapper:
-//! src/Bale.Core/Playback/RustRangeStream.cs). Windows' MKV source alternates read positions and one
-//! request per jump starved playback, so reads go through bounded, aligned 1 MiB blocks: a 32-block
-//! LRU cache, up to `prefetch` blocks fetched ahead, three fetches at a time. A read has its bytes as soon
-//! as they arrive, before the rest of their block. A server without range support gets a single sequential
+//! The player's read-only, seekable HTTP body. Windows' MKV source alternates read positions and one
+//! request per jump starved playback, so reads go through bounded, aligned 1 MiB blocks: a 32-block LRU
+//! cache, up to `prefetch` blocks fetched ahead, three fetches at a time. A read has its bytes as soon as
+//! they arrive, before the rest of their block. A server without range support gets a single sequential
 //! body that is reopened for backward or far-forward seeks.
 //!
 //! Opening asks for the first block at once, and what else opening the film at its place needs follows as soon as the
@@ -12,9 +11,8 @@
 //! retries with backoff while the outage's retry window lasts, and a later outage after sustained
 //! progress gets a window of its own (retry_window.rs, silo-android `bb59172f8`).
 //!
-//! Everything here runs on native threads, so .NET's garbage collector can never pause it
-//! (docs/rust-port.md, slice 7). Nothing logs; errors are fixed categories. The URL and headers are
-//! credentials and stay in memory.
+//! Everything here runs on threads of its own (docs/rust-port.md, slice 7). Nothing logs; errors
+//! are fixed categories. The URL and headers are credentials and stay in memory.
 
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -38,12 +36,12 @@ pub const MAXIMUM_PREFETCH_BLOCKS: u32 = 16;
 const FETCH_SLOTS: usize = 3;
 pub use crate::auth_client::REFRESH_WAIT;
 
-/// Why a call failed. The C# wrapper maps these to fixed exception messages.
+/// Why a call failed.
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamError {
     Disposed = 1,
-    /// A non-success status (the C# `RequireSuccess`).
+    /// A non-success status.
     Status = 2,
     /// A range response that doesn't match the request or the stream's length.
     InvalidRange = 3,
@@ -66,7 +64,7 @@ pub enum StreamError {
 
 pub use crate::auth_client::Refresher;
 
-/// Diagnostics (C# `MediaRangeStream`). Times are microseconds.
+/// Diagnostics. Times are microseconds.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RangeStats {

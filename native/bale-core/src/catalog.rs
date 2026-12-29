@@ -1,5 +1,5 @@
-//! The data of a page of cards, from the server's answer to what `bale-ui` draws and C# asks about
-//! (docs/rust-port.md, "Page data"). The exports are in `abi_page.rs`.
+//! The data of a page of cards, from the server's answer to what `bale-ui` draws and the pages ask
+//! about (docs/rust-port.md, "Page data"). The exports are in `abi_page.rs`.
 //!
 //! A [`Page`] never changes: an edit makes a new one that shares the untouched cards.
 
@@ -128,7 +128,7 @@ fn in_page(name: &str) -> impl Fn(String) -> String {
     move |message| format!("{name}: {message}")
 }
 
-/// Reads an argument C# wrote. serde_json's messages quote unexpected input, so only the place is reported.
+/// Reads a call's argument. serde_json's messages quote unexpected input, so only the place is reported.
 pub(crate) fn argument<T: DeserializeOwned>(name: &str, input: &[u8]) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|error| {
         let (line, column) = (error.line(), error.column());
