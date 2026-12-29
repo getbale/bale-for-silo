@@ -8,12 +8,12 @@ use std::sync::Arc;
 use windows::UI::Composition::{Compositor, ContainerVisual, Visual};
 use windows_core::{Interface, Result};
 
-use super::gfx::{Drawn, Graphics, Shade, point};
+use super::gfx::{Drawn, Graphics, point};
 use super::motion::Motion;
 use super::system::{GpuMemory, Memory, UiThread};
 use super::text::{Font, Text};
 use crate::input::Action;
-use crate::layout::{Layout, XBOX, color, scale_for};
+use crate::layout::{FLOATING_SHADE, Layout, XBOX, color, scale_for};
 use crate::log;
 use crate::panel::{Content, Move, PanelState};
 use windows_numerics::Vector3;
@@ -27,25 +27,11 @@ const FOCUSED_TEXT: u32 = 0xFF11_1111;
 const COUNT_TEXT: u32 = 0xFF8A_8E96;
 const REST_DETAILS: u32 = 0xFFC8_CCD2;
 const FOCUS_DETAILS: u32 = 0xFF55_5555;
-const DIVIDER: u32 = 0x1AFF_FFFF;
+const DIVIDER: u32 = 0x1FFF_FFFF;
 pub(super) const DISABLED: f32 = 0.4;
 /// A muted row (still focusable).
 const MUTED: f32 = 0.45;
 const OPEN_MS: u64 = 120;
-const PANEL_SHADES: [Shade; 2] = [
-    Shade {
-        color: 0xFF00_0000,
-        opacity: 0.48,
-        blur: 16.0,
-        y: 6.0,
-    },
-    Shade {
-        color: 0xFF00_0000,
-        opacity: 0.24,
-        blur: 4.0,
-        y: 1.0,
-    },
-];
 
 pub use crate::panel::Row;
 
@@ -240,7 +226,7 @@ impl PanelView {
             (width_epx, height_epx),
             self.content.radius,
             scale,
-            &PANEL_SHADES,
+            &[FLOATING_SHADE],
         )?;
         card.Children()?.InsertAtTop(&shadow)?;
         drawn.push(shadow_mask);

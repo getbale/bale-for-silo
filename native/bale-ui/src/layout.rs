@@ -370,10 +370,10 @@ pub mod color {
     /// The accent until the host gives the viewer's (Settings › Appearance › Accent colour, or high contrast's
     /// system colour): Silo's default preset. Pages draw with [`super::Accent`], never this directly.
     pub const ACCENT_FALLBACK: u32 = 0xFFE3_B54B;
-    /// Progress track: white 30 % (the approved Home render).
+    /// The part of a card's progress bar not yet watched: white 30 %.
     pub const TRACK: u32 = 0x4DFF_FFFF;
-    /// The tertiary text colour (#C8CCD2) as white over the page: card titles at rest are the white text's surface
-    /// at this opacity, so focus needs no second surface.
+    /// Quiet text straight on the page, as white over it: card titles at rest are the white text's surface at this
+    /// opacity, so focus needs no second surface.
     pub const TERTIARY_OPACITY: f32 = 0.78;
     /// A text field at rest: white 6 %; with focus it is white, with these inks.
     pub const FIELD: u32 = 0x0FFF_FFFF;
@@ -487,6 +487,14 @@ pub struct Shade {
     pub blur: f32,
     pub y: f32,
 }
+
+/// The floating-surface shadow of a dialog and of every menu, in epx (ui-tokens `shadow`).
+pub const FLOATING_SHADE: Shade = Shade {
+    color: 0xFF00_0000,
+    opacity: 0.50,
+    blur: 40.0,
+    y: 12.0,
+};
 
 #[cfg(test)]
 mod spec_tests;

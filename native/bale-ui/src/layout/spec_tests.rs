@@ -261,16 +261,16 @@ fn every_opacity_is_the_specs() {
     }
 }
 
-/// A card's title is drawn once, in white; at rest it lets enough of the page through to look like the tertiary colour.
-/// That is not exact: each part of the colour is within 8 of 255.
 #[test]
-fn a_cards_title_at_rest_looks_like_the_specs_tertiary_text() {
+fn a_cards_title_and_progress_bar_have_the_specs_whites() {
     let tokens = Tokens::xbox();
-    let part = |argb: u32, shift: u32| ((argb >> shift) & 0xFF) as f32;
-    let expected = tokens.argb("colors/text/tertiary");
-    for shift in [16, 8, 0] {
-        let (white, page) = (part(color::PRIMARY, shift), part(color::PAGE, shift));
-        let shown = page + (white - page) * color::TERTIARY_OPACITY;
-        assert!((shown - part(expected, shift)).abs() <= 8.0, "{shown}");
-    }
+    assert_eq!(tokens.argb("colors/card_title_rest/color"), color::PRIMARY);
+    assert_eq!(
+        tokens.number("colors/card_title_rest/alpha"),
+        color::TERTIARY_OPACITY
+    );
+    assert_eq!(
+        tokens.see_through("colors/card_progress_track"),
+        color::TRACK
+    );
 }

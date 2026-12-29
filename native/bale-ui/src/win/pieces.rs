@@ -12,6 +12,7 @@ use super::gfx::{Drawn, Graphics, Shade};
 use super::motion::Motion;
 use super::text::{Font, Text};
 use crate::cascade::{self, Laid, Menu, Model, Panel, Scroll};
+use crate::layout::FLOATING_SHADE;
 use crate::log;
 
 pub use crate::cascade::{Piece, Rect};
@@ -25,9 +26,6 @@ const DESCENT: f32 = 494.0 / 2048.0;
 /// The menus' motion (TVMainTabView.swift:805-822, SiloTheme.swift:243,247): 120 ms, resting scale 0.96.
 const MOTION_MS: u64 = 120;
 const RESTING: f32 = 0.96;
-
-/// SkylinePanel's two shadows (TvSkylinePanelChrome.kt): black at 35 % blur 8 down 2, at 55 % blur 32 down 8.
-const SHADES: [(f32, f32, f32); 2] = [(0.35, 8.0, 2.0), (0.55, 32.0, 8.0)];
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Content {
@@ -195,18 +193,11 @@ impl PiecesView {
         let children = self.motion.Children()?;
         children.RemoveAll()?;
         self.drawn.clear();
-        // SkylinePanel: the shadows under each panel, cast by a mask inset 1 epx under its fill.
-        let shades = SHADES.map(|(opacity, blur, y)| Shade {
-            color: 0,
-            opacity,
-            blur,
-            y,
-        });
         self.drawn = draw(
             &self.gfx,
             &children,
             self.scale,
-            (&self.panels, &shades, 1.0),
+            (&self.panels, &[FLOATING_SHADE]),
             &self.laid,
         )?;
         Ok(())
@@ -245,12 +236,12 @@ fn clip_to(
 }
 
 /// Draws `pieces` into `children` at `scale` (pixels per epx), over the panels' shadows: each `shades` entry (blur and
-/// offset in epx) cast by a mask `inset` epx inside its panel. Shared by the menus' slots.
+/// offset in epx) cast by the panel's own shape. Shared by the menus' slots.
 pub(super) fn draw(
     gfx: &Graphics,
     children: &windows::UI::Composition::VisualCollection,
     scale: f32,
-    (panels, shades, inset): (&[Panel], &[Shade], f32),
+    (panels, shades): (&[Panel], &[Shade]),
     pieces: &[Piece],
 ) -> Result<Vec<Drawn>> {
     {
@@ -258,12 +249,11 @@ pub(super) fn draw(
         let mut drawn = Vec::new();
         for panel in panels {
             let [x, y, w, h] = panel.rect;
-            let (w, h) = (w - 2.0 * inset, h - 2.0 * inset);
             if w < 1.0 || h < 1.0 || shades.is_empty() {
                 continue;
             }
             let (layer, mask) = gfx.panel_shadow((w, h), panel.radius, scale, shades)?;
-            layer.SetOffset(super::gfx::point(px(x + inset), px(y + inset)))?;
+            layer.SetOffset(super::gfx::point(px(x), px(y)))?;
             children.InsertAtTop(&layer)?;
             drawn.push(mask);
         }

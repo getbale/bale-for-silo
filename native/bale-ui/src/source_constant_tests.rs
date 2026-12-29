@@ -65,6 +65,10 @@ fn a_dialogs_and_a_panels_colours_are_the_specs() {
     // A dialog's button at rest is filled as a pill is (ui-layout-overlays.py `button_style`).
     let rest = tokens.see_through("colors/fill/pill");
     assert_eq!(dialog.constant("REST_FILL") as u32, rest);
+    let hairline = tokens.see_through("colors/hairline");
+    assert_eq!(panel.constant("DIVIDER") as u32, hairline);
+    let facts = Source::new("win/detail.rs").constant("FACT_HAIRLINE") as u32;
+    assert_eq!(facts, hairline);
 }
 
 #[test]
@@ -103,7 +107,7 @@ fn fills_and_scrims_have_the_specs_opacity() {
     }
 }
 
-/// The shadow of a dialog, and of the avatar's menu.
+/// The one shadow of dialogs and menus, and the avatar's menu's.
 #[test]
 fn floating_surfaces_have_the_specs_shadow() {
     let tokens = Tokens::xbox();
@@ -113,9 +117,11 @@ fn floating_surfaces_have_the_specs_shadow() {
         tokens.number("tokens/shadow/offset_y"),
     );
     assert_eq!(tokens.argb("colors/shadow/color"), 0xFF00_0000);
-    Source::new("win/dialog.rs").says(&format!(
-        "const READER_SHADE: Shade = Shade {{ color: 0xFF00_0000, opacity: {opacity:.2}, blur: {blur:?}, y: {y:?}, }};"
-    ));
+    let shade = crate::layout::FLOATING_SHADE;
+    assert_eq!((shade.opacity, shade.blur, shade.y), (opacity, blur, y));
+    for file in ["dialog", "panel", "pieces"] {
+        Source::new(&format!("win/{file}.rs")).says("&[FLOATING_SHADE]");
+    }
     let unit = tokens.number("unit");
     let (blur, y) = (blur / unit, y / unit);
     Source::new("shell_content.rs").says(&format!(

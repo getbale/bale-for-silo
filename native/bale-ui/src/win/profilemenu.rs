@@ -103,7 +103,7 @@ impl MenuView {
             &self.gfx,
             &children,
             self.scale,
-            (&panels, &shades, 0.0),
+            (&panels, &shades),
             &pieces,
         )?;
         let path = self.content.picture.clone();
