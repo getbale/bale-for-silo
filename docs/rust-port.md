@@ -130,7 +130,7 @@ the place. Now:
   goes before blocks fetched ahead, and a fetch that breaks off goes on at the byte it had reached.
 - A look-ahead (`resume_ahead.rs`) reads the same few Matroska elements as the demuxer, as they arrive, and asks for
   what the demuxer will want next: the elements behind the clusters that the SeekHead names, the index, and the block of the
-  last cue at or before the player's start, which `bale_core_range_open` is told. It only fetches blocks early. When it doesn't
+  last cue at or before the player's start, which the reader's `open` is told. It only fetches blocks early. When it doesn't
   understand a file it ends, and all goes as without it.
 - In Matroska a block is fetched from the place the player goes to, not from its beginning: half a MiB of film before the place
   came first. In other containers sound and picture lie apart, so there blocks stay whole.
@@ -306,7 +306,7 @@ Measured against .NET 11 on a simulated 130 ms line (medians): the first call 45
 What a page shows is read, kept and changed in Rust (owner, 2026-12-22):
 
 - `native/bale-core/src/catalog/`: what Bale reads of the server's answers (serde structs with only the fields in use),
-  the card, the rows, the badges and the JSON `bale-ui` takes. Every page of cards uses it.
+  the card, the rows, the badges and what a card shows (`face.rs`). Every page of cards uses it.
 - A page's data never changes: an edit (watched, favorite, removed from Home) answers with a new one that shares the untouched cards,
   so what was there before an edit is still there to go back to.
 - The reads and writes are `landing_calls.rs`, `grid_calls.rs`, `title_calls.rs`, `calendar_calls.rs`, `request_calls.rs`, `settings_calls.rs`, `account_calls.rs` and
@@ -445,8 +445,7 @@ one for each card and row, most of them on the UI thread while it draws.
 
 Debug builds only (the feature `debug-probes`). `native/bale-app/src/debug_server` has every request and answer, tested on Linux
 against a made-up window (`Around`); `native/bale-native/src/debug_server` has the socket, the window's thread and the pressed keys.
-It answers what is about the window, the pages, the player and what is stored. The probes with a player of their own were C# and are gone
-(`HOSTS` in `routes.rs` is the list): the server says that this build doesn't have them.
+It answers what is about the window, the pages, the player and what is stored. The probes with a player of their own were C# and are gone.
 
 What is measured of the film that plays is read on the player's own look, once a second: `native/bale-app/src/film_measures` makes the
 rows of what `native/bale-native/src/film` and bale_gpu.dll say, and keeps what one film's rows need from look to look.

@@ -45,10 +45,9 @@
 - `mem` reports `MemoryManager.AppMemoryUsage`, `AppMemoryUsageLevel` and the platform's memory-level events, and
   `Memory split`: the counted video ledger, live requested
   Rust heap bytes (core/gpu; rav1g `n/a` until its DLL exposes them), approximate registered decoded
-  artwork and the uncounted residual (native decoders, Media Foundation, WinRT, Composition). Its lines about .NET are from
-  the app in C#: scripts read them, and they say nothing any more. Artwork sizes are cached UI-thread snapshots, not measured compositor bytes.
-  The Rust System-allocator counters run in every build; their read-out exports are `debug-probes` only, checked by
-  CI/package export guards. Details/limits: docs/ui-memory.md, "Memory split". `mem pressure <MiB>|gpu <MiB>|release` holds extra native memory or D3D11 textures (up
+  artwork and the uncounted residual (native decoders, Media Foundation, WinRT, Composition). Artwork sizes are cached UI-thread snapshots, not measured compositor bytes.
+  The Rust System-allocator counters run in every build; their read-out is `debug-probes` only, and the package's check of
+  bale_gpu.dll's exports holds to it. Details/limits: docs/ui-memory.md, "Memory split". `mem pressure <MiB>|gpu <MiB>|release` holds extra native memory or D3D11 textures (up
   to AppMemoryUsageLimit − 200 MiB) to see whether the platform gives memory back under pressure (docs/ui-memory.md,
   "Memory pressure").
 - `I` / gamepad View toggles the read-only stats panel; `scripts/bale-debug.sh where` includes the

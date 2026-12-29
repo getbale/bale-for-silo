@@ -40,7 +40,7 @@ reference (owner, 2026-12-01)**; use Android TV as the second source, and for D-
 | Path | What |
 |---|---|
 | `native/bale-xbox` | The Xbox app: a Windows program (`bale.exe`), and the scripts of its package (its `README.md`) |
-| `native/bale-native` | What the program is made of: the window of the pages, the player and the debug server, with their calls of Windows. Also a C interface that nothing calls any more |
+| `native/bale-native` | What the program is made of: the window of the pages, the player and the debug server, with their calls of Windows |
 | `native/bale-app` | The logic of the pages, the player and the debug server, without a call of Windows |
 | `native/bale-ui` | The UI, drawn on the system compositor |
 | `native/bale-core` | Every request to the server, sign-in, and the rules of playback (`docs/rust-port.md`) |

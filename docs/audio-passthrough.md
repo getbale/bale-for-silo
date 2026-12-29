@@ -286,7 +286,7 @@ of copies, a small fraction of one core even when input-idle. No GPU.
 
 ### Debug test
 
-`scripts/bale-debug.sh audio-out-test [seconds] [freq] [channels=2|6|8] [uisounds=off]` (debug builds only:
+`scripts/bale-debug.sh audio-out-test [seconds] [freq] [channels=2|6|8]` (debug builds only:
 `GET /audio-out-test?seconds=5&tone=440&channels=8`; 1-30 s, default 5; 20-20000 Hz, default 440; 2, 6 or 8 channels of
 24 bits in 32 at 48 kHz, default 8, the console's format) opens the output (with the offload fallbacks above), fills the
 ring, starts it and plays a sine on front left and right (-18 dBFS; the other channels silent) for the given time. It feeds 10 ms chunks
@@ -315,7 +315,7 @@ opens on Xbox; the probe's answers (above) say what is offered, not what initial
 
 ### Initialize variants
 
-`scripts/bale-debug.sh audio-out-test variants [uisounds=off]` (debug builds only: `GET /audio-out-test?variants=1`;
+`scripts/bale-debug.sh audio-out-test variants` (debug builds only: `GET /audio-out-test?variants=1`;
 bale_gpu `bale_audio_out_init_variants`, `native/bale-gpu/src/audio_out/variants.rs`) narrows that down. For each row
 it activates a fresh `IAudioClient`, applies the row's client properties, asks `IsFormatSupported` and calls
 `Initialize` in the row's share mode, records the answers (and on success `GetBufferSize` and `GetStreamLatency`),
@@ -357,8 +357,7 @@ as closest match; `GetBufferSizeLimits` (no offload, event-driven and polling) `
   `IsFormatSupported` had refused); 7.1, float, the mix format and the bitstreams got `AUDCLNT_E_UNSUPPORTED_FORMAT`.
   No earlier row had initialized, so the cause was not one of the test's own clients. Microsoft documents
   `AUDCLNT_E_DEVICE_IN_USE` as "the device is being used in shared mode and the caller asked to use the device in
-  exclusive mode": likely the console's own shared audio, or Bale's XAML UI sounds (`ElementSoundPlayer`, on by default
-  on Xbox), which the report now shows and `uisounds=off` switches off for a run.
+  exclusive mode": likely the console's own shared audio, or the UI sounds that the app in C# had.
 - `AUDCLNT_E_OFFLOAD_MODE_ONLY` from `GetBufferSizeLimits` says that call answers only for offload clients; the offload
   rows (now first) and create's offload fallbacks test whether this endpoint takes offload streams, exclusive or shared.
 
