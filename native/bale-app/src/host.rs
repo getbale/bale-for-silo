@@ -374,6 +374,11 @@ pub struct ReadyServer {
     pub can_go_back: bool,
 }
 
+/// For [`Request::Focused`], on a page whose cards are in rows and have no list of names.
+pub fn place_in_rows(row: usize, column: usize) -> usize {
+    row << 16 | column
+}
+
 /// What a page wants done: by the host, by the way between the pages ([`crate::navigation::Navigation::takes`]) or by the layer
 /// over it ([`crate::overlays::Asked`]).
 #[derive(Debug, PartialEq)]
@@ -440,7 +445,8 @@ pub enum Request {
     Preserve { on: bool, filter: Filter },
     /// The cards' names for a screen reader.
     Names { names: Vec<String>, append: bool },
-    /// What has focus: a card, or something else by its name.
+    /// What has focus: one of [`Self::Names`] by its index, or something else by its name. Where two things that aren't in
+    /// the names can be called the same, `index` tells them apart ([`place_in_rows`]).
     Focused { index: Option<usize>, name: String },
     /// A text field has focus, or another text: for a screen reader, which can put a text in it ([`Told::FieldText`]).
     FocusedField {

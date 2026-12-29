@@ -27,7 +27,7 @@ A name the router keeps up to date beats a fixed IP, since the console's address
 ./scripts/bale-debug.sh media-fault empty-tail=3  # next HLS mount: the playlist's last 3 segments hold no media (server 4bee8f8)
 python3 -I scripts/serve-media.py ./test-clips --port 8765  # read-only HTTP ranges; see --help for bind/firewall
 ./scripts/bale-debug.sh play                  # no id: resume the active player after a paused seek
-./scripts/bale-debug.sh navlog [N]            # last 1–200 page/input/player events, default 50
+./scripts/bale-debug.sh navlog [N]            # last 1–200 page/input/player events, default 50; `narrator` lines say what Narrator is told (role and number), also while it is off
 ./scripts/bale-debug.sh wait page Detail      # wait up to 8 s, then print where (also loaded / text / focus)
 ./scripts/bale-debug.sh wait --timeout 12000 text "Clear filters"  # 0–15000 ms; HTTP 408 keeps the where body
 ./scripts/bale-debug.sh storage               # what is stored on this device: names or name patterns, types, lengths, vault entries per resource, files; never a value

@@ -11,7 +11,7 @@ struct Visit {
 }
 
 impl Visit {
-    /// Page 4 is on screen, with two cards.
+    /// Page 4 is on screen, with two cards, the first of which has the focus.
     fn on_a_page() -> Self {
         let mut visit = Self {
             reading: Reading::default(),
@@ -29,6 +29,7 @@ impl Visit {
             names,
             append: false,
         });
+        visit.focuses(0, "One");
         visit
     }
 
@@ -111,6 +112,112 @@ fn each_move_is_heard_also_to_the_same_card() {
             })
             .is_empty()
     );
+}
+
+/// A screen reader says nothing of a focus that is where it was, which it knows by the number.
+#[test]
+fn whatever_gets_the_focus_has_a_number_of_its_own() {
+    let mut visit = Visit::on_a_page();
+    visit.says(&Request::Names {
+        names: Vec::new(),
+        append: false,
+    });
+    let other = |index, name: &str| Request::Focused {
+        index,
+        name: name.into(),
+    };
+    // Rows of cards, where one title can be in two rows; and things that have a name alone.
+    let moves = [
+        (Some(0), "One"),
+        (Some(1), "Two"),
+        (Some(20), "Two"),
+        (None, "Retry"),
+        (None, "Retry, again"),
+    ];
+    let mut numbers = Vec::new();
+    for (index, name) in moves {
+        let heard = visit.says(&other(index, name));
+        assert_eq!(visit.focused(&heard).as_deref(), Some(name));
+        // The page says it again, also after it drew everything anew.
+        visit.says(&Request::Names {
+            names: Vec::new(),
+            append: false,
+        });
+        assert_eq!(visit.says(&other(index, name)), heard);
+        numbers.extend(heard);
+    }
+    for tell in ["Sort", "Filter"].map(|name| Tell::Focused {
+        index: 0,
+        name: name.into(),
+    }) {
+        visit.tells(&Tell::TakeFocus {
+            name: "Menu".into(),
+        });
+        numbers.extend(visit.tells(&tell));
+    }
+    visit.tells(&Tell::Closed);
+    visit.asks(&Ask::PlayerComes);
+    visit.player(&PlayerAsk::FocusHost);
+    for name in ["Play", "Audio"] {
+        numbers.extend(visit.player(&PlayerAsk::Announce { name }));
+    }
+    let count = numbers.len();
+    assert_eq!(count, 9, "{numbers:?}");
+    assert!(numbers.iter().all(|heard| *heard != Hears::Focus(ROOT)));
+    numbers.dedup();
+    assert_eq!(numbers.len(), count);
+}
+
+#[test]
+fn cards_that_take_the_place_of_others_are_other_things() {
+    let mut visit = Visit::on_a_page();
+    let before = visit.focuses(0, "One");
+    let names = vec!["Three".to_owned()];
+    visit.says(&Request::Names {
+        names,
+        append: false,
+    });
+    let after = visit.focuses(0, "Three");
+    assert_eq!(visit.focused(&after).as_deref(), Some("Three"));
+    assert_ne!(before, after);
+    // It is called something else, such as after it was watched.
+    let renamed = visit.focuses(0, "Three, watched");
+    assert_ne!(after, renamed);
+}
+
+#[test]
+fn another_field_is_another_thing() {
+    let mut visit = Visit::on_a_page();
+    let name = visit.types("Username", "", false);
+    let password = visit.types("Password", "", true);
+    assert_eq!(visit.focused(&password).as_deref(), Some("Password"));
+    assert_ne!(name, password);
+}
+
+#[test]
+fn a_new_page_is_heard_by_its_name_with_the_first_that_has_the_focus() {
+    let mut visit = Visit::on_a_page();
+    let card = visit.focuses(0, "One");
+    assert!(
+        visit
+            .asks(&Ask::Attach {
+                page: 4,
+                kind: "title"
+            })
+            .is_empty()
+    );
+    let title = "A film".to_owned();
+    assert!(visit.says(&Request::Page { title }).is_empty());
+    let heard = visit.says(&Request::Focused {
+        index: None,
+        name: "Play".into(),
+    });
+    let [Hears::Focus(ROOT), play] = &heard[..] else {
+        panic!("{heard:?}");
+    };
+    assert_ne!(card, std::slice::from_ref(play));
+    assert_eq!(visit.tree().nodes[0].name, "A film");
+    assert_eq!(visit.focuses(5, "More").len(), 1);
 }
 
 #[test]

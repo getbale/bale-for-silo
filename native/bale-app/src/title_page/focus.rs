@@ -9,7 +9,7 @@ use ui::detail_event::{About, Subject};
 
 use super::{Step, TitlePage, drawing};
 use crate::card_menu::flags::HasFlagMenu;
-use crate::host::Request;
+use crate::host::{Request, place_in_rows};
 use crate::page::REST;
 
 /// How long a season's tab keeps focus before the page shows the season (PM-Series-2, TM-10).
@@ -19,11 +19,18 @@ const DWELL: Duration = Duration::from_millis(70);
 pub(super) const REST_TIMER: u8 = 0;
 pub(super) const DWELL_TIMER: u8 = 1;
 
+/// For a screen reader ([`Request::Focused`]).
+pub fn place_on_page(subject: &Subject) -> usize {
+    // The first of all is above the sections: `Subject::first`.
+    const HIGHEST: i32 = -5;
+    let number = |place: i32| usize::try_from(place).unwrap_or_default();
+    place_in_rows(number(subject.first - HIGHEST), number(subject.second))
+}
+
 impl TitlePage {
     pub(super) fn on_focus(&mut self, subject: Subject) {
-        let is_action_or_card = subject.first >= -1;
         self.ask(Request::Focused {
-            index: is_action_or_card.then_some(0),
+            index: Some(place_on_page(&subject)),
             name: subject.name.clone(),
         });
         self.tell(title_page::Event::Focus(spot(&subject)));

@@ -118,6 +118,11 @@ pub struct Progress {
 }
 
 impl TitlePage {
+    /// What the title is called; None: it isn't read yet.
+    pub fn name(&self) -> Option<&str> {
+        self.title().map(|title| title.title.as_str())
+    }
+
     pub fn ids(&self) -> Option<Ids<'_>> {
         let title = self.title()?;
         Some(Ids {

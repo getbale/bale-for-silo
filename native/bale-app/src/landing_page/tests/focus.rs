@@ -77,8 +77,8 @@ fn a_screen_reader_hears_the_card_or_the_button_with_focus() {
     visit.page.content = None;
     visit.enter();
     let said = [
-        (Some(0), "Title a".to_owned()),
-        (Some(0), "Explore all".to_owned()),
+        (Some(place_in_rows(1, 0)), "Title a".to_owned()),
+        (Some(place_in_rows(1, 3)), "Explore all".to_owned()),
         (None, "Retry".to_owned()),
     ];
     // The stand-in for the drawn page can say the button twice.

@@ -56,12 +56,17 @@ impl RequestTitlePage {
             cancelling: self.changes.cancelling.is_some(),
         });
         let page = Box::new(drawn_page(title, &shown, &self.alert));
+        let name = title.title().to_owned();
         let cards = title.recommendations();
-        let focus = std::mem::take(&mut self.returns)
+        let is_first = std::mem::take(&mut self.returns);
+        let focus = is_first
             .then(|| self.place.on(&page.actions, cards))
             .flatten();
         self.drawn = shown;
         self.draw(Draw::Page { page, focus });
+        if is_first {
+            self.ask(Request::Page { title: name });
+        }
         // Each stop's name is told when focus comes to it.
         self.ask(Request::Names {
             names: Vec::new(),

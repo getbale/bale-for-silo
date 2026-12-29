@@ -79,11 +79,15 @@ impl TitlePage {
         });
     }
 
-    /// The host looks at it when a page that was opened from this one leads back here.
+    /// A screen reader reads the page's name, and the host looks at the id when a page that was opened from this one leads
+    /// back here.
     fn tell_title(&mut self) {
         let id = self.title.ids().map(|ids| ids.title.to_owned());
         if self.told_id != id {
             self.told_id.clone_from(&id);
+            let name = self.title.name().map(str::to_owned);
+            let page = name.map(|title| Request::Page { title });
+            self.steps.extend(page.map(Step::Ask));
             let shown = id.map(|content_id| Request::Shows { content_id });
             self.steps.extend(shown.map(Step::Ask));
         }

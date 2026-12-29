@@ -29,6 +29,8 @@ fn a_title_that_has_to_be_read_shows_its_shape_first_and_then_part_after_part() 
     let shown: Vec<_> = visit.asked.iter().filter(shows).collect();
     let content_id = "show".to_owned();
     assert_eq!(shown, [&Request::Shows { content_id }]);
+    let title = "Show".to_owned();
+    assert!(visit.asked.contains(&Request::Page { title }));
     answer_all(&mut visit);
     let rows = visit.screen.content.sections.iter();
     let rows: Vec<_> = rows.filter_map(|row| row.kind.as_deref()).collect();

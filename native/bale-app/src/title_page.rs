@@ -28,6 +28,7 @@ use crate::host::{Attach, Look, PlayedSeries, Request, Told};
 use crate::page::{self, Page, Tickets};
 
 pub use self::calls::{Answer, Call};
+pub(crate) use self::focus::place_on_page;
 use self::more::OpenMenu;
 
 pub type Event = page::Event<detail_content::Event, Call>;

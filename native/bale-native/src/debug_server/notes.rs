@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use bale_app::debug_server::artwork_loads::ArtworkLoads;
 use bale_app::debug_server::notes::{self, KeyNote, Notes, PageNote};
 use bale_app::host::Request;
+use bale_app::program::narrator::{Narrator, Said};
 use bale_app::reading::Part;
 use bale_app::window::host::{Ask, Holder};
 use bale_app::window::keys::Key;
@@ -21,6 +22,8 @@ use crate::player::prepared;
 thread_local! {
     static NOTES: RefCell<Notes> = RefCell::default();
     static LOADS: RefCell<ArtworkLoads> = RefCell::default();
+    /// Hears what the program's own hears, whether Narrator is on or not.
+    static NARRATOR: RefCell<Narrator> = RefCell::default();
 }
 
 fn now() -> u64 {
@@ -98,6 +101,22 @@ pub fn element_changed(has_focus: bool) {
             _ => "nothing",
         },
     );
+}
+
+/// What Narrator would hear, once the window's [`Reading`](bale_app::reading::Reading) knows of it.
+pub fn narrator_hears(said: Said<'_>) {
+    if !Narrator::follows(said) {
+        return;
+    }
+    let heard = reads::read(|reading| {
+        NARRATOR.with_borrow_mut(|narrator| {
+            let heard = narrator.hear(reading, said);
+            notes::narrator(&narrator.tree(reading), &heard)
+        })
+    });
+    for entry in heard.into_iter().flatten() {
+        note("narrator", &entry);
+    }
 }
 
 fn focus(is_in_bar: bool, element: &str) {

@@ -9,6 +9,11 @@ fn failure(message: &str) -> State {
     }
 }
 
+/// What a screen reader heard last.
+fn said_last(visit: &Visit) -> Option<&str> {
+    visit.said.last().map(|(_, name)| name.as_str())
+}
+
 fn loading() -> State {
     State::Loading(LoadingShape::Movie)
 }
@@ -29,10 +34,9 @@ fn a_visit_reads_the_title_and_the_viewers_requests_and_starts_on_the_first_butt
     assert_eq!(lines.collect::<Vec<_>>(), [TITLE, OWN]);
 
     assert_eq!(visit.on(), "Request");
-    assert_eq!(
-        visit.said.last().cloned(),
-        Some((Some(0), "Request".to_owned()))
-    );
+    assert_eq!(said_last(&visit), Some("Request"));
+    let title = "Harbor".to_owned();
+    assert_eq!(asked(&mut visit)[..1], [Request::Page { title }]);
     let content = &visit.screen.content;
     assert_eq!(content.hero.title, "HARBOR");
     assert_eq!(content.hero.synopsis, "A harbor.");
@@ -93,7 +97,7 @@ fn a_title_that_cant_be_read_is_read_again_with_retry() {
     let title = library.title.take();
     let mut visit = visit(library);
     assert_eq!(visit.screen.state, failure("Failed to load requests"));
-    assert_eq!(visit.said.last().cloned(), Some((None, "Retry".to_owned())));
+    assert_eq!(said_last(&visit), Some("Retry"));
     visit.library().title = title;
     visit.is_slow = true;
     visit.select();
@@ -155,10 +159,7 @@ fn a_return_puts_focus_on_the_card_wherever_it_is_by_then() {
     swap(&mut visit.library());
     visit.enter();
     assert_eq!(visit.on(), "Mill");
-    assert_eq!(
-        visit.said.last().cloned(),
-        Some((Some(0), "Mill".to_owned()))
-    );
+    assert_eq!(said_last(&visit), Some("Mill"));
     assert!(visit.page.describe().contains(" focus=card 0 "));
 }
 
@@ -192,10 +193,7 @@ fn a_return_puts_focus_on_the_button_it_was_on() {
 fn a_return_from_the_synopsis_goes_to_the_pages_entry() {
     let mut visit = visit(library());
     visit.go_to(Action::Up, "A harbor.");
-    assert_eq!(
-        visit.said.last().cloned(),
-        Some((None, "A harbor.".to_owned()))
-    );
+    assert_eq!(said_last(&visit), Some("A harbor."));
     visit.come_back();
     assert_eq!(visit.on(), "Request");
 }

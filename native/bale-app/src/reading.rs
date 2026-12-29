@@ -30,14 +30,13 @@ pub enum Part {
     Controls,
 }
 
-/// Something with the focus that isn't in the list, such as Retry, and a text field.
-const OTHER: u32 = 0x00FF_FFFE;
-const FIELD: u32 = 0x00FF_FFFF;
+/// The highest number of something in a part.
+const LAST: u32 = 0x00FF_FFFF;
 
 impl Part {
     /// The number of something in it, which stays the same for the same thing.
-    fn id(self, place: u32) -> u32 {
-        (self as u32 + 1) << 24 | place.min(FIELD)
+    fn id(self, number: u32) -> u32 {
+        (self as u32 + 1) << 24 | number.min(LAST)
     }
 }
 
@@ -61,8 +60,26 @@ pub struct Reading {
 #[derive(Debug, Default)]
 struct Items {
     title: String,
-    names: Vec<String>,
+    list: Vec<Named>,
+    /// What isn't in the list and had the focus last, such as Retry. It keeps its number while everything is drawn anew.
+    other: Other,
     focused: Focused,
+    /// The number that something got last.
+    given: u32,
+}
+
+/// Something with a number of its own: a screen reader says nothing when the focus goes to the number that had it.
+#[derive(Debug, Default)]
+struct Named {
+    number: u32,
+    name: String,
+}
+
+#[derive(Debug, Default)]
+struct Other {
+    /// Where on the page it is, if the page says so: two can have one name.
+    place: Option<usize>,
+    named: Named,
 }
 
 #[derive(Debug, Default)]
@@ -71,13 +88,14 @@ enum Focused {
     Nothing,
     /// One of the list.
     Item(usize),
-    Other(String),
+    /// [`Items::other`].
+    Other,
     Field(Field),
 }
 
 #[derive(Debug)]
 struct Field {
-    name: String,
+    named: Named,
     /// Empty for a password.
     text: String,
     is_password: bool,
@@ -96,11 +114,11 @@ impl Reading {
     pub fn window_asks(&mut self, ask: &Ask) {
         match ask {
             Ask::Attach { page, kind } if *kind != "shell" => {
-                self.page = Items::default();
+                self.page.clear();
                 self.page_id = Some(*page);
             }
             Ask::Closed { page } if self.page_id == Some(*page) => {
-                self.page = Items::default();
+                self.page.clear();
                 self.page_id = None;
             }
             Ask::Request {
@@ -126,7 +144,7 @@ impl Reading {
             Ask::PlayerComes => {
                 self.has_player = true;
                 self.is_in_controls = false;
-                self.controls = Items::default();
+                self.controls.clear();
                 self.player_name.clear();
             }
             Ask::PlayerLeaves => self.has_player = false,
@@ -143,9 +161,9 @@ impl Reading {
             Tell::GiveFocusBack => self.is_layer_open = false,
             Tell::Closed => {
                 self.is_layer_open = false;
-                self.layer = Items::default();
+                self.layer.clear();
             }
-            Tell::Focused { name, .. } => self.layer.focused = Focused::Other(name.clone()),
+            Tell::Focused { index, name } => self.layer.focus_other(Some(*index), name),
             Tell::Look | Tell::Announce { .. } => {}
         }
     }
@@ -153,8 +171,8 @@ impl Reading {
     pub fn player_asks(&mut self, ask: &player_host::Ask) {
         use player_host::Ask;
         match ask {
-            Ask::Announce { name } => self.controls.focused = Focused::Other((*name).to_owned()),
-            Ask::CloseLayer => self.controls = Items::default(),
+            Ask::Announce { name } => self.controls.focus_other(None, name),
+            Ask::CloseLayer => self.controls.clear(),
             Ask::NamePage { name } => (*name).clone_into(&mut self.player_name),
             Ask::FocusHost => self.is_in_controls = true,
             Ask::FocusPage | Ask::ShowHost { is_shown: false } => self.is_in_controls = false,
@@ -213,7 +231,7 @@ impl Reading {
         } else {
             self.items().and_then(|items| items.add_to(&mut tree, part))
         };
-        tree.focus = focus.map_or(ROOT, |place| part.id(place));
+        tree.focus = focus.map_or(ROOT, |number| part.id(number));
         tree
     }
 
@@ -228,37 +246,54 @@ impl Reading {
 }
 
 impl Items {
+    /// Other things come: no number is given again.
+    fn clear(&mut self) {
+        *self = Self {
+            given: self.given,
+            ..Self::default()
+        };
+    }
+
+    fn named(&mut self, name: &str) -> Named {
+        self.given = self.given % LAST + 1;
+        Named {
+            number: self.given,
+            name: name.to_owned(),
+        }
+    }
+
     fn hear(&mut self, request: &Request) {
         match request {
             Request::Page { title } => self.title.clone_from(title),
             Request::Names { names, append } => {
                 if !append {
-                    self.names.clear();
+                    self.list.clear();
                     // A field isn't one of the list: it stays where the viewer types while its results come.
                     if !matches!(self.focused, Focused::Field(_)) {
                         self.focused = Focused::Nothing;
                     }
                 }
-                self.names.extend_from_slice(names);
+                for name in names {
+                    let named = self.named(name);
+                    self.list.push(named);
+                }
             }
-            Request::Focused { index, name } => {
-                let item = index.and_then(|index| Some((index, self.names.get_mut(index)?)));
-                self.focused = if let Some((index, known)) = item {
-                    // It may have another name with the focus.
-                    known.clone_from(name);
-                    Focused::Item(index)
-                } else {
-                    Focused::Other(name.clone())
-                };
-            }
+            Request::Focused { index, name } => match *index {
+                Some(index) if index < self.list.len() => self.focus_item(index, name),
+                place => self.focus_other(place, name),
+            },
             Request::FocusedField {
                 name,
                 text,
                 is_password,
                 takes_text,
             } => {
+                let named = match std::mem::take(&mut self.focused) {
+                    Focused::Field(field) if field.named.name == *name => field.named,
+                    _ => self.named(name),
+                };
                 self.focused = Focused::Field(Field {
-                    name: name.clone(),
+                    named,
                     text: if *is_password {
                         String::new()
                     } else {
@@ -272,36 +307,59 @@ impl Items {
         }
     }
 
-    fn focused_name(&self) -> &str {
+    /// It may have another name with the focus, which is heard as something else.
+    fn focus_item(&mut self, index: usize, name: &str) {
+        if self.list[index].name != name {
+            self.list[index] = self.named(name);
+        }
+        self.focused = Focused::Item(index);
+    }
+
+    fn focus_other(&mut self, place: Option<usize>, name: &str) {
+        if self.other.place != place || self.other.named.name != name {
+            let named = self.named(name);
+            self.other = Other { place, named };
+        }
+        self.focused = Focused::Other;
+    }
+
+    fn focused(&self) -> Option<&Named> {
         match &self.focused {
-            Focused::Nothing => "",
-            Focused::Item(index) => self.names.get(*index).map_or("", String::as_str),
-            Focused::Other(name) | Focused::Field(Field { name, .. }) => name,
+            Focused::Nothing => None,
+            Focused::Item(index) => self.list.get(*index),
+            Focused::Other => Some(&self.other.named),
+            Focused::Field(field) => Some(&field.named),
         }
     }
 
-    /// Adds what is in it, and gives the place of what has the focus.
+    fn focused_name(&self) -> &str {
+        self.focused().map_or("", |named| named.name.as_str())
+    }
+
+    /// Adds what is in it, and gives the number of what has the focus.
     fn add_to(&self, tree: &mut Tree, part: Part) -> Option<u32> {
-        for (place, name) in (0..).zip(&self.names) {
-            tree.add(ROOT, part.id(place), Role::Item, name, Frame::default());
+        let mut add = |role, Named { number, name }: &Named| {
+            tree.add(ROOT, part.id(*number), role, name, Frame::default());
+        };
+        for named in &self.list {
+            add(Role::Item, named);
         }
         match &self.focused {
-            Focused::Nothing => None,
-            Focused::Item(index) => Some(*index as u32),
-            Focused::Other(name) => {
-                tree.add(ROOT, part.id(OTHER), Role::Button, name, Frame::default());
-                Some(OTHER)
-            }
-            Focused::Field(field) => {
-                tree.nodes.push(Node {
-                    value: field.text.clone(),
-                    password: field.is_password,
-                    read_only: !field.takes_text,
-                    ..Node::new(ROOT, part.id(FIELD), Role::Edit, &field.name)
-                });
-                Some(FIELD)
-            }
+            Focused::Nothing | Focused::Item(_) => {}
+            Focused::Other => add(Role::Button, &self.other.named),
+            Focused::Field(field) => tree.nodes.push(Node {
+                value: field.text.clone(),
+                password: field.is_password,
+                read_only: !field.takes_text,
+                ..Node::new(
+                    ROOT,
+                    part.id(field.named.number),
+                    Role::Edit,
+                    &field.named.name,
+                )
+            }),
         }
+        self.focused().map(|named| named.number)
     }
 }
 

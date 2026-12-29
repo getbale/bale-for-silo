@@ -112,7 +112,7 @@ impl RequestedTitle {
         }
     }
 
-    fn title(&self) -> &str {
+    pub fn title(&self) -> &str {
         self.detail.title.as_deref().unwrap_or_default()
     }
 

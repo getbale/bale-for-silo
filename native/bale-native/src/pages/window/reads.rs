@@ -5,8 +5,13 @@ use std::cell::RefCell;
 
 use bale_app::overlays::host::Tell;
 use bale_app::player_host;
+#[cfg(feature = "debug-probes")]
+use bale_app::program::narrator::Said;
 use bale_app::reading::Reading;
 use bale_app::window::host::Ask;
+
+#[cfg(feature = "debug-probes")]
+use crate::debug_server::notes;
 
 thread_local! {
     static READING: RefCell<Reading> = RefCell::default();
@@ -28,13 +33,20 @@ fn change(work: impl FnOnce(&mut Reading)) {
 pub fn window_asks(ask: &Ask) {
     change(|reading| reading.window_asks(ask));
     #[cfg(feature = "debug-probes")]
-    crate::debug_server::notes::window_asks(ask);
+    {
+        notes::window_asks(ask);
+        notes::narrator_hears(Said::Window(ask));
+    }
 }
 
 pub fn layer_tells(tell: &Tell) {
     change(|reading| reading.layer_tells(tell));
+    #[cfg(feature = "debug-probes")]
+    notes::narrator_hears(Said::Layer(tell));
 }
 
 pub fn player_asks(ask: &player_host::Ask) {
     change(|reading| reading.player_asks(ask));
+    #[cfg(feature = "debug-probes")]
+    notes::narrator_hears(Said::Player(ask));
 }

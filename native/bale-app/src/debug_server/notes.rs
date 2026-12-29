@@ -2,6 +2,9 @@
 
 use std::collections::HashSet;
 
+use ui::access::Tree;
+
+use crate::program::narrator::Hears;
 use crate::window::host::Holder;
 
 use super::ids::identity;
@@ -159,6 +162,23 @@ fn title(description: &str) -> String {
     )
 }
 
+/// What a screen reader is told, by role and number: what it is called stays out of the history.
+pub fn narrator(tree: &Tree, heard: &[Hears]) -> Vec<String> {
+    let line = |heard: &Hears| {
+        let (what, id) = match heard {
+            Hears::Focus(id) => ("focus", id),
+            Hears::Text { id, .. } => ("text", id),
+            Hears::Live(id) => ("live", id),
+        };
+        let role = tree.node(*id).map(|node| node.role);
+        format!(
+            "{what} {}#{id:x}",
+            role.map_or("Nothing".to_owned(), |role| format!("{role:?}"))
+        )
+    };
+    heard.iter().map(line).collect()
+}
+
 /// One of the values in what a title's page says of itself. None: it doesn't know it.
 pub fn known<'a>(description: &'a str, name: &str) -> Option<&'a str> {
     let mut values = description
@@ -170,6 +190,8 @@ pub fn known<'a>(description: &'a str, name: &str) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
+    use ui::access::{Frame, ROOT, Role};
+
     use super::*;
 
     const TITLE: &str = "Detail: state=loaded content=series-1 episode=episode-1 library=none play=episode-1 file=auto";
@@ -194,6 +216,16 @@ mod tests {
         assert_eq!(entry(3, "foryou").1, "ForYou/New");
         assert_eq!(entry(4, "recommended").1, "LibraryLanding/New");
         assert_eq!(entry(5, "search").1, "RustAppPage/New");
+    }
+
+    #[test]
+    fn what_a_screen_reader_is_told_has_no_names() {
+        let mut tree = Tree::default();
+        tree.add(0, ROOT, Role::List, "Home", Frame::default());
+        tree.add(ROOT, 0x0100_0003, Role::Button, "A film", Frame::default());
+        let heard = [ROOT, 0x0100_0003, 9].map(Hears::Focus);
+        let lines = ["focus List#1", "focus Button#1000003", "focus Nothing#9"];
+        assert_eq!(narrator(&tree, &heard), lines);
     }
 
     #[test]

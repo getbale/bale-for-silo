@@ -22,7 +22,7 @@ use bale_core::page_calls::Widths;
 use ui::landing_content::{self, State};
 
 use crate::card_menu::hold::{CardHold, HOLD_TIMER};
-use crate::host::{Attach, Look, Request, Told};
+use crate::host::{Attach, Look, Request, Told, place_in_rows};
 use crate::landing_cards::Draw;
 use crate::landing_rows::RowPlace;
 use crate::page::{self, Page, Tickets};
@@ -309,7 +309,7 @@ impl LandingPage {
             self.target = Some(target);
         }
         self.ask(Request::Focused {
-            index: row.map(|_| 0),
+            index: row.map(|row| place_in_rows(row, column)),
             name,
         });
         self.tell_warning();

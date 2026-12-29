@@ -39,7 +39,8 @@ pub enum Hears {
 
 #[derive(Debug, Default)]
 pub struct Narrator {
-    part: Option<Part>,
+    /// What all of it was called when that was heard last, and whose it was.
+    heard: Option<(Part, String)>,
     /// The field with the focus, as it was told last.
     field: Option<Node>,
     /// What says something by itself, and whether at once.
@@ -115,14 +116,16 @@ impl Narrator {
     pub fn hear(&mut self, reading: &Reading, said: Said<'_>) -> Vec<Hears> {
         let mut hears = Vec::new();
         let part = reading.part();
-        if self.part.replace(part) != Some(part) {
+        let tree = reading.tree();
+        let moves_focus = moves_focus(part, said);
+        if self.is_elsewhere(part, &tree, moves_focus) {
             // As when focus goes from one element to the next: first what all of it is called.
             hears.push(Hears::Focus(ROOT));
+            self.heard = Some((part, title(&tree).to_owned()));
             self.field = None;
         }
-        let tree = reading.tree();
         let field = tree.node(tree.focus).filter(|node| node.role == Role::Edit);
-        if moves_focus(part, said) && (field.is_none() || self.is_another(field)) {
+        if moves_focus && (field.is_none() || self.is_another(field)) {
             hears.push(Hears::Focus(tree.focus));
         } else if let (Some(before), Some(after)) = (&self.field, field)
             && !after.password
@@ -146,9 +149,21 @@ impl Narrator {
         hears
     }
 
+    /// Another part has the focus, or it is on another page or menu. That has its name only once something on it gets the focus.
+    fn is_elsewhere(&self, part: Part, tree: &Tree, moves_focus: bool) -> bool {
+        self.heard
+            .as_ref()
+            .is_none_or(|(heard, name)| *heard != part || moves_focus && name != title(tree))
+    }
+
     fn is_another(&self, field: Option<&Node>) -> bool {
         self.field.as_ref().map(|field| &field.name) != field.map(|field| &field.name)
     }
+}
+
+/// What all of it is called.
+fn title(tree: &Tree) -> &str {
+    tree.node(ROOT).map_or("", |all| &all.name)
 }
 
 /// Whether something of what is read got the focus with this, be it the same thing again: it may be called something else.
