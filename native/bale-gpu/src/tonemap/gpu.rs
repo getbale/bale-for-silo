@@ -173,9 +173,22 @@ impl ToneMapGpu {
         Self::create_with(device, config, DebugSwitches::parse(words))
     }
 
-    /// A stage no film uses (the bench's, prepare.rs's): `words` as `create_with_switches`, but it takes no
-    /// stage number and never publishes a peak, so playback's peak report stays as it was.
+    /// A stage no film uses (prepare.rs's): it takes no stage number and never publishes a peak, so playback's
+    /// peak report stays as it was.
     pub(super) fn create_unrecorded(
+        device: &ID3D11Device,
+        config: BaleToneMapConfig,
+    ) -> Result<Self> {
+        let debug = DebugSwitches {
+            unrecorded: true,
+            ..DebugSwitches::default()
+        };
+        Self::create_with(device, config, debug)
+    }
+
+    /// The bench's: [`create_unrecorded`](Self::create_unrecorded) with `words` as `create_with_switches`.
+    #[cfg(feature = "stage-timing")]
+    pub(super) fn create_unrecorded_with(
         device: &ID3D11Device,
         config: BaleToneMapConfig,
         words: &str,
@@ -1079,15 +1092,22 @@ struct DebugSwitches {
     bilinear_chroma: bool,
     bayer_dither: bool,
     pixel_stage: bool,
-    /// Not a word: the bench's stages (`create_unrecorded`) never touch the peak report that
+    /// Not a word: stages that no film uses (`create_unrecorded`) never touch the peak report that
     /// playback's once-per-stream log line reads.
     unrecorded: bool,
 }
 
 impl DebugSwitches {
+    #[cfg(any(test, feature = "debug-probes"))]
     fn read() -> Self {
         let value = std::env::var("BALE_TONEMAP_DEBUG").unwrap_or_default();
         Self::parse(&value)
+    }
+
+    /// A viewer's build has no switches.
+    #[cfg(not(any(test, feature = "debug-probes")))]
+    fn read() -> Self {
+        Self::default()
     }
 
     fn parse(value: &str) -> Self {

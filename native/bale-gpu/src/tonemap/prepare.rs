@@ -103,7 +103,7 @@ fn compile(device: &ID3D11Device, build: Build) -> Result<bool> {
         let _ = multithread.SetMultithreadProtected(true);
         device.GetImmediateContext()?
     };
-    let mut stage = ToneMapGpu::create_unrecorded(device, config, "")?;
+    let mut stage = ToneMapGpu::create_unrecorded(device, config)?;
     stage.apply(&context, &input, 0, &output, &frame)?;
     // SAFETY: live context; nothing else uses this device.
     unsafe {

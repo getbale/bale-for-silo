@@ -461,8 +461,8 @@ fn bench_case(
         // Create holds the device lock, as the fork's decode thread does.
         let _lock = Lock::enter(&device.multithread);
         [
-            ToneMapGpu::create_unrecorded(&device.device, config, words[0])?,
-            ToneMapGpu::create_unrecorded(&device.device, config, words[1])?,
+            ToneMapGpu::create_unrecorded_with(&device.device, config, words[0])?,
+            ToneMapGpu::create_unrecorded_with(&device.device, config, words[1])?,
         ]
     };
     let timestamps = Timestamps::new(&device.device)?;
