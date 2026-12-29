@@ -173,14 +173,45 @@ fn only_what_can_pass_is_tried_again() {
 }
 
 #[test]
-fn the_first_read_and_the_viewers_own_are_not_tried_again() {
+fn the_first_read_and_the_viewers_own_are_tried_again_quietly() {
     let mut reads = HomeReads::default();
     reads.show();
     for _ in 0..2 {
         let read = reads.begin().unwrap();
-        assert!(reads.end(read.ticket, Some(&LOST)));
+        assert!(!read.is_quiet && reads.end(read.ticket, Some(&LOST)));
+        for seconds in [1, 2, 4] {
+            let wait = reads.wait().unwrap();
+            assert_eq!(wait.after, Duration::from_secs(seconds));
+            let read = quiet(reads.retry(wait.ticket));
+            assert!(!reads.is_loading());
+            assert!(reads.end(read.ticket, Some(&LOST)));
+        }
         assert_eq!((reads.wait(), reads.next()), (None, None));
     }
+}
+
+#[test]
+fn a_first_read_that_fails_while_home_is_away_is_not_tried_again() {
+    let mut reads = HomeReads::default();
+    let first = reads.begin().unwrap();
+    reads.show();
+    reads.hide();
+    assert!(reads.end(first.ticket, Some(&LOST)));
+    assert_eq!((reads.wait(), reads.next()), (None, None));
+    quiet(reads.show());
+}
+
+#[test]
+fn a_read_after_a_failure_takes_the_place_of_a_quiet_one() {
+    let mut reads = loaded();
+    let read = quiet(reads.want());
+    assert_eq!(reads.begin(), None);
+    let own = reads.begin_anew().unwrap();
+    assert!(!own.is_quiet && !reads.end(read.ticket, None));
+    // The viewer's own goes on.
+    assert_eq!(reads.begin_anew(), None);
+    assert!(reads.end(own.ticket, Some(&LOST)));
+    assert_eq!(reads.wait().unwrap().after, Duration::from_secs(1));
 }
 
 #[test]
