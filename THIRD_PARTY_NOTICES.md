@@ -316,7 +316,7 @@ no code was copied from them.
 ## truehd
 
 `bale_gpu.dll`'s Dolby TrueHD decoder (`native/bale-gpu/src/truehd.rs`) statically links the
-`truehd` Rust crate from [truehdd](https://github.com/pcrlnd/truehdd) (commit
+`truehd` Rust crate from [truehdd](https://github.com/truehdd/truehdd) (commit
 `3e853b12bb926fe95427b043b562eb40b2c9276a`, `default-features = false`). `truehd` is distributed
 under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`. It brings the crates
 `oamd` 0.1.3 (Dolby Atmos object metadata, Apache-2.0 as well), `anyhow` 1.0.105 and `thiserror` 2.0.21 (both David
