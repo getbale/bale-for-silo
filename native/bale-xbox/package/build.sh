@@ -86,6 +86,7 @@ build() {
     --config "target.$TRIPLE.rustflags=$REMAPPED" "${@:2}")
 }
 
+uv run --script "$CRATE/package/check_notices.py"
 uv run --script "$CRATE/package/fetch_parts.py" "${as_debug[@]}" "$BALE_PARTS_CACHE"
 BALE_LIBASS_DIR="$("$ROOT/scripts/build-libass-native.sh")"
 # Without FXC the library would be built with empty shaders.

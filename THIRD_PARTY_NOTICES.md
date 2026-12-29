@@ -17,6 +17,16 @@ Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight).
 The Inter Tight Project Authors / Rasmus Andersson distribute it under the SIL Open Font License 1.1;
 it uses the same OFL 1.1 license text included in `src/Bale.Xbox/Assets/Fonts/Inter-OFL.txt`.
 
+## Plus Jakarta Sans
+
+Bale bundles [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans)
+(`src/Bale.Xbox/Assets/Fonts/PlusJakartaSans.ttf`) for the badges on posters, as Silo's apps draw them.
+
+Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans).
+
+It is distributed under the SIL Open Font License 1.1; the full text is in
+`src/Bale.Xbox/Assets/Fonts/PlusJakartaSans-OFL.txt`.
+
 ## Silo profile artwork
 
 The profile picker's brand-light backdrop and eight radial avatar fills
@@ -100,7 +110,7 @@ and `ffmpeg-native-sources.tar.gz` containing corresponding source for all built
 Provenance also ships in the NuGet and MSIX (`Licenses/FFmpeg/SOURCES.txt`). The expected package
 hash is pinned in `scripts/ffmpeg-native.json`; rebuild instructions are in `docs/player-plan.md`.
 Other bundled dependencies (bzip2, iconv, liblzma, libxml2, OpenSSL and zlib) retain their respective
-license texts, all packaged under `Licenses/FFmpeg/` regardless of `BaleDebugServer`.
+license texts, all packaged under `Licenses/FFmpeg/`.
 
 ## dav1d
 
@@ -120,13 +130,12 @@ only through the GPU shaders; the CPU port is kept as their test and self-check 
 
 ## windows-rs (Rust for Windows)
 
-Bale's native GPU/media layer (`native/bale-gpu`, shipped as `bale_gpu.dll`) and its Rust library (`bale_native.dll`,
+Bale's native GPU/media layer (`native/bale-gpu`, shipped as `bale_gpu.dll`) and the program itself (`bale.exe`,
 below) are built with Microsoft's
 [windows-rs](https://github.com/microsoft/windows-rs) crates: `windows` 0.62.2 and its runtime
 dependencies `windows-core`, `windows-collections`, `windows-future`, `windows-link`,
 `windows-numerics`, `windows-result`, `windows-strings` and `windows-threading` (exact versions in
-`native/bale-gpu/Cargo.lock`). The library's Windows certificate verifier also links `windows-sys`,
-`windows-targets` and `windows_x86_64_msvc` (exact versions in `native/bale-native/Cargo.lock`).
+`native/bale-gpu/Cargo.lock` and `native/bale-xbox/Cargo.lock`). The program also links `windows-sys`.
 They are dual-licensed MIT or Apache-2.0; Bale uses them under the MIT License. Build-time-only proc-macro crates (`windows-implement`, `windows-interface`, `syn`, `quote`,
 `proc-macro2`, `unicode-ident`) generate code but are not shipped.
 
@@ -147,20 +156,27 @@ NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Rust crates in bale_native.dll
+## The Rust standard library
 
-Bale's requests, logic and pages (`native/bale-native`, shipped as `bale_native.dll`) statically link these
-crates (exact versions in `native/bale-native/Cargo.lock`):
+`bale.exe` and `bale_gpu.dll` statically link the [Rust](https://github.com/rust-lang/rust) standard library, Copyright (c)
+The Rust Project Contributors, dual-licensed MIT or Apache-2.0 and used here under MIT (its text is in the next section), with
+the crates that it is made of.
+
+## Rust crates in bale.exe
+
+The program (`native/bale-xbox`, shipped as `bale.exe`) with Bale's requests, logic and pages statically links these
+crates (exact versions in `native/bale-xbox/Cargo.lock`):
 
 - `serde`, `serde_core` and `serde_json` (Copyright (c) Erick Tryzelaar and David Tolnay), `itoa` and
   `zmij` (Copyright (c) David Tolnay): MIT, or dual-licensed MIT or Apache-2.0 and used here under MIT.
 - `memchr` (Copyright (c) 2015 Andrew Gallant): dual-licensed Unlicense or MIT, used here under MIT.
 - `unicode-general-category` (Copyright YesLogic Pty. Ltd.): Apache-2.0. The Apache License 2.0 text
   is packaged as `Licenses/FFmpegInteropX.txt`; the crate ships no NOTICE file.
+- `unicode-segmentation` (Copyright (c) 2015 The Rust Project Developers): dual-licensed MIT or Apache-2.0, used here
+  under MIT.
 - QR codes (sign-in with a phone, and the links in Settings): `qrcodegen` (Copyright (c) Project Nayuki): MIT.
 - Picture-cache keys use `sha2`, `digest`, `block-buffer`, `crypto-common` and `cpufeatures` (The RustCrypto
-  Project Developers), `generic-array` (Bartłomiej Kamiński), `typenum` (Paho Lurie-Gregg),
-  and `version_check` (Sergio Benitez). These crates are available under MIT or Apache-2.0 and used here under MIT.
+  Project Developers), `generic-array` (Bartłomiej Kamiński) and `typenum` (Paho Lurie-Gregg). These crates are available under MIT or Apache-2.0 and used here under MIT.
 - Compressed API answers: `flate2` (Copyright (c) 2014-2026 Alex Crichton), `miniz_oxide` (Copyright 2013-2014 RAD
   Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC, Copyright (c) 2017
   Frommi, Copyright (c) 2017-2024 oyvindln), `adler2` (Copyright (C) Jonas Schievink), `simd-adler32` (Copyright (c)
@@ -186,7 +202,7 @@ crates (exact versions in `native/bale-native/Cargo.lock`):
   - `webpki-roots` (Mozilla's root certificate list as data): Community Data License Agreement - Permissive 2.0.
 - The film reader (`film_reader.rs`) is the one of the HuitzilAV media engine: `huitzil-transport-http` and `huitzil-core`,
   Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). Bale uses them unchanged; their source is at
-  https://github.com/huitzilav/huitzilav, at the commit that `native/bale-native/Cargo.lock` names. They bring:
+  https://github.com/huitzilav/huitzilav, at the commit that `native/bale-xbox/Cargo.lock` names. They bring:
   - For HTTP/2: `h2` (Copyright (c) 2017 h2 authors), `tokio` and `tokio-util` (Copyright (c) Tokio Contributors), `slab`
     (Copyright (c) 2019 Carl Lerche), `tracing` and `tracing-core` (Copyright (c) 2019 Tokio Contributors): MIT.
     `atomic-waker`, `futures-core`, `futures-io`, `futures-sink`, `futures-task` and `futures-util` (Copyright (c) 2016 Alex
@@ -302,7 +318,15 @@ no code was copied from them.
 `bale_gpu.dll`'s Dolby TrueHD decoder (`native/bale-gpu/src/truehd.rs`) statically links the
 `truehd` Rust crate from [truehdd](https://github.com/pcrlnd/truehdd) (commit
 `3e853b12bb926fe95427b043b562eb40b2c9276a`, `default-features = false`). `truehd` is distributed
-under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`.
+under the **Apache License 2.0**, whose full text is packaged as `Licenses/FFmpegInteropX.txt`. It brings the crates
+`oamd` 0.1.3 (Dolby Atmos object metadata, Apache-2.0 as well), `anyhow` 1.0.105 and `thiserror` 2.0.21 (both David
+Tolnay, `MIT OR Apache-2.0`, used under MIT: the text is as for nanomp3-core below) and `log` (below). The NOTICE files
+of `truehd` and `oamd` say:
+
+> truehdd, including the truehd and oamd components
+> Copyright 2025-2026 Rainbaby
+> truehdd and truehd: https://github.com/truehdd/truehdd
+> oamd: https://github.com/truehdd/oamd
 
 ## claxon
 
@@ -442,8 +466,15 @@ libFuzzer).
 ## libass, FreeType, FriBidi and HarfBuzz
 
 `bale_gpu.dll` statically links the subtitle renderer [libass](https://github.com/libass/libass) and
-its font and text-shaping dependencies. `scripts/build-libass-native.ps1` builds them from the
-upstream release tarballs pinned with their SHA256 in `scripts/libass-native.json`, unmodified:
+its font and text-shaping dependencies. `scripts/build-libass-native.sh` builds them from the
+upstream release tarballs pinned with their SHA256 in `scripts/libass-native.json`. It changes one line each in two of them:
+
+- FreeType, `include/freetype/config/ftoption.h`: `FT_CONFIG_OPTION_ENVIRONMENT_PROPERTIES` is undefined, so that
+  FreeType reads no environment variable, which an app cannot do.
+- HarfBuzz, `src/hb-ot-layout-common.hh`: the constant `INVALID` is `__builtin_nanf("")` instead of `NAN`, which Clang refuses
+  there with the Windows headers.
+
+libass and FriBidi are unmodified.
 
 | Component | Version | License |
 |---|---|---|

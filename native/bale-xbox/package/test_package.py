@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest import mock
 from xml.etree import ElementTree as Xml
 
+import check_notices
 import check_package
 import fetch_parts
 import gpu_exports
@@ -330,6 +331,15 @@ class Manifest(unittest.TestCase):
         named = {each.partition(".png")[0] + ".png" for each in named}
         self.assertEqual(len(named), 7)
         self.assertLessEqual(named, there)
+
+
+class Notices(unittest.TestCase):
+    def test_every_crate_is_named(self) -> None:
+        notices = "`serde` and\n`serde_json`, [claxon](https://example.org/lewton) and `h3-quinn`"
+        tree = "bale-xbox v0.1.0 (/x/bale-xbox)\nserde v1.0.1\nserde_json v1.0.2 (*)\nclaxon v0.4.3 (/x/claxon)\n"
+        self.assertEqual(check_notices.unnamed(tree, notices), [])
+        more = "h3 v0.0.9\nh3 v0.0.9 (*)\nlewton v0.10.2\n"
+        self.assertEqual(check_notices.unnamed(tree + more, notices), ["h3 v0.0.9", "lewton v0.10.2"])
 
 
 class Identity(unittest.TestCase):
