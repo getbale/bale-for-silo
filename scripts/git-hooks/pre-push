@@ -10,8 +10,6 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 export PATH="$HOME/.cargo/bin:$PATH"
-# Incremental caches get corrupted on exFAT (rustc ICEs, "stream did not contain valid UTF-8"); lint without them.
-export CARGO_INCREMENTAL=0
 
 # Pushing only deletions or tags: nothing to check.
 needed=0 fxc=0 docs_only=1 core_tests=0 gpu_tests=0 ui_tests=0 ui_tokens=0 package_tests=0
