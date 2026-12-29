@@ -166,6 +166,29 @@ fn the_requests_sample_opens_in_the_shell_that_is_under_the_previews() {
 }
 
 #[test]
+fn a_made_up_search_opens_in_the_shell() {
+    let says = "Search sample opened: made-up results, no search; Select on a card only shows a toast; the filter Movies has more rows; Back leaves\n";
+    for (name, sample) in [
+        ("some", "Some"),
+        ("none", "None"),
+        ("people", "People"),
+        ("filter", "Filter"),
+    ] {
+        let around = on(FakeStage::on_page("home"));
+        let route = format!("POST /show/search-request/{name}");
+        assert_eq!(ask(&around, &route), said(OK, says));
+        let preview = format!("DebugPreview {{ preview: Search({sample}) }}");
+        assert_eq!(done(&around), ["DebugClosePreviews", &preview]);
+    }
+    let around = on(FakeStage::with_player());
+    let answer = ask(&around, "POST /show/search-request/some");
+    assert_eq!(answer, said(CONFLICT, "the shell is not open\n"));
+    assert_eq!(done(&around), ["DebugClosePreviews"]);
+    let answer = ask(&Fake::default(), "POST /show/search-request/other");
+    assert_eq!(answer.0, NOT_FOUND);
+}
+
+#[test]
 fn only_change_account_hears_that_an_account_could_not_be_opened() {
     let around = on(FakeStage::on_page("change-account"));
     let answer = ask(&around, "POST /fault/change-account");

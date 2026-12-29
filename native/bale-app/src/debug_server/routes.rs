@@ -64,7 +64,7 @@ const ROUTES: &[&str] = &[
     "GET /wait?for={page ...|loaded|text ...|focus ...}&timeout=8000",
     "GET /targets",
     "POST /fault/{profiles|search|catalog|home|home-empty|requests|requests-empty|request-detail|playback}",
-    "POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample}",
+    "POST /show/{login|login/expired|login/password|server|server/http-warning|server/discovery|servers|profiles/manage|profile/create|profile/edit|profile/picture|profile/pin|home|requests-sample|search-request/some|search-request/none|search-request/people|search-request/filter}",
 ];
 
 /// Where a query that names a key twice is a slip that must not do anything.

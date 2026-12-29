@@ -14,7 +14,7 @@ use crate::shell::root::{Entry as RootEntry, Over, Root};
 use crate::text_fields::Text;
 use crate::{
     calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
-    profiles_page, request_title_page, requests_page, shell, sign_in_page, title_page,
+    profiles_page, request_title_page, requests_page, search_page, shell, sign_in_page, title_page,
 };
 use bale_core::artwork_settings::ArtworkSettings;
 use bale_core::calendar_calls::Offsets;
@@ -37,6 +37,8 @@ pub enum Start {
     Grid(grid_page::Start),
     Person(person_page::Start),
     Search,
+    /// Search with made-up results.
+    SearchSample(search_page::Sample),
     Calendar(calendar_page::Start),
     Landing(landing_page::Feed),
     Requests(requests_page::Start),
@@ -369,6 +371,9 @@ pub enum Told {
     /// The debug server shows Requests with built-in rows.
     #[cfg(any(test, feature = "debug-probes"))]
     ShowRequestsSample,
+    /// It shows Search with made-up results.
+    #[cfg(any(test, feature = "debug-probes"))]
+    ShowSearchSample(search_page::Sample),
 }
 
 #[derive(Clone, Debug, PartialEq)]

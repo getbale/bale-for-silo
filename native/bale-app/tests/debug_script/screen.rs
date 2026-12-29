@@ -193,6 +193,10 @@ fn it_shows_the_previews() {
         ("profile pin", "profile/pin"),
         ("home", "home"),
         ("requests sample", "requests-sample"),
+        ("search-request some", "search-request/some"),
+        ("search-request none", "search-request/none"),
+        ("search-request people", "search-request/people"),
+        ("search-request filter", "search-request/filter"),
     ] {
         let (command, asked) = (format!("show {preview}"), format!("POST /show/{route}"));
         assert_asks(&[(&command, &asked)]);
@@ -202,6 +206,7 @@ fn it_shows_the_previews() {
         "show profile",
         "show profile pin now",
         "show login/password",
+        "show search-request",
     ]);
 }
 

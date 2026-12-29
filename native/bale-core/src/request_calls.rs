@@ -32,7 +32,7 @@ pub use list::{CardFocus, ListFocus, Offer, OfferedAction, RequestList, RequestR
 pub use memory::{RequestsMemory, TitleId};
 pub use requested_title::{Doing, RequestedTitle, Shown};
 #[cfg(feature = "debug-probes")]
-pub use sample::sample;
+pub use sample::{sample, sample_search};
 pub use search::{FoundTitles, RequestableTitles, SearchArguments, search};
 pub use writes::{
     CreateArguments, FollowArguments, Followed, NewRequest, Outcome, RequestArguments, cancel,

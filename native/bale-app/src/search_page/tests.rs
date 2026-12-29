@@ -1,5 +1,6 @@
 //! The page against a server.
 
+mod samples;
 mod to_request;
 
 use bale_core::http_request::Failure;

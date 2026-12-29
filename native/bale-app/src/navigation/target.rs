@@ -8,7 +8,7 @@ use crate::shell::root::Root;
 use crate::sign_in_page::{Opens, Sample};
 use crate::{
     calendar_page, grid_page, landing_page, person_page, profile_editor_page, profile_picture_page,
-    profiles_page, request_title_page, requests_page, shell, sign_in_page, title_page,
+    profiles_page, request_title_page, requests_page, search_page, shell, sign_in_page, title_page,
 };
 
 /// A page of a title. An episode's and a season's page shows their series.
@@ -40,6 +40,8 @@ pub enum Target {
         id: String,
     },
     Search,
+    /// Search with made-up results (debug server).
+    SearchSample(search_page::Sample),
     Calendar,
     Home,
     Recommended {
@@ -144,6 +146,7 @@ impl Target {
             Root::ForYou => Self::ForYou,
             Root::Calendar => Self::Calendar,
             Root::Search => Self::Search,
+            Root::SearchSample(sample) => Self::SearchSample(sample),
             Root::Requests => Self::Requests { is_sample: false },
             Root::RequestsSample => Self::Requests { is_sample: true },
         }
@@ -203,6 +206,7 @@ impl Target {
             }),
             Self::Person { id } => Start::Person(person_page::Start { person_id: id }),
             Self::Search => Start::Search,
+            Self::SearchSample(sample) => Start::SearchSample(sample),
             Self::Calendar => Start::Calendar(calendar_page::Start {
                 filter: facts.filter,
                 languages: facts.languages,
@@ -268,7 +272,7 @@ impl Target {
     /// The page says when it takes the focus, and on what ([`Request::FocusPage`](crate::host::Request::FocusPage)); the
     /// others take it as they open.
     pub fn places_focus(&self) -> bool {
-        self.has_own_bar() || matches!(self, Self::Search | Self::Calendar)
+        self.has_own_bar() || matches!(self, Self::Search | Self::SearchSample(_) | Self::Calendar)
     }
 
     /// The page is never under the shell's bar. Who's watching, a profile's form and its pictures are the account's,
@@ -352,6 +356,7 @@ impl Target {
             Self::Grid { .. } => "grid",
             Self::Person { .. } => "person",
             Self::Search => "search",
+            Self::SearchSample(_) => "search-sample",
             Self::Calendar => "calendar",
             Self::Home => "home",
             Self::Recommended { .. } => "recommended",

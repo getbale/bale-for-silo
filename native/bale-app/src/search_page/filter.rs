@@ -26,7 +26,7 @@ impl Filter {
         }
     }
 
-    /// Titles of this filter can be requested at all.
+    /// What of this filter is searched for can be requested at all.
     pub fn can_be_requested(self) -> bool {
         match self {
             Self::Library(media) => matches!(media, Media::All | Media::Movies | Media::Series),

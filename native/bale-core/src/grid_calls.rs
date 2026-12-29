@@ -10,6 +10,8 @@ mod filter;
 mod people;
 mod person;
 mod read;
+#[cfg(feature = "debug-probes")]
+mod sample;
 mod source;
 
 use std::collections::{BTreeSet, HashSet};
@@ -30,6 +32,8 @@ pub use filter::Filter;
 pub use people::{FoundPerson, SearchArguments, person_named, search};
 pub use person::{Profile, library_types, media_types, profile};
 pub use read::{Cards, read};
+#[cfg(feature = "debug-probes")]
+pub use sample::sample_titles;
 pub use source::{Browse, PersonalList, Source};
 
 #[cfg(test)]

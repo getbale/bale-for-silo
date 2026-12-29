@@ -3,6 +3,7 @@
 //! page itself takes the keys there.
 
 mod filter;
+mod sample;
 mod show;
 mod text;
 mod to_request;
@@ -30,6 +31,7 @@ use crate::page::{self, Page, Tickets};
 use crate::text_fields::TextFields;
 
 use filter::{Filter, offered};
+pub use sample::Sample;
 use to_request::ToRequest;
 
 pub type Event = page::Event<grid_content::Event, Call>;
@@ -71,6 +73,12 @@ pub enum Call {
     },
     /// Of a card's menu.
     Card(CardCall),
+    /// One of these on the debug server's page: no server is asked.
+    #[cfg(any(test, feature = "debug-probes"))]
+    Sample {
+        of: Sample,
+        call: Box<Self>,
+    },
 }
 
 #[derive(Debug)]
@@ -92,6 +100,8 @@ impl page::Call for Call {
             Self::People { .. } => "search people",
             Self::ToRequest { .. } => "search requests",
             Self::Card(call) => call.name(),
+            #[cfg(any(test, feature = "debug-probes"))]
+            Self::Sample { .. } => "the sample search",
         }
     }
 
@@ -104,6 +114,8 @@ impl page::Call for Call {
                 request_calls::search(api, &memory.requests, search).map(Answer::ToRequest)
             }
             Self::Card(call) => call.make(api, memory).map(Answer::Card),
+            #[cfg(any(test, feature = "debug-probes"))]
+            Self::Sample { of, call } => sample::answer(*of, call),
         }
     }
 
@@ -122,6 +134,8 @@ impl page::Call for Call {
         match self {
             Self::Libraries | Self::Card(_) => None,
             Self::Titles { .. } | Self::People { .. } | Self::ToRequest { .. } => Some(SEARCH),
+            #[cfg(any(test, feature = "debug-probes"))]
+            Self::Sample { call, .. } => call.group(),
         }
     }
 }
@@ -187,6 +201,8 @@ pub struct SearchPage {
     at: At,
     has_host_focus: bool,
     is_open: bool,
+    /// The debug server's page: what is found is made up, and nothing opens.
+    sample: Option<Sample>,
     steps: Vec<Step>,
 }
 
@@ -218,6 +234,7 @@ impl Default for SearchPage {
             at: At::Field,
             has_host_focus: false,
             is_open: false,
+            sample: None,
             steps: Vec::new(),
         }
     }
@@ -232,9 +249,10 @@ impl SearchPage {
         self.is_new = true;
         self.shows_audiobooks = attach.audiobooks;
         self.is_open = attach.current;
-        if attach.requester != self.to_request.viewer {
-            self.to_request = ToRequest::of(attach.requester);
-            if self.is_request_filter() && attach.requester.is_none() {
+        let requester = self.requester(attach.requester);
+        if requester != self.to_request.viewer {
+            self.to_request = ToRequest::of(requester);
+            if self.is_request_filter() && requester.is_none() {
                 (self.chosen, self.opened) = (ALL, None);
             }
         }
@@ -730,7 +748,7 @@ impl SearchPage {
             }
             Told::RestoreFocus => self.ask(Request::FocusPage),
             Told::Look(look) => self.grid.look = *look,
-            Told::Requester { viewer } => self.on_requester(viewer),
+            Told::Requester { viewer } => self.on_requester(self.requester(viewer)),
             _ => {}
         }
     }
@@ -840,7 +858,7 @@ impl Page for SearchPage {
     type Call = Call;
 
     fn step(&mut self, event: Event) -> Vec<Step> {
-        match event {
+        match sample::unwrapped(event) {
             Event::Open { attach, scale } => self.open(*attach, scale),
             Event::Close => self.close(),
             Event::HostFocus(has_focus) => self.on_host_focus(has_focus),
@@ -869,7 +887,7 @@ impl Page for SearchPage {
             Event::Field(notice) => self.on_field(notice),
             Event::Outdated => {}
         }
-        std::mem::take(&mut self.steps)
+        self.take_steps()
     }
 
     fn is_beside(&self) -> bool {
@@ -890,7 +908,7 @@ impl Page for SearchPage {
             (At::Clear, Action::Select) => self.clear(),
             _ => {}
         }
-        Some(std::mem::take(&mut self.steps))
+        Some(self.take_steps())
     }
 
     /// Up from the filters is the field, and so is Back from anywhere under it (BK-4: the next one leaves Search).
@@ -899,7 +917,7 @@ impl Page for SearchPage {
             return None;
         }
         self.go_to(At::Field);
-        Some(std::mem::take(&mut self.steps))
+        Some(self.take_steps())
     }
 
     fn describe(&self) -> String {

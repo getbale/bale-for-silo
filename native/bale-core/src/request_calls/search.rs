@@ -65,7 +65,16 @@ pub fn search(
     ];
     let answer = answers::read(api, "/api/v2/requests/search", &query);
     viewer.check()?;
-    let answer: FoundPage = read_answer(&answer?)?;
+    found(viewer, changes, arguments.page, read_answer(&answer?)?)
+}
+
+/// What the viewer can request of page `page` of an answer. `changes`: the memory's when the server was asked.
+pub(super) fn found(
+    viewer: Viewer,
+    changes: u64,
+    page: i64,
+    answer: FoundPage,
+) -> Result<FoundTitles, ApiError> {
     let results = answer.results.ok_or(ApiError::Invalid(
         "The server returned an incomplete request search.",
     ))?;
@@ -83,7 +92,7 @@ pub fn search(
     });
     Ok(FoundTitles {
         titles: titles.collect(),
-        has_more: (answer.total_pages).is_some_and(|pages| arguments.page < pages),
+        has_more: (answer.total_pages).is_some_and(|pages| page < pages),
         viewer,
     })
 }

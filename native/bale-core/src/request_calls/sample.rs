@@ -1,15 +1,20 @@
 //! The sample page (`POST /show/requests-sample`): the list with built-in requests and titles, for servers without
-//! Requests. Its memory is its own, so it offers what a page of a real server would; the page sends nothing of it.
+//! Requests. Its memory is its own, so it offers what a page of a real server would; the page sends nothing of it. And what
+//! a made-up search finds to request (`POST /show/search-request/…`).
 
 use std::sync::Arc;
 use std::time::Instant;
+
+use serde_json::json;
 
 use super::card::RequestCard;
 use super::list::{RequestList, RequestRow};
 use super::memory::{Features, RequestsMemory};
 use super::own_requests::OwnRequest;
+use super::search::{FoundTitles, found};
 use crate::api::ApiError;
 use crate::catalog::wire::requests::{MediaRequest, RequestResult, RequestState};
+use crate::page_calls::read_answer;
 
 pub fn sample() -> Result<RequestList, ApiError> {
     let own = own_requests();
@@ -43,6 +48,30 @@ pub fn sample() -> Result<RequestList, ApiError> {
         },
     ];
     Ok(RequestList::new(viewer, rows))
+}
+
+/// All of a search that finds 16 titles, two of which are requested.
+pub fn sample_search() -> Result<FoundTitles, ApiError> {
+    let results = (1..=16).map(|number| {
+        let state = match number {
+            2 => Some("pending"),
+            5 => Some("processing"),
+            _ => None,
+        };
+        let title = match number {
+            4 => "Sample Title With a Name That Is Longer Than Its Card".to_owned(),
+            _ => format!("Sample Wanted {number}"),
+        };
+        json!({
+            "media_type": if number % 3 == 0 { "series" } else { "movie" }, "tmdb_id": number, "title": title,
+            "year": 2000 + number, "availability": "unavailable",
+            "request": { "state": state, "requestable": state.is_none(), "requested_by_viewer": state.is_some() },
+        })
+    });
+    let answer = json!({ "total_pages": 1, "results": results.collect::<Vec<_>>() });
+    let answer = read_answer(answer.to_string().as_bytes())?;
+    let viewer = RequestsMemory::default().viewer(0)?;
+    found(viewer, 0, 1, answer)
 }
 
 /// One of every kind, each with its card's key.

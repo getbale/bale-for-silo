@@ -8,6 +8,7 @@ use super::stage::{Notice, Stage, Staged, shows};
 use crate::host::ToastKind;
 use crate::navigation::{Event, Preview};
 use crate::overlays::host::Ask;
+use crate::search_page;
 use crate::sign_in_page::Sample;
 
 /// Each notice where it shows on its own.
@@ -74,6 +75,7 @@ enum Shows {
     /// The signed-in app again.
     App,
     Requests,
+    Search(search_page::Sample),
     Household(Preview),
     Connection(Preview),
 }
@@ -83,6 +85,10 @@ fn shown(name: &str) -> Option<Shows> {
     Some(match name {
         "home" => Shows::App,
         "requests-sample" => Shows::Requests,
+        "search-request/some" => Shows::Search(search_page::Sample::Some),
+        "search-request/none" => Shows::Search(search_page::Sample::None),
+        "search-request/people" => Shows::Search(search_page::Sample::People),
+        "search-request/filter" => Shows::Search(search_page::Sample::Filter),
         "profiles/manage" => Shows::Household(Preview::Profiles { opens_pad: false }),
         "profile/pin" => Shows::Household(Preview::Profiles { opens_pad: true }),
         "profile/create" => Shows::Household(Preview::NewProfile),
@@ -128,6 +134,17 @@ fn open(what: Shows, stage: &mut dyn Stage) -> Answer {
             stage.happens(Event::DebugPreview { preview });
             Answer::ok(
                 "Requests sample opened: built-in rows, no feed read; Select on a card and Cancel/Remove only show a toast; Back leaves\n",
+            )
+        }
+        Shows::Search(sample) => {
+            stage.happens(Event::DebugClosePreviews);
+            if !stage.has_shell() {
+                return Answer::conflict("the shell is not open\n");
+            }
+            let preview = Preview::Search(sample);
+            stage.happens(Event::DebugPreview { preview });
+            Answer::ok(
+                "Search sample opened: made-up results, no search; Select on a card only shows a toast; the filter Movies has more rows; Back leaves\n",
             )
         }
         Shows::Household(preview) => {

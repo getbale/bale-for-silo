@@ -9,6 +9,8 @@ use super::profile_menu::{self, Row};
 use super::root::{Entry, Over, Root};
 use super::tabs::{self, Library, LibraryTab, LibraryType, Tab};
 use super::{Asks, Menu, Request, Return, Shell};
+#[cfg(any(test, feature = "debug-probes"))]
+use crate::search_page::Sample;
 
 /// For You's rows (TVTopMenuBar.swift).
 pub(super) const FOR_YOU: [(ForYouKind, &str); 3] = [
@@ -220,5 +222,12 @@ impl Shell {
             self.keys.closed();
             self.open_requests(Root::RequestsSample);
         }
+    }
+
+    pub(super) fn show_search_sample(&mut self, sample: Sample) {
+        self.close_menu();
+        self.keys.closed();
+        self.selected = Some(Tab::Search);
+        self.show_root(Root::SearchSample(sample));
     }
 }

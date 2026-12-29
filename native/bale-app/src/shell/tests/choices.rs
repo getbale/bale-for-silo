@@ -279,3 +279,14 @@ fn the_debug_server_shows_made_up_requests() {
     shell.told(Told::ShowRequestsSample);
     assert_eq!(shell.times_shown(), times);
 }
+
+#[test]
+fn the_debug_server_shows_a_made_up_search() {
+    use crate::search_page::Sample;
+    let mut shell = Visit::open(Server::default());
+    for sample in [Sample::Some, Sample::Filter] {
+        shell.told(Told::ShowSearchSample(sample));
+        assert_eq!(shell.root_shown(), Root::SearchSample(sample));
+        assert_eq!(shell.page.selected, Some(Tab::Search));
+    }
+}

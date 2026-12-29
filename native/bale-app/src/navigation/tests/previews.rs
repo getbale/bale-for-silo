@@ -163,3 +163,14 @@ fn the_shell_shows_made_up_requests() {
     });
     assert_eq!(app.told(), [(shell, &Told::ShowRequestsSample)]);
 }
+
+#[test]
+fn the_shell_shows_a_made_up_search() {
+    let mut app = App::at_home();
+    let shell = app.shell();
+    let sample = crate::search_page::Sample::People;
+    app.tell(Event::DebugPreview {
+        preview: Preview::Search(sample),
+    });
+    assert_eq!(app.told(), [(shell, &Told::ShowSearchSample(sample))]);
+}
