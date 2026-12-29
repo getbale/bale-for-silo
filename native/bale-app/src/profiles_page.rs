@@ -484,7 +484,6 @@ impl ProfilesPage {
 
     /// Add from Who's watching has to manage the profiles first. Coming back ends that again.
     fn add(&mut self) {
-        self.add_ends_managing = !self.household.is_managed();
         self.manage(true);
     }
 
@@ -494,6 +493,8 @@ impl ProfilesPage {
         let Some(primary) = self.members.primary().cloned() else {
             return;
         };
+        // A cancelled Add leaves nothing behind for the managing that comes after it.
+        self.add_ends_managing = adds && !self.household.is_managed();
         if !self.household.is_managed() && primary.has_pin() {
             self.open_pad(primary, Some(adds));
         } else if self.household.is_managed() || self.household.manage(&primary, None) {

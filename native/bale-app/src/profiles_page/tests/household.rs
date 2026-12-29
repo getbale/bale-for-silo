@@ -180,6 +180,23 @@ fn leaving_the_pad_of_add_goes_to_the_primary_profile() {
     assert_managed(&visit);
 }
 
+/// It goes on until Done or Back, whatever was cancelled before it.
+#[test]
+fn a_cancelled_add_does_not_end_the_managing_that_comes_after_it() {
+    let mut visit = shown();
+    visit.press("Add profile");
+    visit.told(Told::PinLeft);
+    visit.press("Manage profiles");
+    visit.told(digits("1234"));
+    for _ in 0..2 {
+        visit.press("Kids");
+        back_from_the_editor(&mut visit);
+        assert_managed(&visit);
+    }
+    visit.press("Done");
+    assert_ended(&visit);
+}
+
 #[test]
 fn a_page_opened_to_add_a_profile_starts_with_that() {
     let start = Start {
