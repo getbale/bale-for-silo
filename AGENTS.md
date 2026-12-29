@@ -41,14 +41,14 @@ reference (owner, 2026-12-01)**; use Android TV as the second source, and for D-
 |---|---|
 | `src/Bale.Core` | Sign-in, sessions, browse/search models, C# wrappers of the Rust logic |
 | `tests/Bale.Core.Tests` | xUnit tests for Core. `Reference/`: what Rust is compared with, such as the generated C# client (Kiota) of the Silo API |
-| `src/Bale.Xbox` | The Xbox app: UWP on .NET 11, Native AOT; its pages host the Rust UI |
+| `src/Bale.Xbox` | The app in C# that `native/bale-xbox` replaced: no longer packaged, deleted in step 10 of `docs/rust-app-plan.md` |
 | `native/bale-ui` | The UI, drawn in Rust on the system compositor |
 | `native/bale-core` | Every request to the server, and logic, in Rust (`docs/rust-port.md`) |
 | `native/bale-cli` | `bale-cli`: runs Bale's requests against a real server from a terminal (keeps a dev session) |
 | `native/bale-native` | The one Rust library of the C# app, made of those two (`bale_native.dll` / `libbale_native.so`), and the C ABI of the pages |
-| `native/bale-xbox` | Bale as a program in Rust, without .NET and XAML; a test package beside the C# app so far (its `README.md`) |
+| `native/bale-xbox` | The Xbox app: a program in Rust (`bale.exe`), without .NET and XAML, and the scripts of its package (its `README.md`) |
 | `native/bale-gpu` | Rust GPU/media layer (`bale_gpu.dll`, C ABI, static CRT) |
-| `scripts/` | Deploy, logs, screenshots, remote control, generating the tests' API client |
+| `scripts/` | Build tools, deploy, logs, screenshots, remote control, generating the tests' API client |
 
 Keep logic where it can be tested on Linux: `native/bale-core` or `Bale.Core`. Write a new endpoint in Rust
 (`native/bale-core/src`; `docs/rust-port.md`, "Page data") against silo-server's `contracts/api/v2/openapi.json`. The
@@ -67,8 +67,9 @@ cargo run --release --manifest-path native/bale-cli/Cargo.toml -- home   # real 
 - Warnings are errors in every project. Lint Rust with `cargo clippy --all-targets --locked -- -D warnings`; plain
   `cargo clippy` skips tests.
 - `src/Bale.Xbox` doesn't build with `dotnet` on Linux. `scripts/check-cswinrt.sh` (skill `cswinrt-check`) catches CsWinRT
-  errors and `scripts/check-fxc.sh` shader errors. Shaders stay SM5/FXC; a DXC pass is no evidence. The main thread
-  builds the console test packages outside this repo.
+  errors and `scripts/check-fxc.sh` shader errors. Shaders stay SM5/FXC; a DXC pass is no evidence.
+- `native/bale-xbox/package/build.sh --as-bale <version> <output folder>` makes a test package on Linux, with `--release` the one
+  for users; `scripts/setup-xbox-tools.sh` installs its tools (`docs/building.md`). The main thread builds the packages for the console.
 - Run `scripts/install-git-hooks.sh` once per clone. The pre-push hook is the only check on a push: push with
   `scripts/push-main.sh`. GitHub CI runs only when dispatched by hand, with `production=true` only when the owner asks.
 - Before you change the hook, CI, the FXC or CsWinRT checks, or the packaging, read `docs/building.md`.
@@ -81,8 +82,8 @@ successful build alone.
   shared with other projects: `xbox-lock claim <holder> "<what>" <minutes>` first, `xbox-lock release <holder>` after.
 - `scripts/deploy-xbox.sh <package folder>` installs a test build and launches it. Use `home`/`open` by content id rather
   than long key sequences, and stop after two navigation failures in a row.
-- The debug server (port 8790, unauthenticated and reachable from the whole LAN) is compiled only into builds with
-  `-p:BaleDebugServer=true`. The default build is the shipping one; never install a debug-server build on someone else's
+- The debug server (port 8790, unauthenticated and reachable from the whole LAN) is compiled only into packages
+  built without `--release`. The one with `--release` ships; never install a debug-server build on someone else's
   console. Store items: `docs/store-readiness.md`.
 
 ## UWP and Native AOT

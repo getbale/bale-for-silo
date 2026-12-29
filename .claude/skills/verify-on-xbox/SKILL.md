@@ -1,6 +1,6 @@
 ---
 name: verify-on-xbox
-description: Build Bale in CI, install it on the Xbox, drive it with real controller input and screenshots, and check the result against Silo's official Android TV / Apple TV apps. Use after any change to the Xbox app's UI or behavior, or when the user reports something looks or behaves wrong on the console.
+description: Build Bale, install it on the Xbox, drive it with real controller input and screenshots, and check the result against Silo's official Android TV / Apple TV apps. Use after any change to the Xbox app's UI or behavior, or when the user reports something looks or behaves wrong on the console.
 ---
 
 # Verify on Xbox
@@ -9,8 +9,8 @@ Verification of Bale's Xbox app happens on the real console.
 Never call a UI or behavior change done from a green build alone.
 
 Needs the console: the scripts use `XBOX_HOST`, else find it as `XBOX.lan`/`XBOX.local`/`XBOX` (ask the user for its name or IP only if none answers), `gh` signed in, and a debug-server build
-(the debug server on port 8790): console test packages are one (`-p:BaleDebugServer=true`; the project default is the
-shipping build without it). Pushes build no package (owner 2026-12-04); the main thread builds test packages.
+(the debug server on port 8790): console test packages are one (`native/bale-xbox/package/build.sh --as-bale`; with
+`--release` it is the shipping build without it). Pushes build no package (owner 2026-12-04); the main thread builds test packages.
 
 ## 1. Know what "right" is before looking
 
@@ -37,7 +37,7 @@ xbox-lock claim Bale "<what>" <minutes>      # shared console; release with xbox
 ```
 
 Wait ~15 s for launch, then confirm it's alive: `./scripts/bale-debug.sh focus`.
-If the debug port doesn't answer, check `./scripts/xbox-logs.sh` and that `Bale.exe` is running
+If the debug port doesn't answer, check `./scripts/xbox-logs.sh` and that `bale.exe` is running
 (`curl -sk https://$XBOX_HOST:11443/api/resourcemanager/processes`); a fresh `deploy-xbox.sh` of a
 **newer** build has restored the port before.
 
