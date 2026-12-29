@@ -235,8 +235,8 @@ fn clip_to(
     Ok(true)
 }
 
-/// Draws `pieces` into `children` at `scale` (pixels per epx), over the panels' shadows: each `shades` entry (blur and
-/// offset in epx) cast by the panel's own shape. Shared by the menus' slots.
+/// Draws `pieces` into `children` at `scale` (pixels per epx), over the panels' shadows (blur and offset of each in
+/// epx). Shared by the menus' slots.
 pub(super) fn draw(
     gfx: &Graphics,
     children: &windows::UI::Composition::VisualCollection,

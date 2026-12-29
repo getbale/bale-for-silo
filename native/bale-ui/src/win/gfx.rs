@@ -461,7 +461,8 @@ impl Graphics {
 
     /// A rounded panel's drop shadows, made at half an epx a pixel and scaled up to `scale` (the blur hides the lower
     /// resolution; a quarter of the 1 epx pixels, a sixteenth of 2x): one small black mask, shared by one sprite per
-    /// shade (blur and offset in epx). Returns the container, to be placed at the panel's pixel offset, and the mask,
+    /// shade (blur and offset in epx). The mask lies 1 epx inside the panel: at its resolution it would show beside the
+    /// panel's edge and corners. Returns the container, to be placed at the panel's pixel offset, and the mask,
     /// to be kept while the shadows show.
     pub fn panel_shadow(
         &self,
@@ -471,11 +472,11 @@ impl Graphics {
         shades: &[Shade],
     ) -> Result<(ContainerVisual, Drawn)> {
         const RES: f32 = 0.5;
-        let (width, height) = (
-            (width * RES).ceil().max(1.0),
-            (height * RES).ceil().max(1.0),
-        );
-        let mask = self.draw_box((width, height), radius * RES, 0xFF00_0000, (0, 0.0))?;
+        const INSET: f32 = 1.0;
+        let side = |length: f32| ((length - 2.0 * INSET) * RES).floor().max(1.0);
+        let (width, height) = (side(width), side(height));
+        let radius = (radius - INSET).max(0.0) * RES;
+        let mask = self.draw_box((width, height), radius, 0xFF00_0000, (0, 0.0))?;
         let container = self.compositor.CreateContainerVisual()?;
         container.SetScale(Vector3 {
             X: scale / RES,
@@ -486,6 +487,7 @@ impl Graphics {
         let mut bytes = 0;
         for shade in shades {
             let sprite = self.compositor.CreateSpriteVisual()?;
+            sprite.SetOffset(point(INSET * RES, INSET * RES))?;
             sprite.SetSize(Vector2 {
                 X: width,
                 Y: height,

@@ -98,7 +98,6 @@ impl MenuView {
         } else {
             Vec::new()
         };
-        // The shadow's mask is the panel itself (ProfileShadowMask fills ProfileShadow).
         self.drawn = super::pieces::draw(
             &self.gfx,
             &children,
