@@ -54,16 +54,17 @@ Linux (`native/bale-xbox/README.md`).
 - WACK on a desktop runner cannot install an Xbox-only package, so expect the static tests only; Microsoft's docs note
   that apps not targeting desktop may see "Not all tests were run during validation". Partner Center runs its own
   certification on submission.
-- Expected WACK failures. The kit hasn't seen the Rust program yet; its first run will tell. The C# app's first production run was
-  on 2026-11-26 (owner reviewed 2026-11-27, no code change).
-  - **Restricted namespace**: the `hevcPlayback` restricted capability. Justify it in the submission.
-  - **Supported APIs**: imports outside the old UWP allowlist. Of the functions that `bale.exe`, `bale_gpu.dll` and `rav1g.dll`
-    import, these are not in the Windows SDK's `WindowsApp.lib`, the library for UWP apps (compared on Linux, 2026-12-28):
-    - `NtWriteFile` and `RtlNtStatusToDosError` in all three, `ProcessPrng` in `bale.exe` and `bale_gpu.dll`, `NtReadFile` in
-      `bale.exe` alone. All come from Rust's standard library.
-    - The kit has a list of its own. In 2026-11 it also named `CoCreateFreeThreadedMarshaler`, `RoGetAgileReference` and
-      `CoIncrementMTAUsage`, from the COM support of the `windows` crate. `WindowsApp.lib` does have them. `bale.exe` still
-      imports the three, `bale_gpu.dll` the first and the last.
+- WACK results. The Rust program's first run was on 2026-12-29 (`0.2.962.0`, kit 10.0.26100, all 22 tests ran on the hosted runner,
+  without an installation or a launch). 19 passed. The other three:
+  - **App resources**: the manifest's seven pictures lay at twice their size under their plain names. Fixed the same day: they keep
+    `.scale-200` in their names, `pri-rs` writes `resources.pri`, and `check_package.py` checks sizes and index.
+  - **Restricted namespace** (expected): the `hevcPlayback` restricted capability. Justify it in the submission.
+  - **Supported APIs** (expected): imports outside the old UWP allowlist.
+    - `NtWriteFile` and `RtlNtStatusToDosError` in all three of `bale.exe`, `bale_gpu.dll` and `rav1g.dll`, `ProcessPrng` in `bale.exe` and
+      `bale_gpu.dll`, `NtReadFile` in `bale.exe` alone. All come from Rust's standard library.
+    - `CoCreateFreeThreadedMarshaler` and `CoIncrementMTAUsage` in `bale.exe` and `bale_gpu.dll`, `RoGetAgileReference` and `CoTaskMemFree` in
+      `bale.exe`, from the COM support of the `windows` crate. The Windows SDK's library for UWP apps, `WindowsApp.lib`, has the first three
+      (compared 2026-12-28).
     - The nine imports that came from .NET are gone with it.
     - Microsoft's "Modernize your UWP app with .NET and Native AOT" (Learn, ms.date 2026-01-26) says: "You can ignore
       Windows App Certification Kit (WACK) failures related to "unsupported Win32 APIs." Partner Center no longer
