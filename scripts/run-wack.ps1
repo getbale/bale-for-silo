@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory)][string]$ReportDirectory,
     [string]$CertificatePath,
     [int]$TimeoutMinutes = 20,
-    # Summarise the report already in -ReportDirectory without running appcert (scripts/test-production-package-checks.ps1).
+    # Summarise the report already in -ReportDirectory without running appcert (scripts/test-run-wack.ps1).
     [switch]$SummaryOnly
 )
 

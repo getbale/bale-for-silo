@@ -1,0 +1,4 @@
+# ubuntu-26.04 is newer than the list in actionlint.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

@@ -2,7 +2,7 @@ name: CI
 
 # Owner 2026-12-04: GitHub CI runs only when dispatched by hand, for a production build (production=true) or a
 # one-off check. Pushes and pull requests run nothing here: the pre-push hook (scripts/git-hooks/pre-push) runs the
-# Linux checks locally, and console test packages come from the Linux toolkit.
+# Linux checks locally, and console test packages come from native/bale-xbox/package/build.sh.
 on:
   workflow_dispatch:
     inputs:
@@ -161,7 +161,7 @@ jobs:
       - run: cargo test --release --locked --features stage-timing,debug-probes
 
   # Owner 2026-12-04: Windows builds run only for a production build (workflow_dispatch with production=true).
-  # Console test packages come from the Linux toolkit; pushes run the Linux checks alone.
+  # Console test packages are built locally (native/bale-xbox/package/build.sh); pushes run the Linux checks alone.
   rust-windows:
     name: Rust GPU layer (Windows)
     needs: changes
@@ -192,7 +192,7 @@ jobs:
         run: |
           "BALE_LIBASS_DIR=${{ github.workspace }}\.libass" >> $env:GITHUB_ENV
 
-      # Rust GPU/media layer: static CRT (native/bale-gpu/.cargo/config.toml), packaged by the csproj.
+      # Rust GPU/media layer: static CRT (native/bale-gpu/.cargo/config.toml).
       - name: Locate Windows shader compiler
         shell: pwsh
         run: |
@@ -269,10 +269,9 @@ jobs:
             native/bale-gpu/target
           key: ${{ steps.rust.outputs.key }}
 
+  # Bale's package: the Rust program (native/bale-xbox), built on Linux as everywhere else, by the same script.
   xbox:
-    name: Xbox package (Windows, debug=${{ matrix.debug_server }})
-    # Do not depend on the Rust jobs: their expected skips must not skip packaging.
-    needs: changes
+    name: Xbox package (Linux, debug=${{ matrix.debug_server }})
     # Production builds only (owner 2026-12-04), as for rust-windows above.
     if: github.event_name == 'workflow_dispatch' && inputs.production
     strategy:
@@ -280,580 +279,164 @@ jobs:
       matrix:
         # Only a manual production=true run reaches this job; it builds the debug-server package and production.
         debug_server: ${{ fromJSON(inputs.production && '["true", "false"]' || '["true"]') }}
-    runs-on: windows-latest
-    # Production adds the WACK run (up to 25 minutes when appcert hangs without an interactive session).
-    timeout-minutes: ${{ matrix.debug_server == 'false' && 60 || 30 }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     env:
-      NUGET_PACKAGES: ${{ github.workspace }}\.nuget\packages
       CARGO_INCREMENTAL: 0
-      # The manual rav1g_test_* inputs (empty otherwise), passed to the scripts through the environment, never as script text.
-      RAV1G_TEST_TAG: ${{ inputs.rav1g_test_tag }}
-      RAV1G_TEST_DLL_SHA256: ${{ inputs.rav1g_test_dll_sha256 }}
-      RAV1G_TEST_HEADER_SHA256: ${{ inputs.rav1g_test_header_sha256 }}
-      RAV1G_TEST_LICENSES_SHA256: ${{ inputs.rav1g_test_licenses_sha256 }}
+      TOOLS: ${{ github.workspace }}/.cache/xbox-tools
     steps:
       # A test build of rav1g is for the debug-server package alone: a run that also builds production refuses it in
       # every matrix entry, before any build work.
       - name: Refuse a test rav1g build in a production run
         if: inputs.production && inputs.rav1g_test_tag
-        shell: pwsh
-        run: throw 'rav1g_test_tag is for debug-server builds only; production packages always take scripts/rav1g.json. Dispatch it without production=true.'
+        run: |
+          echo 'rav1g_test_tag is for debug-server builds only; production packages always take scripts/rav1g.json. Dispatch it without production=true.' >&2
+          exit 1
 
       - uses: actions/checkout@v7
-      - name: Rust cache keys
-        id: rust
-        shell: pwsh
-        working-directory: native/bale-gpu
+
+      # What scripts/setup-xbox-tools.sh asks of the distribution; most of it is in the runner's image.
+      - name: Install the distribution's packages
         run: |
-          $rustc = (rustc -V) -replace '[^0-9A-Za-z.]', '-'
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot determine rustc version' }
-          "key=cargo-windows-build-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-gpu/Cargo.lock', 'native/bale-gpu/Cargo.toml', 'native/bale-gpu/.cargo/config.toml') }}" >> $env:GITHUB_OUTPUT
-          "dll-key=bale-gpu-dll-debug${{ matrix.debug_server }}-x86_64-pc-windows-msvc-$rustc-${{ needs.changes.outputs.rust_inputs_hash }}" >> $env:GITHUB_OUTPUT
-          "native-key=cargo-windows-native-debug${{ matrix.debug_server }}-$rustc-${{ hashFiles('native/bale-native/Cargo.lock', 'native/bale-native/Cargo.toml', 'native/bale-native/.cargo/config.toml', 'native/bale-core/Cargo.toml', 'native/bale-app/Cargo.toml', 'native/bale-ui/Cargo.toml') }}" >> $env:GITHUB_OUTPUT
+          sudo apt-get update --quiet
+          sudo apt-get install --quiet --yes --no-install-recommends \
+            build-essential ca-certificates curl git jq libssl-dev openssl perl python3 unzip util-linux xz-utils zlib1g-dev zstd
 
-      # Exact hits only: the DLL and its packaged libass notices must come from these inputs.
-      - name: Restore Rust GPU package files
-        id: gpu-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            native/bale-gpu/target/x86_64-pc-windows-msvc/release/bale_gpu.dll
-            .libass/licenses
-            .libass/SOURCES.txt
-          key: ${{ steps.rust.outputs.dll-key }}
-
-      # global.json pins the .NET 11 SDK, which the runner image may not ship yet; the VS MSBuild
-      # (18.7 or newer, which SDK 11 requires) resolves the SDK installed here.
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-      - uses: microsoft/setup-msbuild@v3
-
-      - uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}\.nuget\packages
-          key: nuget-windows-${{ hashFiles('**/*.csproj', '**/packages.lock.json', 'Directory.Build.props', 'global.json', 'NuGet.Config', 'scripts/ffmpeg-native.json', 'scripts/ffmpeginteropx-wrapper.json') }}
-          restore-keys: nuget-windows-
-
-      - name: Test native package validation scripts
-        shell: pwsh
+      # The shader compiler and Meson run without the network (unshare), which Ubuntu refuses to ordinary users.
+      - name: Allow unprivileged user namespaces
         run: |
-          ./scripts/test-ffmpeg-checks.ps1
-          ./scripts/test-ffmpeginteropx-wrapper.ps1
-          ./scripts/test-rav1g-checks.ps1
-          ./scripts/test-production-package-checks.ps1
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+          fi
 
-      - name: Download and verify pinned FFmpeg native and wrapper packages
-        shell: pwsh
-        run: ./scripts/restore-ffmpeg-native.ps1
-
-      # rav1g.dll, the default AV1 decoder in every build, production included (scripts/rav1g.json); an empty pin
-      # restores nothing. check-rav1g-package.ps1 below requires it in each package built here. A manual run's
-      # rav1g_test_* inputs restore that release instead, for the debug-server package alone ("TEST rav1g build").
-      - name: Download and verify pinned rav1g.dll
-        shell: pwsh
+      - name: Install the pinned Rust
         run: |
-          ./scripts/restore-rav1g.ps1 -DebugServer '${{ matrix.debug_server }}' -TestTag $env:RAV1G_TEST_TAG `
-            -TestDllSha256 $env:RAV1G_TEST_DLL_SHA256 -TestHeaderSha256 $env:RAV1G_TEST_HEADER_SHA256 `
-            -TestLicensesSha256 $env:RAV1G_TEST_LICENSES_SHA256
+          version="$(jq -er .rust scripts/xbox-tools.json)"
+          rustup toolchain install "$version" --profile minimal --target x86_64-pc-windows-msvc --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
 
-      # libass with FreeType, FriBidi and HarfBuzz: static, UWP app partition, linked into bale_gpu.dll.
-      # A DLL cache hit already includes the notices; no other package input needs the libraries.
-      - name: Restore libass build
-        if: steps.gpu-cache.outputs.cache-hit != 'true'
-        id: libass
+      # Exact keys only: each cache holds what these files pin.
+      - name: Cache the pinned tools
         uses: actions/cache@v6
         with:
-          path: ${{ github.workspace }}\.libass
-          key: libass-uwp-x64-${{ hashFiles('scripts/libass-native.json', 'scripts/build-libass-native.ps1') }}
+          path: ${{ env.TOOLS }}
+          key: xbox-tools-${{ hashFiles('scripts/xbox-tools.json', 'scripts/setup-xbox-tools.sh') }}
+      - name: Install the pinned tools
+        run: scripts/setup-xbox-tools.sh "$TOOLS"
 
-      - name: Build libass (static, UWP app partition)
-        if: steps.gpu-cache.outputs.cache-hit != 'true' && steps.libass.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: ./scripts/build-libass-native.ps1 -OutDir '${{ github.workspace }}\.libass'
+      # Not the Wine prefix beside it: 1 GB, made in half a minute.
+      - name: Cache the shader compiler and its Wine
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/bale-fxc/[0-9]*
+            ~/.cache/bale-wine
+          key: xbox-fxc-${{ hashFiles('scripts/fxc-tool.json', 'scripts/fxc/setup.sh') }}
 
-      - name: Point the Rust layer at libass
-        shell: pwsh
-        run: |
-          "BALE_LIBASS_DIR=${{ github.workspace }}\.libass" >> $env:GITHUB_ENV
+      # FFmpeg, FFmpegInteropX and rav1g as they are pinned, and the built libass. build.sh checks the downloads each time.
+      - name: Cache the package's parts
+        uses: actions/cache@v6
+        with:
+          path: |
+            .cache/xbox-parts
+            .cache/libass
+          key: xbox-parts-${{ hashFiles('scripts/*-native.json', 'scripts/ffmpeginteropx-wrapper.json', 'scripts/rav1g.json', 'scripts/build-libass-native.sh', 'scripts/xbox-tools.json') }}
 
-      # Rust GPU/media layer: static CRT (native/bale-gpu/.cargo/config.toml), packaged by the csproj.
-      - name: Locate Windows shader compiler
-        if: steps.gpu-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          $fxc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\fxc.exe" |
-            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
-          if (-not $fxc) { throw 'Windows SDK fxc.exe is required for real grain shaders' }
-          "FXC=$($fxc.FullName)" >> $env:GITHUB_ENV
-
-      # Keep the dependency/target cache for DLL misses. Never restore it over an exact DLL hit,
-      # and save it only when it was actually restored and its immutable key was missing.
-      - name: Restore Rust build cache
-        if: steps.gpu-cache.outputs.cache-hit != 'true'
-        id: rust-cache
-        uses: actions/cache/restore@v6
+      # The compiled dependencies. Bale's own crates are newer than the cache after a checkout, so cargo builds them again.
+      # Not target/package: the certificate's key lies there.
+      - name: Cache the Rust build
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            native/bale-gpu/target
-          key: ${{ steps.rust.outputs.key }}
+            ~/.cargo/git/db
+            native/bale-xbox/target/release
+            native/bale-xbox/target/x86_64-pc-windows-msvc
+          key: xbox-cargo-debug${{ matrix.debug_server }}-${{ hashFiles('scripts/xbox-tools.json', 'native/bale-xbox/Cargo.*', 'native/bale-gpu/Cargo.*', 'native/bale-*/.cargo/config.toml', 'native/bale-xbox/package/*.sh') }}
 
-      - name: Build Rust GPU layer
-        if: steps.gpu-cache.outputs.cache-hit != 'true'
-        shell: pwsh
+      - name: Test the package's scripts
         run: |
-          # A target cache can contain an old final DLL; require cargo to emit this one again.
-          $dll = 'native/bale-gpu/target/x86_64-pc-windows-msvc/release/bale_gpu.dll'
-          if (Test-Path $dll) { Remove-Item $dll }
-          # Run inside the crate: cargo reads .cargo/config.toml (static CRT) from the working directory,
-          # not from --manifest-path.
-          Push-Location native/bale-gpu
-          rustup target add x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { throw 'rustup target add failed' }
-          # Optimised development DLLs opt in explicitly; production has no timing queries, debug probes or readouts
-          # (Cargo.toml features; the export check below holds both builds to it).
-          $debugFeatures = @()
-          if ('${{ matrix.debug_server }}' -eq 'true') { $debugFeatures = @('--features', 'stage-timing,debug-probes') }
-          cargo build --release --locked --target x86_64-pc-windows-msvc @debugFeatures
-          $cargoExit = $LASTEXITCODE
-          Pop-Location
-          if ($cargoExit -ne 0) { throw 'cargo build failed' }
-
-      # Validate cached DLLs too: skipping cargo must never skip the Xbox CRT/dependency check.
-      - name: Check Rust GPU DLL dependents and static CRT
-        shell: pwsh
-        run: |
-          $dll = 'native/bale-gpu/target/x86_64-pc-windows-msvc/release/bale_gpu.dll'
-          if (-not (Test-Path $dll)) { throw 'bale_gpu.dll is missing' }
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -property installationPath
-          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_gpu.dll' }
-          # Imported DLLs, for checking against what the Xbox app container provides.
-          $dependents = & $dumpbin.FullName /dependents $dll
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect bale_gpu.dll dependents' }
-          $dependents
-          if ($dependents -match '(?i)vcruntime140(?:_\d+)?d?\.dll|msvcp140(?:_\d+)?d?\.dll|ucrtbased?\.dll') { throw 'bale_gpu.dll must link the CRT statically' }
-          # The debug audio probe and the exclusive output get ActivateAudioInterfaceAsync from the module the app loads
-          # (audio_probe.rs, audio_out/): an import would make every build of bale_gpu.dll fail to load wherever mmdevapi.dll
-          # is missing. The output's MMCSS functions come from an avrt.dll already in the process, never an import either.
-          if ($dependents -match '(?i)mmdevapi\.dll') { throw 'bale_gpu.dll must not import mmdevapi.dll' }
-          if ($dependents -match '(?i)avrt\.dll') { throw 'bale_gpu.dll must not import avrt.dll' }
-
-      - name: Cache the Rust library's build
-        uses: actions/cache@v6
-        with:
-          path: native/bale-native/target
-          key: ${{ steps.rust.outputs.native-key }}
-
-      # Bale's one Rust library (native/bale-native: bale-core and bale-ui). Debug-server builds add the debug JSON calls
-      # (media faults, HTTP probes) and the pages' measurements; production has none (checked below).
-      - name: Build the Rust library and generate assets
-        shell: pwsh
-        run: |
-          $target = 'x86_64-pc-windows-msvc'
-          rustup target add $target
-          if ($LASTEXITCODE -ne 0) { throw 'rustup target add failed' }
-          $features = @()
-          if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--features', 'debug-probes') }
-          Push-Location native/bale-native
-          if (Test-Path "target/$target/release/bale_native.dll") { Remove-Item "target/$target/release/bale_native.dll" }
-          cargo build --release --locked --target $target @features
-          $cargoExit = $LASTEXITCODE
-          Pop-Location
-          if ($cargoExit -ne 0) { throw 'cargo build failed' }
-          $dll = "native/bale-native/target/$target/release/bale_native.dll"
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -property installationPath
-          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_native.dll' }
-          $dependents = & $dumpbin.FullName /dependents $dll
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect bale_native.dll dependents' }
-          $dependents
-          if ($dependents -match '(?i)vcruntime140(?:_\d+)?d?\.dll|msvcp140(?:_\d+)?d?\.dll|ucrtbased?\.dll') { throw 'bale_native.dll must link the CRT statically' }
-          python -m pip install 'pillow>=11'
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot install the Rust UI asset generator dependencies' }
-          python native/bale-ui-test/make-assets.py native/bale-native/target/assets
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot generate Rust UI assets' }
-
-      - name: Save Rust build cache
-        if: steps.gpu-cache.outputs.cache-hit != 'true' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            native/bale-gpu/target
-          key: ${{ steps.rust.outputs.key }}
+          . "$TOOLS/env"
+          uv run --no-project python -m unittest discover -s native/bale-xbox/package
 
       # Debug-server builds: every build gets a higher version so the Xbox accepts it as an update: a new run
       # bumps the third part, and a re-run ("Re-run jobs" keeps the run number) bumps the fourth. Never
       # reinstall the installed version: it blocks Bale's inbound networking until a newer build
       # (verify-on-xbox skill). Production: 0.2.<run>.0, because the Store reserves the fourth part and
       # needs it 0; every submission must also be higher than the last, so a Store package comes from a new
-      # run, never a re-run (docs/store-readiness.md). check-production-package.ps1 refuses another revision.
+      # run, never a re-run (docs/store-readiness.md). build.sh refuses another revision.
       # Production builds also take Partner Center's reserved identity (Product identity page) from the repository
       # variables BALE_STORE_IDENTITY_NAME, BALE_STORE_PUBLISHER and BALE_STORE_PUBLISHER_DISPLAY_NAME when they are set
       # (docs/store-readiness.md); debug-server builds keep the development identity, so both install side by side.
-      - name: Stamp version
-        shell: pwsh
+      # build.sh checks the finished package (package/check_package.py): the Store's rules, its libraries, their exports
+      # and the licences. One that breaks a rule never reaches out/.
+      - name: Build, sign and check the package
         env:
-          STORE_NAME: ${{ vars.BALE_STORE_IDENTITY_NAME }}
-          STORE_PUBLISHER: ${{ vars.BALE_STORE_PUBLISHER }}
-          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.BALE_STORE_PUBLISHER_DISPLAY_NAME }}
+          DEBUG_SERVER: ${{ matrix.debug_server }}
+          BALE_STORE_IDENTITY_NAME: ${{ vars.BALE_STORE_IDENTITY_NAME }}
+          BALE_STORE_PUBLISHER: ${{ vars.BALE_STORE_PUBLISHER }}
+          BALE_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.BALE_STORE_PUBLISHER_DISPLAY_NAME }}
+          # The manual rav1g_test_* inputs (empty otherwise), passed through the environment, never as script text.
+          RAV1G_TEST_TAG: ${{ inputs.rav1g_test_tag }}
+          RAV1G_TEST_DLL_SHA256: ${{ inputs.rav1g_test_dll_sha256 }}
+          RAV1G_TEST_HEADER_SHA256: ${{ inputs.rav1g_test_header_sha256 }}
+          RAV1G_TEST_LICENSES_SHA256: ${{ inputs.rav1g_test_licenses_sha256 }}
         run: |
-          $path = Resolve-Path 'src/Bale.Xbox/Package.appxmanifest'
-          [xml]$manifest = Get-Content $path
-          $revision = if ('${{ matrix.debug_server }}' -eq 'true') { [int]'${{ github.run_attempt }}' - 1 } else { 0 }
-          $manifest.Package.Identity.Version = "0.2.${{ github.run_number }}.$revision"
-          if ('${{ matrix.debug_server }}' -eq 'false' -and $env:STORE_NAME -and $env:STORE_PUBLISHER) {
-            $manifest.Package.Identity.Name = $env:STORE_NAME
-            $manifest.Package.Identity.Publisher = $env:STORE_PUBLISHER
-            if ($env:STORE_PUBLISHER_DISPLAY_NAME) { $manifest.Package.Properties.PublisherDisplayName = $env:STORE_PUBLISHER_DISPLAY_NAME }
-          }
-          $manifest.Save($path)
-          "Package identity: $($manifest.Package.Identity.Name), $($manifest.Package.Identity.Publisher), version $($manifest.Package.Identity.Version)"
+          . "$TOOLS/env"
+          if [[ "$DEBUG_SERVER" == true ]]; then
+            native/bale-xbox/package/build.sh --as-bale "0.2.$GITHUB_RUN_NUMBER.$((GITHUB_RUN_ATTEMPT - 1))" out
+          else
+            native/bale-xbox/package/build.sh --release --as-bale "0.2.$GITHUB_RUN_NUMBER.0" out
+          fi
 
-      # Throwaway certificate for sideloading, left in the runner's store for the build to sign with. Its subject is
-      # the stamped Publisher, which signing requires. The deploy script installs Bale.cer on the console.
-      - name: Create signing certificate
-        id: cert
-        shell: pwsh
-        run: |
-          $publisher = ([xml](Get-Content 'src/Bale.Xbox/Package.appxmanifest')).Package.Identity.Publisher
-          $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher `
-            -KeyUsage DigitalSignature -FriendlyName 'Bale Development' `
-            -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(1) `
-            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-          New-Item -ItemType Directory -Force out | Out-Null
-          "thumbprint=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
-          Export-Certificate -Cert $cert -FilePath out\Bale.cer | Out-Null
-
-      - name: Build MSIX
-        id: build
-        run: >
-          msbuild src/Bale.Xbox/Bale.Xbox.csproj /restore /m /v:minimal
-          "/flp:Verbosity=normal;LogFile=${{ github.workspace }}\msbuild.log"
-          /p:Configuration=Release /p:Platform=x64
-          /p:BaleDebugServer=${{ matrix.debug_server }}
-          /p:GenerateAppxPackageOnBuild=true
-          /p:AppxPackageDir=${{ github.workspace }}\out\
-          /p:AppxPackageSigningEnabled=true
-          /p:PackageCertificateThumbprint=${{ steps.cert.outputs.thumbprint }}
-
-      # Owner, 2026-11-17: never miss a diagnostic. The console stays minimal; the normal-verbosity file
-      # log's errors and warnings are printed after every build, and its tail when the build failed.
-      - name: MSIX build diagnostics
-        id: build_diagnostics
-        if: always() && steps.cert.outcome == 'success'
-        shell: pwsh
-        run: |
-          $log = Join-Path $env:GITHUB_WORKSPACE 'msbuild.log'
-          if (-not (Test-Path $log)) { 'No MSBuild log was written.'; exit 0 }
-          $lines = Get-Content $log
-          $found = $lines | Select-String -Pattern ': (error|warning) [A-Z]+[0-9]+' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique
-          "Errors and warnings: $($found.Count)"
-          $found | Select-Object -First 100
-          "errors=$(@($found | Where-Object { $_ -match ': error ' }).Count)" >> $env:GITHUB_OUTPUT
-          if ('${{ steps.build.outcome }}' -eq 'failure') { '--- log tail ---'; $lines | Select-Object -Last 40 }
-
-      # A failed build whose log names no error (a task or the XAML compiler stopping silently) is
-      # rebuilt in one process at normal verbosity; only its diagnostic lines and tail are printed.
-      - name: Diagnose a silent MSIX build failure
-        if: failure() && steps.cert.outcome == 'success' && steps.build_diagnostics.outputs.errors == '0'
-        shell: pwsh
-        run: |
-          $out = msbuild src/Bale.Xbox/Bale.Xbox.csproj /m:1 /nodeReuse:false /v:normal `
-            /p:Configuration=Release /p:Platform=x64 /p:BaleDebugServer=${{ matrix.debug_server }} 2>&1 | Out-String -Stream
-          $out | Select-String -Pattern 'error|exited with code|Exception|XamlCompiler|MSB\d{4}' | Select-Object -First 60
-          '--- tail ---'
-          $out | Select-Object -Last 40
-          exit 1
-
-      - name: Check packaged bale_native.dll exports for pages
-        shell: pwsh
-        run: |
-          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
-            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
-          if (-not $package) { throw 'No application MSIX found' }
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -property installationPath
-          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect bale_native.dll' }
-          $features = @()
-          if ('${{ matrix.debug_server }}' -eq 'true') { $features = @('--debug-probes') }
-          python scripts/check-bale-ui-exports.py $package.FullName --dumpbin $dumpbin.FullName `
-            --built-dll native/bale-native/target/x86_64-pc-windows-msvc/release/bale_native.dll @features
-          if ($LASTEXITCODE -ne 0) { throw 'Rust UI package export check failed' }
-
-      - name: Check FFmpeg native activation and package contents
-        shell: pwsh
-        run: |
-          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
-            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
-          if (-not $package) { throw 'No application MSIX found' }
-          ./scripts/check-ffmpeg-package.ps1 -PackagePath $package.FullName
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
-          $inspection = Join-Path $env:RUNNER_TEMP "bale-gpu-exports-$([guid]::NewGuid())"
-          New-Item -ItemType Directory $inspection | Out-Null
-          $packagedDll = Join-Path $inspection 'bale_gpu.dll'
-          try {
-            try {
-              $entry = $zip.GetEntry('bale_gpu.dll')
-              if (-not $entry) { throw 'bale_gpu.dll missing from the MSIX' }
-              foreach ($name in 'libass', 'freetype', 'fribidi', 'harfbuzz', 'SOURCES') {
-                if (-not $zip.GetEntry("Licenses/libass/$name.txt")) { throw "Licenses/libass/$name.txt missing from the MSIX" }
-              }
-              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $packagedDll)
-            } finally { $zip.Dispose() }
-            $builtDll = 'native/bale-gpu/target/x86_64-pc-windows-msvc/release/bale_gpu.dll'
-            if ((Get-FileHash $packagedDll).Hash -ne (Get-FileHash $builtDll).Hash) {
-              throw 'The MSIX must contain the built or cached bale_gpu.dll unchanged'
-            }
-            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-            $vs = & $vswhere -latest -products * -property installationPath
-            $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-              Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-            if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect the packaged bale_gpu.dll' }
-            $exports = & $dumpbin.FullName /exports $packagedDll
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect packaged bale_gpu.dll exports' }
-            # Every build: the wrapper's tone-map, grain, caption, bitmap-subtitle, ledger and audio tap writer loaders
-            # (patch 0020 onward) and the app's P/Invokes.
-            $common = @('bale_tonemap_abi_version', 'bale_tonemap_create', 'bale_tonemap_apply', 'bale_tonemap_destroy', 'bale_tonemap_output_formats',
-              'bale_tonemap_prepare',
-              'bale_grain_abi_version', 'bale_grain_validate', 'bale_grain_gpu_create', 'bale_grain_gpu_apply', 'bale_grain_gpu_destroy',
-              'bale_gpu_abi_version', 'bale_gpu_dolby_output',
-              'bale_gpu_decode_probe_abi_version', 'bale_gpu_decode_probe', 'bale_gpu_decode_probe_release',
-              'bale_ui_gradient_render',
-              'bale_audio_out_abi_version', 'bale_audio_out_create', 'bale_audio_out_write', 'bale_audio_out_start',
-              'bale_audio_out_pause', 'bale_audio_out_flush', 'bale_audio_out_sync', 'bale_audio_out_stats',
-              'bale_audio_out_format', 'bale_audio_out_destroy',
-              'bale_truehd_abi_version', 'bale_truehd_create', 'bale_truehd_push', 'bale_truehd_pull',
-              'bale_truehd_reset', 'bale_truehd_destroy',
-              'bale_flac_abi_version', 'bale_flac_create', 'bale_flac_decode', 'bale_flac_destroy',
-              'bale_alac_abi_version', 'bale_alac_create', 'bale_alac_decode', 'bale_alac_destroy',
-              'bale_mpa_abi_version', 'bale_mpa_create', 'bale_mpa_decode', 'bale_mpa_reset', 'bale_mpa_destroy',
-              'bale_pcm_abi_version', 'bale_pcm_create', 'bale_pcm_decode', 'bale_pcm_reset', 'bale_pcm_destroy',
-              'bale_codecpar_abi_version', 'bale_codecpar_video', 'bale_codecpar_keyframe',
-              'bale_demux_abi_version', 'bale_demux_probe', 'bale_demux_open', 'bale_demux_format', 'bale_demux_track',
-              'bale_demux_chapter', 'bale_demux_container_video', 'bale_demux_video_params', 'bale_demux_set_discard',
-              'bale_demux_read_packet', 'bale_demux_seek', 'bale_demux_read_attachment', 'bale_demux_reset',
-              'bale_demux_stats', 'bale_demux_destroy',
-              'bale_opus_abi_version', 'bale_opus_create', 'bale_opus_decode', 'bale_opus_reset', 'bale_opus_destroy',
-              'bale_audio_tap_abi_version', 'bale_audio_tap_armed', 'bale_audio_tap_write', 'bale_audio_tap_event',
-              'bale_vorbis_abi_version', 'bale_vorbis_create', 'bale_vorbis_decode', 'bale_vorbis_reset', 'bale_vorbis_destroy',
-              'bale_swr_abi_version', 'bale_swr_create', 'bale_swr_convert', 'bale_swr_out_frames_max',
-              'bale_swr_flush', 'bale_swr_buffered_out_frames', 'bale_swr_reset', 'bale_swr_destroy',
-              'bale_mem_abi_version', 'bale_mem_account',
-              'bale_gpu_lifecycle_abi_version', 'bale_gpu_trim', 'bale_gpu_trimmed_count', 'bale_gpu_device_count',
-              'bale_gpu_trim_device', 'bale_gpu_media_device_hold', 'bale_gpu_media_device_release',
-              'bale_gpu_engine_session_open_target', 'bale_gpu_engine_session_play', 'bale_gpu_engine_session_pause',
-              'bale_gpu_engine_session_seek', 'bale_gpu_engine_session_resize', 'bale_gpu_engine_session_state',
-              'bale_gpu_engine_session_events', 'bale_gpu_engine_session_stream_count', 'bale_gpu_engine_session_stream_info',
-              'bale_gpu_engine_session_select_stream', 'bale_gpu_engine_session_close', 'bale_gpu_panel_set_swap_chain_handle',
-              'bale_sub_pgs_decode', 'bale_sub_pgs_bind', 'bale_sub_pgs_destroy',
-              'bale_sub_dvd_abi_version', 'bale_sub_dvd_create', 'bale_sub_dvd_decode', 'bale_sub_dvd_reset', 'bale_sub_dvd_destroy',
-              'bale_sub_dvb_abi_version', 'bale_sub_dvb_create', 'bale_sub_dvb_decode', 'bale_sub_dvb_reset', 'bale_sub_dvb_destroy',
-              'bale_sub_abi_version', 'bale_sub_overlay_load_text_styled', 'bale_sub_overlay_set_cover',
-              'bale_sub_bitmap_abi_version', 'bale_sub_bitmap_push', 'bale_sub_bitmap_flush',
-              'bale_cc_abi_version', 'bale_cc_push', 'bale_cc_flush', 'bale_cc_create', 'bale_cc_register', 'bale_cc_select',
-              'bale_cc_seen', 'bale_cc_stats', 'bale_cc_attach', 'bale_cc_detach', 'bale_cc_destroy')
-            # Debug-server DLLs only (features stage-timing and debug-probes): the debug server's probes and readouts. No
-            # production caller in the app or the fork, so a production DLL must not export them.
-            $debugOnly = @('bale_sub_debug_bitmap_events', 'bale_tonemap_debug_timing_enable', 'bale_tonemap_debug_timing_read', 'bale_tonemap_debug_bench', 'bale_tonemap_peak_read',
-              'bale_tonemap_debug_churn', 'bale_grain_gpu_probe', 'bale_gpu_std_probe', 'bale_gpu_d3d11_probe', 'bale_gpu_audio_probe', 'bale_gpu_dts_probe',
-              'bale_gpu_debug_heap_bytes', 'bale_audio_out_init_variants', 'bale_mem_snapshot', 'bale_mem_reset_peaks', 'bale_mem_underflows',
-              'bale_gpu_device_release_counts', 'bale_gpu_engine_probe', 'bale_gpu_engine_probe_source',
-              'bale_gpu_engine_present', 'bale_gpu_engine_session_frame_log', 'bale_gpu_engine_notify_log', 'bale_gpu_engine_session_notify_lines',
-              'bale_frame_observer_create', 'bale_frame_observer_attach_engine', 'bale_frame_observer_mark', 'bale_frame_observer_drain',
-              'bale_frame_observer_status', 'bale_frame_observer_video_descriptor', 'bale_frame_observer_destroy',
-              'bale_ass_probe', 'bale_ass_probe_png',
-              'bale_memprobe_abi_version', 'bale_memprobe_create', 'bale_memprobe_step', 'bale_memprobe_destroy',
-              'bale_audio_tap_arm', 'bale_audio_tap_state', 'bale_audio_tap_stop', 'bale_audio_tap_take_wav', 'bale_audio_tap_take_log',
-              'bale_audio_tap_disarm', 'bale_audio_tap_effect')
-            # Gone from every build: the staging upload, CPU grain, debug repack, upload/zero-copy probes and the
-            # zero-copy exports (route removed 2026-11-27; the fork resolves them only on its zero-copy route),
-            # plus the unused session target setter, the engine test player's open and volume, and old subtitle loaders (no caller in Bale or the fork).
-            $removed = @('bale_gpu_engine_session_set_target', 'bale_gpu_engine_session_open', 'bale_gpu_engine_session_volume',
-              'bale_sub_overlay_load_ass', 'bale_sub_overlay_load_text', 'bale_grain_cpu_apply', 'bale_repack_abi_version', 'bale_repack_gpu_create',
-              'bale_repack_gpu_apply', 'bale_repack_gpu_destroy',
-              'bale_gpu_upload_probe', 'bale_gpu_d3d12_probe', 'bale_gpu_zero_copy_probe',
-              'bale_zc_abi_version', 'bale_zc_register_d3d12', 'bale_zc_create', 'bale_zc_alloc', 'bale_zc_release',
-              'bale_zc_repack', 'bale_zc_repack_into', 'bale_zc_repack_into_bits', 'bale_zc_stats', 'bale_zc_destroy')
-            if ('${{ matrix.debug_server }}' -eq 'true') { $required = $common + $debugOnly; $absent = $removed }
-            else { $required = $common; $absent = $removed + $debugOnly }
-            foreach ($symbol in $required) {
-              if (-not ($exports | Select-String -Pattern "\s$([regex]::Escape($symbol))\s*$" -Quiet)) {
-                throw "Packaged bale_gpu.dll is missing export $symbol"
-              }
-            }
-            foreach ($symbol in $absent) {
-              if ($exports | Select-String -Pattern "\s$([regex]::Escape($symbol))\s*$" -Quiet) {
-                throw "Packaged bale_gpu.dll (debug_server=${{ matrix.debug_server }}) still exports $symbol"
-              }
-            }
-            Write-Output "Packaged bale_gpu.dll (debug_server=${{ matrix.debug_server }}): $($required.Count) exports present, $($absent.Count) absent"
-          } finally { Remove-Item $inspection -Recurse -Force }
-
-      - name: Check packaged bale_native.dll
-        shell: pwsh
-        run: |
-          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
-            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $inspection = Join-Path $env:RUNNER_TEMP "bale-core-exports-$([guid]::NewGuid())"
-          New-Item -ItemType Directory $inspection | Out-Null
-          $packagedDll = Join-Path $inspection 'bale_native.dll'
-          try {
-            $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
-            try {
-              $entry = $zip.GetEntry('bale_native.dll')
-              if (-not $entry) { throw 'bale_native.dll missing from the MSIX' }
-              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $packagedDll)
-            } finally { $zip.Dispose() }
-            $builtDll = 'native/bale-native/target/x86_64-pc-windows-msvc/release/bale_native.dll'
-            if ((Get-FileHash $packagedDll).Hash -ne (Get-FileHash $builtDll).Hash) {
-              throw 'The MSIX must contain the built bale_native.dll unchanged'
-            }
-            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-            $vs = & $vswhere -latest -products * -property installationPath
-            $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-              Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-            $exports = & $dumpbin.FullName /exports $packagedDll
-            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect packaged bale_native.dll exports' }
-            # JSON calls, then the handle ABIs (native/bale-core/src/abi_meters.rs) the C# wrappers import.
-            $coreCommon = @('bale_core_abi_version', 'bale_core_call', 'bale_core_free',
-              'bale_core_page_open', 'bale_core_page_call', 'bale_core_page_edit', 'bale_core_page_free',
-              'bale_core_speed_create', 'bale_core_speed_destroy', 'bale_core_speed_add',
-              'bale_core_speed_stop_at', 'bale_core_speed_result', 'bale_core_speed_window_kbps',
-              'bale_core_range_open', 'bale_core_range_read', 'bale_core_range_stats', 'bale_core_range_set_headers', 'bale_core_range_set_refresh',
-              'bale_core_range_close', 'bale_core_range_destroy', 'bale_core_range_winrt',
-              'bale_core_progressive_open', 'bale_core_progressive_read', 'bale_core_progressive_stats', 'bale_core_progressive_close',
-              'bale_core_progressive_destroy', 'bale_core_progressive_winrt', 'bale_core_http_warm',
-              'bale_core_hls_open', 'bale_core_progressive_set_headers', 'bale_core_progressive_set_refresh',
-              'bale_core_packet_source_create', 'bale_core_packet_source_wait_open', 'bale_core_packet_source_pointer',
-              'bale_core_packet_source_stats', 'bale_core_packet_source_set_headers', 'bale_core_packet_source_set_refresh',
-              'bale_core_packet_source_close', 'bale_core_packet_source_destroy',
-              'bale_core_layout_abi_version', 'bale_core_layout_tokens_compute',
-              'bale_core_layout_fill_positions', 'bale_core_layout_snap',
-              'bale_core_api_open', 'bale_core_api_close', 'bale_core_api_start', 'bale_core_api_stop', 'bale_core_api_result',
-              'bale_core_login_change', 'bale_core_login_known', 'bale_core_login_listen', 'bale_core_login_end_shown',
-              'bale_core_api_page', 'bale_core_api_free', 'bale_core_titles_forget',
-              'bale_core_player_open', 'bale_core_player_ask', 'bale_core_player_call_off',
-              'bale_core_player_close')
-            # Frame delivery is debug-server code only (Cargo feature debug-probes).
-            $coreDebugOnly = @(
-              'bale_core_frames_create', 'bale_core_frames_destroy', 'bale_core_frames_process',
-              'bale_core_frames_read')
-            if ('${{ matrix.debug_server }}' -eq 'true') { $required = $coreCommon + $coreDebugOnly; $absent = @() }
-            else { $required = $coreCommon; $absent = $coreDebugOnly }
-            foreach ($symbol in $required) {
-              if (-not ($exports | Select-String -Pattern "\s$([regex]::Escape($symbol))\s*$" -Quiet)) {
-                throw "Packaged bale_native.dll is missing export $symbol"
-              }
-            }
-            foreach ($symbol in $absent) {
-              if ($exports | Select-String -Pattern "\s$([regex]::Escape($symbol))\s*$" -Quiet) {
-                throw "Packaged bale_native.dll (debug_server=${{ matrix.debug_server }}) still exports $symbol"
-              }
-            }
-            Write-Output "Packaged bale_native.dll (debug_server=${{ matrix.debug_server }}): $($required.Count) exports present, $($absent.Count) absent"
-            # The debug JSON calls: present in debug-server builds, absent in production. A child process loads the DLL,
-            # so it is unloaded before the inspection folder goes.
-            pwsh -NoProfile -File ./scripts/check-bale-core-calls.ps1 -LibraryPath $packagedDll -DebugServer '${{ matrix.debug_server }}'
-            if ($LASTEXITCODE -ne 0) { throw 'bale_native.dll debug JSON call check failed' }
-          } finally { Remove-Item $inspection -Recurse -Force }
-
-      - name: Check packaged rav1g.dll
-        shell: pwsh
-        run: |
-          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
-            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -property installationPath
-          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe |
-            Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
-          if (-not $dumpbin) { throw 'dumpbin.exe is required to inspect rav1g.dll' }
-          ./scripts/check-rav1g-package.ps1 -PackagePath $package.FullName -DebugServer '${{ matrix.debug_server }}' -Dumpbin $dumpbin.FullName `
-            -TestTag $env:RAV1G_TEST_TAG -TestDllSha256 $env:RAV1G_TEST_DLL_SHA256 -TestHeaderSha256 $env:RAV1G_TEST_HEADER_SHA256 `
-            -TestLicensesSha256 $env:RAV1G_TEST_LICENSES_SHA256
-
-      # Microsoft Store rules (docs/store-readiness.md): a production package holds only the Store's capabilities, targets
-      # Windows.Xbox, carries revision 0, has no WinUI 2, symbols or debug-server markers, and ships rav1g with its
-      # licences. A debug-server package must hold every marker and inputInjectionBrokered, which proves on each push
-      # that the production scan would see them.
-      - name: Check the package against the Store rules
-        shell: pwsh
-        run: |
-          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
-            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
-          ./scripts/check-production-package.ps1 -PackagePath $package.FullName -DebugServer '${{ matrix.debug_server }}'
-
-      # Windows App Certification Kit on the production package, non-blocking for now (docs/store-readiness.md, "WACK").
-      # The script prints the tests that did not pass, and says so in one line when appcert is missing, needs an
-      # interactive session or writes no report. An Xbox-only package gets the static tests on a desktop runner.
-      - name: Windows App Certification Kit (production)
-        id: wack
-        if: matrix.debug_server == 'false'
-        continue-on-error: true
-        timeout-minutes: 25
-        shell: pwsh
-        run: |
-          $package = Get-ChildItem out -Recurse -Filter '*.msix' |
-            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' } | Select-Object -First 1
-          ./scripts/run-wack.ps1 -PackagePath $package.FullName -ReportDirectory wack -CertificatePath out\Bale.cer -TimeoutMinutes 10
-
-      - name: Upload the WACK report
-        if: always() && matrix.debug_server == 'false' && steps.wack.outcome != 'skipped'
-        uses: actions/upload-artifact@v7
-        with:
-          name: wack-report
-          path: wack/
-          if-no-files-found: warn
-
-      - name: Save Rust GPU package files
-        if: steps.gpu-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            native/bale-gpu/target/x86_64-pc-windows-msvc/release/bale_gpu.dll
-            .libass/licenses
-            .libass/SOURCES.txt
-          key: ${{ steps.rust.outputs.dll-key }}
-
+      # The package and the certificate that signed it.
       - uses: actions/upload-artifact@v7
         with:
           name: bale-xbox-x64${{ matrix.debug_server == 'false' && '-production' || '' }}
           path: out/
           if-no-files-found: error
 
-      # The XAML compiler's and CsWinRT's generated sources, to compare an experimental Linux XAML compile against.
-      - name: Upload generated XAML sources
-        if: matrix.debug_server == 'true'
+  # Windows App Certification Kit on the production package, non-blocking for now (docs/store-readiness.md, "WACK").
+  # The script prints the tests that did not pass, and says so in one line when appcert is missing, needs an
+  # interactive session or writes no report. An Xbox-only package gets the static tests on a desktop runner.
+  wack:
+    name: Windows App Certification Kit (production)
+    needs: xbox
+    runs-on: windows-latest
+    # Up to 20 minutes when appcert hangs without an interactive session.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: bale-xbox-x64-production
+          path: package
+      - name: Test the report's summary
+        shell: pwsh
+        run: ./scripts/test-run-wack.ps1
+      # summary.txt is there after every run, also when the kit could not run.
+      - name: Run the kit
+        id: wack
+        continue-on-error: true
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force wack | Out-Null
+          $package = Get-ChildItem package -Filter '*.msix' | Select-Object -First 1
+          $certificate = Get-ChildItem package -Filter '*.cer' | Select-Object -First 1
+          try {
+            ./scripts/run-wack.ps1 -PackagePath $package.FullName -ReportDirectory wack -CertificatePath $certificate.FullName `
+              -TimeoutMinutes 10 | Tee-Object wack/summary.txt
+          } catch {
+            "WACK: NOT RUN - $_" | Tee-Object wack/summary.txt -Append
+            throw
+          }
+
+      - name: Upload the WACK report
+        if: always() && steps.wack.outcome != 'skipped'
         uses: actions/upload-artifact@v7
         with:
-          name: bale-xbox-xaml-generated
-          path: |
-            src/Bale.Xbox/obj/**/*.g.cs
-            src/Bale.Xbox/obj/**/*.g.i.cs
-            src/Bale.Xbox/obj/**/Generated Files/**
-            src/Bale.Xbox/obj/**/CsWinRT*/**
-          retention-days: 7
+          name: wack-report
+          path: wack/
           if-no-files-found: warn
-
-      # Debug-server runs only: compile the shipping configuration (BaleDebugServer=false) as well, so code that only
-      # builds with DEBUG_SERVER fails here, not in the next production run. A plain Build, last because it rewrites obj:
-      # no MSIX, no native AOT, nothing published (production runs build and package it in their own matrix entry).
-      - name: Compile check of the shipping build
-        if: matrix.debug_server == 'true'
-        run: >
-          msbuild src/Bale.Xbox/Bale.Xbox.csproj /restore /m /v:minimal
-          /p:Configuration=Release /p:Platform=x64
-          /p:BaleDebugServer=false
-          /p:GenerateAppxPackageOnBuild=false
