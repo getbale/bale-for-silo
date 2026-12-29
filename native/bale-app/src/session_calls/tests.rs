@@ -32,7 +32,8 @@ impl Done {
     }
 
     fn says(&self, text: &str) -> bool {
-        self.notes.iter().any(|note| note.contains(text))
+        let mut lines = self.notes.iter().chain(&self.failures);
+        lines.any(|line| line.contains(text))
     }
 }
 

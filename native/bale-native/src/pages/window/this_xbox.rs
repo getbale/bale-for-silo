@@ -7,9 +7,9 @@ use bale_app::navigation::target::Target;
 use bale_core::app_storage::{self, device};
 use bale_core::av1_decoder::HomeTitle;
 use bale_core::catalog::landing::Av1Title;
-use ui::log;
 
 use super::{guarded, now, run, session, way, with};
+use crate::app_log;
 use crate::console::rest::{self, Rest};
 use crate::console::{self, Console};
 use crate::pages::{tell, timers::Waiting};
@@ -149,7 +149,7 @@ fn prepare_at_rest(page: u64, after_ms: u64, av1: Option<Av1Title>) {
     let timer = match Waiting::new(|| _ = guarded("a page at rest", look)) {
         Ok(timer) => timer,
         Err(error) => {
-            log::write(&format!("a page at rest: no timer: {error}"));
+            app_log::failed("a page at rest: no timer", &error);
             return;
         }
     };
@@ -172,7 +172,7 @@ fn wait() {
             resting.timer.start(ticket, rest::LOOKS_EVERY)
         });
         if let Some(Err(error)) = started {
-            log::write(&format!("a page at rest: {error}"));
+            app_log::failed("a page at rest", &error);
             *resting = None;
         }
     });

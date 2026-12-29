@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bale_core::app_log::{AppLog, Build, Level, Moment};
+use bale_core::app_log::{AppLog, Build, Level, Moment, Repeats};
 use windows::Storage::ApplicationData;
 use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows::Win32::System::Time::{
@@ -38,6 +38,45 @@ pub fn info(line: &str) {
     write(Level::Info, line);
 }
 
+/// Something that failed, from any thread: a user's log tells of it, but not again and again ([`Repeats`]). Fixed words, kinds and
+/// codes only, as in every line here.
+pub fn failure(line: &str) {
+    ui::log::write(line);
+    write_unless_repeated(line);
+}
+
+fn write_unless_repeated(line: &str) {
+    static REPEATS: OnceLock<Repeats> = OnceLock::new();
+    if let Some(line) = REPEATS.get_or_init(Repeats::default).admit(line) {
+        write(Level::Error, &line);
+    }
+}
+
+/// [`failure`] with the error's code.
+pub fn failed(what: &str, error: &impl Code) {
+    failure(&format!("{what}: {}", error.code()));
+}
+
+/// An error without the system's own words, which may name a file.
+pub trait Code {
+    fn code(&self) -> String;
+}
+
+impl Code for windows_core::Error {
+    fn code(&self) -> String {
+        format!("hr=0x{:08X}", self.code().0)
+    }
+}
+
+impl Code for std::io::Error {
+    fn code(&self) -> String {
+        match self.raw_os_error() {
+            Some(number) => format!("error {number}"),
+            None => format!("{:?}", self.kind()),
+        }
+    }
+}
+
 /// Several lines that belong together, one to a line of `text`.
 pub fn lines(text: &str) {
     let lines: Vec<&str> = text.split('\n').filter(|line| !line.is_empty()).collect();
@@ -48,9 +87,11 @@ pub fn lines(text: &str) {
     log().lines(&lines);
 }
 
-/// Every panic is in the log from now on.
+/// Every panic is in the log from now on, and what bale-ui fails to draw.
 pub fn install_panic_hook() {
     ui::log::install_panic_hook(|line| log().panicked(line));
+    // What bale-ui couldn't draw. The line is in its ring already.
+    ui::log::tell_failures(write_unless_repeated);
 }
 
 fn folder() -> Option<PathBuf> {

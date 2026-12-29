@@ -16,7 +16,6 @@ use bale_core::player_session::error::SessionError;
 use bale_core::player_session::keeper::{
     Around, Deferred, HeadStart, Keeper, PROGRESS_REPORT_INTERVAL,
 };
-use ui::log;
 
 use crate::app_log;
 use crate::pages::calls;
@@ -73,7 +72,7 @@ pub fn keeper() -> &'static Keeper {
 /// The stops that are left from before the app's start go out.
 pub fn replay_at_launch() {
     if let Err(error) = calls::on_a_thread(|| keeper().replay_at_launch()) {
-        log::write(&format!("the player: no thread for the journal: {error}"));
+        app_log::failed("the player: no thread for the journal", &error);
     }
 }
 

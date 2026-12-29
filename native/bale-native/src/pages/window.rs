@@ -42,7 +42,6 @@ use bale_app::window::focus::Focus;
 use bale_app::window::host::Holder;
 use bale_app::window::keys::Keys;
 use bale_core::app_storage::StoreError;
-use ui::log;
 use ui::win::{UiThread, ms_since_process_start};
 use windows::UI::Composition::Compositor;
 
@@ -52,6 +51,7 @@ use self::host::{WindowHost, ask};
 use self::session::Session;
 use self::stage::{Size, Stage};
 use super::run;
+use crate::app_log;
 use crate::busy::Steps;
 use crate::console;
 
@@ -97,7 +97,7 @@ fn with<T>(work: impl FnOnce(&mut Window) -> T) -> Option<T> {
 /// A panic ends here: the window goes on with whatever is on screen.
 fn guarded<T>(what: &str, work: impl FnOnce() -> T) -> Option<T> {
     let done = catch_unwind(AssertUnwindSafe(work));
-    done.inspect_err(|_| log::write(&format!("the window: {what} panicked")))
+    done.inspect_err(|_| app_log::failure(&format!("the window: {what} panicked")))
         .ok()
 }
 
@@ -123,7 +123,7 @@ fn now() -> u64 {
 }
 
 fn is_failure(what: &str, done: windows_core::Result<()>) -> bool {
-    done.inspect_err(|error| log::write(&format!("the window: {what}: {error}")))
+    done.inspect_err(|error| app_log::failed(&format!("the window: {what}"), error))
         .is_err()
 }
 

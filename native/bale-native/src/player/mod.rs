@@ -36,8 +36,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 
 use bale_app::player_flow::order::{Answer, Event, Leave};
-use ui::log;
 
+use crate::app_log;
 use crate::pages::window::coming_back;
 #[cfg(feature = "debug-probes")]
 pub use debug::{
@@ -61,7 +61,8 @@ thread_local! {
 /// A panic ends here. The app goes on, and so does whatever else the player does.
 fn guarded<T>(work: impl FnOnce() -> T) -> Option<T> {
     let done = catch_unwind(AssertUnwindSafe(work));
-    done.inspect_err(|_| log::write("the player panicked")).ok()
+    done.inspect_err(|_| app_log::failure("the player panicked"))
+        .ok()
 }
 
 /// The visit with this number. None: it is over.

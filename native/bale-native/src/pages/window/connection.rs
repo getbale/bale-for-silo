@@ -16,6 +16,7 @@ use ui::log;
 use ui::win::UiThread;
 
 use super::{coming_back, guarded, run, session, way, with};
+use crate::app_log;
 use crate::console;
 use crate::pages::{calls, tell};
 
@@ -34,6 +35,10 @@ impl App for Around {
 
     fn log(&self, line: &str) {
         log::write(line);
+    }
+
+    fn failed(&self, line: &str) {
+        app_log::failure(line);
     }
 }
 
@@ -71,7 +76,7 @@ pub fn follow_network() {
         }
     };
     if let Err(error) = calls::on_a_thread(follow) {
-        log::write(&format!("the network isn't followed: {error}"));
+        app_log::failed("the network isn't followed", &error);
     }
 }
 
@@ -93,7 +98,7 @@ pub fn check(why: Why) {
     beside("the player's settings", move |_, _| {
         if let Err(error) = settings.read(app_storage::here()) {
             let kind = failure(&error);
-            log::write(&format!("connection speed: settings read failed ({kind})"));
+            app_log::failure(&format!("connection speed: settings read failed ({kind})"));
         }
     });
     beside("a check", move |speed, network| {
@@ -107,7 +112,7 @@ fn beside(what: &str, work: impl FnOnce(&ConnectionSpeed, Network) + Send + 'sta
         return;
     };
     if let Err(error) = calls::on_a_thread(move || work(speed, network())) {
-        log::write(&format!("connection speed: no thread for {what}: {error}"));
+        app_log::failed(&format!("connection speed: no thread for {what}"), &error);
     }
 }
 

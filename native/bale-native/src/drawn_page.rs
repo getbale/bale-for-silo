@@ -48,6 +48,7 @@ use windows::UI::Composition::{Compositor, ContainerVisual};
 use windows_core::{HRESULT, Result};
 use windows_numerics::Vector3;
 
+use crate::app_log;
 use crate::{Reply, pages};
 
 pub const E_UNEXPECTED: i32 = 0x8000_FFFF_u32 as i32;
@@ -152,7 +153,7 @@ impl Drop for Open {
             .Children()
             .and_then(|children| children.Remove(&self.root))
         {
-            log::write(&format!("the host's container: {error}"));
+            app_log::failed("the host's container", &error);
         }
     }
 }
@@ -196,7 +197,7 @@ thread_local! {
 /// Runs something of what is on screen at `place`. A panic ends here, and closes that.
 pub fn guard_at<T>(place: Place, what: &str, work: impl FnOnce() -> Done<T>) -> Done<T> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| {
-        log::write(&format!("{what} panicked"));
+        app_log::failure(&format!("{what} panicked"));
         let _ = catch_unwind(|| close_at(place));
         Err(E_UNEXPECTED)
     })
@@ -336,7 +337,7 @@ pub fn open_on(
     open_in(ground, make).inspect_err(|error| {
         // make can install the renderer before attachment fails. Nobody gets a handle.
         close_at(place);
-        log::write(&format!("no page: {error}"));
+        app_log::failed("no page", error);
     })
 }
 

@@ -7,7 +7,6 @@ use bale_app::in_session::household;
 use bale_app::navigation::target::Target;
 use bale_app::navigation::{Event, Screen};
 use bale_app::window::host::{Ask, Holder};
-use ui::log;
 use windows::UI::Composition::ContainerVisual;
 
 use super::stage::{PagePlace, ScreenPlace, ShellPlace, Size};
@@ -15,6 +14,7 @@ use super::{
     ask, connection, fades, focus, ground, happen, is_failure, kept_settings, session, this_xbox,
     way, with,
 };
+use crate::app_log;
 use crate::drawn_page::{self, Ground, set_accent, to_host_units};
 use crate::pages::run;
 use crate::pages::{draw_over_shell, open, tell};
@@ -196,7 +196,7 @@ fn open_page(app: u64) {
             None => return,
         },
         Some(Err(error)) => {
-            log::write(&format!("the window: no place for a page: {error}"));
+            app_log::failed("the window: no place for a page", &error);
             ask(&Ask::CannotDraw { page: Some(app) });
             return;
         }
@@ -253,7 +253,7 @@ fn try_open_in(app: u64, container: &ContainerVisual) -> Option<(u64, bool)> {
         assets: &assets,
     };
     let opened = open(app, &ground, attach)
-        .inspect_err(|error| log::write(&format!("the window: nothing drawn: {error}")))
+        .inspect_err(|error| app_log::failed("the window: nothing drawn", error))
         .ok()?;
     if let Some(argb) = with(|window| window.highlight).flatten() {
         set_accent(opened.0, argb);

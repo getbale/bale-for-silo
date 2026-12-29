@@ -34,6 +34,8 @@ pub struct Sessions {
 pub struct Done {
     /// For the log. There are no names, addresses or logins in it.
     pub notes: Vec<String>,
+    /// The same of what failed.
+    pub failures: Vec<String>,
     pub answer: Answer,
     pub tells: Vec<(u64, Told)>,
     pub event: Option<Event>,
@@ -75,6 +77,11 @@ impl Done {
         self
     }
 
+    fn failure(mut self, failure: impl Into<String>) -> Self {
+        self.failures.push(failure.into());
+        self
+    }
+
     fn event(mut self, event: Event) -> Self {
         self.event = Some(event);
         self
@@ -89,7 +96,7 @@ impl Done {
     fn of(what: &str, done: Result<(), SessionError>) -> Self {
         match done {
             Ok(()) => Self::well(),
-            Err(error) => Self::default().note(format!("{what} failed: {error}")),
+            Err(error) => Self::default().failure(format!("{what} failed: {error}")),
         }
     }
 }
@@ -199,9 +206,10 @@ pub fn page_to_open(opening: Result<Opening, SessionError>, app: Option<&AppSess
             .ok_or(SessionError::NotOpen)
             .and_then(|app| app.connect(server));
         if let Err(error) = connected {
-            let mut blocked = startup_blocked(error);
-            notes.append(&mut blocked.notes);
-            return Done { notes, ..blocked };
+            return Done {
+                notes,
+                ..startup_blocked(error)
+            };
         }
     }
     let answer = Answer {
@@ -216,7 +224,7 @@ pub fn page_to_open(opening: Result<Opening, SessionError>, app: Option<&AppSess
 }
 
 fn startup_blocked(error: SessionError) -> Done {
-    Done::failed().note(format!("Connection startup blocked: {error}"))
+    Done::failed().failure(format!("Connection startup blocked: {error}"))
 }
 
 /// Goes on as the open account of this server, with its saved login. Not done: it has none that still counts, or the viewer
@@ -235,7 +243,7 @@ fn open_saved(sessions: &Sessions, address: &str) -> Done {
 
 /// A server that the viewer chose can't be used.
 fn not_selected(error: SessionError) -> Done {
-    Done::failed().note(format!("HTTP consent or selection failed: {error}"))
+    Done::failed().failure(format!("HTTP consent or selection failed: {error}"))
 }
 
 #[cfg(test)]

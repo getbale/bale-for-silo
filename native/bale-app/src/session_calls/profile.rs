@@ -26,7 +26,7 @@ fn which(what: &str, profile: Result<Option<String>, SessionError>) -> Done {
             profile,
             ..Answer::default()
         }),
-        Err(error) => Done::default().note(format!("{what} failed: {error}")),
+        Err(error) => Done::default().failure(format!("{what} failed: {error}")),
     }
 }
 
@@ -74,7 +74,7 @@ pub fn check_closed(sessions: &Sessions) -> Done {
         }
         let done = Done::well().event(checked(is_valid));
         match note {
-            Some(why) => done.note(format!("Switch Profile return failed: {why}")),
+            Some(why) => done.failure(format!("Switch Profile return failed: {why}")),
             None => done,
         }
     })
@@ -90,7 +90,7 @@ pub fn forget_closed(sessions: &Sessions) -> Done {
 pub fn reopen(sessions: &Sessions) -> Done {
     match sessions.app().and_then(|app| app.reopen_profile()) {
         Ok(is_open) => Done::is(is_open),
-        Err(error) => Done::failed().note(format!("Switch Profile return failed: {error}")),
+        Err(error) => Done::failed().failure(format!("Switch Profile return failed: {error}")),
     }
 }
 

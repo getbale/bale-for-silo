@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::app_log;
 use bale_core::api_session::ApiSession;
 use bale_core::home_follow::{Follow, Told};
 use ui::log;
@@ -42,7 +43,7 @@ impl Followed {
             let started = Follow::start(Arc::clone(&self.session), self.profile.clone(), tell);
             match started {
                 Ok(follow) => self.follow = Some(follow),
-                Err(error) => log::write(&format!("Home events: no thread: {error}")),
+                Err(error) => app_log::failed("Home events: no thread", &error),
             }
         }
     }

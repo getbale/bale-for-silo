@@ -8,13 +8,13 @@ use bale_app::host::{Attach, Request, Told};
 use bale_app::overlays::{Bar, Room};
 use ui::bar_content;
 use ui::input::Action;
-use ui::log;
 use ui::win::{backbar, shell};
 use windows::UI::Composition::ContainerVisual;
 
 use super::over_page;
 use super::run::{self, Common, Shown};
 use crate::Reply;
+use crate::app_log;
 use crate::drawn_page::Place;
 
 /// Gives a page that has just come on screen its bar, unless the shell's is over it. `place`: over the page, for the bar.
@@ -34,7 +34,7 @@ pub fn give_bar(
     run::shown(app, |shown| shown.bar = Some(bar));
     // Without a drawn bar, Back works all the same (ST-6). The page's next visit tries again.
     if let Err(error) = backbar::open(place, window, fonts) {
-        log::write(&format!("no back bar: {error}"));
+        app_log::failed("no back bar", &error);
     }
     backbar::set(bar.drawn());
 }

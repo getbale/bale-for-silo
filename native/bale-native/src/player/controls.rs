@@ -20,11 +20,11 @@ use bale_core::models::DecodeClaim;
 use bale_core::picture_folder;
 use bale_core::playback_stats::rows::ShelfArgs;
 use bale_core::title_choice::AudioCapabilities;
-use ui::log;
 
 use super::drawing::{Drawn, LayerState};
 use super::visit::{Happened, Visit};
 use super::with;
+use crate::app_log;
 use crate::console;
 use crate::pages::calls;
 use crate::pages::timers::Waiting;
@@ -286,7 +286,7 @@ impl Visit {
             Ok(())
         });
         if let Err(error) = started {
-            log::write(&format!("no timer: {error}"));
+            app_log::failed("no timer", &error);
         }
     }
 }

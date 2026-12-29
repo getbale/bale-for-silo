@@ -12,7 +12,6 @@ use bale_app::player_flow::{PlayerFlow, Turn};
 use bale_app::player_host::Ask;
 use bale_core::api_session::ApiSession;
 use bale_core::catalog::title::Title;
-use ui::log;
 use ui::win::UiThread;
 use windows::Foundation::TypedEventHandler;
 use windows::System::{DispatcherQueue, DispatcherQueueTimer};
@@ -28,6 +27,7 @@ use super::stats::Statistics;
 use super::subtitles::Subtitles;
 use super::world::Hands;
 use super::{forget, guarded, happen, is_on_screen};
+use crate::app_log;
 use crate::busy::Steps;
 use crate::console::{self, Console};
 use crate::film;
@@ -201,7 +201,7 @@ impl Visit {
         let clock = runs.then(|| Clock::start(self.number));
         *self.clock.borrow_mut() = clock.and_then(|clock| {
             clock
-                .inspect_err(|error| log::write(&format!("the player has no clock: {error}")))
+                .inspect_err(|error| app_log::failed("the player has no clock", error))
                 .ok()
         });
     }
@@ -211,7 +211,7 @@ impl Visit {
         let next = self.flow.borrow().next_wake();
         let waits = self.wake.borrow_mut().until(self.number, next);
         if let Err(error) = waits {
-            log::write(&format!("the player can't wait: {error}"));
+            app_log::failed("the player can't wait", &error);
         }
     }
 
@@ -296,7 +296,7 @@ impl Clock {
 impl Drop for Clock {
     fn drop(&mut self) {
         if let Err(error) = self.0.Stop() {
-            log::write(&format!("the player's clock doesn't stop: {error}"));
+            app_log::failed("the player's clock doesn't stop", &error);
         }
     }
 }

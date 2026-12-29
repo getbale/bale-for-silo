@@ -15,7 +15,6 @@ use bale_app::overlays::{Asked, Asker, Event, Overlays, Step, Timer, Toast, Wind
 use bale_core::catalog::address::Address;
 use bale_core::picture_folder;
 use ui::input::Press;
-use ui::log;
 use ui::win::UiThread;
 use ui::win::detail;
 use ui::win::dialog::Event as DialogEvent;
@@ -33,6 +32,7 @@ use super::overlay_notices::{Places, StatusLine, Toasts};
 use super::run::{self, Common};
 use super::timers::Waiting;
 use super::window;
+use crate::app_log;
 use crate::console;
 
 thread_local! {
@@ -180,7 +180,7 @@ pub fn key_of_page(press: Press) -> bool {
 /// Does what is asked, and gives its number; 0 when it does nothing.
 fn asked(asker: Asker, asked: Asked) -> i64 {
     let Some(number) = with(|layer| layer.state.number()) else {
-        log::write("something is asked of the layer before it is there");
+        app_log::failure("something is asked of the layer before it is there");
         return 0;
     };
     tell(&Tell::Look);
@@ -205,7 +205,7 @@ fn asked(asker: Asker, asked: Asked) -> i64 {
 /// A panic ends here: neither the host nor the page under the layer has to suffer for it.
 pub fn guarded<T>(work: impl FnOnce() -> T) -> Option<T> {
     let done = catch_unwind(AssertUnwindSafe(work));
-    done.inspect_err(|_| log::write("the layer over the pages panicked"))
+    done.inspect_err(|_| app_log::failure("the layer over the pages panicked"))
         .ok()
 }
 
@@ -327,10 +327,8 @@ fn carry_out(step: Step) {
             run::guarded(app, || run::tell(app, Common::Told(told)));
         }
         Step::Answer { number, answer } => window::answered(number, answer),
-        Step::AnswerSoon { number, as_label } => {
-            log::write(&format!(
-                "dialog could not open; answered {as_label} as Back would"
-            ));
+        Step::AnswerSoon { number, .. } => {
+            app_log::failure("dialog could not open; answered as Back would");
             step_soon(Event::AnswerNow { number });
         }
         Step::Picture { number, url } => picture(number, &url),
@@ -369,7 +367,7 @@ fn is_done(what: &str, done: Option<windows_core::Result<()>>) -> bool {
     match done.unwrap_or_else(|| Err(E_UNEXPECTED.into())) {
         Ok(()) => true,
         Err(error) => {
-            log::write(&format!("over the pages: {what}: {error}"));
+            app_log::failed(&format!("over the pages: {what}"), &error);
             false
         }
     }

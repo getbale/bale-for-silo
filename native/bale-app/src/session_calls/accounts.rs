@@ -53,7 +53,7 @@ pub fn switch(
     match switch() {
         Ok(()) if is_sample => Done::well(),
         Ok(()) => Done::well().note(format!("Account switched; add={adds}")),
-        Err(error) => Done::failed().note(change_failed("Account change", error)),
+        Err(error) => Done::failed().failure(change_failed("Account change", error)),
     }
 }
 
@@ -102,7 +102,7 @@ impl Leaving {
 /// Tells the servers, and logs how many didn't hear it.
 fn told(app: &AppSession, left: Left) -> Done {
     Done {
-        notes: not_heard(app.tell_servers(left)).into_iter().collect(),
+        failures: not_heard(app.tell_servers(left)).into_iter().collect(),
         ..Done::default()
     }
 }
@@ -155,7 +155,7 @@ fn not_heard(count: usize) -> Option<String> {
 
 /// Remove Server signs out of every account on it, then forgets it (TvAccountsViewModel.kt onRemoveServer).
 pub fn remove_server(sessions: &Sessions, server: &str, is_sample: bool) -> Done {
-    let failed = |error| Done::failed().note(change_failed("Saved server removal", error));
+    let failed = |error| Done::failed().failure(change_failed("Saved server removal", error));
     let removed = |was_open| {
         Done::answer(Answer {
             is_done: true,
@@ -260,6 +260,6 @@ pub fn server_ready(
 pub fn keep_login(sessions: &Sessions, ticket: u64) -> Done {
     match sessions.app().and_then(|app| app.keep_sign_in(ticket)) {
         Ok(()) => Done::well().note("Sign-in session saved; applying profile launch policy"),
-        Err(error) => Done::failed().note(change_failed("Sign-in save", error)),
+        Err(error) => Done::failed().failure(change_failed("Sign-in save", error)),
     }
 }

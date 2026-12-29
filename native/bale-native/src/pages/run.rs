@@ -38,6 +38,7 @@ use super::screens::{OverShell, Screen, View};
 use super::timers::Waiting;
 use super::window;
 use crate::Reply;
+use crate::app_log;
 use crate::drawn_page::{Host, Kind, Place, either, guard_at, page as drawn_page};
 
 /// The thread the pages are on.
@@ -824,7 +825,7 @@ fn find_servers(app: u64, handle: u64, on: bool) {
                 }
             });
         }
-        Err(error) => log::write(&format!("LAN browse: no thread: {error}")),
+        Err(error) => app_log::failed("LAN browse: no thread", &error),
     }
 }
 
@@ -955,7 +956,7 @@ fn wait(app: u64, timer: u8, ticket: u64, after: Duration) {
         waiting.start(ticket, after)
     });
     if let Err(error) = started {
-        log::write(&format!("no timer: {error}"));
+        app_log::failed("no timer", &error);
     }
 }
 

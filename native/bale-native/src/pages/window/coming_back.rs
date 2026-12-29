@@ -13,9 +13,9 @@ use bale_app::window::host::Ask;
 use bale_core::app_session;
 use bale_core::connection_speed::Why;
 use bale_core::film_reader::known_servers;
-use ui::log;
 
 use super::{ask, connection, fades, ground, guarded, happen, with};
+use crate::app_log;
 use crate::console;
 use crate::pages::{calls, overlays, tell};
 use crate::{drawn_page, player};
@@ -114,7 +114,7 @@ fn save_film_servers(leave: u64) {
         ui.post(move || _ = guarded("the films' servers", || hear(saved)));
     };
     if let Err(error) = calls::on_a_thread(save) {
-        log::write(&format!("leaving: no thread: {error}"));
+        app_log::failed("leaving: no thread", &error);
         known_servers::save();
         hear(saved);
     }

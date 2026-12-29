@@ -41,12 +41,12 @@ use bale_app::shell::Shell;
 use bale_app::sign_in_page::SignInPage;
 use bale_app::title_page::TitlePage;
 use bale_core::api_session::ApiSession;
-use ui::log;
 use ui::win::over_page as drawn_over_page;
 use windows_core::HRESULT;
 
 use self::run::{Common, Running};
 use self::screens::OverShell;
+use crate::app_log;
 use crate::drawn_page::{
     E_HANDLE, E_UNEXPECTED, Ground, Host, Kind, Place, STATE, close_at, guard_at, hresult, open_on,
     uninstall_page,
@@ -81,7 +81,7 @@ fn create(session: Arc<ApiSession>, start: Start) -> windows_core::Result<u64> {
             }
             Start::Person(start) => Box::new(PersonPage::new(start)),
             Start::Search => Box::new(SearchPage::default()),
-        #[cfg(feature = "debug-probes")]
+            #[cfg(feature = "debug-probes")]
             Start::SearchSample(sample) => Box::new(SearchPage::sample(sample)),
             Start::Calendar(start) => Box::new(CalendarPage::new(&start)),
             Start::Landing(feed) => Box::new(LandingPage::new(feed)),
@@ -123,7 +123,7 @@ fn draw(app: u64, host: &Host, is_failed: &mut bool) -> windows_core::Result<Kin
     let place = run::with(app, |page| page.kind().place());
     match install(app, host) {
         Err(error) if place == Some(Place::Page) => {
-            log::write(&format!("no page: {error}; saying so"));
+            app_log::failed("no page, which says so", &error);
             uninstall_page(false);
             host.root.Children()?.RemoveAll()?;
             *is_failed = true;
@@ -150,7 +150,7 @@ fn begin(
     if place == Place::Page
         && let Err(error) = drawn_over_page::open(&over, window, &assets)
     {
-        log::write(&format!("nothing can be over the page: {error}"));
+        app_log::failed("nothing can be over the page", &error);
         if is_failed {
             close_at(place);
             return Err(error);

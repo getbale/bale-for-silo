@@ -128,6 +128,8 @@ pub trait App: Send + Sync {
     /// Something is new in [`ConnectionSpeed::known`].
     fn changed(&self);
     fn log(&self, line: &str);
+    /// The same for something that failed.
+    fn failed(&self, line: &str);
 }
 
 /// The login and who acts with it.
@@ -301,7 +303,7 @@ impl ConnectionSpeed {
     pub fn check(&self, session: &ApiSession, network: Network, why: Why) {
         if let Err(error) = self.try_check(session, network, why) {
             let kind = failure(&error);
-            self.log(&format!("{} check failed ({kind})", why.text()));
+            self.fail(&format!("{} check failed ({kind})", why.text()));
         }
     }
 
@@ -351,7 +353,7 @@ impl ConnectionSpeed {
             self.read_for(session, &whose)
         };
         if let Err(error) = read() {
-            self.log(&format!("Settings read failed ({})", failure(&error)));
+            self.fail(&format!("Settings read failed ({})", failure(&error)));
         }
         self.app.changed();
     }
@@ -396,7 +398,7 @@ impl ConnectionSpeed {
                 tested,
             },
             Err(error) => {
-                self.log(&format!("Test speed failed ({})", failure(&error)));
+                self.fail(&format!("Test speed failed ({})", failure(&error)));
                 none(false)
             }
         }
@@ -415,7 +417,7 @@ impl ConnectionSpeed {
             })
         };
         reset()
-            .inspect_err(|error| self.log(&format!("reset failed ({})", failure(error))))
+            .inspect_err(|error| self.fail(&format!("reset failed ({})", failure(error))))
             .is_ok()
     }
 
@@ -591,6 +593,10 @@ impl ConnectionSpeed {
 
     fn log(&self, line: &str) {
         self.app.log(&format!("connection speed: {line}"));
+    }
+
+    fn fail(&self, line: &str) {
+        self.app.failed(&format!("connection speed: {line}"));
     }
 }
 
