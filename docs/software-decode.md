@@ -517,8 +517,7 @@ never change the claims.
 - `ffmpeg-tune threads=0..16|default`: FFmpeg's software decoder threads (`MaxDecoderThreads`; 0/default = the logical
   CPU count, 8). Software video only, AV1 included.
 - Existing and useful here: `ffmpeg-tune ahead=`, `buffer=`, `prio=`; `stats`, `mem`, `threads [seconds]`,
-  `frame-log on`; the standalone probe `playtest-ffmpeg <url> 30 software threads=N` (no route gate, muted, a 160x90
-  surface).
+  `frame-log on`.
 
 ## Verify phase A on the console
 
@@ -658,8 +657,7 @@ per open; Bale dies after ~23 such opens. Restart Bale (Device Portal) after at 
 | 7 | `ffmpeg-tune decoder=software swfallback=default` | `derived/sw-decode/1080p60-VP9-Profile0-8M-30s.webm`, `2160p30-VP9-Profile0-18M-30s.webm`, `derived/1080p-HEVC-10bit-90s.mp4` | software cost of files the hardware takes (VP9 without a hardware entry, HEVC Main 10) |
 | 8 | `ffmpeg-tune swfallback=on`, Silo playback | a library title past the hardware decoder (`bale-cli search`, then `bale-debug.sh play <id>`) | end to end through the server: `Plan: delivery=original_http`, software route, no replan; with the switch off, `player: replan outcome=` shows today's failed open |
 
-Cross-check for any run: `scripts/bale-debug.sh playtest-ffmpeg "$M/<clip>" 30 software` (and `threads=4`), the standalone
-probe with no route gate (muted MediaPlayer, ratio and cores). Afterwards reset:
+Afterwards reset:
 `scripts/bale-debug.sh ffmpeg-tune decoder=default swfallback=default threads=default` and `scripts/bale-debug.sh
 av1-decoder rav1g` (the default, as in release).
 

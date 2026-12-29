@@ -294,8 +294,8 @@ with their pts as the fork's feeder will (waiting on "full", resending the frame
 every 100 ms from a wall-clock "video" that starts at Start. It is refused with 409 while a film plays (Media Foundation
 holds the endpoint) or another media probe runs, and it always destroys the output.
 
-The report starts with the app's XAML UI sound state (`ElementSoundPlayer.State`; `uisounds=off` switches them off
-for the run and restores them afterwards, as they may hold a shared stream on the endpoint). Then `Create:` (HRESULT
+The report starts with `App: no XAML UI sounds`: the app has no interface sounds, which could hold a shared stream on the
+endpoint. Then `Create:` (HRESULT
 and the step it stopped at; activation, Movie category, IsFormatSupported, Initialize, a re-aligned Initialize, the
 offload tries and the path), `Device:` (default and minimum period, the initialized period, buffer frames, ring, MMCSS),
 `Prefill:`, `Start:`, one line a second (device clock, queued ms, underruns, sync error and corrections), `Pause:`,
@@ -324,7 +324,7 @@ in use. It never calls `Start` or asks for a render client (a Rust test pins tha
 client holds the endpoint only until it is released, milliseconds later. `AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED` runs
 Microsoft's re-align recipe on a new client and `AUDCLNT_E_DEVICE_IN_USE` tries once more on a new client 500 ms
 later; the line reports both answers. A 2 s activation timeout stops the run. It is refused with 409 while a film plays
-or another media probe runs; the report starts with the XAML UI sound state (as the tone test's), and the summary line
+or another media probe runs; the report starts as the tone test's, and the summary line
 goes to bale.log as `Debug audio-out-test variants: ...`.
 
 Before the rows, one client that is only asked reports the context: the shared mix format, the device periods,

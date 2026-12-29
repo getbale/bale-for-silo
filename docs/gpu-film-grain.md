@@ -416,7 +416,7 @@ All named cases below exist with both `-8` and `-10` suffixes unless noted.
   tests, and strict Windows all-target cross-Clippy (placeholder blobs, not GPU execution).
 
 ### Step 3: console probe
-- Debug-only `scripts/bale-debug.sh rust` / `GET /rust` calls the additive `bale_grain_gpu_probe`
+- The debug command `rust` (gone since 2026-12-28) called the additive `bale_grain_gpu_probe`
   export (then grain ABI 1, crate ABI 4; now grain ABI 2, crate ABI 6), on the existing background task with a 64 KiB report
   buffer and a 120 s curl timeout. It creates a private hardware VIDEO_SUPPORT device, enables
   multithread protection, reports feature level and runs the existing NV12/P010 create-time tests.

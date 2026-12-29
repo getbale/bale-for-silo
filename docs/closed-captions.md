@@ -338,9 +338,6 @@ closed captions off`.
   channels, a pick, remounts keeping CC on its channel, a refused Off, the wait for a text that is being read).
 - `cargo nextest run` in native/bale-native: `gpu_layer_tests.rs`, the declarations against bale_gpu's exports and CI's list, the
   counters' layout, and the lines for what fails.
-- `tests/Bale.Core.Tests/PlaybackClosedCaptionsTests.cs`: the rows' names and track indexes in the menus;
-  `PlayerClosedCaptionsWiringTests.cs` pins what the page does by source (when it tells of a mount, the rows in both menus, the
-  client-only pick that remembers nothing, the sink option, the debug readout and command).
 - `cargo run --release --example cc_dump -- <clip> [cc1|cc2|cc3|cc4] [--ass|--box]` prints a local clip's captions as
   Bale decodes them (or the ASS script the overlay would draw: `--ass` in the converters' default style, `--box` in
   Bale's default appearance, a 75% black box). `ffmpeg -ss <t> -i <clip> -vf "format=rgb24,setpts=PTS+<t>/TB,ass=<script>"
