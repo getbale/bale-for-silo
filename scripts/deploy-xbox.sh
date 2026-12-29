@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs a Bale build on an Xbox in Developer Mode through Windows Device Portal, then launches it.
 #
-#   XBOX_HOST=192.168.1.50 scripts/deploy-xbox.sh <dir>      a package folder (a local test build)
+#   XBOX_HOST=192.168.1.50 scripts/deploy-xbox.sh <dir>      the output folder of native/bale-xbox/package/build.sh
 #   XBOX_HOST=192.168.1.50 BALE_RUN_ID=<id> scripts/deploy-xbox.sh   a production CI run's package
 #
 # Set XBOX_USER and XBOX_PASS too if Device Portal authentication is turned on in Dev Home.
@@ -18,7 +18,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 DIR="${1:-}"
 if [[ -z "$DIR" ]]; then
-  # Pushes build no package (owner 2026-12-04: CI builds Windows packages only for a production run). Test
+  # Pushes build no package (owner 2026-12-04: CI builds packages only for a production run). Test
   # packages are built locally and installed with the <dir> form; a CI run is installed by its id.
   RUN_ID="${BALE_RUN_ID:-}"
   if [[ -z "$RUN_ID" ]]; then
@@ -39,8 +39,16 @@ if [[ -z "$DIR" ]]; then
   ls -dt "$ROOT/.cache"/build-* 2>/dev/null | tail -n +"$(( ${BALE_KEEP_BUILDS:-3} + 1 ))" | xargs -r rm -rf
 fi
 
-MSIX="$(find "$DIR" -name '*.msix' -not -path '*/Dependencies/*' | head -n1)"
-CER="$(find "$DIR" -name '*.cer' | head -n1)"
+mapfile -t MSIX_FILES < <(find "$DIR" -name '*.msix' -not -path '*/Dependencies/*')
+if (( ${#MSIX_FILES[@]} > 1 )); then
+  echo "More than one .msix in $DIR; keep only the one to install:" >&2
+  printf '  %s\n' "${MSIX_FILES[@]}" >&2
+  exit 1
+fi
+MSIX="${MSIX_FILES[0]:-}"
+# native/bale-xbox/package/build.sh names the certificate as the package, without its version.
+CER="${MSIX%_*_x64.msix}.cer"
+[[ -f "$CER" ]] || CER="$(find "$DIR" -name '*.cer' | head -n1)"
 mapfile -t DEPS < <(find "$DIR" -path '*/Dependencies/x64/*' \( -name '*.appx' -o -name '*.msix' \))
 [[ -n "$MSIX" ]] || { echo "No .msix found in $DIR" >&2; exit 1; }
 
