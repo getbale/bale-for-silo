@@ -44,7 +44,7 @@ headers and libraries, `makemsix` and `osslsigncode`. Its `env` sets the first t
 
 | Variable | What |
 | --- | --- |
-| `XWIN_DIR` | the folder `xwin/` in the cache of `cargo xwin`, with Microsoft's headers and libraries (`cargo xwin cache xwin` makes it) |
+| `XWIN_DIR` | the folder `xwin/` in the cache of `cargo xwin`, with Microsoft's headers and libraries. `bale.exe` holds the C runtime from it: another copy than the script's may have another one |
 | `MSIX_TOOLS_DIR` | the folder with `msix-build/` and `osslsigncode-build/` |
 | `BALE_PARTS_CACHE` | where the downloads and the built libass are kept; without it the ignored `.cache/` of the repository |
 | `CARGO_TARGET_DIR` | where cargo builds, and where the layout and the certificate are (`package/`); without it `target/` here |
