@@ -173,7 +173,8 @@ anew, the film starts playing, and if a picture was shown, at the place it stopp
 
 **A lost connection** (`connection_lost.rs`, behavior-spec ST-2a). An error counts as one when a request for a start or another plan got no answer in time or a
 status that can pass (408, 429, 5xx), or when the film's reader gave up or was cut off and the attempt had its new plan already. As such an error begins, the app's watch over the server asks at once
-whether it is there. `ServerBack` comes when it answers and nobody knew that it does; for a server that was there all along that is at most once a minute (`reachability.rs`). Then
+whether it is there. `ServerBack` comes when it answers and nobody knew that it does; for a server that was there all along that is at most once a minute, and an error within
+that minute has its turn when it is over (`reachability.rs`). Then
 `player: the server answers again; the film goes on`, and it goes on as after Retry, but paused if the viewer had paused it. If that comes before the error is drawn, the error stays away.
 It ends after five minutes and after three tries, both counted from the first such error until the film plays a minute's length elsewhere or the viewer presses Retry.
 

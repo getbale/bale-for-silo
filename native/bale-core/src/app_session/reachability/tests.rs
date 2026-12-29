@@ -182,12 +182,60 @@ fn a_server_that_is_there_after_all_is_back_but_not_time_and_again() {
         server.is_left_alone();
     }
     wait_until_told(&told, &[BACK, BACK, STILL_THERE]);
-    let long_ago = Instant::now().checked_sub(BETWEEN_DOUBTS).unwrap();
-    monitor.state().doubted = Some(long_ago);
+    a_minute_passes(&monitor);
     monitor.got_no_answer();
     server.is_asked().send(true).unwrap();
     wait_until_told(&told, &[BACK, BACK, STILL_THERE, BACK]);
     monitor.end();
+}
+
+/// A film or a page that failed again just after it was given another try.
+#[test]
+fn what_failed_again_within_the_minute_is_told_of_a_return_after_it() {
+    let (monitor, server, told) = monitor(Waits {
+        reachable: SOON,
+        unreachable: SOON,
+    });
+    let answers = |answer: bool, all: &[(Reached, bool)]| {
+        server.is_asked().send(answer).unwrap();
+        wait_until_told(&told, all);
+    };
+    monitor.start();
+    answers(true, &[BACK]);
+    monitor.got_no_answer();
+    monitor.got_no_answer();
+    answers(true, &[BACK, BACK]);
+    answers(true, &[BACK, BACK, STILL_THERE]);
+    a_minute_passes(&monitor);
+    answers(true, &[BACK, BACK, STILL_THERE, BACK]);
+    a_minute_passes(&monitor);
+    answers(true, &[BACK, BACK, STILL_THERE, BACK, STILL_THERE]);
+    monitor.end();
+}
+
+#[test]
+fn a_server_that_was_gone_is_back_at_its_first_answer_only() {
+    let (monitor, server, told) = monitor(Waits {
+        reachable: SOON,
+        unreachable: SOON,
+    });
+    let answers = |answer: bool, all: &[(Reached, bool)]| {
+        server.is_asked().send(answer).unwrap();
+        wait_until_told(&told, all);
+    };
+    monitor.start();
+    answers(true, &[BACK]);
+    monitor.got_no_answer();
+    monitor.got_no_answer();
+    answers(false, &[BACK, GONE]);
+    answers(true, &[BACK, GONE, BACK]);
+    a_minute_passes(&monitor);
+    answers(true, &[BACK, GONE, BACK, STILL_THERE]);
+    monitor.end();
+}
+
+fn a_minute_passes(monitor: &Reachability) {
+    monitor.state().doubted = Instant::now().checked_sub(BETWEEN_DOUBTS);
 }
 
 #[test]

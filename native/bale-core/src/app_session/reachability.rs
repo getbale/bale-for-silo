@@ -62,7 +62,21 @@ struct State {
     is_due: bool,
     /// When a call without an answer last made it unknown whether the server is there.
     doubted: Option<Instant>,
+    /// Another call got none within a minute of that one.
+    doubts_again: bool,
     is_over: bool,
+}
+
+impl State {
+    /// Nobody knows any more whether the server is there; within a minute of the last time only once the minute is over.
+    fn doubt(&mut self) {
+        let is_soon = |doubted: Instant| doubted.elapsed() < BETWEEN_DOUBTS;
+        self.doubts_again = self.doubted.is_some_and(is_soon);
+        if !self.doubts_again {
+            self.doubted = Some(Instant::now());
+            self.reached = Reached::Unknown;
+        }
+    }
 }
 
 impl Reachability {
@@ -103,6 +117,7 @@ impl Reachability {
         {
             let mut state = self.state();
             state.reached = Reached::Unknown;
+            state.doubts_again = false;
             if let Some(stop) = state.on_screen.take() {
                 stop.stop();
             }
@@ -119,7 +134,8 @@ impl Reachability {
     }
 
     /// A call got no answer. It is asked at once whether the server is there, so that the app says so with the call's error.
-    /// When it is there by then, its answer counts as a return, though not more often than once a minute.
+    /// When it is there by then, its answer counts as a return, though not more often than once a minute: the first answer
+    /// after that does, so that what failed again meanwhile isn't left as it is.
     pub fn got_no_answer(&self) {
         {
             let mut state = self.state();
@@ -128,11 +144,7 @@ impl Reachability {
                 return;
             }
             state.is_due = true;
-            let is_new = |doubted: Instant| doubted.elapsed() >= BETWEEN_DOUBTS;
-            if state.doubted.is_none_or(is_new) {
-                state.doubted = Some(Instant::now());
-                state.reached = Reached::Unknown;
-            }
+            state.doubt();
         }
         self.news.notify_all();
     }
@@ -179,11 +191,15 @@ impl Reachability {
             let mut state = self.state();
             state.is_asking = false;
             let counts = !stop.is_stopped();
+            if counts && state.doubts_again {
+                state.doubt();
+            }
             let is_back = counts && answered && state.reached != Reached::Yes;
             if counts {
                 state.reached = if answered { Reached::Yes } else { Reached::No };
-                // A server that is gone has its own time.
+                // A server that is gone has its own time, and is back whenever it answers.
                 state.is_due &= answered;
+                state.doubts_again &= answered;
             }
             (state.reached, counts, is_back)
         };
