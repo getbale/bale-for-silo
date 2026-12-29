@@ -1,11 +1,13 @@
 """The pinned releases that the program's package is made of (scripts/*.json), and where their files lie in the cache.
 
-As scripts/restore-ffmpeg-native.ps1, ffmpeginteropx-wrapper-common.ps1 and rav1g-common.ps1, which the C# app's build uses: a pin
-whose parts don't fit each other stops the build, because its repository, tag and names become a download's address.
+A pin whose parts don't fit each other stops the build, because its repository, tag and names become a download's address. A test
+build of rav1g can take the place of its pin, in a debug package alone (read_rav1g_test).
 """
 
 import json
+import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,9 +43,13 @@ RAV1G_EXPORTS = (
     "rav1g_decoder_destroy",
 )
 
+# Where a test build comes from: the releases that the pin names.
+RAV1G_TEST_REPOSITORY = "getbale/rav1g"
+
 REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*"
 SHA256 = r"[0-9a-f]{64}"
 COMMIT = r"[0-9a-f]{40}"
+RAV1G_TEST_TAG = r"[0-9A-Za-z][0-9A-Za-z._+-]{0,99}"
 
 
 @dataclass(frozen=True)
@@ -74,6 +80,8 @@ class Parts:
     rav1g_dll: Asset
     rav1g_header: Asset
     rav1g_licenses: Asset
+    # The release of a test build that stands in for the pinned rav1g.
+    rav1g_test_tag: str | None = None
 
     @property
     def assets(self) -> tuple[Asset, ...]:
@@ -144,12 +152,52 @@ def read_rav1g(pin: dict) -> tuple[Asset, Asset, Asset]:
     return dll, header, licenses
 
 
-def read_parts(root: Path = ROOT) -> Parts:
+def read_rav1g_test(environ: Mapping[str, str], *, is_debug: bool) -> tuple[Asset, Asset, Asset] | None:
+    """The release of rav1g that RAV1G_TEST_TAG names, checked as the pinned one is. None without the variables.
+
+    For a debug package alone, and only with the three SHA-256 (RAV1G_TEST_DLL_SHA256, _HEADER_, _LICENSES_): a half-filled set
+    never builds with the pin unnoticed. scripts/rav1g.json is not changed for a test.
+    """
+
+    def value(name: str) -> str:
+        return environ.get(f"RAV1G_TEST_{name}", "").strip()
+
+    names = ("DLL_SHA256", "HEADER_SHA256", "LICENSES_SHA256")
+    tag, hashes = value("TAG"), [value(name).lower() for name in names]
+    if not tag:
+        if any(hashes):
+            raise SystemExit("SHA-256 values of a rav1g test build were given without its release tag (RAV1G_TEST_TAG)")
+        return None
+    if not re.fullmatch(RAV1G_TEST_TAG, tag):
+        raise SystemExit(
+            'RAV1G_TEST_TAG must be a release tag name (letters, digits, ".", "_", "+" or "-"; at most 100)'
+        )
+    if not is_debug:
+        raise SystemExit(
+            f"TEST rav1g build from tag {tag} refused: test builds are for debug-server packages only; every other package "
+            "takes scripts/rav1g.json"
+        )
+    if wrong := [name for name, each in zip(names, hashes, strict=True) if not re.fullmatch(SHA256, each)]:
+        raise SystemExit(
+            f"TEST rav1g build from tag {tag}: RAV1G_TEST_{wrong[0]} must be that file's SHA-256 (64 hex digits)"
+        )
+    dll, header, licenses = (
+        Asset(RAV1G_TEST_REPOSITORY, tag, name, each)
+        for name, each in zip(("rav1g.dll", "rav1g.h", "rav1g-licenses.zip"), hashes, strict=True)
+    )
+    return dll, header, licenses
+
+
+def read_parts(root: Path = ROOT, *, is_debug: bool = False, environ: Mapping[str, str] = os.environ) -> Parts:
+    """What a package is made of: the pins, and in a debug package the test build of rav1g that the environment names."""
+    test = read_rav1g_test(environ, is_debug=is_debug)
+
     def pin(name: str) -> dict:
         return json.loads((root / "scripts" / name).read_text(encoding="utf-8"))
 
     return Parts(
         *read_ffmpeg(pin("ffmpeg-native.json")),
         read_wrapper(pin("ffmpeginteropx-wrapper.json")),
-        *read_rav1g(pin("rav1g.json")),
+        *(test or read_rav1g(pin("rav1g.json"))),
+        rav1g_test_tag=test[0].tag if test else None,
     )

@@ -67,4 +67,4 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # truehd is pinned to a commit until truehdd #49/#50 are released on crates.io.
 unused-allowed-source = "allow"
 # HuitzilAV isn't on crates.io yet; its commit is pinned as well.
-allow-git = ["https://github.com/pcrlnd/truehdd", "https://github.com/huitzilav/huitzilav"]
+allow-git = ["https://github.com/truehdd/truehdd", "https://github.com/huitzilav/huitzilav"]

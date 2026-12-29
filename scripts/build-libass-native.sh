@@ -60,7 +60,8 @@ download() {
   local url hash file
   url="$(pinned "$1" url)" hash="$(pinned "$1" sha256)"
   file="$CACHE/downloads/${url##*/}"
-  if ! sha256sum --check --status <<< "$hash  $file" 2> /dev/null; then
+  # Ubuntu's sha256sum prints a missing file's name to the standard output, --status or not.
+  if [[ ! -f "$file" ]] || ! sha256sum --check --status <<< "$hash  $file"; then
     curl --fail --location --silent --show-error --retry 2 --max-time 180 --output "$file.part" "$url" ||
       fail "can't download $1. It is needed once: build with a network connection, or put the file from $url at $file"
     sha256sum --check --status <<< "$hash  $file.part" || fail "$1 SHA256 mismatch: expected $hash ($url)"
@@ -220,7 +221,8 @@ write_sources() {
   jq -r '.sources | to_entries[] | "\(.key) \(.value.version) (\(.value.license))\n  source: \(.value.url)\n  sha256: \(.value.sha256)"' "$PIN"
   echo "$COMPILER"
   "$WORK/python/bin/ninja" --version
-  nasm -v
+  # Not the day on which it was compiled: that differs from machine to machine.
+  nasm -v | sed 's/ compiled on .*//'
   printf 'Meson %s\n' "$(jq -r .tools.meson.version "$PIN")"
   printf '  %s\n' "${OPTIONS[@]}"
 }

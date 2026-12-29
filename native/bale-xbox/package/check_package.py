@@ -4,9 +4,8 @@
 # ///
 """Checks a finished package of the program: the Microsoft Store's rules, and that what it needs is in it, unchanged.
 
-The Store's rules are those of scripts/check-production-package.ps1 (docs/store-readiness.md), the others those of
-check-ffmpeg-package.ps1 and check-rav1g-package.ps1, which check the C# app's package. A debug package must hold every debug
-marker: that proves with each build that the search would see them in a release package, where none may be.
+docs/store-readiness.md has the reasons for the Store's rules. A debug package must hold every debug marker: that proves with
+each build that the search would see them in a release package, where none may be.
 """
 
 import argparse
@@ -20,12 +19,12 @@ from xml.etree import ElementTree as Xml
 
 import pins
 from gpu_exports import GPU_DEBUG_EXPORTS, GPU_EXPORTS, GPU_REMOVED_EXPORTS
+from identity import DEVELOPMENT_NAME, DEVELOPMENT_PUBLISHER
 from pe_image import PeImage
 
 # AppxManifest.xml; docs/store-readiness.md has the reasons for Partner Center.
 STORE_CAPABILITIES = ("internetClient", "privateNetworkClientServer", "hevcPlayback")
 DEBUG_CAPABILITY = "inputInjectionBrokered"
-DEVELOPMENT_PUBLISHER = "CN=Bale Development"
 RUNTIME = "Microsoft.VCLibs.140.00"
 WRAPPER = "FFmpegInteropX.dll"
 FFMPEG = (
@@ -76,6 +75,9 @@ BINDINGS = pins.ROOT / "native/bale-core/src/ffmpeginteropx_bindings.rs"
 FACTORY = re.compile(r"static SHARED: windows_core::imp::FactoryCache<\s*(\w+)\s*,")
 # The console's app container has the runtime's *_app.dll (VCLibs) alone.
 DESKTOP_RUNTIME = re.compile(r"(vcruntime140(_1)?|msvcp140(_\d+)?|ucrtbase)d?\.dll", re.IGNORECASE)
+# A path of the machine that built the package, in a panic message or an assertion: it holds a user's name and differs from build
+# to build. Not the server's /api/v2/home/<...>, the only text of the program that looks like one.
+BUILD_PATH = re.compile(rb"(?<!/v\d)/(?:home|var|root|Users)/[\w.@+-]+/[\w.@+-][\x20-\x7e]{0,80}")
 
 
 class Refused(Exception):
@@ -168,6 +170,15 @@ def check_markers(package: Package, kind: Kind) -> None:
                 raise Refused(f"The debug-server {file} lacks the debug marker '{marker}': update DEBUG_MARKERS")
 
 
+def check_no_build_paths(package: Package) -> None:
+    for file in DEBUG_MARKERS:
+        if found := BUILD_PATH.search(package.read(file)):
+            path = found[0].decode("ascii")
+            raise Refused(
+                f"{file} holds a path of the machine that built it (build.sh and rustc.sh take them out): {path}"
+            )
+
+
 def classes_asked_for(bindings: str) -> set[str]:
     """The classes of FFmpegInteropX that the program asks Windows for by name."""
     return {f"FFmpegInteropX.{name}" for name in FACTORY.findall(bindings)}
@@ -214,6 +225,10 @@ def check_libraries(package: Package, kind: Kind) -> None:
         if name == "rav1g.dll" and (missing := set(pins.RAV1G_EXPORTS) - set(image.exports())):
             raise Refused(f"rav1g.dll is missing exports: {', '.join(sorted(missing))}")
         if name == "bale_gpu.dll":
+            # The console may lack both. It takes ActivateAudioInterfaceAsync and the thread priorities from the library that
+            # the process has already loaded: an import would keep bale_gpu.dll from loading at all.
+            if refused := [each for each in image.imports() if each.lower() in ("mmdevapi.dll", "avrt.dll")]:
+                raise Refused(f"bale_gpu.dll must not import {refused[0]}")
             check_gpu_exports(set(image.exports()), kind)
 
 
@@ -235,7 +250,9 @@ def check_unchanged(package: Package, parts: pins.Parts, cache: Path) -> None:
     """The libraries and the wrapper's provenance are those of the pinned files, which are checked once more."""
     rav1g = hashlib.sha256(package.read("rav1g.dll")).hexdigest()
     if rav1g != parts.rav1g_dll.sha256:
-        raise Refused(f"rav1g.dll SHA256 {rav1g} does not match the pin {parts.rav1g_dll.sha256}")
+        tag = parts.rav1g_test_tag
+        source = f"TEST build from tag {tag}" if tag else "pin"
+        raise Refused(f"rav1g.dll SHA256 {rav1g} does not match the {source} {parts.rav1g_dll.sha256}")
     folder = "runtimes/win-x64/native"
     for asset, files in (
         (parts.ffmpeg, {name: f"{folder}/{name}" for name in FFMPEG}),
@@ -256,6 +273,7 @@ def check_store_rules(package: Package, kind: Kind) -> None:
     check_version(package, kind)
     check_nothing_foreign(package, kind)
     check_markers(package, kind)
+    check_no_build_paths(package)
     if not package.files.get("rav1g.dll"):
         raise Refused(f"rav1g.dll missing from the {kind.name} package (the AV1 decoder)")
     check_licenses(package)
@@ -268,8 +286,8 @@ def report(package: Package, kind: Kind) -> str:
     lines = [f"{kind.name.capitalize()} package {package.identity('Version')}: {checked}: PASS"]
     if kind.is_for_store and package.identity("Publisher") == DEVELOPMENT_PUBLISHER:
         lines.append(
-            f"Identity: the development one ({package.identity('Name')}, {DEVELOPMENT_PUBLISHER}). A Store upload needs the "
-            "reserved one (docs/store-readiness.md)."
+            f"Identity: the development identity ({DEVELOPMENT_NAME}, {DEVELOPMENT_PUBLISHER}). A Store upload needs the "
+            "reserved one: set the BALE_STORE_* variables (docs/store-readiness.md)."
         )
     return "\n".join(lines)
 
@@ -284,7 +302,7 @@ def main() -> None:
     parser.add_argument("package", type=Path, help="the .msix")
     options = parser.parse_args()
     kind = Kind(is_debug=options.debug, is_for_store=options.store)
-    parts = pins.read_parts()
+    parts = pins.read_parts(is_debug=options.debug)
     try:
         package = Package(options.package)
         check_store_rules(package, kind)
@@ -295,6 +313,8 @@ def main() -> None:
     except Refused as refused:
         raise SystemExit(f"{options.package.name}: {refused}") from None
     print(report(package, kind))
+    if parts.rav1g_test_tag:
+        print(f"TEST rav1g build from tag {parts.rav1g_test_tag} packaged: rav1g.dll SHA256 matches the test build")
 
 
 if __name__ == "__main__":

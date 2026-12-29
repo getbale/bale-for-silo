@@ -15,9 +15,11 @@ from pathlib import Path
 from unittest import mock
 from xml.etree import ElementTree as Xml
 
+import check_notices
 import check_package
 import fetch_parts
 import gpu_exports
+import identity
 import make_layout
 import pins
 from check_package import Kind, Package, Refused
@@ -166,6 +168,34 @@ class StoreRules(PackageTest):
         longer = self.package({"bale_gpu.dll": binary(*markers, "bale_gpu_engine_present_target")}, is_debug=True)
         self.assert_refused("lacks the debug marker 'bale_gpu_engine_present'", longer, DEBUG)
 
+    def test_no_path_of_the_build_machine(self) -> None:
+        for path in (
+            "/home/someone/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/h2-0.4.21/src/lib.rs",
+            "/var/home/someone/bale/native/bale-ui/src/grid.rs",
+            "/root/bale/native/bale-gpu/src/lib.rs",
+            "/Users/someone/ring/crypto/mem.c",
+        ):
+            for file in ("bale.exe", "bale_gpu.dll"):
+                for is_debug, kind in ((False, STORE), (True, DEBUG)):
+                    with self.subTest(path=path, file=file, kind=kind):
+                        # rustc puts one text right after another.
+                        content = binary("called `Option::unwrap()`" + path, *check_package.DEBUG_MARKERS[file])
+                        if not is_debug:
+                            content = binary("called `Option::unwrap()`" + path)
+                        package = self.package({file: content}, is_debug=is_debug)
+                        self.assert_refused(f"{file} holds a path of the machine that built it", package, kind)
+
+    def test_texts_that_only_look_like_one(self) -> None:
+        for text in (
+            "/api/v2/home/dismissals/recommendations/discover",
+            "/api/v2/users/me/settings",
+            "native/bale-ui/src/grid.rs/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/h2-0.4.21/src/lib.rs",
+            "/rustc/0ef1bc386059596dada8fb65b50425aab2ea637a/library/core/src/str/pattern.rs",
+            "/home/",
+        ):
+            with self.subTest(text=text):
+                check_package.check_store_rules(self.package({"bale.exe": binary(text)}), STORE)
+
     def test_missing_files(self) -> None:
         for name in (
             "rav1g.dll",
@@ -226,6 +256,8 @@ class Contents(PackageTest):
         short = library([], list(pins.RAV1G_EXPORTS[1:]))
         assert_refused("exports: rav1g_abi_version", {"rav1g.dll": short})
         assert_refused("bale_gpu.dll:", {"bale_gpu.dll": b"MZ"})
+        for name in ("MMDevAPI.dll", "AVRT.dll"):
+            assert_refused(f"must not import {name}", {"bale_gpu.dll": library([name], list(gpu_exports.GPU_EXPORTS))})
         no_runtime = manifest(change=('"Microsoft.VCLibs.140.00"', '"Other"'))
         assert_refused("must declare Microsoft.VCLibs", {"AppxManifest.xml": no_runtime})
 
@@ -270,6 +302,19 @@ class Manifest(unittest.TestCase):
         self.assertEqual(values(is_debug=False, as_bale=True), ("Bale.ClientForSilo", "1.2.3.4", "Bale", False))
         self.assertEqual(values(is_debug=True, as_bale=False), ("Bale.RustTest", "1.2.3.4", "Bale Rust", True))
 
+    def test_the_reserved_identity(self) -> None:
+        reserved = identity.StoreIdentity("1234Example.Bale", "CN=0-1", "An example")
+        made = make_layout.make_manifest(TEMPLATE, "1.2.3.0", is_debug=False, as_bale=True, reserved=reserved)
+        package = Xml.fromstring(made)
+        self.assertEqual(
+            dict(package.find("{*}Identity").items()),
+            dict(Xml.fromstring(TEMPLATE).find("{*}Identity").items())
+            | {"Name": "1234Example.Bale", "Publisher": "CN=0-1", "Version": "1.2.3.0"},
+        )
+        self.assertEqual(package.findtext("{*}Properties/{*}PublisherDisplayName"), "An example")
+        # What users see stays.
+        self.assertEqual(package.findtext("{*}Properties/{*}DisplayName"), "Bale")
+
     def test_pictures_have_one_size(self) -> None:
         for name, expected in (
             ("Square44x44Logo.scale-200.png", "Square44x44Logo.png"),
@@ -286,6 +331,48 @@ class Manifest(unittest.TestCase):
         named = {each.partition(".png")[0] + ".png" for each in named}
         self.assertEqual(len(named), 7)
         self.assertLessEqual(named, there)
+
+
+class Notices(unittest.TestCase):
+    def test_every_crate_is_named(self) -> None:
+        notices = "`serde` and\n`serde_json`, [claxon](https://example.org/lewton) and `h3-quinn`"
+        tree = "bale-xbox v0.1.0 (/x/bale-xbox)\nserde v1.0.1\nserde_json v1.0.2 (*)\nclaxon v0.4.3 (/x/claxon)\n"
+        self.assertEqual(check_notices.unnamed(tree, notices), [])
+        more = "h3 v0.0.9\nh3 v0.0.9 (*)\nlewton v0.10.2\n"
+        self.assertEqual(check_notices.unnamed(tree + more, notices), ["h3 v0.0.9", "lewton v0.10.2"])
+
+
+class Identity(unittest.TestCase):
+    NAME, PUBLISHER, SHOWN = identity.NAME[0], identity.PUBLISHER[0], identity.PUBLISHER_DISPLAY_NAME[0]
+
+    def test_the_template_has_the_development_one(self) -> None:
+        element = Xml.fromstring(TEMPLATE).find("{*}Identity")
+        self.assertEqual(
+            (element.get("Name"), element.get("Publisher")),
+            (identity.DEVELOPMENT_NAME, identity.DEVELOPMENT_PUBLISHER),
+        )
+
+    def test_read(self) -> None:
+        reserved = {self.NAME: "1234Example.Bale", self.PUBLISHER: "CN=0A1B-2C"}
+        empty = dict.fromkeys((self.NAME, self.PUBLISHER, self.SHOWN), "")
+        for environ, expected in (
+            ({}, None),
+            (empty, None),
+            (reserved, identity.StoreIdentity("1234Example.Bale", "CN=0A1B-2C", None)),
+            (reserved | {self.SHOWN: "Ex & Co"}, identity.StoreIdentity("1234Example.Bale", "CN=0A1B-2C", "Ex & Co")),
+        ):
+            with self.subTest(environ=environ):
+                self.assertEqual(identity.read_store_identity(environ), expected)
+        for change, message in (
+            ({self.NAME: ""}, "together, or neither"),
+            ({self.PUBLISHER: " "}, "together, or neither"),
+            ({self.NAME: "", self.PUBLISHER: "", self.SHOWN: "x"}, "together, or neither"),
+            ({self.NAME: "a b"}, f"{self.NAME} is not"),
+            ({self.PUBLISHER: "0A1B"}, f"{self.PUBLISHER} is not"),
+            ({self.PUBLISHER: "CN=x/O=y"}, f"{self.PUBLISHER} is not"),
+        ):
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, message):
+                identity.read_store_identity(reserved | change)
 
 
 class Pins(unittest.TestCase):
@@ -309,6 +396,77 @@ class Pins(unittest.TestCase):
         ):
             with self.subTest(file=file, change=change), self.assertRaisesRegex(SystemExit, message):
                 read(self.pin(file) | change)
+
+
+class Rav1gTestBuild(PackageTest):
+    TAG = "v0.9.0-test.1"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.dll = b"the test build"
+        self.environ = {
+            "RAV1G_TEST_TAG": f" {self.TAG} ",
+            # Either case, as the tools print it.
+            "RAV1G_TEST_DLL_SHA256": sha256(self.dll).hexdigest().upper(),
+            "RAV1G_TEST_HEADER_SHA256": "1" * 64,
+            "RAV1G_TEST_LICENSES_SHA256": "2" * 64,
+        }
+
+    def root(self, rav1g: dict) -> Path:
+        """A repository with the real pins and this one of rav1g."""
+        scripts = self.folder / "scripts"
+        scripts.mkdir(exist_ok=True)
+        for name in ("ffmpeg-native.json", "ffmpeginteropx-wrapper.json"):
+            (scripts / name).write_bytes((pins.ROOT / "scripts" / name).read_bytes())
+        (scripts / "rav1g.json").write_text(json.dumps(rav1g), encoding="utf-8")
+        return self.folder
+
+    def test_in_place_of_the_pin(self) -> None:
+        pinned = json.loads((pins.ROOT / "scripts/rav1g.json").read_text(encoding="utf-8"))
+        self.assertEqual(pinned["release_repository"], pins.RAV1G_TEST_REPOSITORY)
+        # Over a complete pin and an empty one alike.
+        for pin in (pinned, {"release_tag": None}):
+            parts = pins.read_parts(self.root(pin), is_debug=True, environ=self.environ)
+            self.assertEqual(parts.rav1g_test_tag, self.TAG)
+            self.assertEqual(
+                [asset.url for asset in (parts.rav1g_dll, parts.rav1g_header, parts.rav1g_licenses)],
+                [
+                    f"https://github.com/getbale/rav1g/releases/download/{self.TAG}/{name}"
+                    for name in ("rav1g.dll", "rav1g.h", "rav1g-licenses.zip")
+                ],
+            )
+            self.assertEqual(parts.rav1g_dll.sha256, sha256(self.dll).hexdigest())
+
+    def test_nothing_set(self) -> None:
+        pinned = pins.read_parts(environ={})
+        self.assertIsNone(pinned.rav1g_test_tag)
+        # CI passes empty variables when the inputs are not filled in.
+        empty = dict.fromkeys(self.environ, "")
+        for is_debug in (False, True):
+            self.assertEqual(pins.read_parts(is_debug=is_debug, environ=empty), pinned)
+
+    def test_refused(self) -> None:
+        def assert_refused(message: str, change: dict[str, str], *, is_debug: bool = True) -> None:
+            with self.subTest(change=change), self.assertRaisesRegex(SystemExit, message):
+                pins.read_parts(is_debug=is_debug, environ=self.environ | change)
+
+        assert_refused("for debug-server packages only", {}, is_debug=False)
+        assert_refused("without its release tag", {"RAV1G_TEST_TAG": ""})
+        for name in ("DLL", "HEADER", "LICENSES"):
+            for value in ("", "g" * 64, "1" * 63):
+                assert_refused(f"RAV1G_TEST_{name}_SHA256 must be", {f"RAV1G_TEST_{name}_SHA256": value})
+        for tag in ("../v1", "v1/x", "v1 x", "-v1", "v1\nx", "v" * 101):
+            assert_refused("must be a release tag name", {"RAV1G_TEST_TAG": tag})
+
+    def test_the_package_must_hold_it(self) -> None:
+        test = pins.read_parts(is_debug=True, environ=self.environ)
+        pinned = pins.read_parts(environ={})
+        for parts, dll, message in (
+            (test, b"another", f"does not match the TEST build from tag {self.TAG}"),
+            (pinned, self.dll, "does not match the pin"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(Refused, message):
+                check_package.check_unchanged(self.package({"rav1g.dll": dll}), parts, self.folder)
 
 
 class Downloads(PackageTest):

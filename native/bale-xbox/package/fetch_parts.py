@@ -83,9 +83,15 @@ def check_rav1g(header: Path, licenses: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--debug", action="store_true", help="for a debug package, which may take a test build of rav1g"
+    )
     parser.add_argument("cache", type=Path, help="the folder that keeps the downloads")
     options = parser.parse_args()
-    parts = pins.read_parts()
+    parts = pins.read_parts(is_debug=options.debug)
+    if parts.rav1g_test_tag:
+        source = f"{parts.rav1g_test_tag} ({pins.RAV1G_TEST_REPOSITORY})"
+        print(f"TEST rav1g build from tag {source} instead of the scripts/rav1g.json pin", file=sys.stderr)
     with only_one(options.cache):
         for asset in parts.assets:
             fetch(asset, options.cache)

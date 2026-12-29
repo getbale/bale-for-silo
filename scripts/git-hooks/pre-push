@@ -3,9 +3,9 @@
 # (cargo fmt --check, cargo clippy --all-targets -D warnings, which also lints test code; bale-gpu, bale-ui, bale-ui-test
 # and, through cargo-xwin, bale-core, bale-native and bale-xbox a second time for the Windows target when that target is installed), rebuilds the Rust library the tests load
 # (a stale libbale_native.so makes tests run old logic), then builds and runs the .NET tests with
-# warnings as errors (Directory.Build.props). The Xbox package itself needs Windows, so CI stays
-# the only check for XAML; scripts/check-cswinrt.sh runs when C# inputs changed and catches CsWinRT errors, scripts/check-fxc.sh when shaders
-# changed (real fxc.exe under Wine). Skip once with `git push --no-verify`.
+# warnings as errors (Directory.Build.props). The Xbox package is not built here:
+# native/bale-xbox/package/build.sh does that, and checks it. scripts/check-cswinrt.sh runs when C# inputs changed and catches CsWinRT
+# errors, scripts/check-fxc.sh when shaders changed (real fxc.exe under Wine). Skip once with `git push --no-verify`.
 # cargo deny (deny.toml) checks dependency advisories, licences and sources when cargo-deny is installed.
 # Enable with: scripts/install-git-hooks.sh
 set -euo pipefail
@@ -90,7 +90,7 @@ for crate in native/*/ "$fuzz_crate"; do
   fi
 done
 # Optional GPU measurement and debug-probe code is absent from production but must receive the same lint coverage
-# (debug-server DLLs build with both features, ci.yml).
+# (a debug package has both features, native/bale-xbox/package/build.sh).
 (cd native/bale-gpu && cargo clippy --all-targets --locked -q --features stage-timing,debug-probes -- -D warnings)
 if grep -qx x86_64-pc-windows-msvc <<<"$(rustup target list --installed 2>/dev/null)"; then
   echo "pre-push: linting native/bale-gpu for x86_64-pc-windows-msvc..." >&2
@@ -203,8 +203,8 @@ if ! dotnet test tests/Bale.Core.Tests --nologo >"$log" 2>&1; then
 fi
 grep -E "Passed!" "$log" >&2 || true
 
-# CsWinRT analyzer errors (e.g. CsWinRT1028) fail CI's Windows MSIX build; scripts/check-cswinrt.sh sees them
-# on Linux. Exit 1 = errors (stop), 2 = setup problem such as no network/gh (warn, leave it to CI).
+# CsWinRT analyzer errors (e.g. CsWinRT1028) in the C# app: nothing else compiles it. Exit 1 = errors (stop), 2 = setup problem
+# such as no network/gh (warn).
 if [[ $cswinrt -eq 1 ]]; then
   echo "pre-push: CsWinRT pre-check (scripts/check-cswinrt.sh)..." >&2
   set +e; scripts/check-cswinrt.sh >&2; rc=$?; set -e
@@ -216,8 +216,8 @@ if [[ $cswinrt -eq 1 ]]; then
   fi
 fi
 
-# FXC-only shader diagnostics (e.g. X3571 under /WX) fail CI's Windows build; scripts/check-fxc.sh runs the real
-# fxc.exe under Wine. Exit 1 = fxc errors (stop), 2 = setup problem such as a failed download or wineboot (warn).
+# FXC-only shader diagnostics (e.g. X3571 under /WX) fail the package's build; scripts/check-fxc.sh runs the same
+# fxc.exe under Wine, sooner. Exit 1 = fxc errors (stop), 2 = setup problem such as a failed download or wineboot (warn).
 if [[ $fxc -eq 1 ]]; then
   echo "pre-push: FXC shader pre-check (scripts/check-fxc.sh)..." >&2
   set +e; scripts/check-fxc.sh >&2; rc=$?; set -e

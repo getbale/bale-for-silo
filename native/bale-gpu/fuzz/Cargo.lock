@@ -530,7 +530,7 @@ dependencies = [
 [[package]]
 name = "truehd"
 version = "0.8.1"
-source = "git+https://github.com/pcrlnd/truehdd?rev=3e853b12bb926fe95427b043b562eb40b2c9276a#3e853b12bb926fe95427b043b562eb40b2c9276a"
+source = "git+https://github.com/truehdd/truehdd?rev=3e853b12bb926fe95427b043b562eb40b2c9276a#3e853b12bb926fe95427b043b562eb40b2c9276a"
 dependencies = [
  "anyhow",
  "bitstream-io",

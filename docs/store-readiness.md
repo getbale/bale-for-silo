@@ -1,7 +1,7 @@
 # Microsoft Store readiness (Xbox)
 
-Status (2026-11-26): the package and the build are prepared for certification; the submission itself is the
-owner's (checklist below). This page lists what CI checks automatically, what Partner Center asks for, the Store
+Status (2026-12-28): the package is the Rust program's (`native/bale-xbox`), built on Linux by `package/build.sh`, in CI as on any
+other machine; the submission itself is the owner's (checklist below). This page lists what is checked automatically, what Partner Center asks for, the Store
 policies that apply to a client for a self-hosted server, the Xbox UX guidance, licences, and the decisions still open.
 
 Policy numbers are from the Microsoft Store Policies, version 7.20
@@ -12,25 +12,24 @@ is Microsoft's archived "Designing for Xbox and TV"; it is guidance, not a certi
 
 | What | Where | Runs |
 |---|---|---|
-| Manifest: Windows.Xbox only (MinVersion 10.0.19041.0, at least the 10.0.14393.0 Xbox needs), exactly internetClient, privateNetworkClientServer and hevcPlayback in the source, inputInjectionBrokered only when the transform gets `debugServer=true`, BaleDebugServer off by default, production revision 0, client channel `release` / `sideload` | `StoreManifestTests` | every push (Linux) |
-| Every `src/**/*Debug*.cs` is wholly `#if DEBUG_SERVER` (no `#else`; allow-list empty) | `DebugSourceGuardTests` | every push |
-| bale_gpu's and bale_core's debug-only exports are exactly the ones the `debug-probes` / `stage-timing` features gate, and CI's lists agree | `BaleGpuDebugExportTests` | every push |
+| The finished package against the Store rules (below), its libraries, classes and licences | `native/bale-xbox/package/check_package.py`, called by `build.sh` | each package |
+| The exports of bale_gpu.dll: the common list in both builds, the debug-only list only in debug-server builds, removed ones nowhere | the lists in `gpu_exports.py`, checked by `check_package.py`; native/bale-gpu's `debug_exports.rs` compares them with the sources | each package; every push that changes bale-gpu |
+| Every crate in bale.exe and bale_gpu.dll is in `THIRD_PARTY_NOTICES.md` | `check_notices.py`, called by `build.sh` | each package |
+| The rules of these scripts, with made-up packages that break one each, and the manifest | `native/bale-xbox/package/test_package.py` | each CI run that builds packages; by hand after a change to the scripts |
+| The WACK report's summary | `scripts/test-run-wack.ps1` | each WACK run |
 | Log redaction (credentials always; URLs, queries, addresses, problem detail in production) | the tests of `app_log.rs` and `log_redaction.rs` in native/bale-core, `LogRedactionTests` | every push |
-| The production package scan's own fixtures, and the WACK report summary | `scripts/test-production-package-checks.ps1` | every push (Windows job) |
-| Packaged bale_gpu.dll exports: common list in both builds, debug-only list only in debug-server builds | ci.yml, "Check FFmpeg native activation and package contents" | each package |
-| Packaged bale_native.dll: frame exports only in debug-server builds (ci.yml), and the debug JSON call `language.names` answers only in debug-server builds | `scripts/check-bale-core-calls.ps1` | each package |
-| The MSIX against the Store rules (below) | `scripts/check-production-package.ps1` | each package |
 | Windows App Certification Kit | `scripts/run-wack.ps1` | production packages, non-blocking |
 
-`check-production-package.ps1` fails a production package that declares any capability besides internetClient,
-privateNetworkClientServer and hevcPlayback (it names inputInjectionBrokered), targets anything but Windows.Xbox alone,
-has a non-zero revision, carries a `Microsoft.UI.Xaml*.dll` or a Microsoft.UI.Xaml dependency (WinUI 2 is the debug
-server's WebView2 test), a `.pdb`, or any of twelve debug markers (the debug server route `/playtest-ffmpeg`
-as a UTF-16 literal in `Bale.exe`, `/ffmpeg-tune` and `/audio-out-test` as UTF-8 in `bale_native.dll`; two bale_gpu debug-probe report strings as
-UTF-8 in `bale_gpu.dll`; the frame observer and engine probe/open export names in `bale_gpu.dll`, and the three
-frame-meter create export names in `bale_native.dll`, as NUL-terminated UTF-8), or lacks `rav1g.dll` or one of its
-licence files. On a debug-server package it requires the capability and every marker instead, so each push proves the scan still sees them. It prints a note while a production
-package has the development identity.
+Until the C# app is deleted, `StoreManifestTests` and `DebugSourceGuardTests` still check its own manifest and sources.
+
+`check_package.py` refuses a production package that declares any capability besides internetClient,
+privateNetworkClientServer and hevcPlayback (it names inputInjectionBrokered), targets anything but Windows.Xbox alone, has a
+non-zero revision, carries a WinUI 2 library or dependency or a `.pdb`, or holds any of nine debug markers: texts and names of
+exports that only the debug server and its probes have (`DEBUG_MARKERS`). In a debug package it requires the capability and
+every marker instead, so each debug build proves that the search still sees them. In both kinds it requires FFmpeg with the
+pinned dav1d, the wrapper and rav1g exactly as pinned, the wrapper's classes in the manifest, the C++ runtime's app version, and
+every licence file; it refuses the path of the machine that built the package. It prints a note while a production package has the
+development identity. A package that breaks a rule never reaches the output folder.
 
 ### Run a production build with WACK
 
@@ -44,34 +43,36 @@ gh run download <run-id> -n bale-xbox-x64-production -D /tmp/bale-production
 gh run download <run-id> -n wack-report -D /tmp/bale-wack
 ```
 
-- The `Xbox package (Windows, debug=false)` job's log has "Check the package against the Store rules" (PASS or the
-  failing rule) and "Windows App Certification Kit (production)": the overall result and every test that did not
-  pass, with its messages, or one line saying why WACK did not run.
-- The `wack-report` artifact holds `wack-report.xml` and appcert's own logs. The kit writes XML; its HTML view comes
+Without WACK, `native/bale-xbox/package/build.sh --release --as-bale 0.2.<n>.0 <output folder>` makes the same package here, on
+Linux (`native/bale-xbox/README.md`).
+
+- The log of the job `Xbox package (Linux, debug=false)` ends "Build, sign and check the package" with PASS or the failing rule.
+  The job `Windows App Certification Kit (production)` then takes that package: its log has the overall result and every test
+  that did not pass, with its messages, or one line saying why WACK did not run.
+- The `wack-report` artifact holds that text as `summary.txt`, `wack-report.xml` and appcert's own logs. The kit writes XML; its HTML view comes
   from the interactive kit. Microsoft's docs both say the command line "must be run within the context of an active
   user session" and that it "can now be integrated into an automated testing where no interactive user session is
   available"; on a hosted runner the step stops appcert after 10 minutes and says so, and never fails the job.
 - WACK on a desktop runner cannot install an Xbox-only package, so expect the static tests only; Microsoft's docs note
   that apps not targeting desktop may see "Not all tests were run during validation". Partner Center runs its own
   certification on submission.
-- Expected WACK failures (first production run, 2026-11-26; owner reviewed 2026-11-27, no code change):
+- Expected WACK failures. The kit hasn't seen the Rust program yet; its first run will tell. The C# app's first production run was
+  on 2026-11-26 (owner reviewed 2026-11-27, no code change).
   - **Restricted namespace**: the `hevcPlayback` restricted capability. Justify it in the submission.
-  - **Supported APIs**: 21 imports outside the old UWP allowlist, all from toolchains rather than Bale's own code.
-    - Bale.exe imports `VirtualAllocExNuma`, `GetProcessGroupAffinity`, `CreateMemoryResourceNotification`,
-      `SetXStateFeaturesMask`, `IsProcessInJob`, `QueryInformationJobObject`, `CancelSynchronousIo`,
-      `ConvertInterfaceLuidToIndex` and `ConvertInterfaceNameToLuidW`. These come from the .NET NativeAOT runtime and
-      its libraries.
-    - bale_core, bale_gpu and rav1g import `NtWriteFile`, `RtlNtStatusToDosError` and `ProcessPrng` from Rust std,
-      and `CoCreateFreeThreadedMarshaler`, `RoGetAgileReference` and `CoIncrementMTAUsage` from the `windows`
-      crate's COM support.
+  - **Supported APIs**: imports outside the old UWP allowlist. Of the functions that `bale.exe`, `bale_gpu.dll` and `rav1g.dll`
+    import, these are not in the Windows SDK's `WindowsApp.lib`, the library for UWP apps (compared on Linux, 2026-12-28):
+    - `NtWriteFile` and `RtlNtStatusToDosError` in all three, `ProcessPrng` in `bale.exe` and `bale_gpu.dll`, `NtReadFile` in
+      `bale.exe` alone. All come from Rust's standard library.
+    - The kit has a list of its own. In 2026-11 it also named `CoCreateFreeThreadedMarshaler`, `RoGetAgileReference` and
+      `CoIncrementMTAUsage`, from the COM support of the `windows` crate. `WindowsApp.lib` does have them. `bale.exe` still
+      imports the three, `bale_gpu.dll` the first and the last.
+    - The nine imports that came from .NET are gone with it.
     - Microsoft's "Modernize your UWP app with .NET and Native AOT" (Learn, ms.date 2026-01-26) says: "You can ignore
       Windows App Certification Kit (WACK) failures related to "unsupported Win32 APIs." Partner Center no longer
       performs strict Win32 API validation for UWP apps. AppContainer security handles runtime permissions instead."
       The .NET 9 UWP announcement (#ifdef Windows, 2024-09-11) says the same.
-    - All four binaries load and run on the console, so every import resolves there.
-    - Neither page names Xbox or native DLLs. The first Partner Center submission is the real confirmation. If it does
-      reject them: the .NET imports cannot be removed (every NativeAOT UWP app has them), while the Rust ones would
-      need a patched std and the COM helpers replaced.
+    - Neither page names Xbox, native DLLs or programs without .NET. The first Partner Center submission is the real
+      confirmation. If it does reject them, they would need a patched std and the COM helpers replaced.
 - Versions: production is `0.2.<run>.0` (the Store reserves the fourth part). Each submission must be higher than the
   last, so a Store upload comes from a new run, never "Re-run jobs" (same run number). Debug-server builds stay
   `0.2.<run>.<attempt - 1>` for sideload updates.
@@ -81,8 +82,8 @@ gh run download <run-id> -n wack-report -D /tmp/bale-wack
   and a release is tagged `v1.2`. Debug builds keep the current numbers; 0.2.<run> stays as is until then.
 - Identity: the Store needs the identity Partner Center reserves. Set the repository variables
   `BALE_STORE_IDENTITY_NAME`, `BALE_STORE_PUBLISHER` (the `CN=...` value) and `BALE_STORE_PUBLISHER_DISPLAY_NAME` from
-  Partner Center › Product management › Product identity. Production builds then stamp them, and CI's throwaway
-  certificate takes that Publisher as its subject; debug-server builds keep `Bale.ClientForSilo` / `CN=Bale
+  Partner Center › Product management › Product identity. Production builds (`build.sh --release --as-bale`, which reads them
+  from the environment) then stamp them, and are signed with a throwaway certificate of that Publisher; debug-server builds keep `Bale.ClientForSilo` / `CN=Bale
   Development`, so both install side by side. These values are public, not secrets.
 
 ## Partner Center: capability justifications
@@ -98,7 +99,7 @@ The rest of the Partner Center text (listing, age rating, certification notes) i
   server discovery on the sign-in screen.
 - **internetClient**: reaching Silo servers over the internet, their artwork and metadata, and media streams.
 
-The debug server's `rescap:inputInjectionBrokered` is not in production packages (CI refuses it).
+The debug server's `rescap:inputInjectionBrokered` is not in production packages (`check_package.py` refuses it).
 
 ## Store policies that apply
 
@@ -163,9 +164,7 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
 
 ## Licences
 
-- `THIRD_PARTY_NOTICES.md` lists every bundled component; on 2026-11-26 it gained the HTTPS stack bale_native.dll (then bale_core.dll) links
-  in every build (ureq, rustls, ring, rustls-webpki, untrusted, subtle, webpki-roots and their helper crates) with the
-  ISC, BSD-3-Clause and CDLA-Permissive-2.0 texts.
+- `THIRD_PARTY_NOTICES.md` lists every bundled component; `check_notices.py` stops a build whose crates are not all in it.
 - FFmpeg is the LGPL-2.1-or-later build (no GPL, no version3, no encoders) shipped as separate DLLs, with corresponding
   source and provenance in its native release and `Licenses/FFmpeg/`.
 - rav1g's licences (BSD-2-Clause, the AOM patent licence, rav1d's and the Rust crates') ship as `Licenses/rav1g/`, and
@@ -188,8 +187,8 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
    icon, 16:9 super hero art and the 1:1 featured promotional square (no title), and Xbox titled hero art. Branded key
    art (584x800) is retired for Xbox.
 2. Justify the capabilities with the texts above (hevcPlayback is restricted and needs it).
-3. Dispatch a production build (`gh workflow run ci.yml --ref main -f production=true`); confirm the Store rules check
-   passed and read the WACK summary.
+3. Dispatch a production build (`gh workflow run ci.yml --ref main -f production=true`); confirm that both
+   packages were built and checked, and read the WACK summary.
 4. Reviewer-style run on a retail-like console: install the production package with
    `XBOX_HOST=... scripts/deploy-xbox.sh /tmp/bale-production` (with the Store identity it installs beside the debug
    build; with the development identity, uninstall the debug build first, since both can be version 0.2.<run>.0), then
@@ -205,7 +204,7 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
   Stream and Engine sections (bale-core's `playback_stats/rows.rs`); the debug overlay stays debug-only.
 - **The EXPERIMENTAL Settings group**: resolved 2026-11-27 (owner). Removed: dav1d always uses GPU grain, with no setting.
 - **The debug server** is unauthenticated and listens on the whole LAN (port 8790) with input injection. Debug-server
-  builds must never be installed on someone else's console; production has none of it (CI checks).
+  builds must never be installed on someone else's console; production has none of it (`check_package.py`).
 - **Plain HTTP to non-local servers.** Allowed today after the per-origin warning, as in the official clients. Restrict
   consent to private-network addresses in Store builds (10.5.4), or keep parity?
 - **Text below Microsoft's minimums** (above): resolved 2026-12-01 (owner, D10). Match tvOS's halved point sizes
@@ -238,6 +237,5 @@ silo-android's TV app (AGENTS.md); where that differs from Microsoft's guidance,
 
 ## Not verifiable on Linux
 
-The Windows build (XAML, Native AOT, packaging), the exports of the real Windows DLLs, the marker scan on a real MSIX,
-WACK itself, and everything on the console. The first production run (and the next push, for the debug direction of the
-package scan) is where those checks first meet a real package.
+WACK itself, Partner Center's certification, and everything on the console. The package, its exports and the search for debug code
+are checked on Linux, on the real files.

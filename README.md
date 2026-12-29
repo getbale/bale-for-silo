@@ -20,10 +20,11 @@ project. *Silo* and the Silo logo are trademarks of Silo Media L.L.C.
 |---|---|---|
 | `src/Bale.Core` | Sign-in, session handling, and the C# side of what `native/bale-core` does | Linux, macOS, Windows |
 | `tests/Bale.Core.Tests` | Unit tests for Core | Linux, macOS, Windows |
-| `native/bale-core` | Every request to the Silo server and Core's logic in Rust, loaded as a library by the tests and the Xbox app ([docs/rust-port.md](docs/rust-port.md)) | Linux, Windows |
+| `native/bale-core` | Every request to the Silo server and Core's logic in Rust, part of the Xbox app and loaded as a library by the tests ([docs/rust-port.md](docs/rust-port.md)) | Linux, Windows |
 | `native/bale-cli` | `bale-cli`, a developer tool that makes the app's requests to a real server from a terminal | Linux |
-| `src/Bale.Xbox` | The Xbox app: UWP on .NET 11 with Native AOT | Windows (CI does this for you) |
-| `native/bale-gpu` | Rust GPU and media layer that the Xbox app loads: tone mapping, film grain, the subtitle and caption overlay, the player's engine session | Windows (CI does this for you) |
+| `native/bale-xbox` | The Xbox app: a Windows program in Rust, without .NET and XAML, and the scripts that make its package | Linux |
+| `src/Bale.Xbox` | The app in C# that the Rust program replaced: no longer packaged, about to be deleted | |
+| `native/bale-gpu` | Rust GPU and media layer that the Xbox app loads: tone mapping, film grain, the subtitle and caption overlay, the player's engine session | Linux |
 
 Keep logic in `Bale.Core` wherever possible so it can be developed and tested without Windows.
 
@@ -61,12 +62,21 @@ Don't edit the generated files by hand.
 
 1. Put the console in [Developer Mode](https://learn.microsoft.com/windows/uwp/xbox-apps/devkit-activation)
    and turn on Device Portal in Dev Home.
-2. Build a signed test `.msix` with the debug server (`-p:BaleDebugServer=true`). Pushes run no GitHub CI (the pre-push hook
-   checks locally): CI builds Windows packages only when a production build is dispatched (`production=true`).
-3. Install and launch it from Linux:
+2. Build a signed package with the debug server, on x64 Linux. The first line installs the tools, once; the script starts
+   with the names of the few packages of your distribution that it needs:
 
    ```sh
-   XBOX_HOST=<your Xbox IP> ./scripts/deploy-xbox.sh <folder with the .msix>
+   rustup target add x86_64-pc-windows-msvc && scripts/setup-xbox-tools.sh ~/bale-tools
+   . ~/bale-tools/env
+   native/bale-xbox/package/build.sh --as-bale 0.2.1.0 <output folder>
+   ```
+
+   Use a higher version for every build. More in [native/bale-xbox/README.md](native/bale-xbox/README.md). GitHub CI builds
+   packages only when a production build is dispatched (`production=true`).
+3. Install and launch it:
+
+   ```sh
+   XBOX_HOST=<your Xbox IP> ./scripts/deploy-xbox.sh <output folder>
    ```
 
    Add `XBOX_USER` and `XBOX_PASS` if Device Portal asks for a login.
@@ -74,7 +84,7 @@ Don't edit the generated files by hand.
    If a launch fails with HTTP 400, `deploy-xbox.sh` says why: a signed-out console user (`scripts/xbox-signin.sh`), or
    an app that died at start (look for a crash dump with `scripts/bale-debug.sh alive`).
 5. Read Bale's log from the console: `XBOX_HOST=<your Xbox IP> ./scripts/xbox-logs.sh`
-6. Drive and inspect the running app from Linux (debug-server builds only): `./scripts/bale-debug.sh log`, `press down a`, `type dune`, `focus`, `where`. See `native/bale-app/src/debug_server/`. A local build gets the debug server only with `-p:BaleDebugServer=true`; the default build is the one to ship (see `docs/store-readiness.md`).
+6. Drive and inspect the running app from Linux (debug-server builds only): `./scripts/bale-debug.sh log`, `press down a`, `type dune`, `focus`, `where`. See `native/bale-app/src/debug_server/`. `build.sh --release` leaves the debug server out: that is the package to ship (see `docs/store-readiness.md`).
 
 ## Contributing with an AI agent
 

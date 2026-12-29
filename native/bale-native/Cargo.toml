@@ -7,7 +7,7 @@ description = "Bale's one Rust library for its C# app, over a C ABI: bale-core's
 publish = false
 
 [features]
-# Test and debug-server code; the production build has none of it (scripts/check-production-package.ps1).
+# Test and debug-server code; the production build has none of it (native/bale-xbox/package/check_package.py).
 debug-probes = [
     "bale-app/debug-probes",
     "bale-core/debug-probes",

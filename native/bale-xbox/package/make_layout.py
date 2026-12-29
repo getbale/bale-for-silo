@@ -5,6 +5,7 @@
 """Fills the program's package layout: the libraries, the pictures and fonts, the licences and the manifest (../README.md)."""
 
 import argparse
+import os
 import re
 import shutil
 import zipfile
@@ -12,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree as Xml
 
 import pins
+from identity import StoreIdentity, read_store_identity
 
 RESCAP = "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
 NAMESPACES = {
@@ -106,7 +108,9 @@ def only(tree: Xml.Element, name: str) -> Xml.Element:
     return found
 
 
-def make_manifest(template: str, version: str, *, is_debug: bool, as_bale: bool) -> bytes:
+def make_manifest(
+    template: str, version: str, *, is_debug: bool, as_bale: bool, reserved: StoreIdentity | None = None
+) -> bytes:
     for prefix, uri in NAMESPACES.items():
         Xml.register_namespace(prefix, uri)
     package = Xml.fromstring(template)
@@ -116,6 +120,11 @@ def make_manifest(template: str, version: str, *, is_debug: bool, as_bale: bool)
         identity.set("Name", "Bale.RustTest")
         only(package, "Properties/DisplayName").text = "Bale Rust"
         only(package, "Applications/Application/uap:VisualElements").set("DisplayName", "Bale Rust")
+    if reserved:
+        identity.set("Name", reserved.name)
+        identity.set("Publisher", reserved.publisher)
+        if reserved.publisher_display_name:
+            only(package, "Properties/PublisherDisplayName").text = reserved.publisher_display_name
     if is_debug:
         Xml.SubElement(only(package, "Capabilities"), f"{{{RESCAP}}}Capability", Name=DEBUG_CAPABILITY)
     Xml.indent(package)
@@ -133,12 +142,17 @@ def main() -> None:
     parser.add_argument("version")
     parser.add_argument("layout", type=Path, help="a new, empty folder")
     options = parser.parse_args()
-    parts = pins.read_parts()
+    parts = pins.read_parts(is_debug=options.debug)
     copy_libraries(parts, options)
     copy_assets(options.layout)
     copy_licenses(parts, options)
+    is_for_store = options.as_bale and not options.debug
     manifest = make_manifest(
-        MANIFEST.read_text(encoding="utf-8"), options.version, is_debug=options.debug, as_bale=options.as_bale
+        MANIFEST.read_text(encoding="utf-8"),
+        options.version,
+        is_debug=options.debug,
+        as_bale=options.as_bale,
+        reserved=read_store_identity(os.environ) if is_for_store else None,
     )
     write(options.layout / "AppxManifest.xml", manifest)
 

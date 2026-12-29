@@ -642,16 +642,12 @@ build takes about 25–35 minutes, which is why it ships as a pinned package.
 3. Release `native-ffmpeg-8.1.2-dav1d-1.5.4` and its assets are **immutable**. A rebuild retains
    Actions artifacts but refuses to replace an existing release. A genuinely new published build
    needs a new package version/release tag before its reviewed hash can replace the pin.
-4. `scripts/ffmpeg-native.json` pins the asset's SHA256. Windows CI downloads it into an isolated
-   staging directory, verifies the hash, then populates `.cache/ffmpeg-native` before restore.
-   The same script verifies/restores the wrapper fork using its separate pin (below). `NuGet.Config`
-   maps both fork IDs only to that feed; the project requires exact versions. The downloader clears
-   both cached extractions so restore uses the verified assets, including after a broad CI cache hit.
-   For a local Windows build, run `pwsh -File scripts/restore-ffmpeg-native.ps1` first.
+4. `scripts/ffmpeg-native.json` pins the asset's SHA256. `native/bale-xbox/package/fetch_parts.py`,
+   which `build.sh` runs, downloads it and verifies the hash on every build, and the wrapper fork by its own pin (below).
 5. Update the project reference and both native entries in `src/Bale.Xbox/packages.lock.json`
    together with a reviewed package/hash change. Keep the wrapper on its pinned `2.1.0-bale.N`
-   fork without changing the upstream 2.1.0 ABI. Run Core tests and watch debug **and** production
-   MSIX CI. The package checker
+   fork without changing the upstream 2.1.0 ABI. Run Core tests and build a debug **and** a release
+   package. The package checker (`native/bale-xbox/package/check_package.py`)
    reads the actual MSIX `avcodec-63.dll` and rejects anything without dav1d **1.5.5**; update its
    expected version/tests deliberately for a later dav1d upgrade. Licenses and provenance ship in
    both configurations.
@@ -676,9 +672,8 @@ build/release procedure. The fork's CI forbids IDL/project changes and compares 
 public type names. Native FFmpeg and its build/release workflow remain in Bale unchanged.
 
 The release repository, source commit, tag, SHA256 and NuGet content hash are pinned in
-`scripts/ffmpeginteropx-wrapper.json`; both framework/RID lock entries agree. `restore-ffmpeg-native.ps1` downloads it into isolated staging, verifies before moving
-it to `.cache/ffmpeg-native`, and clears its cached extraction. Source mapping allows the wrapper
-only from that verified feed, never nuget.org. `Licenses/FFmpegInteropX/SOURCES.txt` ships in debug
+`scripts/ffmpeginteropx-wrapper.json`; both framework/RID lock entries agree. `native/bale-xbox/package/fetch_parts.py` downloads it and
+verifies it on every build. `Licenses/FFmpegInteropX/SOURCES.txt` ships in debug
 and production MSIX files next to the license texts. The package checker compares the actual MSIX
 `FFmpegInteropX.dll` with `runtimes/win-x64/native/FFmpegInteropX.dll` in the hash-pinned nupkg, and
 checks that the shipped wrapper provenance is identical too. Activation/factory and dav1d/license
@@ -1087,18 +1082,15 @@ retained other-architecture binaries are not fork builds.
    together. Update the reviewed assertions in `NativeFfmpegPackageTests.cs` and
    `DebugFfmpegPlaytestTests.cs`, the current release paragraph above, `AGENTS.md` and
    `THIRD_PARTY_NOTICES.md`. Native FFmpeg pins and its build pipeline remain independent in Bale.
-4. Run Core tests and the PowerShell fixtures, then commit/push the verified pins and wait for app CI
-   to pass, including the Windows MSIX's wrapper/provenance comparisons, activation, dav1d, licenses
-   and GPU export checks. The same checks run for production packages when that configuration is
-   built. A build alone does not verify console playback behavior.
+4. Run Core tests, then commit/push the verified pins and build a debug
+   and a release package: `check_package.py` compares wrapper and provenance, and checks activation, dav1d, licenses
+   and GPU exports. A build alone does not verify console playback behavior.
 
 This is a pinned, repeatable build recipe, not a claim of bit-identical compiler output across
 hosted runner revisions. Wrapper patch-application, source-guard, WinMD and repack fixtures belong
-to the fork now. Bale's `test-ffmpeginteropx-wrapper.ps1` validates consumer pins and tests release
-repository selection, SHA256 rejection, verified-feed population and extraction-cache eviction
-with offline restore fixtures. `test-ffmpeg-checks.ps1` retains PowerShell syntax, dav1d binary-version
-and MSIX fixture checks, including mismatched wrapper DLL/provenance and unreviewed-package rejection.
-Windows CI runs both before downloading the packages; `check-ffmpeg-package.ps1` checks the actual MSIX.
+to the fork now. Bale's `native/bale-xbox/package/test_package.py` tests the consumer pins, SHA256 rejection and the rules for
+the finished package, including a wrapper DLL or provenance that doesn't match. `test-ffmpeg-checks.ps1` keeps the checks of
+the native FFmpeg build (dav1d's version in the binary, PowerShell syntax).
 
 ### IMFMediaEngine spike and the Rust GPU layer (debug only)
 
@@ -2752,7 +2744,7 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   has the 12 exports the fork resolves and interface version 3 (`rav1g_abi_version`, a constant); then frees it, since
   the fork loads it again for its first stream. No D3D12 device is created, and consoles without measured software
   video (Xbox One, no AVX2), which claim no software AV1 at all, skip the load. The verdict is Rust's
-  (`av1_decoder::library_status`; the export list and interface version are tested against scripts/rav1g-common.ps1 and
+  (`av1_decoder::library_status`; the export list and interface version are tested against native/bale-xbox/package/pins.py and
   scripts/rav1g.json) and is logged once (`player: rav1g.dll usable (interface 3)`, `… not packaged`, `… failed to
   load`, `… lacks <export>`, `… interface N, expected 3`). Not usable: no rav1g route, no 2160 claim, AV1 on dav1d at
   1080p60 with dav1d's own tuning, exactly as before rav1g. A device or stream rav1g can't take is still the fork's
@@ -2893,31 +2885,27 @@ matching counts the same entries, so a 4K display now prefers a 4K AV1 version w
   `… output WxH P010 direct hdr=0`, `… destroyed (frames=… blocked=…)` (pool counters at stream end) and, on a
   failure, `player: rav1g failed; remounting the same plan on dav1d`.
 - **Package:** `scripts/rav1g.json` pins the release (tag, source commit, interface version, SHA256 of `rav1g.dll`,
-  `rav1g.h` and `rav1g-licenses.zip`); `scripts/restore-rav1g.ps1` verifies them before the Windows build (every CI
-  matrix entry, production included) and every MSIX, debug-server and production alike since 2026-11-26, carries
-  `rav1g.dll` next to `bale_gpu.dll` with `Licenses/rav1g/`. CI (`scripts/check-rav1g-package.ps1`, fixture-tested by
-  `scripts/test-rav1g-checks.ps1` for both builds) checks each package's hash, the 12 exports the fork resolves, no
+  `rav1g.h` and `rav1g-licenses.zip`); `native/bale-xbox/package/fetch_parts.py` verifies them in every
+  build, and every MSIX, debug-server and production alike since 2026-11-26, carries
+  `rav1g.dll` next to `bale_gpu.dll` with `Licenses/rav1g/`. `check_package.py` (tests in `test_package.py`)
+  checks each package's hash, the 12 exports the fork resolves, no
   desktop CRT, and the `Microsoft.VCLibs.140.00` dependency the DLL's app CRT needs; only an empty pin
   (`"release_tag": null`) carries none, and the library check then keeps AV1 on dav1d at 1080p60. A new release:
   update every field of the pin, never a hash alone (and the interface version in `av1_decoder.rs` with the wrapper's).
-- **Test build (debug-only CI override):** a manual run can package another getbale/rav1g release in the debug-server
-  package without touching the pin. Take the three assets' SHA256s, then dispatch:
+- **Test build (debug packages only):** a debug package can take another getbale/rav1g release without touching the pin.
+  Take the three assets' SHA256s, then build:
 
   ```sh
   dir=$(mktemp -d) && gh release download <tag> -R getbale/rav1g -p rav1g.dll -p rav1g.h -p rav1g-licenses.zip -D "$dir" && sha256sum "$dir"/*
-  gh workflow run ci.yml --ref main -f rav1g_test_tag=<tag> -f rav1g_test_dll_sha256=<rav1g.dll SHA256> \
-    -f rav1g_test_header_sha256=<rav1g.h SHA256> -f rav1g_test_licenses_sha256=<rav1g-licenses.zip SHA256>
+  RAV1G_TEST_TAG=<tag> RAV1G_TEST_DLL_SHA256=<rav1g.dll SHA256> RAV1G_TEST_HEADER_SHA256=<rav1g.h SHA256> \
+    RAV1G_TEST_LICENSES_SHA256=<rav1g-licenses.zip SHA256> native/bale-xbox/package/build.sh --as-bale <version> <output folder>
   ```
 
-  `restore-rav1g.ps1` restores that tag instead of `scripts/rav1g.json` (a temporary pin object, `Get-Rav1gTestPin`),
-  verified exactly as a pinned release: the three hashes (either case), the header's interface version (the wrapper's,
-  3) and the six licence files; `check-rav1g-package.ps1` then requires the test DLL's hash in the package, and
-  `check-production-package.ps1` leaves rav1g to it in a debug-server package. The restore and package-check steps
-  print `TEST rav1g build from tag <tag>`. All four values or none: hashes without the tag fail the run. A test build is
-  for the debug-server package alone: with `production=true` the job's first step fails every matrix entry, and both
-  scripts refuse it for a production package too (fixtures in `scripts/test-rav1g-checks.ps1`). `deploy-xbox.sh` takes
-  push runs only, so install the test build with `BALE_RUN_ID=<run id> scripts/deploy-xbox.sh`. A dispatch on `main`
-  shares the push builds' concurrency group: it cancels an in-flight push build of `main`, and a later push cancels it.
+  `build.sh` fetches that tag instead of `scripts/rav1g.json`, verified exactly as a pinned release: the three hashes
+  (either case), the header's interface version (the wrapper's) and the six licence files; the package check then
+  requires the test DLL's hash. Both print `TEST rav1g build from tag <tag>`. All four values or none: hashes without
+  the tag stop the build, and `--release` refuses a test build (tests in `test_package.py`). `ci.yml` has the same four
+  as inputs (`rav1g_test_*`), but since 2026-12-04 a run builds packages only with `production=true`, which refuses them.
 - **Console test list** (the fork's design §9; check the rav1g thread and that `uwp_dx12_player.exe` is not running
   first): `av1-decoder rav1g`, then `play <id>` and `stats`/`where` for each.
   1. Parity with dav1d: the same AV1 clips up to 1080p (8-bit, 10-bit, film grain) with `av1-decoder dav1d` and

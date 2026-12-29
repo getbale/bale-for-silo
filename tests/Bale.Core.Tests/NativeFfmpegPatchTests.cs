@@ -71,7 +71,5 @@ public class NativeFfmpegPatchTests
         var workflow = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ffmpeg-native.yml.txt"));
         Assert.Contains("-PatchRevision $env:PATCH_REVISION -FfmpegVersion $env:FFMPEG_VERSION", workflow);
         Assert.Contains("if: ${{ inputs.publish }}", workflow);
-        var restore = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "restore-ffmpeg-native.ps1.txt"));
-        Assert.Contains("$patchRevision -cnotmatch '^(p[1-9][0-9]*)?$'", restore);
     }
 }

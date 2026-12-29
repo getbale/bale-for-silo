@@ -1,0 +1,58 @@
+{
+  "_comment": "The tools that build Bale's package on Linux, installed by scripts/setup-xbox-tools.sh. Rust comes from rustup, by this version.",
+  "rust": "1.100.0",
+  "archives": {
+    "llvm": {
+      "version": "23.1.8",
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/LLVM-23.1.8-Linux-X64.tar.zst",
+      "sha256": "d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b"
+    },
+    "nasm": {
+      "version": "3.02",
+      "url": "https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz",
+      "sha256": "87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
+    },
+    "uv": {
+      "version": "0.14.0",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+    },
+    "cargo-xwin": {
+      "version": "0.25.0",
+      "url": "https://static.crates.io/crates/cargo-xwin/cargo-xwin-0.25.0.crate",
+      "sha256": "daafe25c104a184e12ce6a152f05c07f7c900d2e378608b475bf1ccb71ca456f"
+    }
+  },
+  "cmake": {
+    "version": "4.5.1",
+    "wheel_sha256": "05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08"
+  },
+  "sources": {
+    "msix-packaging": {
+      "repository": "https://github.com/microsoft/msix-packaging",
+      "commit": "25a65f5c1690930813bcc10cdf1d59fa865f2bb1",
+      "options": [
+        "-DLINUX=ON",
+        "-DMSIX_PACK=ON",
+        "-DUSE_VALIDATION_PARSER=ON",
+        "-DSKIP_BUNDLES=ON",
+        "-DMSIX_TESTS=OFF",
+        "-DMSIX_SAMPLES=OFF"
+      ]
+    },
+    "osslsigncode": {
+      "repository": "https://github.com/mtrojnar/osslsigncode",
+      "commit": "0df442e75c8330756682f06373b218f6312d598d",
+      "options": []
+    }
+  },
+  "windows": {
+    "sdk": "10.0.26100",
+    "crt": "14.44.17.14",
+    "manifest": {
+      "name": "f026598c793676fad0c8dfd413108f108123689687c6f04063d6d8119c11bcb4",
+      "url": "https://download.visualstudio.microsoft.com/download/pr/818333a1-5ddd-4c7f-90ab-8c5c9d9fe944/f026598c793676fad0c8dfd413108f108123689687c6f04063d6d8119c11bcb4/VisualStudio.vsman",
+      "sha256": "bd78f6c7cb9edc1e9247ef071a42c47fb0a5fe5c5636a118744c8388d801dae1"
+    }
+  }
+}
