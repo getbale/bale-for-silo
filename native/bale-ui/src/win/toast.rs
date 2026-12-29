@@ -11,7 +11,7 @@ use windows_core::{HSTRING, Result};
 use super::gfx::{Drawn, Graphics, Shade, point};
 use super::text::{Font, Text};
 use crate::icon::Icon;
-use crate::layout::{Layout, XBOX};
+use crate::layout::{Layout, XBOX, ratio};
 pub use crate::toast::Content;
 use crate::toast::{
     CAPTION_COLOR, FADE_MS, Kind, Metrics, Place, SHADOW_OPACITY, SHOWN_MS, SURFACE, TITLE_COLOR,
@@ -47,7 +47,8 @@ impl ToastView {
     pub fn show(&mut self, scale: f32, content: &Content) -> Result<Place> {
         let replacing = self.showing();
         self.clear()?;
-        let k = crate::layout::scale_for(content.window, &XBOX);
+        // The window is in epx here.
+        let k = ratio(content.window, &XBOX);
         let m = Metrics::new(&Layout::new(XBOX), k);
         let px = |v: f32| (v * scale).round();
         let title_style = |max_width: f32, max_lines: u32| Text {

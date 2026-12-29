@@ -325,13 +325,19 @@ impl Layout {
     }
 }
 
-/// Physical pixels per epx for a window, letterboxing nothing: the smaller of the two ratios.
+/// Physical pixels per epx for a window, letterboxing nothing: the smaller of the two ratios. The text engine goes by the
+/// last one ([`last_scale`]), so a window in any other unit is for [`ratio`].
 pub fn scale_for(window_px: (f32, f32), platform: &Platform) -> f32 {
-    let scale = (window_px.0 / platform.width)
-        .min(window_px.1 / platform.height)
-        .max(0.1);
+    let scale = ratio(window_px, platform);
     LAST_SCALE.with(|last| last.set(scale));
     scale
+}
+
+/// How often the platform's canvas fits into a window, in whatever unit the window has.
+pub fn ratio(window: (f32, f32), platform: &Platform) -> f32 {
+    (window.0 / platform.width)
+        .min(window.1 / platform.height)
+        .max(0.1)
 }
 
 thread_local! {
@@ -611,6 +617,9 @@ mod tests {
         assert_eq!(scale_for((1920.0, 1080.0), &XBOX), 2.0);
         assert_eq!(scale_for((3840.0, 2160.0), &XBOX), 4.0);
         assert_eq!(scale_for((1920.0, 1200.0), &XBOX), 2.0);
+        // A notice is laid out in epx: the texts drawn after it keep the optical size of the screen.
+        assert_eq!(ratio((960.0, 540.0), &XBOX), 1.0);
+        assert_eq!(last_scale(), 2.0);
     }
 
     #[test]
