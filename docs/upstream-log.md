@@ -18,9 +18,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `10ae3b214a85` | 2026-12-29 |
-| silo-apple | `3f6c57a62ed8` | 2026-12-29 |
-| silo-server | `99a7e168d6c2` | 2026-12-29 |
+| silo-android | `52fe3b9fa306` | 2026-12-30 |
+| silo-apple | `f95b28e73f3f` | 2026-12-30 |
+| silo-server | `878cd81c9c73` | 2026-12-30 |
 | silo-roku | `4ced8ec309c5` | 2026-12-29 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -442,8 +442,60 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   commentary ranks last in `best`, and the remembered role ranks first.
 
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
+- **Sign-in name (2026-12-30; Android `177065b35`):** trim the name before the login and the empty check, and label
+  the field "Username or email" (the server takes either). tvOS already trims (`LoginViewModel.swift`); Bale sends the
+  name as typed (`account_calls/sign_in.rs`) and its hint says "Username" (`sign_in_page/show.rs`).
 
 ## Reviews
+
+### 2026-12-30
+
+One act item: both TV apps trim the sign-in name and label it "Username or email"; Bale sends the name as typed.
+The server starts quick-start (low-latency HLS) live sessions for players that ask, and reports a release version in
+`server_version`; both are contract changes Bale doesn't use yet. The rest is Android TV frame-time work, tvOS grid
+paging, iPhone and iPad Live TV fixes, and server scanner, metadata and release work.
+
+#### silo-android (`10ae3b214a85..52fe3b9fa306`, 17 commits, 1 act, 0 later, 2 consider, 14 none)
+
+- `177065b35` act: the sign-in field reads "Username or email" (the server takes either) and the name is trimmed
+  before the login and the empty check (stated reason: a pasted email with a space around it was refused). tvOS
+  already trims (`LoginViewModel.swift`). Bale checks for an empty name after trimming but sends it as typed
+  (`account_calls/sign_in.rs`) and its hint says "Username" (`sign_in_page/show.rs`).
+- `63b9ee4f7` consider: a back arrow on the device sign-in page opened from Settings (a phone page with no visible
+  way back; Bale's Back button already leaves it).
+- `d7f1fa1ae` consider: the For You load error is centred like the other tabs (phone).
+- None for Bale: TV frame-time work (one description per card, labels and badges drawn without separate elements,
+  rows moved without rebuilding cards, hero prepared before focus moves, hero backdrops at drawn size, closed menus not
+  drawn, ahead-of-time compiled libraries, a benchmark script, no stutter when artwork loads after a pause; `e0212e660`,
+  `a176a3b68`, `b05c319af`, `dcc4b2048`, `26a2c314b`, `db8cb3e2c`, `f54412255`, `7db484783`, `855514af7`); the
+  keyboard's Next moving to the password (`52fe3b9fa`; Bale's username Submit already moves there,
+  `sign_in_page.rs`); the request step track naming the current step (`df9c1e7f5`; Bale's request detail has no step
+  track and already says "Queued for download", `request_presentation.rs`); the sleep timer preset check, the
+  transcription count after a failed job and the diagnostics capture row (`d356915a6`, `d4256f028`, `c52798d93`;
+  Bale has none of them).
+
+#### silo-apple (`3f6c57a62ed8..f95b28e73f3f`, 6 commits, 0 act, 0 later, 0 deviation, 6 none)
+
+- None for Bale: a move between Wi-Fi and mobile data keeps the playing original when it fits the new connection's
+  limits and starts a new throughput window (`f95b28e7`; Bale has no quality limit per connection type, the transport
+  only labels speed results, `connection_settings.rs`); tvOS catalog grid paging pauses (`87be8a02`); Live TV on
+  iPhone, iPad and Mac (profile button, subtitles button taps, guide filter by program type; `f27683a5`, `4401aa45`,
+  `4ed07963`); the Picture in Picture icon flash (`23c1b203`).
+
+#### silo-server (`99a7e168d6c2..878cd81c9c73`, 33 commits, 0 act, 2 later, 0 consider, 31 none)
+
+- `b15782584` later (held, contract): quick-start live sessions: `live_quick_start` on the TV capabilities,
+  `client_capabilities.quick_start` and the session's `quick_start`, `wait_seconds` on `getTVLiveSession`, and
+  `_HLS_msn`/`_HLS_part` blocking playlist reloads (LL-HLS parts for H.264 and converted channels; a server without
+  the capability refuses the fields with 422). Copied H.264 channels replace pictures with lost packets until the next
+  keyframe so the sound goes on. Extends the held Live TV line.
+- `962f0f1ba` later (contract): versioned server releases; `server_version` now carries the release version
+  (`0.24.0`, `1.0.0-beta.1`, `1.0.0-rc.1`) for a release build, else the short revision (description only). Bale
+  reads it for the log only and accepts those forms (`server_probe.rs`). Regenerate and check.
+- None for Bale: playlist channels that redirect from https to http (`74f0d5376`, server side), unmarked HE-AAC tracks
+  no longer stored as AAC-LC at half rate, with a migration that probes such files again (`9e304b1e2`; Bale reads the
+  corrected track details), release notes, and scanner, metadata, artwork, notification, collection, people and
+  database performance.
 
 ### 2026-12-29
 
