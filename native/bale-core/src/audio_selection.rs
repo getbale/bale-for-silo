@@ -142,6 +142,10 @@ fn language(value: Option<&str>) -> Option<String> {
     })
 }
 
+pub(crate) fn is_aac(value: Option<&str>) -> bool {
+    codec(value).as_deref() == Some("aac")
+}
+
 fn codec(value: Option<&str>) -> Option<String> {
     let codec = clean(value)?;
     let folded = match codec.as_str() {

@@ -94,7 +94,7 @@ pub struct ReadAhead {
 }
 
 /// What Bale changes of FFmpegInteropX's configuration. `None` leaves it as the wrapper has it. For every film, Windows
-/// decodes AAC and MP3, and forced subtitles aren't chosen by the wrapper.
+/// decodes MP3, and forced subtitles aren't chosen by the wrapper.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Settings {
     pub decoder: DecoderMode,
@@ -107,7 +107,15 @@ pub struct Settings {
     pub read_ahead: Option<ReadAhead>,
     pub read_size: Option<u32>,
     pub decoder_threads: Option<u32>,
+    /// Windows' AAC decoder takes no more than 5.1, so FFmpeg decodes all AAC of a film that has more.
+    #[serde(skip_serializing_if = "is_true")]
+    pub windows_decodes_aac: bool,
     pub options: MediaOptions,
+}
+
+/// The usual value is left out of the recorded answers.
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// Decoded frames kept, and how far behind dav1d may be, for software video. At 4K a frame has about 25 MB: fewer of both
@@ -164,6 +172,7 @@ impl Settings {
             read_ahead: None,
             read_size: None,
             decoder_threads: None,
+            windows_decodes_aac: true,
             options: MediaOptions::default(),
         }
     }
@@ -198,6 +207,7 @@ impl Question {
             read_ahead: None,
             read_size: None,
             decoder_threads: None,
+            windows_decodes_aac: true,
             options: MediaOptions::default(),
         };
         if route.console_stage() {

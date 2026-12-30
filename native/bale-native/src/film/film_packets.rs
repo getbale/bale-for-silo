@@ -33,7 +33,7 @@ impl FilmParts {
             0.0
         };
         let subtitle = wants.subtitles.map(|(stream, _)| stream);
-        // A film that the debug server opens by its address has no list.
+        // None: what the file holds isn't known.
         let sounds = wants.file.audio.as_ref().map(Vec::len);
         let (film, began) = (Arc::clone(file), Instant::now());
         // A cancel closes the reader, which ends the wait.

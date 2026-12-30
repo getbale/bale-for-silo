@@ -106,7 +106,7 @@ Current production capability claims (`ConsoleEvidence.ForHardware` over the dec
 | MPEG-4 Part 2 video | FFmpeg ordinary software output, **non-hardware**; `software_video_decode_v1` opt-in | Simple / Advanced Simple Profile, 8-bit, **1920×1080, 30 fps**; original_http, and since 2026-11-16 the progressive remux and HLS (FFmpeg reads both); no AV1 zero-copy/GPU-grain options |
 | Everything else FFmpeg decodes (2026-11-17, owner, as AetherEngine; narrowed 2026-11-24) | FFmpeg ordinary software output | Software entry per codec bounded only at 60 fps (VP8, MPEG-1, MS-MPEG4 v1–3, WMV1–3, H.263, Theora, QuickTime RLE, MJPEG, ProRes, DNxHD); the hardware codecs have their hardware entries and, for H.264/HEVC/VP9, the bounded fallback above (VC-1/MPEG-2 none); original_http only for the new ones (packages keep their verified codecs); containers MOV/M4V/TS/M2TS/MTS/3GP/MPEG/VOB/OGG/WebM/FLV/ASF via FFmpeg's demuxer. Console verification pending |
 | AVI container | FFmpeg demuxer on original_http | Never progressive/HLS; system video for hardware codecs, software for MPEG-4 Part 2 |
-| System audio | `aac`, `ac3`, `eac3`, `mp3` | Uses system audio decoders, including on FFmpeg demux/software-video routes |
+| System audio | `aac`, `ac3`, `eac3`, `mp3` | Uses system audio decoders, including on FFmpeg demux/software-video routes. Windows' AAC decoder takes 6 channels at most and fails the whole open with more, so FFmpeg decodes all AAC of a file with such a track (`Settings::windows_decodes_aac`, since 2026-12-29) |
 | FFmpeg fallback audio | `dts`, `dts_hd`, `truehd`, `flac`, `opus`, `vorbis`, `alac`, `mp2`, LPCM (`pcm` and each ffprobe spelling: `pcm_s16le/be`, `pcm_s24le/be`, `pcm_s32le/be`, `pcm_f32le/be`, `pcm_f64le/be`, `pcm_u8`, `pcm_bluray`, `pcm_dvd`) | Decode to PCM, not passthrough; bale_gpu converts it to the output's format (`bale_swr=1`, since 2026-12-29). silo-server matches audio claims to the stored ffprobe name exactly, so LPCM needs each spelling. LPCM/MP2 in MP4 take the FFmpeg route too (Windows' MP4 source is unverified with them); HLS never claims them (the server converts HLS audio outside AAC/AC-3/E-AC-3/MP3). Real-library console verification pending |
 | Audio passthrough | None | Receiver verification pending |
 | Display HDR | Runtime HDMI detection, HDR10 only | Exact evidence after a successful read; unknown/empty HDR on failure |
@@ -238,7 +238,7 @@ their existing recovery rules because they do not establish a decoder failure.
 
 Earlier zero-copy/staging measurements below are history, not the default dav1d route.
 
-`Audio.SystemDecoderAAC` and `Audio.SystemDecoderMP3` are enabled. Upstream FFmpegInteropX
+`Audio.SystemDecoderAAC` (but not for a file with AAC of more than 6 channels) and `Audio.SystemDecoderMP3` are enabled. Upstream FFmpegInteropX
 **2.1.0 and master only have `SystemDecoderAAC` / `SystemDecoderMP3`**; there are no system
 AC3/EAC3/PCM or encoded-passthrough switches. Wrapper patch 0021 (`2.1.0-bale.21`) adds
 `bale_system_decoder_dolby`, which Bale sets on every FFmpeg mount. Bale follows the

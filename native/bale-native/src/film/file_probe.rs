@@ -9,7 +9,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::{null, null_mut};
 
-use bale_app::player_host::debug_file::FileFacts;
+use bale_app::player_host::debug_file::{FileFacts, SoundFacts};
 
 use crate::gpu_layer::{Export, functions};
 
@@ -90,6 +90,8 @@ mod at {
     pub const PRIMARIES: usize = 104;
     pub const TRANSFER: usize = 108;
     pub const MATRIX: usize = 112;
+    /// In its `AVChannelLayout`.
+    pub const CHANNELS: usize = 132;
     /// `AVPixFmtDescriptor`
     pub const COMPONENT_DEPTH: usize = 40;
 }
@@ -399,6 +401,7 @@ impl Look {
                 color_space: words((ffmpeg.av_color_space_name)(number(at::MATRIX))),
                 color_range: words((ffmpeg.av_color_range_name)(number(at::RANGE))),
                 audio_codec: self.audio_codec(),
+                sounds: self.sounds(),
                 frame_rate: rates.into_iter().find_map(Fraction::value),
                 duration_seconds: (duration > 0).then(|| duration as f64 / 1_000_000.0),
             })
@@ -431,6 +434,28 @@ impl Look {
             let best = (ffmpeg.av_find_best_stream)(self.context, AUDIO, -1, -1, null_mut(), 0);
             let (_, parameters) = self.stream(usize::try_from(best).ok()?);
             words((ffmpeg.avcodec_get_name)(field(parameters, at::CODEC)))
+        }
+    }
+
+    /// Every audio stream, in the file's order.
+    ///
+    /// # Safety
+    /// The context is open and its streams were read.
+    unsafe fn sounds(&self) -> Vec<SoundFacts> {
+        let ffmpeg = self.ffmpeg;
+        // SAFETY: an open context, its streams, and FFmpeg's names of what they hold.
+        unsafe {
+            (0..self.stream_count() as usize)
+                .map(|index| self.stream(index).1)
+                .filter(|parameters| field::<i32>(*parameters, at::TYPE) == AUDIO)
+                .map(|parameters| {
+                    let channels: i32 = field(parameters, at::CHANNELS);
+                    SoundFacts {
+                        codec: words((ffmpeg.avcodec_get_name)(field(parameters, at::CODEC))),
+                        channels: (channels > 0).then_some(channels.into()),
+                    }
+                })
+                .collect()
         }
     }
 }

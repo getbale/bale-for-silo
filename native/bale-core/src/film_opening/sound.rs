@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Overrides, Question, Settings};
+use crate::audio_selection::is_aac;
 use crate::dotnet::eq_ignore_case;
+use crate::models::FileVersion;
 
 /// The wrapper's `bale_system_decoder_dolby` values.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -59,6 +61,27 @@ pub struct OwnDecoders {
 /// Every Dolby track is declared with the file's most Dolby channels, as E-AC-3 if the file has any and as AC-3 otherwise,
 /// so that Dolby picks can be fed. Media Foundation opens E-AC-3 about a second later than AC-3.
 const DOLBY_UNIFORM_TYPE: i32 = 3;
+
+/// More make Windows' AAC decoder refuse, and the film then doesn't open at all.
+const MOST_AAC_CHANNELS: i64 = 6;
+
+/// The wrapper has one switch for the AAC of all tracks. A number of channels that nobody knows counts as few enough.
+pub(super) fn choose_aac_decoder(
+    file: Option<&FileVersion>,
+    settings: &mut Settings,
+    lines: &mut Vec<String>,
+) {
+    let tracks = file.and_then(|file| file.audio_tracks.as_deref());
+    let aac = tracks.unwrap_or_default().iter();
+    let aac = aac.filter(|track| is_aac(track.codec.as_deref()));
+    let most = aac.filter_map(|track| track.channels).max();
+    if let Some(channels) = most.filter(|most| *most > MOST_AAC_CHANNELS) {
+        settings.windows_decodes_aac = false;
+        lines.push(format!(
+            "player: FFmpeg decodes AAC (channels={channels}, Windows' decoder takes {MOST_AAC_CHANNELS})"
+        ));
+    }
+}
 
 impl Question {
     pub(super) fn dolby_route(&self) -> DolbyRoute {

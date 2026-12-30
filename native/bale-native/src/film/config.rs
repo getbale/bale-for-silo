@@ -8,7 +8,9 @@ use windows_core::{HSTRING, Result};
 /// `options`: the settings' own and what only the mount knew.
 pub fn of(settings: &Settings, options: &MediaOptions) -> Result<MediaSourceConfig> {
     let config = MediaSourceConfig::new()?;
-    config.Audio()?.SetSystemDecoderAAC(true)?;
+    config
+        .Audio()?
+        .SetSystemDecoderAAC(settings.windows_decodes_aac)?;
     config.Audio()?.SetSystemDecoderMP3(true)?;
     config.Subtitles()?.SetAutoSelectForcedSubtitles(false)?;
     set_video(&config, settings)?;

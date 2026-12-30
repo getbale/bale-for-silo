@@ -4,6 +4,7 @@ use super::{changed, film, open, question};
 use crate::film_opening::{
     DolbyRoute, MediaOptions, StartWindow, is_dolby, reopens_for_dolby, rest_of,
 };
+use crate::formatting::test_files::files;
 
 fn option(opening: &super::Opening, key: &str) -> Option<String> {
     let source = opening.source.as_ref().expect("FFmpeg opens it");
@@ -179,6 +180,39 @@ fn what_only_the_mount_knows_is_added_while_it_opens() {
         ("bale_packet_source", "12"),
     ];
     assert_eq!(set, expected);
+}
+
+#[test]
+fn ffmpeg_decodes_aac_with_more_channels_than_windows_decoder_takes() {
+    let aac = |channels: i64| json!({"codec": "aac", "channels": channels});
+    let line = "player: FFmpeg decodes AAC (channels=8, Windows' decoder takes 6)";
+    for (tracks, is_windows) in [
+        (json!([aac(8)]), false),
+        (json!([aac(6)]), true),
+        (json!([{"codec": "aac"}]), true),
+        (json!(null), true),
+        // Any of them, whichever plays, and by its other names.
+        (json!([aac(8), aac(2)]), false),
+        (json!([aac(2), {"codec": "mp4a", "channels": 8}]), false),
+        (json!([{"codec": "eac3", "channels": 8}, aac(2)]), true),
+    ] {
+        let film = json!([{"file_id": "film", "codec_video": "h264", "audio_tracks": tracks}]);
+        let opening = open(question(), &files(film));
+        let source = opening.source.as_ref().expect("FFmpeg opens it");
+        let settings = &source.settings;
+        assert_eq!(settings.windows_decodes_aac, is_windows, "{tracks}");
+        assert_eq!(source.lines.iter().any(|it| it == line), !is_windows);
+        // The recorded answers say it only of a film that needs it.
+        let said = serde_json::to_value(settings).unwrap();
+        let said = said.get("windows_decodes_aac").cloned();
+        assert_eq!(said, (!is_windows).then_some(json!(false)));
+    }
+    // Another file of the title is not the one that plays.
+    let other = json!([{"file_id": "film", "audio_tracks": [aac(6)]},
+        {"file_id": "other", "audio_tracks": [aac(8)]}]);
+    let opening = open(question(), &files(other));
+    let source = opening.source.expect("FFmpeg opens it");
+    assert!(source.settings.windows_decodes_aac);
 }
 
 #[test]

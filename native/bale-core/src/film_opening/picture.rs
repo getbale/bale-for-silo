@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use super::settings::above_1080p;
+use super::sound::choose_aac_decoder;
 use super::{FfmpegSource, Overrides, Question, Settings};
 use crate::av1_decoder::{self, SourceFacts};
 use crate::engine_output::{self, EngineOutput, EngineRoute};
@@ -71,7 +72,10 @@ impl Question {
         // The engine gives FFmpegInteropX no playback session, without which it wouldn't seek to keyframes.
         options.set("bale_fast_seek_without_session", "1");
         let opens_at_start = self.open_at_start(&mut settings);
-        self.open_with_audio(self.catalog_audio_count(files), &mut settings, &mut lines);
+        let file = self.file_in_catalog(files);
+        let count = file.map(|file| file.audio_tracks.as_ref().map_or(0, Vec::len));
+        self.open_with_audio(count, &mut settings, &mut lines);
+        choose_aac_decoder(file, &mut settings, &mut lines);
         let (audio_switch_in_place, own_decoders) =
             self.choose_audio_decoders(&mut settings, &mut lines);
         if refused.is_some() {
@@ -111,12 +115,11 @@ impl Question {
         }
     }
 
-    fn catalog_audio_count(&self, files: &[FileVersion]) -> Option<usize> {
+    fn file_in_catalog<'a>(&self, files: &'a [FileVersion]) -> Option<&'a FileVersion> {
         let id = self.file.as_deref()?;
-        let file = files
+        files
             .iter()
-            .find(|file| file.file_id.as_deref() == Some(id))?;
-        Some(file.audio_tracks.as_ref().map_or(0, Vec::len))
+            .find(|file| file.file_id.as_deref() == Some(id))
     }
 
     /// The engine's output and the depth of the stage are one decision. On an 8-bit SDR display the stage, or rav1g's own

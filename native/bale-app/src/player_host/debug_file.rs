@@ -23,9 +23,18 @@ pub struct FileFacts {
     pub color_primaries: Option<String>,
     pub color_space: Option<String>,
     pub color_range: Option<String>,
+    /// Of the stream that FFmpeg would choose.
     pub audio_codec: Option<String>,
+    /// Every audio stream, in the file's order.
+    pub sounds: Vec<SoundFacts>,
     pub frame_rate: Option<f64>,
     pub duration_seconds: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoundFacts {
+    pub codec: Option<String>,
+    pub channels: Option<i64>,
 }
 
 impl FileFacts {
@@ -110,6 +119,7 @@ pub fn plan(address: &str, facts: Option<&FileFacts>) -> PlaybackPlan {
 /// The file as a title, read from the answer that a server would give about it. None: it can't be read, which would be a
 /// mistake here.
 pub fn title(facts: Option<&FileFacts>) -> Option<Arc<Title>> {
+    let sound = |sound: &SoundFacts| json!({"codec": sound.codec, "channels": sound.channels});
     let version = |facts: &FileFacts| {
         json!({
             "file_id": DEBUG_FILE,
@@ -130,6 +140,7 @@ pub fn title(facts: Option<&FileFacts>) -> Option<Arc<Title>> {
                 "color_range": facts.color_range,
                 "frame_rate": facts.frame_rate.map(|rate| rate.to_string()),
             }],
+            "audio_tracks": facts.sounds.iter().map(sound).collect::<Vec<_>>(),
         })
     };
     let answer = json!({
@@ -163,6 +174,10 @@ mod tests {
             color_space: text("bt2020nc"),
             color_range: None,
             audio_codec: text("aac"),
+            sounds: vec![SoundFacts {
+                codec: text("aac"),
+                channels: Some(8),
+            }],
             frame_rate: Some(23.976),
             duration_seconds: Some(90.0),
         }
@@ -194,7 +209,7 @@ mod tests {
         assert_eq!((source.width, source.height), (Some(3840), Some(2160)));
         assert_eq!(source.dynamic_range.as_deref(), Some("sdr"));
         assert_eq!(source.duration_seconds, Some(90.0));
-        // Without a list of tracks the film keeps the reader's own choice of the sound.
+        // Without a track in the plan the film keeps the reader's own choice of the sound.
         assert!(plan.selected_tracks.is_none());
 
         let title = title(Some(&facts)).unwrap();
@@ -209,6 +224,11 @@ mod tests {
         assert_eq!((track.width, track.bit_depth), (Some(3840), Some(10)));
         assert_eq!(track.frame_rate.as_deref(), Some("60"));
         assert_eq!(track.pixel_format.as_deref(), Some("yuv420p10le"));
+        let sound = &version.audio_tracks.as_ref().unwrap()[0];
+        assert_eq!(
+            (sound.codec.as_deref(), sound.channels),
+            (Some("aac"), Some(8))
+        );
         assert_eq!(
             facts.words(),
             "probe codec=av1 size=3840x2160 fps=60 depth=10 transfer=bt709 container=matroska"
