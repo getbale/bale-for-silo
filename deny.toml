@@ -47,10 +47,11 @@ exceptions = [
     { crate = "bale-ui-test", allow = ["AGPL-3.0-only"] },
     { crate = "bale-xbox", allow = ["AGPL-3.0-only"] },
     { crate = "bale-gpu-fuzz", allow = ["AGPL-3.0-only"] },
-    # The film reader and the demuxers of the HuitzilAV media engine: changes to its own files stay under the MPL, Bale's code isn't touched by it.
+    # The film reader, the demuxers and the picture subtitles of the HuitzilAV media engine: changes to its own files stay under the MPL, Bale's code isn't touched by it.
     { crate = "huitzil-container", allow = ["MPL-2.0"] },
     { crate = "huitzil-core", allow = ["MPL-2.0"] },
     { crate = "huitzil-packet-source", allow = ["MPL-2.0"] },
+    { crate = "huitzil-subtitles", allow = ["MPL-2.0"] },
     { crate = "huitzil-transport-http", allow = ["MPL-2.0"] },
     # libFuzzer's runtime (LLVM's old NCSA licence, permissive); only the bale-gpu fuzz crate uses it, never a shipped DLL.
     { crate = "libfuzzer-sys", allow = ["NCSA"] },
