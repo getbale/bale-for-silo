@@ -87,6 +87,8 @@ https://github.com/huitzilav/huitzilav, pinned by commit), over HTTP/1.1, HTTP/2
   1080p), 0.95 against 1.18 (MKV 4K) and 0.80 against 1.14 (an episode in MP4); a two-hour MP4 took 1.45 against 1.42 in
   three rounds, 1.22 against 1.59 in twelve earlier ones. Starts from the beginning and skips are within 45 ms of each other
   or quicker.
+  PCM in MP4 and MOV: since 2026-12-29 (HuitzilAV 2fe82e0) up to 1,024 samples come as one packet. Before that, a MOV film
+  with PCM played at a third of its speed on the Xbox, and `ipcm`/`fpcm` in MP4 went to FFmpeg's demuxer.
 - Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again.
 - Bale's older reader (`range_stream.rs`, below) stays for one version behind the debug builds' `ffmpeg-tune
   prefetch=N`.
