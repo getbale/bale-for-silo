@@ -173,22 +173,22 @@ fn decode_handle_checks_bounds_and_retired_token_cannot_publish() {
     // decoded window is destroyed once.
     unsafe {
         assert_eq!(
-            crate::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut handle),
+            crate::bale_sub_sup_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut handle),
             S_OK
         );
         assert!(!handle.is_null());
         assert_eq!(
-            crate::bale_sub_pgs_bind(0, handle, 1500),
+            crate::bale_sub_sup_bind(0, handle, 1500),
             bitmap::E_NOT_FOUND
         );
-        crate::bale_sub_pgs_destroy(handle);
+        crate::bale_sub_sup_destroy(handle);
         assert_eq!(
-            crate::bale_sub_pgs_decode(std::ptr::null(), 0, 6000, 0, 0, &mut handle),
+            crate::bale_sub_sup_decode(std::ptr::null(), 0, 6000, 0, 0, &mut handle),
             S_OK
         );
-        crate::bale_sub_pgs_destroy(handle);
+        crate::bale_sub_sup_destroy(handle);
         assert_eq!(
-            crate::bale_sub_pgs_decode(std::ptr::null(), 1, 6000, 0, 0, &mut handle),
+            crate::bale_sub_sup_decode(std::ptr::null(), 1, 6000, 0, 0, &mut handle),
             E_INVALIDARG
         );
         assert!(handle.is_null());

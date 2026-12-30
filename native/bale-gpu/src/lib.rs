@@ -1070,7 +1070,7 @@ pub struct PgsWindow(Vec<subs::bitmap::Event>, i64);
 /// # Safety
 /// `data` points to `len` readable bytes (may be null for zero length); `out` is writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_sub_pgs_decode(
+pub unsafe extern "C" fn bale_sub_sup_decode(
     data: *const u8,
     len: usize,
     end_ms: i64,
@@ -1114,9 +1114,9 @@ pub unsafe extern "C" fn bale_sub_pgs_decode(
 
 /// Move the window into the bitmap sink atomically. Call at most once per decoded handle.
 /// # Safety
-/// `window` is a live handle from `bale_sub_pgs_decode`, exclusively used for this call.
+/// `window` is a live handle from `bale_sub_sup_decode`, exclusively used for this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_sub_pgs_bind(token: u64, window: *mut PgsWindow, now_ms: i64) -> i32 {
+pub unsafe extern "C" fn bale_sub_sup_bind(token: u64, window: *mut PgsWindow, now_ms: i64) -> i32 {
     if window.is_null() {
         return subs::E_POINTER;
     }
@@ -1131,9 +1131,9 @@ pub unsafe extern "C" fn bale_sub_pgs_bind(token: u64, window: *mut PgsWindow, n
 
 /// Release a PGS decode handle. Null is a no-op.
 /// # Safety
-/// `window` is null or an owned handle from `bale_sub_pgs_decode`, never used again.
+/// `window` is null or an owned handle from `bale_sub_sup_decode`, never used again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn bale_sub_pgs_destroy(window: *mut PgsWindow) {
+pub unsafe extern "C" fn bale_sub_sup_destroy(window: *mut PgsWindow) {
     if !window.is_null() {
         // SAFETY: the caller relinquishes the owned handle.
         unsafe {

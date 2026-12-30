@@ -390,11 +390,11 @@ fn pgs_sidecar_uses_the_bitmap_renderer_and_retains_backward_seek_history() {
     // SAFETY: readable fixture and writable handle; the handle is destroyed exactly once.
     unsafe {
         assert_eq!(
-            bale_gpu::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
+            bale_gpu::bale_sub_sup_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
             S_OK
         );
-        assert_eq!(bale_gpu::bale_sub_pgs_bind(TOKEN, window, 1500), S_OK);
-        bale_gpu::bale_sub_pgs_destroy(window);
+        assert_eq!(bale_gpu::bale_sub_sup_bind(TOKEN, window, 1500), S_OK);
+        bale_gpu::bale_sub_sup_destroy(window);
     }
     let shown = overlay.capture().expect("PGS capture");
     assert_eq!(pixel(&shown, 10, 20), [255; 4]);
@@ -410,25 +410,25 @@ fn pgs_sidecar_uses_the_bitmap_renderer_and_retains_backward_seek_history() {
     // window is destroyed once.
     unsafe {
         assert_eq!(
-            bale_gpu::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
+            bale_gpu::bale_sub_sup_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
             S_OK
         );
         assert_eq!(
-            bale_gpu::bale_sub_pgs_bind(TOKEN, window, 1500),
+            bale_gpu::bale_sub_sup_bind(TOKEN, window, 1500),
             E_NOT_FOUND
         );
-        bale_gpu::bale_sub_pgs_destroy(window);
+        bale_gpu::bale_sub_sup_destroy(window);
     }
     assert_eq!(overlay.bind_bitmaps(TOKEN + 1), S_OK);
     // SAFETY: test: `data` outlives the calls with its length passed, `window` is a writable local, and each decoded
     // window is destroyed once.
     unsafe {
         assert_eq!(
-            bale_gpu::bale_sub_pgs_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
+            bale_gpu::bale_sub_sup_decode(data.as_ptr(), data.len(), 6000, 1920, 1080, &mut window),
             S_OK
         );
-        assert_eq!(bale_gpu::bale_sub_pgs_bind(TOKEN + 1, window, 1500), S_OK);
-        bale_gpu::bale_sub_pgs_destroy(window);
+        assert_eq!(bale_gpu::bale_sub_sup_bind(TOKEN + 1, window, 1500), S_OK);
+        bale_gpu::bale_sub_sup_destroy(window);
     }
     assert_eq!(pixel(&overlay.capture().unwrap(), 10, 20), [255; 4]);
 }

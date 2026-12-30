@@ -76,9 +76,9 @@ functions! {
         bale_sub_overlay_set_clock: fn(Pointer, i64, f64, u32) -> i32;
         bale_sub_overlay_stats: fn(Pointer, *mut OverlayStats) -> i32;
         bale_sub_overlay_destroy: fn(Pointer);
-        bale_sub_pgs_decode: fn(*const u8, usize, i64, u32, u32, *mut Pointer) -> i32;
-        bale_sub_pgs_bind: fn(u64, Pointer, i64) -> i32;
-        bale_sub_pgs_destroy: fn(Pointer);
+        bale_sub_sup_decode: fn(*const u8, usize, i64, u32, u32, *mut Pointer) -> i32;
+        bale_sub_sup_bind: fn(u64, Pointer, i64) -> i32;
+        bale_sub_sup_destroy: fn(Pointer);
     }
 }
 
@@ -226,7 +226,7 @@ impl DrawingLayer for GpuLayer {
             let mut window = std::ptr::null_mut();
             // SAFETY: the bytes are readable during the call, and the output is writable.
             let result = unsafe {
-                (functions.bale_sub_pgs_decode)(
+                (functions.bale_sub_sup_decode)(
                     data.as_ptr(),
                     data.len(),
                     end_ms,
@@ -469,14 +469,14 @@ unsafe impl Send for GpuWindow {}
 impl Window for GpuWindow {
     fn bind(&self, token: u64, position_ms: i64) -> i32 {
         // SAFETY: the window is live.
-        unsafe { (self.functions.bale_sub_pgs_bind)(token, self.window, position_ms) }
+        unsafe { (self.functions.bale_sub_sup_bind)(token, self.window, position_ms) }
     }
 }
 
 impl Drop for GpuWindow {
     fn drop(&mut self) {
         // SAFETY: nobody else has the window.
-        unsafe { (self.functions.bale_sub_pgs_destroy)(self.window) };
+        unsafe { (self.functions.bale_sub_sup_destroy)(self.window) };
     }
 }
 

@@ -195,9 +195,9 @@ const BOTH: Libraries = Libraries {
             bale_sub_overlay_set_clock: set_clock,
             bale_sub_overlay_stats: stats,
             bale_sub_overlay_destroy: destroy,
-            bale_sub_pgs_decode: decode,
-            bale_sub_pgs_bind: bind_window,
-            bale_sub_pgs_destroy: destroy_window,
+            bale_sub_sup_decode: decode,
+            bale_sub_sup_bind: bind_window,
+            bale_sub_sup_destroy: destroy_window,
         })
     },
     captions: || {
@@ -502,7 +502,7 @@ fn a_library_without_one_of_the_functions_has_none_of_use() {
     let (all, most) = unsafe {
         (
             SubtitleFunctions::find(|_| Some(any)),
-            SubtitleFunctions::find(|name| (name != c"bale_sub_pgs_bind").then_some(any)),
+            SubtitleFunctions::find(|name| (name != c"bale_sub_sup_bind").then_some(any)),
         )
     };
     assert!(all.is_some());
