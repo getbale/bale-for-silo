@@ -1,7 +1,7 @@
 //! Direct play through HuitzilAV's MKV and MP4 demuxers: they read the film with the same reader as FFmpeg would, and
-//! FFmpegInteropX takes their packets. H.264 and HEVC only. What they refuse FFmpeg opens from the same reader. What fails later
-//! is mounted once more on FFmpeg's demuxer, and the attempt stays there. `bale-debug.sh packet-source off` leaves it all to
-//! FFmpeg, to compare.
+//! FFmpegInteropX takes their packets. H.264, HEVC and AV1 only. What they refuse FFmpeg opens from the same reader. What
+//! fails later is mounted once more on FFmpeg's demuxer, and the attempt stays there. `bale-debug.sh packet-source off`
+//! leaves it all to FFmpeg, to compare.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

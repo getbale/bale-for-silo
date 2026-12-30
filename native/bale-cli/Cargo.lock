@@ -475,7 +475,7 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 [[package]]
 name = "huitzil-container"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=2fe82e04051c8e2771ca8731cf867c79eab9c4e3#2fe82e04051c8e2771ca8731cf867c79eab9c4e3"
+source = "git+https://github.com/huitzilav/huitzilav?rev=48e532534959aa73fc742be9724ff19ddbc687f1#48e532534959aa73fc742be9724ff19ddbc687f1"
 dependencies = [
  "huitzil-core",
  "miniz_oxide 0.8.9",
@@ -484,12 +484,12 @@ dependencies = [
 [[package]]
 name = "huitzil-core"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=2fe82e04051c8e2771ca8731cf867c79eab9c4e3#2fe82e04051c8e2771ca8731cf867c79eab9c4e3"
+source = "git+https://github.com/huitzilav/huitzilav?rev=48e532534959aa73fc742be9724ff19ddbc687f1#48e532534959aa73fc742be9724ff19ddbc687f1"
 
 [[package]]
 name = "huitzil-packet-source"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=2fe82e04051c8e2771ca8731cf867c79eab9c4e3#2fe82e04051c8e2771ca8731cf867c79eab9c4e3"
+source = "git+https://github.com/huitzilav/huitzilav?rev=48e532534959aa73fc742be9724ff19ddbc687f1#48e532534959aa73fc742be9724ff19ddbc687f1"
 dependencies = [
  "huitzil-container",
  "huitzil-core",
@@ -498,7 +498,7 @@ dependencies = [
 [[package]]
 name = "huitzil-transport-http"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=2fe82e04051c8e2771ca8731cf867c79eab9c4e3#2fe82e04051c8e2771ca8731cf867c79eab9c4e3"
+source = "git+https://github.com/huitzilav/huitzilav?rev=48e532534959aa73fc742be9724ff19ddbc687f1#48e532534959aa73fc742be9724ff19ddbc687f1"
 dependencies = [
  "bytes",
  "h2",

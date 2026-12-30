@@ -78,7 +78,7 @@ https://github.com/huitzilav/huitzilav, pinned by commit), over HTTP/1.1, HTTP/2
 - Which servers have HTTP/3 is kept in the app's private folder between two starts (`known_servers.rs`),
   never logged, and deleted with every sign-in that leaves the device. Another network drops the kept connections.
 - The look-ahead below (`resume_ahead.rs`) tells the engine what the demuxer will want next (`film_reader/place.rs`).
-- Its demuxers read MKV and MP4 with H.264 or HEVC in every build (`film_reader/packets.rs`, `film/film_packets.rs`; owner,
+- Its demuxers read MKV and MP4 with H.264, HEVC or AV1 in every build (`film_reader/packets.rs`, `film/film_packets.rs`; owner,
   2026-12-28), and FFmpegInteropX takes their packets. FFmpeg's demuxer opens the rest from the same reader: other containers and
   codecs, a film that they refuse, and one without the sound or the subtitle that the viewer chose. A film that breaks in
   the middle on its data goes on there with FFmpeg, once. `bale-debug.sh packet-source off` leaves every film to FFmpeg, to

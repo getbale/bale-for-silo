@@ -1,5 +1,5 @@
 //! A film's packets from HuitzilAV instead of FFmpeg's demuxer, for FFmpegInteropX (its option `bale_packet_source`): MKV
-//! and MP4 with H.264 or HEVC. It refuses everything else, and FFmpeg then opens the same film.
+//! and MP4 with H.264, HEVC or AV1. It refuses everything else, and FFmpeg then opens the same film.
 
 use std::ffi::c_void;
 use std::sync::Arc;
