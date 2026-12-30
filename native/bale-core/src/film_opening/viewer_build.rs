@@ -50,6 +50,10 @@ impl Overrides {
         match *self {}
     }
 
+    pub(super) fn keeps_swresample(&self, _: &mut Vec<String>) -> bool {
+        match *self {}
+    }
+
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {
         match *self {}
     }

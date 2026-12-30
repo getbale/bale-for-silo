@@ -123,6 +123,8 @@ impl Question {
         let mut in_place = self.is_original();
         let mut dolby_type = DOLBY_UNIFORM_TYPE;
         let mut one_pcm_type = true;
+        // bale_gpu converts decoded sound to the output's format.
+        let mut converts = true;
         let mut own = OwnDecoders {
             truehd: true,
             flac: true,
@@ -133,6 +135,7 @@ impl Question {
             dolby_type = debug.dolby_type(lines).unwrap_or(dolby_type);
             one_pcm_type = !debug.has_many_pcm_types(lines);
             debug.choose_decoders(&mut own, lines);
+            converts = !debug.keeps_swresample(lines);
         }
         let options = &mut settings.options;
         if in_place {
@@ -148,6 +151,7 @@ impl Question {
         for (key, wanted) in [
             ("bale_truehd_decoder", own.truehd),
             ("bale_flac_decoder", own.flac),
+            ("bale_swr", converts),
         ] {
             if wanted {
                 options.set(key, "1");

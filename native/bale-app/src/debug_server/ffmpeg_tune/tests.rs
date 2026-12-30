@@ -78,6 +78,7 @@ fn each_word_is_told_and_default_takes_it_back() {
         ("pcmtype", &["off"]),
         ("truehd", &["off"]),
         ("flac", &["off"]),
+        ("swr", &["off"]),
         ("opus", &["on"]),
         ("vorbis", &["on"]),
         ("dvdsub", &["on"]),
@@ -85,7 +86,6 @@ fn each_word_is_told_and_default_takes_it_back() {
         ("alac", &["on"]),
         ("mp2", &["on"]),
         ("pcm", &["on"]),
-        ("swr", &["on"]),
     ] {
         for value in values {
             let word = format!("{key}={value}");
@@ -123,6 +123,7 @@ fn a_releases_own_word_is_no_change() {
         "pcmtype=on",
         "truehd=on",
         "flac=on",
+        "swr=on",
         "opus=off",
         "vorbis=off",
         "dvdsub=off",
@@ -130,7 +131,6 @@ fn a_releases_own_word_is_no_change() {
         "alac=off",
         "mp2=off",
         "pcm=off",
-        "swr=off",
     ] {
         assert_eq!(tune(word).describe(), PLAIN, "{word}");
         let key = word.split('=').next().unwrap();
@@ -272,7 +272,7 @@ fn numbers_are_plain_and_told_without_their_zeros() {
 fn the_words_come_in_one_order() {
     let words = "buffer=1 ahead=2 delay=3 prio=1 maxres=1 dpb=4 hdr=on grain=off decoder=auto tonemap=hable colorinfo=on \
         fastseek=off openat=seek pool=ffmpeg white=100 threads=2 swfallback=on d3d12probe=on switchinplace=off dolbytype=1 \
-        pcmtype=off truehd=off flac=off swr=on opus=on vorbis=on dvdsub=on dvbsub=on startstack=5 codecpar=on dolbysys=auto \
+        pcmtype=off truehd=off flac=off swr=off opus=on vorbis=on dvdsub=on dvbsub=on startstack=5 codecpar=on dolbysys=auto \
         dolbylevel=on demux=play dolbyreopen=off alac=on mp2=on pcm=on";
     let mut asked: Vec<&str> = words.split(' ').collect();
     asked.reverse();
@@ -381,12 +381,12 @@ fn the_words_reach_the_next_film() {
     assert_eq!(film("dolbylevel=off").dolby_level_match, Some(false));
 
     let switched = film(
-        "swfallback=on&d3d12probe=on&codecpar=on&switchinplace=off&pcmtype=off&truehd=off&flac=off&opus=on&swr=on&demux=packets",
+        "swfallback=on&d3d12probe=on&codecpar=on&switchinplace=off&pcmtype=off&truehd=off&flac=off&swr=off&opus=on&pcm=on&demux=packets",
     );
     assert!(switched.software_fallback && switched.d3d12_probe && switched.codec_par);
     assert!(switched.audio_switch_in_place_off && switched.pcm_uniform_type_off);
-    assert!(switched.truehd_off && switched.flac_off);
-    assert_eq!(switched.decoders_on, ["opus", "swr"]);
+    assert!(switched.truehd_off && switched.flac_off && switched.swr_off);
+    assert_eq!(switched.decoders_on, ["opus", "pcm"]);
     assert_eq!(switched.demux, Demux::Packets);
 }
 

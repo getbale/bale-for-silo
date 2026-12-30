@@ -107,7 +107,8 @@ pub struct Overrides {
     pub pcm_uniform_type_off: bool,
     pub truehd_off: bool,
     pub flac_off: bool,
-    /// The words that turn on one of bale_gpu's other decoders: opus, vorbis, dvdsub, dvbsub, alac, mp2, pcm and swr.
+    pub swr_off: bool,
+    /// The words that turn on one of bale_gpu's other decoders: opus, vorbis, dvdsub, dvbsub, alac, mp2 and pcm.
     pub decoders_on: Vec<String>,
     /// `rav1g-tune`, as the fork's options.
     pub rav1g: Vec<(String, String)>,
@@ -120,7 +121,7 @@ pub struct Overrides {
 }
 
 /// The words of `decoders_on` with their options, in the order the log has them.
-const EXTRA_DECODERS: [(&str, &str); 8] = [
+const EXTRA_DECODERS: [(&str, &str); 7] = [
     ("opus", "bale_opus_decoder"),
     ("vorbis", "bale_vorbis_decoder"),
     ("dvdsub", "bale_sub_dvd_decoder"),
@@ -128,7 +129,6 @@ const EXTRA_DECODERS: [(&str, &str); 8] = [
     ("alac", "bale_alac_decoder"),
     ("mp2", "bale_mp2_decoder"),
     ("pcm", "bale_pcm_decoder"),
-    ("swr", "bale_swr"),
 ];
 
 impl Overrides {
@@ -204,6 +204,16 @@ impl Overrides {
         self.pcm_uniform_type_off
     }
 
+    /// Decoded sound is converted by FFmpeg's swresample.
+    pub(super) fn keeps_swresample(&self, lines: &mut Vec<String>) -> bool {
+        if self.swr_off {
+            lines.push(
+                "player: ffmpeg-tune swr=off leaves bale_swr unset (FFmpeg's swresample)".into(),
+            );
+        }
+        self.swr_off
+    }
+
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {
         self.dolby_route.map(|route| match route {
             0 => DolbyRoute::Ffmpeg,
@@ -271,10 +281,7 @@ impl Overrides {
 
     /// Bale's other decoders that were asked for.
     pub(super) fn turn_on_decoders(&self, options: &mut MediaOptions) {
-        // swr has always been the first of these options.
-        let mut decoders = EXTRA_DECODERS;
-        decoders.rotate_right(1);
-        for (word, option) in decoders {
+        for (word, option) in EXTRA_DECODERS {
             if self.has_decoder(word) {
                 options.set(option, "1");
             }

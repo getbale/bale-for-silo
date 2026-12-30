@@ -31,8 +31,9 @@ Verified on the console with E-AC-3, AC-3, DTS 5.1, DTS 7.1, TrueHD and FLAC tra
 On direct plays of the original the open also sets `bale_dolby_uniform_type=2` (3 since 2026-12-21, below; every Dolby track
 declared as E-AC-3 at the file's largest Dolby channel count) and `bale_pcm_uniform_type=1` (decoded audio as float 48 kHz 7.1), so
 Dolby <-> Dolby and decoded <-> decoded picks are feed switches; only Dolby <-> decoded still does the MF switch. Every
-FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_truehd, wrapper bale.108). Set by
-`film_opening/sound.rs`; debug A/B: `ffmpeg-tune dolbytype=off|1`, `pcmtype=off`, `truehd=off`.
+FFmpeg open sets `bale_truehd_decoder=1` (TrueHD decoded by bale_gpu's bale_truehd, wrapper bale.108) and, since 2026-12-29,
+`bale_swr=1` (decoded audio converted to the output's format by bale_gpu instead of FFmpeg's swresample, wrapper bale.111; what it can't take
+falls back to swresample). Set by `film_opening/sound.rs`; debug A/B: `ffmpeg-tune dolbytype=off|1`, `pcmtype=off`, `truehd=off`, `swr=off`.
 
 Owner's console audio output at the listening check: HDMI audio "Stereo uncompressed", headset "Dolby Atmos for
 Headphones", passthrough allowed. That matches the measured 2 ch float mix format: the console downmixes everything.

@@ -43,7 +43,7 @@
 #                                               switchinplace=off: skip the release in-place audio switch (bale_audio_switch_in_place unset, no feed); on/default = release
 #                                               opus=on: wrapper bale.112 bale_opus_decoder=1 (Opus decoded by bale_gpu instead of FFmpeg); off/default = release (unset)
 #                                               vorbis=on: wrapper bale.113 bale_vorbis_decoder=1 (Vorbis decoded by bale_gpu instead of FFmpeg); off/default = release (unset)
-#                                               swr=on: wrapper bale.111 bale_swr=1 (decoded audio converted by bale_gpu instead of swresample); off/default = release (unset)
+#                                               swr=off: leave wrapper bale.111 bale_swr unset (FFmpeg's swresample converts decoded audio); on/default = release (bale_gpu converts)
 #                                               flac=off: leave wrapper bale.110 bale_flac_decoder unset (FFmpeg's FLAC decoder); on/default = release (bale_gpu decoder)
 #                                               truehd=off: leave wrapper bale.108 bale_truehd_decoder unset (FFmpeg's TrueHD decoder); on/default = release (bale_gpu decoder)
 #                                               pcmtype=off: leave wrapper bale.104 bale_pcm_uniform_type unset; on/default = release (=1 on direct plays: decoded audio as float 48 kHz 7.1)
