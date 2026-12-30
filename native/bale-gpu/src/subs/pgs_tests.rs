@@ -1,9 +1,6 @@
 use super::*;
+use crate::subs::pgs_fixture::{fixture, object, pcs, segment};
 use crate::subs::{Layout, S_OK};
-
-#[path = "../../tests/common/pgs.rs"]
-mod fixture;
-use fixture::{fixture, object, pcs, segment};
 
 fn queue(data: &[u8]) -> bitmap::Queue {
     let mut q = bitmap::Queue::default();
@@ -24,7 +21,7 @@ fn display_sets_use_pcs_time_palette_forced_placement_and_explicit_clear() {
     assert!(rect.forced);
     assert_eq!((rect.x, rect.y, rect.w, rect.h), (10, 20, 3, 2));
     assert_eq!(
-        rect.rgba(),
+        *rect.rgba(),
         [
             255, 255, 255, 255, 0, 0, 0, 128, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
             255, 255, 255, 255, 255, 255
@@ -73,8 +70,8 @@ fn fragmented_objects_partial_palette_updates_and_reused_objects() {
     data.extend(segment(0x14, 1900, &[0, 1, 1, 16, 128, 128, 255]));
     data.extend(segment(0x80, 1900, &[]));
     let events = decode(&data, 6000, None).unwrap();
-    assert_eq!(events[0].rects[0].rgba(), [255; 8]);
-    assert_eq!(events[1].rects[0].rgba(), [0, 0, 0, 255, 0, 0, 0, 255]);
+    assert_eq!(*events[0].rects[0].rgba(), [255; 8]);
+    assert_eq!(*events[1].rects[0].rgba(), [0, 0, 0, 255, 0, 0, 0, 255]);
     assert!(!events[0].rects[0].forced);
     let q = queue(&data);
     assert_eq!(q.visible(2500).unwrap().start_ms, 2000);
@@ -96,7 +93,7 @@ fn pcs_crop_and_wds_clip_keep_canvas_coordinates() {
     let events = decode(&data, 6000, None).unwrap();
     let rect = &events[0].rects[0];
     assert_eq!((rect.x, rect.y, rect.w, rect.h), (11, 20, 1, 2));
-    assert_eq!(rect.rgba(), [255; 8]);
+    assert_eq!(*rect.rgba(), [255; 8]);
 }
 
 #[test]

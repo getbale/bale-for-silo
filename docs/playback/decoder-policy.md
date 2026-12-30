@@ -199,7 +199,9 @@
   Image tracks (PGS/DVD/DVB) on original_http still come from direct MKV: `drawn.rs` gives
   the stream index, the player binds
   the overlay to a sink token and passes `bale_subtitle_stream` / `bale_subtitle_sink` to the FFmpeg
-  source (wrapper patch 0022). The claim is `native_embedded` on `original_http` alone; `Clear` does
+  source (wrapper patch 0022). With `bale_sub_packets=1` (every build since 2026-12-30) FFmpegInteropX hands their packets to
+  bale_gpu undecoded, and HuitzilAV's `huitzil-subtitles` reads and draws them (`subs/packets.rs`); FFmpeg decodes them only if
+  bale_gpu can't, or with `ffmpeg-tune subpackets=off`. The claim is `native_embedded` on `original_http` alone; `Clear` does
   not unbind, so every new mount binds token 0 first. A native selection the mount cannot
   draw (invalid plan, non-FFmpeg route, no overlay, failed bind, stream missing from FFmpeg's
   `SubtitleStreams`) sends `subtitle_embedded_failed` on the single recovery replan before Play,

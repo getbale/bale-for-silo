@@ -3,23 +3,26 @@
 //! swap chain that a XAML `SwapChainPanel` shows above the video. This file holds the
 //! platform-independent parts (ABI types, clock, layout and atlas packing), `schedule` knows when
 //! a track's picture can change, `convert` turns SubRip and WebVTT into ASS scripts, `bitmap`
-//! queues and places image subtitles (PGS, DVD, DVB) pushed by the demuxer, `cc` decodes in-band
-//! CEA-608 closed captions (caption ABI, `bale_cc_*`) into a live track, `fallback` names the font
-//! for characters a script's own fonts don't have, `lift` keeps subtitles clear of the player's
-//! controls, and `overlay` is the Direct3D 11 renderer and its thread.
+//! queues and places image subtitles (a PGS `.sup` window, or what FFmpeg decodes), `packets` draws a
+//! film's own PGS, DVD and DVB subtitles with HuitzilAV, `cc` decodes in-band CEA-608 closed captions
+//! (caption ABI, `bale_cc_*`) into a live track, `fallback` names the font for characters a script's
+//! own fonts don't have, `lift` keeps subtitles clear of the player's controls, and `overlay` is the
+//! Direct3D 11 renderer and its thread.
 
 pub mod bitmap;
 #[cfg(feature = "debug-probes")]
 pub mod bitmap_log;
 pub mod cc;
 pub mod convert;
-pub mod dvb;
-pub mod dvd;
 pub mod fallback;
 pub mod lift;
 #[cfg(windows)]
 pub mod overlay;
+pub mod packets;
 pub mod pgs;
+#[cfg(test)]
+#[path = "../../tests/common/pgs.rs"]
+mod pgs_fixture;
 pub mod schedule;
 
 use std::time::Duration;

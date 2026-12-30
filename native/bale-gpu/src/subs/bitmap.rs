@@ -1,13 +1,16 @@
 //! Image subtitles (PGS, DVD, DVB): the bitmap ABI (`bale_sub_bitmap_*` in `lib.rs`), the queue of
 //! decoded events with its timing rules, where a subtitle canvas lands in the frame, and the
 //! palette conversion. FFmpegInteropX decodes the events on its demux thread and pushes them with
-//! a token; an overlay bound to that token (`bale_sub_overlay_bind_bitmaps`) draws them.
+//! a token; an overlay bound to that token (`bale_sub_overlay_bind_bitmaps`) draws them. What it
+//! doesn't decode it pushes as packets with the same token (`packets`).
 //!
 //! Everything here is platform-independent; the drawing is in `overlay`.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use super::packets::{BaleSubPacket, Packet};
 use super::{E_INVALIDARG, E_POINTER, Layout, MAX_FRAME_SIZE};
 
 /// Returned by `bale_sub_bitmap_abi_version`; bumped whenever a `bale_sub_bitmap_*` export or one
@@ -79,11 +82,16 @@ pub struct Rect {
     pub h: u32,
     /// PGS composition forced flag (selection is track-based, so both kinds draw).
     pub forced: bool,
-    /// `w * h` palette indices, rows packed. Shared so overlapping windows carry a held
-    /// composition without copying its pixels on the UI thread.
-    indices: Arc<Vec<u8>>,
-    /// Premultiplied RGBA per palette entry.
-    palette: Arc<Vec<[u8; 4]>>,
+    pixels: Pixels,
+}
+
+/// Rows packed. Shared, so that an event is copied without its pixels.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pixels {
+    /// `w * h` indices, and premultiplied RGBA per palette entry.
+    Indexed(Arc<Vec<u8>>, Arc<Vec<[u8; 4]>>),
+    /// `w * h` times premultiplied RGBA.
+    Rgba(Arc<Vec<u8>>),
 }
 
 impl Rect {
@@ -94,48 +102,85 @@ impl Rect {
             y,
             w,
             h,
-            indices: Arc::new(indices),
             forced: false,
-            palette: Arc::new(
-                palette
-                    .iter()
-                    .map(|&color| premultiplied_rgba(color))
-                    .collect(),
+            pixels: Pixels::Indexed(
+                Arc::new(indices),
+                Arc::new(
+                    palette
+                        .iter()
+                        .map(|&color| premultiplied_rgba(color))
+                        .collect(),
+                ),
             ),
         }
     }
 
+    /// From premultiplied RGBA8 rows. `None` for a size that no texture has or that isn't that of the pixels.
+    pub fn from_rgba(x: i32, y: i32, w: u32, h: u32, rgba: Arc<Vec<u8>>) -> Option<Self> {
+        let side = 1..=MAX_FRAME_SIZE;
+        let fits = side.contains(&w)
+            && side.contains(&h)
+            && rgba.len() as u64 == u64::from(w) * u64::from(h) * 4;
+        fits.then_some(Rect {
+            x,
+            y,
+            w,
+            h,
+            forced: false,
+            pixels: Pixels::Rgba(rgba),
+        })
+    }
+
     /// The picture as premultiplied RGBA8 rows. An index past the palette is transparent.
-    pub fn rgba(&self) -> Vec<u8> {
-        let mut rgba = Vec::with_capacity(self.indices.len() * 4);
-        for &index in self.indices.iter() {
-            let color = self.palette.get(usize::from(index)).unwrap_or(&[0; 4]);
-            rgba.extend_from_slice(color);
+    pub fn rgba(&self) -> Cow<'_, [u8]> {
+        match &self.pixels {
+            Pixels::Rgba(rgba) => Cow::Borrowed(rgba),
+            Pixels::Indexed(indices, palette) => {
+                let mut rgba = Vec::with_capacity(indices.len() * 4);
+                for &index in indices.iter() {
+                    let color = palette.get(usize::from(index)).unwrap_or(&[0; 4]);
+                    rgba.extend_from_slice(color);
+                }
+                Cow::Owned(rgba)
+            }
         }
-        rgba
     }
 
     /// The runs of rows that show anything, first row and the one after the last: usually the lines
     /// of text. A disc's picture can be as large as the video and hold one at the top and another
     /// at the bottom.
     pub fn shown_rows(&self) -> Vec<(u32, u32)> {
-        let shows = |&index: &u8| {
-            self.palette
-                .get(usize::from(index))
-                .is_some_and(|color| color[3] != 0)
-        };
-        let mut runs: Vec<(u32, u32)> = Vec::new();
-        for (row, indices) in (0u32..).zip(self.indices.chunks_exact(self.w.max(1) as usize)) {
-            if !indices.iter().any(shows) {
-                continue;
-            }
-            match runs.last_mut() {
-                Some(run) if run.1 == row => run.1 = row + 1,
-                _ => runs.push((row, row + 1)),
+        let width = self.w.max(1) as usize;
+        match &self.pixels {
+            Pixels::Rgba(rgba) => runs(
+                rgba.chunks_exact(width * 4)
+                    .map(|row| row.iter().skip(3).step_by(4).any(|&alpha| alpha != 0)),
+            ),
+            Pixels::Indexed(indices, palette) => {
+                let shows = |&index: &u8| {
+                    palette
+                        .get(usize::from(index))
+                        .is_some_and(|color| color[3] != 0)
+                };
+                runs(indices.chunks_exact(width).map(|row| row.iter().any(shows)))
             }
         }
-        runs
     }
+}
+
+/// The runs of rows that are true, first row and the one after the last.
+fn runs(rows: impl Iterator<Item = bool>) -> Vec<(u32, u32)> {
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for row in (0u32..)
+        .zip(rows)
+        .filter_map(|(row, shows)| shows.then_some(row))
+    {
+        match runs.last_mut() {
+            Some(run) if run.1 == row => run.1 = row + 1,
+            _ => runs.push((row, row + 1)),
+        }
+    }
+    runs
 }
 
 /// A PAL8 palette entry (`0xAARRGGBB`, straight alpha) as premultiplied RGBA bytes.
@@ -452,6 +497,8 @@ pub fn place(
 pub trait Sink: Send + Sync {
     /// Queues `event` if the sink is (still) bound to `token`; an HRESULT.
     fn push(&self, token: u64, event: Event) -> i32;
+    /// Hands over `packet` of a stream that nobody decoded yet, under the same condition; an HRESULT.
+    fn push_packet(&self, token: u64, packet: Packet) -> i32;
     /// Atomically installs a decoded sidecar window if the token still owns the sink.
     fn replace(&self, token: u64, events: Vec<Event>, now: i64, end: i64) -> i32;
     /// Drops everything queued for `token`; an HRESULT.
@@ -510,6 +557,21 @@ pub unsafe fn push(token: u64, event: *const BaleSubBitmapEvent) -> i32 {
         }
         #[cfg(not(feature = "debug-probes"))]
         Ok(event) => sink.push(token, event),
+        Err(hr) => hr,
+    }
+}
+
+/// `bale_sub_packets_push`: copies `packet` and hands it to the sink bound to `token`.
+///
+/// # Safety
+/// As [`Packet::copy_from`].
+pub unsafe fn push_packet(token: u64, packet: *const BaleSubPacket) -> i32 {
+    let Some(sink) = lookup(token) else {
+        return E_NOT_FOUND;
+    };
+    // SAFETY: forwarded contract.
+    match unsafe { Packet::copy_from(packet) } {
+        Ok(packet) => sink.push_packet(token, packet),
         Err(hr) => hr,
     }
 }
@@ -606,7 +668,7 @@ mod tests {
     #[test]
     fn indices_past_the_palette_are_transparent() {
         let rect = Rect::new(0, 0, 3, 1, vec![1, 0, 2], &[0xFF00_00FF, 0x80FF_0000]);
-        assert_eq!(rect.rgba(), [128, 0, 0, 128, 0, 0, 255, 255, 0, 0, 0, 0]);
+        assert_eq!(*rect.rgba(), [128, 0, 0, 128, 0, 0, 255, 255, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -855,8 +917,8 @@ mod tests {
         assert_eq!(event.rects.len(), 1, "the empty rectangle is left out");
         let rect = &event.rects[0];
         assert_eq!((rect.x, rect.y, rect.w, rect.h), (10, 20, 2, 2));
-        assert_eq!(**rect.indices, [0, 1, 1, 0]);
-        assert_eq!(&rect.rgba()[..8], [0, 0, 255, 255, 255, 0, 0, 255]);
+        let (blue, red) = ([0, 0, 255, 255], [255, 0, 0, 255]);
+        assert_eq!(*rect.rgba(), [blue, red, red, blue].concat());
 
         let clear = BaleSubBitmapEvent {
             rects: std::ptr::null(),
@@ -993,6 +1055,10 @@ mod tests {
     }
 
     impl Sink for Fake {
+        fn push_packet(&self, _: u64, _: Packet) -> i32 {
+            unreachable!()
+        }
+
         fn push(&self, token: u64, event: Event) -> i32 {
             if *self.token.lock().unwrap() != token {
                 return E_NOT_FOUND;

@@ -30,7 +30,7 @@ const WHITE_NITS: RangeInclusive<i32> = 80..=400;
 const THREADS: RangeInclusive<u32> = 0..=16;
 
 /// The decoders of bale_gpu that a film gets only when it is asked to, by their keys.
-const EXTRA_DECODERS: [&str; 7] = ["opus", "vorbis", "dvdsub", "dvbsub", "alac", "mp2", "pcm"];
+const EXTRA_DECODERS: [&str; 5] = ["opus", "vorbis", "alac", "mp2", "pcm"];
 
 #[derive(Clone, Debug, Default)]
 pub struct FfmpegTune {
@@ -187,6 +187,7 @@ impl FfmpegTune {
             "truehd" => film.truehd_off = switch(value)? == Some(false),
             "flac" => film.flac_off = switch(value)? == Some(false),
             "swr" => film.swr_off = switch(value)? == Some(false),
+            "subpackets" => film.sub_packets_off = switch(value)? == Some(false),
             key if EXTRA_DECODERS.contains(&key) => {
                 let is_on = switch(value)? == Some(true);
                 film.decoders_on.retain(|on| on != key);
@@ -235,8 +236,9 @@ impl FfmpegTune {
         words.off("truehd", film.truehd_off);
         words.off("flac", film.flac_off);
         words.off("swr", film.swr_off);
+        words.off("subpackets", film.sub_packets_off);
         let has = |decoder: &str| film.decoders_on.iter().any(|on| on == decoder);
-        for decoder in ["opus", "vorbis", "dvdsub", "dvbsub"] {
+        for decoder in ["opus", "vorbis"] {
             words.on(decoder, has(decoder));
         }
         words.set("startstack", film.start_stack);

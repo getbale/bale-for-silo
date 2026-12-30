@@ -37,6 +37,10 @@ scuffle-h265 = { version = "=0.2.2", default-features = false }
 miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
 truehd = { git = "https://github.com/truehdd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
 
+# Subtitles that are pictures (subs/packets.rs). The same commit as in ../bale-core.
+huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "905d3a825714b23e14864c91e0a6489d0ef476cf" }
+huitzil-subtitles = { git = "https://github.com/huitzilav/huitzilav", rev = "905d3a825714b23e14864c91e0a6489d0ef476cf" }
+
 [target.'cfg(windows)'.dependencies]
 # #[implement] expands to windows_core paths.
 windows-core = "0.62.2"

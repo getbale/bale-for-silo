@@ -108,7 +108,8 @@ pub struct Overrides {
     pub truehd_off: bool,
     pub flac_off: bool,
     pub swr_off: bool,
-    /// The words that turn on one of bale_gpu's other decoders: opus, vorbis, dvdsub, dvbsub, alac, mp2 and pcm.
+    pub sub_packets_off: bool,
+    /// The words that turn on one of bale_gpu's other decoders: opus, vorbis, alac, mp2 and pcm.
     pub decoders_on: Vec<String>,
     /// `rav1g-tune`, as the fork's options.
     pub rav1g: Vec<(String, String)>,
@@ -121,11 +122,9 @@ pub struct Overrides {
 }
 
 /// The words of `decoders_on` with their options, in the order the log has them.
-const EXTRA_DECODERS: [(&str, &str); 7] = [
+const EXTRA_DECODERS: [(&str, &str); 5] = [
     ("opus", "bale_opus_decoder"),
     ("vorbis", "bale_vorbis_decoder"),
-    ("dvdsub", "bale_sub_dvd_decoder"),
-    ("dvbsub", "bale_sub_dvb_decoder"),
     ("alac", "bale_alac_decoder"),
     ("mp2", "bale_mp2_decoder"),
     ("pcm", "bale_pcm_decoder"),
@@ -212,6 +211,10 @@ impl Overrides {
             );
         }
         self.swr_off
+    }
+
+    pub(super) fn keeps_ffmpegs_subtitles(&self) -> bool {
+        self.sub_packets_off
     }
 
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {

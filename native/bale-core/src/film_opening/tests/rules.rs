@@ -1,8 +1,8 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{changed, film, open, question};
 use crate::film_opening::{
-    DolbyRoute, MediaOptions, StartWindow, is_dolby, reopens_for_dolby, rest_of,
+    DolbyRoute, MediaOptions, Question, StartWindow, is_dolby, reopens_for_dolby, rest_of,
 };
 use crate::formatting::test_files::files;
 
@@ -213,6 +213,27 @@ fn ffmpeg_decodes_aac_with_more_channels_than_windows_decoder_takes() {
     let opening = open(question(), &files(other));
     let source = opening.source.expect("FFmpeg opens it");
     assert!(source.settings.windows_decodes_aac);
+}
+
+#[test]
+fn huitzil_gets_the_films_own_subtitles_undecoded_until_told_not_to() {
+    let packets = |overrides: Option<Value>| {
+        let mut asked = question();
+        if let Some(overrides) = overrides {
+            asked["overrides"] = overrides;
+        }
+        let asked: Question = serde_json::from_value(asked).expect("a question");
+        let mut options = MediaOptions::default();
+        asked.hand_subtitle_packets(&mut options);
+        let set = options.iter().map(|(key, value)| format!("{key}={value}"));
+        set.collect::<Vec<_>>()
+    };
+    assert_eq!(packets(None), ["bale_sub_packets=1"]);
+    assert_eq!(packets(Some(json!({}))), ["bale_sub_packets=1"]);
+    assert!(packets(Some(json!({"sub_packets_off": true}))).is_empty());
+    // The settings of the film itself don't have it: the wrapper wants a sink with it.
+    let opening = open(question(), &film(2));
+    assert_eq!(option(&opening, "bale_sub_packets"), None);
 }
 
 #[test]

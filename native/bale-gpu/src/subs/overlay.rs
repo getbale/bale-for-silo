@@ -6,7 +6,8 @@
 //! `load`, which waits for the parse result because the ABI reports unparsable scripts.
 //!
 //! Image subtitles (`bitmap`) arrive from the demux thread into a queue in [`State`]; the render
-//! thread uploads the event that is due as textures and draws it under the libass images.
+//! thread uploads the event that is due as textures and draws it under the libass images. Those
+//! that arrive as packets (`packets`) it decodes itself, each when it is due.
 //!
 //! Closed captions (`cc`) are a live track: [`Overlay::begin_live`] loads an empty track from the
 //! caption decoder's header, and the decoder, on the FFmpegInteropX tap's thread, queues event
@@ -47,6 +48,7 @@ use super::bitmap::{self, Event as BitmapEvent, Queue, Sink};
 use super::cc::{LiveCommand, LiveSink};
 use super::fallback::{DEFAULT_FAMILY, family_for};
 use super::lift::{Cover, Motion, Raised};
+use super::packets::{Packet, PacketTrack};
 use super::schedule::{Next, Schedule};
 use super::{
     ATLAS_START, BaleSubStats, Clock, E_FAIL, E_INVALIDARG, FrameSignals, Layout, S_OK, Shelves,
@@ -128,6 +130,8 @@ struct State {
     bitmap_token: u64,
     /// Image subtitle events, filled by the demux thread through [`Sink`].
     bitmaps: Queue,
+    /// Those that came undecoded and weren't taken by the render thread yet, the same way.
+    packets: PacketNews,
     /// The live caption track's generation; 0 when the track is not live (another load or a
     /// clear ends it).
     live_generation: u64,
@@ -164,7 +168,57 @@ impl Shared {
     }
 }
 
+/// What happened to the packets of image subtitles since the render thread looked last.
+#[derive(Default)]
+struct PacketNews {
+    /// First, before what came.
+    lost: Lost,
+    came: Vec<Packet>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Lost {
+    #[default]
+    Nothing,
+    /// The earlier packets of the stream.
+    Packets,
+    /// The stream.
+    Stream,
+}
+
+impl PacketNews {
+    fn lose(&mut self, lost: Lost) {
+        self.came.clear();
+        self.lost = self.lost.max(lost);
+    }
+
+    fn tell(self, track: &mut PacketTrack) {
+        match self.lost {
+            Lost::Nothing => {}
+            Lost::Packets => track.forget(),
+            Lost::Stream => track.end(),
+        }
+        for packet in self.came {
+            track.push(packet);
+        }
+    }
+}
+
 impl Sink for Shared {
+    fn push_packet(&self, token: u64, packet: Packet) -> i32 {
+        let mut state = self.lock();
+        if let Some(hr) = state.unusable() {
+            return hr;
+        }
+        if state.bitmap_token != token {
+            return bitmap::E_NOT_FOUND;
+        }
+        state.packets.came.push(packet);
+        state.signal = true;
+        self.wake.notify_one();
+        S_OK
+    }
+
     fn push(&self, token: u64, event: BitmapEvent) -> i32 {
         let mut state = self.lock();
         if let Some(hr) = state.unusable() {
@@ -189,6 +243,7 @@ impl Sink for Shared {
             return bitmap::E_NOT_FOUND;
         }
         state.bitmaps.replace_window(events, now, end);
+        state.packets.lose(Lost::Stream);
         state.signal = true;
         self.wake.notify_one();
         S_OK
@@ -200,6 +255,7 @@ impl Sink for Shared {
             return bitmap::E_NOT_FOUND;
         }
         state.bitmaps.flush();
+        state.packets.lose(Lost::Packets);
         state.signal = true;
         self.wake.notify_one();
         S_OK
@@ -210,6 +266,7 @@ impl Sink for Shared {
         if state.bitmap_token == token {
             state.bitmap_token = 0;
             state.bitmaps.flush();
+            state.packets.lose(Lost::Stream);
             state.signal = true;
             self.wake.notify_one();
         }
@@ -387,6 +444,7 @@ impl Overlay {
                 },
                 bitmap_token: 0,
                 bitmaps: Queue::default(),
+                packets: PacketNews::default(),
                 live_generation: 0,
                 last_live_generation: 0,
                 live: Vec::new(),
@@ -550,6 +608,7 @@ impl Overlay {
             if state.bitmap_token != token {
                 state.bitmap_token = token;
                 state.bitmaps.flush();
+                state.packets.lose(Lost::Stream);
             }
         });
         if posted == S_OK && token != 0 {
@@ -635,6 +694,7 @@ struct Work {
     /// Caption changes for live track `live_generation` (0 when there is none).
     live_generation: u64,
     live: Vec<LiveCommand>,
+    packets: PacketNews,
     /// An API call ended the wait (or there was none); false when a timed wait ran out.
     signalled: bool,
 }
@@ -698,6 +758,7 @@ fn take_work(shared: &Shared, pace: Pace) -> Work {
         capture: std::mem::take(&mut state.capture),
         live_generation: state.live_generation,
         live: std::mem::take(&mut state.live),
+        packets: std::mem::take(&mut state.packets),
         signalled,
     }
 }
@@ -735,6 +796,8 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
     // What `stats.events` and `stats.images` report while no image subtitles are bound.
     let mut track_events = 0;
     let mut track_images = 0;
+    // The image subtitles that come as packets.
+    let mut packets = PacketTrack::default();
     // The image subtitle event whose textures the GPU holds, and how many of them were drawn.
     let mut shown: Option<Arc<BitmapEvent>> = None;
     let mut rects_drawn = 0;
@@ -858,7 +921,8 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
             track_events = live.events();
             schedule = live.schedule();
         }
-        let (visible, bound, queued, bitmap_boundary) = {
+        work.packets.tell(&mut packets);
+        let (visible, bound, queued, bitmap_boundary) = if packets.is_empty() {
             let mut state = shared.lock();
             state.bitmaps.prune(now);
             (
@@ -867,6 +931,9 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
                 state.bitmaps.len() as u32,
                 state.bitmaps.next_boundary(now),
             )
+        } else {
+            let visible = packets.visible(now);
+            (visible, true, packets.len(), packets.next_boundary())
         };
         let replaced = match (&shown, &visible) {
             (Some(old), Some(new)) => !Arc::ptr_eq(old, new),

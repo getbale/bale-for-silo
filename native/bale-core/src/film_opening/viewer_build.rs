@@ -54,6 +54,10 @@ impl Overrides {
         match *self {}
     }
 
+    pub(super) fn keeps_ffmpegs_subtitles(&self) -> bool {
+        match *self {}
+    }
+
     pub(super) fn dolby_route(&self) -> Option<DolbyRoute> {
         match *self {}
     }

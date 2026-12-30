@@ -785,7 +785,30 @@ pub unsafe extern "C" fn bale_sub_bitmap_push(
         .unwrap_or(subs::E_UNEXPECTED)
 }
 
-/// Seek/flush: drops every event queued for `token`, so nothing is shown until the next push.
+/// Version of the packet subtitle ABI (`bale_sub_packets_push` and its struct); the FFmpegInteropX wrapper refuses a mismatch.
+#[unsafe(no_mangle)]
+pub extern "C" fn bale_sub_packets_abi_version() -> u32 {
+    subs::packets::PACKETS_ABI_VERSION
+}
+
+/// Hands one undecoded packet of a PGS, DVD or DVB stream to the overlay bound to `token`, which decodes it when its time has
+/// come. Everything `packet` points to is copied before this returns (the caller is the demux thread). `bale_sub_bitmap_flush`
+/// forgets the packets too. Returns 0, or a negative HRESULT when no overlay is bound to `token` or the packet is invalid.
+///
+/// # Safety
+/// `packet` must be null or point to a readable [`subs::packets::BaleSubPacket`] whose `data` and `extradata` have as many
+/// readable bytes as it says.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_sub_packets_push(
+    token: u64,
+    packet: *const subs::packets::BaleSubPacket,
+) -> i32 {
+    // SAFETY: forwarded contract.
+    std::panic::catch_unwind(|| unsafe { subs::bitmap::push_packet(token, packet) })
+        .unwrap_or(subs::E_UNEXPECTED)
+}
+
+/// Seek/flush: drops every event and packet queued for `token`, so nothing is shown until the next push.
 /// Returns 0, or a negative HRESULT when no overlay is bound to `token`.
 #[unsafe(no_mangle)]
 pub extern "C" fn bale_sub_bitmap_flush(token: u64) -> i32 {

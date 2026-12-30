@@ -353,6 +353,9 @@ The player asks two things of it: with what it opens, and to open it.
 - `native/bale-core/src/film_opening/` answers with what a film opens: the route, the engine's output, FFmpegInteropX's settings and
   options, the guard on the decoded frames, the start, the refusals and the lines for the log. It is one function without side effects,
   held to recorded answers for every kind of film (`tests/fixtures/film-openings.json`, `film-settings.json`).
+  Of what FFmpeg could do, bale_gpu converts the decoded sound (`bale_swr`), and HuitzilAV reads and draws the film's own PGS, DVD
+  and DVB subtitles in bale_gpu (`bale_sub_packets`), in every build since 2026-12-30. FFmpeg takes over by itself if bale_gpu can't.
+  `ffmpeg-tune swr=off` and `subpackets=off` leave both to it for a comparison.
 - `film_media/` has the film's bytes: the address, the login that is renewed while the film runs, and the reader.
 - `film_order/` has the order in which the parts open and close, what ends an opening (`cancel.rs`), and what the page hears of an
   open film (`watch.rs`). Films close one after another (`turns.rs`), because a new film may only take memory once the last one's is

@@ -104,6 +104,7 @@ impl FilmParts {
         let mut options = plan.settings.options.clone();
         if let Some((stream, token)) = wants.subtitles {
             options.draw_subtitles(Some(stream), token);
+            wants.question.hand_subtitle_packets(&mut options);
         }
         options.hand_captions(wants.captions);
         let packets = self.reader().map(|reader| reader.packets());

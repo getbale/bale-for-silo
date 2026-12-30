@@ -2,7 +2,7 @@
 //! one function without side effects ([`Question::answer`]). Whoever opens the film does what it says.
 //!
 //! What only the mount itself knows is added while it opens ([`MediaOptions::draw_subtitles`],
-//! [`MediaOptions::hand_captions`], [`MediaOptions::read_packets`]).
+//! [`Question::hand_subtitle_packets`], [`MediaOptions::hand_captions`], [`MediaOptions::read_packets`]).
 
 #[cfg(any(test, feature = "debug-probes"))]
 mod debug_route;
@@ -12,6 +12,7 @@ mod picture;
 mod settings;
 mod sound;
 mod start;
+mod subtitles;
 #[cfg(not(any(test, feature = "debug-probes")))]
 mod viewer_build;
 
@@ -82,7 +83,7 @@ pub struct DisplayFacts {
 /// What the package's libraries can do on this console.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ConsoleFacts {
-    /// FFmpegInteropX's version, such as "2.1.0-bale.153".
+    /// FFmpegInteropX's version, such as "2.1.0-bale.154".
     pub wrapper: String,
     /// bale_gpu has the stage that maps HDR and scales down.
     pub stage: bool,
