@@ -44,7 +44,7 @@ Each step ends with a working Bale, is measured against FFmpeg in the same test 
 | 6 | **PGS, DVD and DVB subtitles drawn by HuitzilAV** (independent of the others) | done: DVB after a skip, small damage | done: hands the packets over undecoded (bale.154) | connected; Bale's own DVD and DVB decoders are gone, PGS stays for `.sup` windows |
 | 7 | **Clean-up,** one version after the last step | nothing | medium: about 2,300 lines go | `bale_demux`, `hls.rs` and `segment_media.rs` go, if nothing falls back on them |
 | 8 | **Sound decoded by HuitzilAV:** FLAC, PCM, ALAC, MP2, MP3, Vorbis, Opus | nothing | small: one way for all of them instead of seven | connect it, remove Bale's own six decoders |
-| 9 | **TrueHD and sound conversion in HuitzilAV** (sample rate, speakers) | medium: neither exists there | with step 8 | hand over `bale_truehd`'s and `bale_swr`'s work, remove both |
+| 9 | **TrueHD and sound conversion in HuitzilAV** (sample rate, speakers) | medium: neither exists there | with step 8 | HuitzilAV takes over the work of `bale_truehd` and `bale_swr`, both go. `bale_swr`'s code can't move there: its channel matrix is a port of FFmpeg's (LGPL), so HuitzilAV writes its own from public documents |
 
 **Why this order:** step 1 covers most of the files that are left. Steps 2 and 3 cover everything that the server converts or repackages. They
 may also make skips faster, because HuitzilAV can skip inside an open HLS stream, where Bale opens a new one today (2.9 to 3.8 s in 2026-11).
