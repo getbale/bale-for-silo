@@ -71,6 +71,8 @@ dependencies = [
  "bale-gradient",
  "claxon",
  "h264-reader",
+ "huitzil-core",
+ "huitzil-subtitles",
  "lewton",
  "miniz_oxide",
  "nanomp3-core",
@@ -193,6 +195,20 @@ name = "hex-slice"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5491a308e0214554f07a81d8944abe45f552871c12e3c3c6e7e5d354039a6c4c"
+
+[[package]]
+name = "huitzil-core"
+version = "0.1.0"
+source = "git+https://github.com/huitzilav/huitzilav?rev=905d3a825714b23e14864c91e0a6489d0ef476cf#905d3a825714b23e14864c91e0a6489d0ef476cf"
+
+[[package]]
+name = "huitzil-subtitles"
+version = "0.1.0"
+source = "git+https://github.com/huitzilav/huitzilav?rev=905d3a825714b23e14864c91e0a6489d0ef476cf#905d3a825714b23e14864c91e0a6489d0ef476cf"
+dependencies = [
+ "huitzil-core",
+ "memchr",
+]
 
 [[package]]
 name = "jobserver"
