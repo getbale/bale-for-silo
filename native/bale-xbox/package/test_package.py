@@ -413,7 +413,10 @@ class Notices(unittest.TestCase):
         return ""
 
     def test_ass_rs_is_in_debug_packages_alone(self) -> None:
-        core, renderer = "ass-core v0.2.0 (https://example.org/x#1)\n", "ass-renderer v0.2.0 (https://example.org/x#1)\n"
+        core, renderer = (
+            "ass-core v0.2.0 (https://example.org/x#1)\n",
+            "ass-renderer v0.2.0 (https://example.org/x#1)\n",
+        )
         other = "windows v0.62.0\n"
         self.assertEqual(self.refusal(other, core + renderer), "")
         self.assertIn("holds ass-core without debug-probes", self.refusal(other + core, renderer))

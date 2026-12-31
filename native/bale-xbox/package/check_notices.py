@@ -51,7 +51,9 @@ def main() -> None:
         raise SystemExit(f"A debug bale_gpu.dll holds {found} of {DEBUG_CRATES}: update DEBUG_CRATES")
     for crate in CRATES:
         if found := for_debug_alone(linked_crates(crate, "")):
-            raise SystemExit(f"{crate} holds {', '.join(found)} without debug-probes, which only a debug package may have.")
+            raise SystemExit(
+                f"{crate} holds {', '.join(found)} without debug-probes, which only a debug package may have."
+            )
     missing = {each for tree in trees.values() for each in unnamed(tree, notices)}
     if missing:
         raise SystemExit(f"{NOTICES.name} does not name: {', '.join(sorted(missing))}. Add them, with their licences.")
