@@ -1,7 +1,7 @@
 //! The fonts of Windows for ass-rs, asked for as an app package may: DirectWrite's system fallback and its system collection.
 //!
-//! Whether the console lets an app read the fonts folder isn't known. ass-rs lists it by itself; when that gives nothing, DirectWrite
-//! names the installed fonts, and reads those whose files can't be opened.
+//! ass-rs lists the fonts folder by itself, which an Xbox in Dev Mode lets an app read (seen on 2026-12-30). When that gives nothing,
+//! DirectWrite names the installed fonts, and reads those whose files can't be opened.
 
 use std::collections::HashSet;
 use std::ffi::{OsString, c_void};
@@ -14,7 +14,7 @@ use fontdb::{Database, Source};
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::{BOOL, Interface, OutRef, Result, implement, w};
 
-use super::fonts::{Installed, SystemFonts, Way, in_folder};
+use super::fonts::{Installed, SystemFonts, Way, in_folder, keep_mapped};
 
 /// The system's fonts, through DirectWrite's shared factory. `None`: it can't be had, so nothing stands in for another font.
 pub struct DirectWrite {
@@ -56,6 +56,8 @@ impl SystemFonts for DirectWrite {
                     let _ = add_system_collection(factory, &mut database);
                 }
             }
+            // SAFETY: these are the system's fonts, which don't change while an app runs.
+            unsafe { keep_mapped(&mut database) };
             Arc::new(Installed::new(database, way, start.elapsed()))
         };
         Arc::clone(FOUND.get_or_init(find))

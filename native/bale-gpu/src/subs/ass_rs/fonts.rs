@@ -89,6 +89,19 @@ pub fn in_folder() -> Database {
     RenderContext::new(1, 1).font_database().clone()
 }
 
+/// Maps the files of all fonts in `database` until its last copy goes. ass-rs reads a font from there; otherwise it would read the
+/// whole file again for every renderer, 20 MB for a Japanese one, and keep a copy.
+///
+/// # Safety
+/// Nothing may change the files as long as the app runs.
+pub unsafe fn keep_mapped(database: &mut Database) {
+    let faces: Vec<_> = database.faces().map(|face| face.id).collect();
+    for face in faces {
+        // SAFETY: forwarded contract. A file that can't be mapped stays as it was, and the others of a mapped one are done already.
+        unsafe { database.make_shared_face_data(face) };
+    }
+}
+
 /// Picks the fonts for what a script's own don't have: the system's choice, after a default family like libass's.
 pub struct Picker {
     pub system: Arc<dyn SystemFonts>,
@@ -179,5 +192,35 @@ pub mod tests {
         assert_eq!((found.faces, found.paths, found.streams), (2, 1, 1));
         let none = Installed::new(Database::new(), Way::Folder, Duration::ZERO);
         assert_eq!(none.found.way, Way::None);
+    }
+
+    #[test]
+    fn a_file_is_mapped_once_and_one_that_is_gone_stays_as_it_was() {
+        let file =
+            |name| std::env::temp_dir().join(format!("bale-{name}-{}.ttf", std::process::id()));
+        let (kept, gone) = (file("kept"), file("gone"));
+        let mut database = Database::new();
+        for path in [&kept, &kept, &gone] {
+            std::fs::write(path, FONT).expect("a file");
+            database.load_font_file(path).expect("the app's font");
+        }
+        std::fs::remove_file(&gone).expect("the file");
+        // SAFETY: only this test knows the files, and it doesn't write to them any more.
+        unsafe { keep_mapped(&mut database) };
+        let mut mapped = Vec::new();
+        for face in database.faces() {
+            match &face.source {
+                Source::SharedFile(path, bytes) => {
+                    assert_eq!(path, &kept);
+                    assert!((**bytes).as_ref() == FONT);
+                    mapped.push(Arc::clone(bytes));
+                }
+                Source::File(path) => assert_eq!(path, &gone),
+                Source::Binary(_) => panic!("nothing was given as bytes"),
+            }
+        }
+        assert_eq!(mapped.len(), 2);
+        assert!(Arc::ptr_eq(&mapped[0], &mapped[1]));
+        std::fs::remove_file(&kept).expect("the file");
     }
 }
