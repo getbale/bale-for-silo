@@ -2,9 +2,20 @@
 
 use bale_core::player_subtitles::Moment;
 
+use super::films::{FilmNow, Reads};
 use super::world::{SubtitleAnswer, SubtitleCall};
 use super::{PlayerFlow, Shows, Turn};
 use crate::player_face::facts::{Facts, Media};
+
+/// The engine's length and its clock at the end can differ by as much. Seconds.
+const AT_THE_END: f64 = 0.5;
+
+/// The player's clock is no place of the film: it runs on to an end that isn't the film's after a failed read, and jumps to
+/// the film's length once it has played all of a stream that broke off.
+fn has_lost_its_place(reads: &Reads, now: &FilmNow) -> bool {
+    let is_cut_off = reads.forward.is_some_and(|stream| !stream.is_complete);
+    reads.has_given_up || is_cut_off && now.position >= now.duration - AT_THE_END
+}
 
 impl PlayerFlow {
     /// Where the film is, in its own seconds. Without a clock to go by, it is where it was last.
@@ -15,11 +26,11 @@ impl PlayerFlow {
         if let Some(ended) = attempt.ended_at {
             attempt.position = ended;
         } else if let Some(media) = attempt.media.as_ref().filter(|m| m.is_open && m.has_player)
-            // After a failed read the player runs on to an end that isn't the film's: it is where the stream gave up.
-            && !turn.world.reads(media.number).has_given_up
+            && let now = turn.world.film(media.number)
+            && !has_lost_its_place(&turn.world.reads(media.number), &now)
             // A source that opens where the film plays puts the clock there with its first picture.
             && (media.has_started || !media.opens_at_start)
-            && let Some(source) = media.timeline.source_for(turn.world.film(media.number).position)
+            && let Some(source) = media.timeline.source_for(now.position)
         {
             attempt.position = source;
         }

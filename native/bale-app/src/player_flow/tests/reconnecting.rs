@@ -55,6 +55,45 @@ fn an_end_that_came_too_early_is_a_broken_stream() {
     bench.assert_never("controls FilmEnds");
 }
 
+/// The engine's clock jumps to the film's length when the packets end, wherever that is.
+#[test]
+fn a_stream_that_broke_off_goes_on_from_where_it_was_not_from_the_films_end() {
+    for delivery in [Delivery::Remux, Delivery::Hls] {
+        let mut bench = Bench::playing(delivery);
+        let film = bench.film();
+        film.now.duration = 5_400.0;
+        film.now.position = 5_400.0;
+        film.reads.forward = Some(ForwardReads {
+            has_broken: true,
+            ..ForwardReads::default()
+        });
+        // The clock is read before the news of the end comes.
+        bench.pass(100);
+        bench.hear(FilmNews::Ended);
+        bench.assert_order(&["player: progressive reconnect reason=incomplete count=1"]);
+        assert!(bench.did(if delivery == Delivery::Hls {
+            "film 2 read 10"
+        } else {
+            "ask plan seek 10"
+        }));
+    }
+}
+
+/// Its clock is right as long as it plays what came before the connection broke.
+#[test]
+fn a_stream_that_broke_off_plays_what_it_has() {
+    let mut bench = Bench::playing(Delivery::Remux);
+    let film = bench.film();
+    film.now.duration = 5_400.0;
+    film.now.position = 17.0;
+    film.reads.forward = Some(ForwardReads {
+        has_broken: true,
+        ..ForwardReads::default()
+    });
+    bench.hear(FilmNews::Ended);
+    assert!(bench.did("ask plan seek 17"));
+}
+
 #[test]
 fn playing_after_a_minutes_pause_opens_the_stream_anew() {
     for (pause, reopens) in [(59_000, false), (60_000, true)] {
