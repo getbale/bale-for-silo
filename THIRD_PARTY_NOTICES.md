@@ -503,18 +503,17 @@ libass: `ass-renderer` (MIT OR Apache-2.0) and `ass-core` (MIT) of [ass-rs](http
 brings:
 
 - Used under the MIT license, whose text (as for nanomp3-core above, with each copyright line) applies to each: `ahash`
-  (Copyright (c) 2018 Tom Kaitchuck), `arrayvec` and `scopeguard` (Copyright (c) Ulrik Sverdrup "bluss"), `bitflags` 1.3.2 and
-  `core_detect` (The Rust Project Developers), `bumpalo` (Copyright (c) 2019 Nick Fitzgerald), `bytemuck`, `safe_arch` and
-  `wide` (Copyright (c) 2020 Daniel "Lokathor" Gee), `cfg-if` (Copyright (c) 2014 Alex Crichton), `core_maths` (Copyright (c)
-  2024 Robert Bastian), `crc32fast` (Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors), `crossbeam-deque`,
-  `crossbeam-epoch` and `crossbeam-utils` (Copyright (c) 2019 The Crossbeam Project Developers), `either` (Copyright (c) 2015),
-  `fdeflate` and `png` (Copyright (c) 2015 nwin, and the image-rs Developers), `flate2` (Copyright (c) 2014-2026 Alex
-  Crichton), `font-types`, `read-fonts` and `skrifa` (Copyright (c) 2019 Colin Rothfels), `fontdb`, `strict-num` and
-  `ttf-parser` (Copyright (c) 2018-2022 Yevhenii Reizner), `getrandom` (Copyright (c) 2018-2026 The rust-random Project
-  Developers, Copyright (c) 2014 The Rust Project Developers), `harfrust` (Copyright (c) HarfBuzz developers, Copyright (c)
-  2020 Yevhenii Reizner; its Unicode tables under the Unicode License v3 below), `libm` (The Rust Project Developers, and the
-  authors of musl), `memmap2` (Copyright (c) 2015 Dan Burkert, Copyright (c) 2020 Yevhenii Reizner), `miniz_oxide` 0.8.9 (as
-  above), `once_cell` (Aleksey Kladov), `rayon` and `rayon-core` (Copyright (c) 2010 The Rust Project Developers), `serde` and
+  (Copyright (c) 2018 Tom Kaitchuck), `arrayvec` and `scopeguard` (Copyright (c) Ulrik Sverdrup "bluss"), `bitflags` 1.3.2
+  and `core_detect` (The Rust Project Developers), `bumpalo` (Copyright (c) 2019 Nick Fitzgerald), `bytemuck`, `safe_arch`
+  and `wide` (Copyright (c) 2020 Daniel "Lokathor" Gee), `cfg-if` (Copyright (c) 2014 Alex Crichton), `crc32fast` (Copyright
+  (c) 2018 Sam Rijs, Alex Crichton and contributors), `crossbeam-deque`, `crossbeam-epoch` and `crossbeam-utils` (Copyright
+  (c) 2019 The Crossbeam Project Developers), `either` (Copyright (c) 2015), `fdeflate` and `png` (Copyright (c) 2015 nwin,
+  and the image-rs Developers), `flate2` (Copyright (c) 2014-2026 Alex Crichton), `font-types`, `read-fonts` and `skrifa`
+  (Copyright (c) 2019 Colin Rothfels), `fontdb` and `strict-num` (Copyright (c) 2018-2022 Yevhenii Reizner), `getrandom`
+  (Copyright (c) 2018-2026 The rust-random Project Developers, Copyright (c) 2014 The Rust Project Developers), `harfrust`
+  (Copyright (c) HarfBuzz developers, Copyright (c) 2020 Yevhenii Reizner; its Unicode tables under the Unicode License v3
+  below), `memmap2` (Copyright (c) 2015 Dan Burkert, Copyright (c) 2020 Yevhenii Reizner), `miniz_oxide` 0.8.9 (as above),
+  `once_cell` (Aleksey Kladov), `rayon` and `rayon-core` (Copyright (c) 2010 The Rust Project Developers), `serde` and
   `serde_core` (Erick Tryzelaar and David Tolnay), `simd-adler32` (Copyright (c) 2021 Marvin Countryman), `simdutf8` (Hans
   Kratz), `smallvec` (Copyright (c) 2018 The Servo Project Developers), `stable_deref_trait` (Copyright (c) 2017 Robert
   Grosse), `thiserror` (David Tolnay), `unicode-bidi` (Copyright (c) 2015 The Rust Project Developers), `unicode-script`
