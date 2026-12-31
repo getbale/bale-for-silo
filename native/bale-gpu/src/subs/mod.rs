@@ -9,6 +9,8 @@
 //! own fonts don't have, `lift` keeps subtitles clear of the player's controls, `renderers` draws the loaded track into `mask`s,
 //! and `overlay` is the Direct3D 11 renderer and its thread.
 
+#[cfg(feature = "debug-probes")]
+pub mod ass_rs;
 pub mod bitmap;
 #[cfg(feature = "debug-probes")]
 pub mod bitmap_log;
@@ -16,7 +18,7 @@ pub mod cc;
 pub mod convert;
 pub mod fallback;
 pub mod lift;
-#[cfg(windows)]
+#[cfg(any(windows, feature = "debug-probes"))]
 pub mod mask;
 #[cfg(windows)]
 pub mod overlay;
