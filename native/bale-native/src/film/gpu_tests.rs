@@ -79,10 +79,13 @@ fn the_debug_functions_are_those_of_bale_gpu() {
     compare(GPU, &session.into_iter().copied().collect::<Vec<_>>());
 }
 
+/// The fields of a type that both sides read. Without `repr(C)` the compiler puts them in an order of its own.
 pub fn fields<'a>(source: &'a str, name: &str) -> Vec<&'a str> {
-    let (_, rest) = source
+    let (before, rest) = source
         .split_once(&format!("pub struct {name} {{"))
         .unwrap_or_else(|| panic!("{name}"));
+    let attributes = before.rsplit("\n\n").next().unwrap();
+    assert!(attributes.contains("#[repr(C)]"), "{name}");
     let lines = rest.split_once("\n}").unwrap().0.lines().map(str::trim);
     lines.filter(|line| line.starts_with("pub ")).collect()
 }

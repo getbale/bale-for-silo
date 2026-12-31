@@ -314,6 +314,8 @@ impl LateFrameTrace {
 /// One entry of the timeline: kind 1 = video sample, 2 = Starting, 3 = seeking on, 4 = seeking off;
 /// flags bit 0 = playing, bit 1 = discontinuous, bit 2 = no player clock (position 0, never playing;
 /// unused here); times in ticks, `now` in QPC milliseconds.
+/// bale_gpu fills it (`bale_frame_observer_drain`), so the order counts.
+#[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct FrameRecord {
     pub kind: u32,
