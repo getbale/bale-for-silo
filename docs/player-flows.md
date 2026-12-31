@@ -172,7 +172,7 @@ After the answer to 8:
 anew, the film starts playing, and if a picture was shown, at the place it stopped, without the resume rewind.
 
 **A lost connection** (`connection_lost.rs`, behavior-spec ST-2a). An error counts as one when a request for a start or another plan got no answer in time or a
-status that can pass (408, 429, 5xx), or when the film's reader gave up or was cut off and the attempt had its new plan already. As such an error begins, the app's watch over the server asks at once
+status that can pass (408, 429, 5xx), or when the film's reader gave up or was cut off and no other plan is left: the attempt had its new one already, or the server has none, or the same again. As such an error begins, the app's watch over the server asks at once
 whether it is there. `ServerBack` comes when it answers and nobody knew that it does; for a server that was there all along that is at most once a minute, and an error within
 that minute has its turn when it is over, up to three times in a row (`reachability.rs`). Then
 `player: the server answers again; the film goes on`, and it goes on as after Retry, but paused if the viewer had paused it. If that comes before the error is drawn, the error stays away.
@@ -244,7 +244,8 @@ A plan that ends, ends with a summary (`player: plan summary …`), sent beside 
 ## Progressive reconnect
 
 For a stream that only goes forward. Three times; two quiet minutes give them back. Not before the first picture, and only if the server can reanchor: else recovery. Waits for the pipeline.
-`player: progressive reconnect reason=… count=…`. The same as a seek to the place it is at, playing. If that fails, recovery, for the mount that is there then.
+`player: progressive reconnect reason=… count=…`. The same as a seek to the place it is at, playing. A stream that was cut off has the engine's clock
+jump to the film's end; then the place is the last one that was seen (`place.rs`). If the reconnect fails, recovery, for the mount that is there then.
 
 ## A lost session
 

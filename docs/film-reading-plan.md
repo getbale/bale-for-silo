@@ -1,7 +1,7 @@
 # Plan: HuitzilAV reads, decodes and routes what Bale plays
 
-Status: steps 1 and 6 are in every build since 2026-12-30, with the owner's yes ("Results" below). The others wait for the owner's word. The threads of
-HuitzilAV and of the FFmpegInteropX fork have checked steps 1 to 5 by reading their code, and agree with the details below.
+Status: steps 1 and 6 are in every build since 2026-12-30, with the owner's yes ("Results" below). Steps 2 and 3 are built (owner, 2026-12-31) and
+only in debug builds, behind `bale-debug.sh packet-source on`; the owner decides when viewers get them. The others wait for the owner's word.
 
 ## Goal
 
@@ -37,8 +37,8 @@ Each step ends with a working Bale, is measured against FFmpeg in the same test 
 | Step | What | HuitzilAV | Fork | Bale |
 |---|---|---|---|---|
 | 1 | **AV1 in MKV and MP4** | done: hands over AV1 | done: maps it (bale.151) | done: pin, checks |
-| 2 | **HLS from the server** | small: is there | is there | link it instead of the debug DLL, checks |
-| 3 | **The server's other repackaged stream** (progressive: one fMP4 answer, forwards only) | small: is there, needs a test | nothing | connect the stream |
+| 2 | **HLS from the server** | done: is there | done: is there | connected in debug builds; Bale's own network part for it is to go to HuitzilAV |
+| 3 | **The server's other repackaged stream** (progressive: one fMP4 answer, forwards only) | done: right times for a first fragment that comes in pieces | done: AV1 without stutter (bale.157) | connected in debug builds |
 | 4 | **VP9, MPEG-2, VC-1 and MPEG-4 in MKV and MP4** | medium | medium | pin, checks |
 | 5 | **TS, M2TS and AVI files** | medium | small | recognize them, checks |
 | 6 | **PGS, DVD and DVB subtitles drawn by HuitzilAV** (independent of the others) | done: DVB after a skip, small damage | done: hands the packets over undecoded (bale.154) | connected; Bale's own DVD and DVB decoders are gone, PGS stays for `.sup` windows |
@@ -54,8 +54,8 @@ may also make skips faster, because HuitzilAV can skip inside an open HLS stream
 1. **AV1.** The setup bytes stay as FFmpeg gives them, because rav1g reads them directly. They usually contain the sequence header,
    which states size and bit depth. A file without it is refused at first, and FFmpeg plays it. Released on its own, because it is measured on its own.
 2. **HLS.** The engine accepts H.264 and HEVC with AAC, AC-3 or E-AC-3. Everything else keeps today's reader. Bale's own network code for
-   it exists (`packet_source_net.rs`: login, outages, growing lists) and stays. In 2026-12 HEVC conversions started 344 ms later than with
-   FFmpeg (9 pairs, range 8 to 708 ms). Nobody knows why yet, so that is measured first.
+   it exists (`packet_source_net.rs`: login, outages, growing lists). HuitzilAV has better code for the same (it warms the connection for the
+   first segment, and has HTTP/2 and HTTP/3), so the part goes there and Bale's is dropped, once HuitzilAV offers it to the packet source.
 3. **Progressive.** The stream comes in like a file whose length is unknown and that starts at 0. Bale's option to open at a place stays unset,
    because it would skip. A skip and a change of the audio track open a new stream, as a skip does today. A cut connection ends the
    stream, and Bale opens it again.
@@ -109,6 +109,33 @@ The same as for direct play on 2026-12-28, in turns with FFmpeg, at least 12 rou
 - On the PC, against FFmpeg's decoders as a black box: 12 real PGS tracks (1,061 packets) are the same from start to end, after 1,049 skips and
   drawn late. DVD changes within a subtitle show now. HuitzilAV shows more of damaged PGS and DVB, with a few exceptions it keeps on purpose.
 - On the Xbox: PGS and DVD stills are the same pixel by pixel. DVB keeps its colours after a skip, where FFmpeg shows them pale.
+
+**Step 2, HLS** (2026-12-31, debug builds 506 to 510, 1080p H.264, HuitzilAV against today's reader), not finished:
+
+- The same sound, sample by sample, and 207 pictures at the same times.
+- Converted films: a start is 30 ms slower, skips 41 and 47 ms and a resume 394 ms quicker (8 rounds). HEVC conversions no longer start later.
+- Repackaged films with a high bitrate: a resume is 671 ms quicker, but the first skip was 802 ms slower. Bale's pool hands out a cold
+  connection for a segment, where HuitzilAV's own network would take the warm one.
+- The beginning was 552 ms slower, because the first segment was asked for twice. Since HuitzilAV 23384f5 it is about as quick (3 rounds).
+- The film goes on after an outage of 15 s in 3.4 s against 11.9 s, and after one of 60 s it stops for 46.8 s against 55.1 s.
+
+**Step 3, the remux as one stream** (2026-12-31, debug builds 508 to 510, HuitzilAV against today's reader with FFmpeg's demuxer, 12 rounds
+each, medians):
+
+| Film | Beginning | Skip of 30 s, twice | Resume |
+|---|---|---|---|
+| H.264, 1080p | 954 against 1,019 ms | 1,140 and 1,143 against 1,456 and 1,472 ms | 1,397 against 1,722 ms |
+| HEVC, 1080p | 1,054 against 1,289 ms | 1,224 and 1,212 against 1,493 and 1,497 ms | 1,346 against 1,656 ms |
+| AV1, 1080p | 927 against 944 ms | 1,082 and 1,119 against 1,328 and 1,337 ms | 1,183 against 1,681 ms |
+
+- Memory after 45 s: 0.5 and 6.7 MiB more; processor time the same. No missed frame, no stall.
+- The sound of all three is the same, sample by sample, and in H.264 and HEVC about 200 pictures each have the same times. HEVC sat 83 ms late until HuitzilAV 23384f5: its times depended on how much of the
+  first fragment was there.
+- Two faults were found on the way and are fixed for every reader. A remux or playlist whose connection broke went on at the film's last seconds
+  instead of its place (`player_flow/place.rs`). And the film stayed on its error, though the server was back, when the server had no other
+  way for the film (`player_flow/recovering.rs`).
+- AV1 stuttered, and not because of HuitzilAV: FFmpegInteropX kept the sound waiting while a picture waited for a free texture (bale.157).
+- After a real outage of 15 s the film goes on by itself, at its place, with both readers alike.
 
 ## What FFmpeg still does afterwards
 
