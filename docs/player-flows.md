@@ -134,7 +134,7 @@ but the next mount's step 3 and the visit's end.
 |---|---|
 | plays, waits, pauses | The state for the controls. The first picture is there once the clock moved more than 0.05 s from where the film first played: from then on the visit "has played", and the controls hear once per visit that the film began. |
 | plays again after a pause of a minute | A forward-only stream reconnects (`idle`): the server has let go of it. |
-| broke | A forward-only stream whose connection broke reconnects (`transport`). A remux that HuitzilAV read, and that had a picture, reconnects (`packets`) with FFmpeg's demuxer for the rest of the attempt. Without a picture and with nothing behind the start: the end. Else recovery. |
+| broke | A forward-only stream whose connection broke reconnects (`transport`). One whose packets came from HuitzilAV, and that had a picture, reconnects (`packets`) with FFmpeg's demuxer for the rest of the attempt. Without a picture and with nothing behind the start: the end. Else recovery. |
 | ended | A forward-only stream that isn't complete reconnects (`incomplete`). After a failed read: `player: media ended after a failed range read; treating it as a transport stall`, recovery. Else the end. |
 | shows another film's picture | Recovery. |
 

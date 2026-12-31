@@ -4,6 +4,7 @@
 mod address;
 mod header_keeper;
 mod login;
+mod playlist_packets;
 mod reader;
 mod remux_packets;
 

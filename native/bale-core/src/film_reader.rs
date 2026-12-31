@@ -19,8 +19,9 @@ use std::time::Duration;
 pub use client::network_changed;
 #[cfg(feature = "debug-probes")]
 pub use debug_line::follow as follow_debug_line;
-pub(crate) use packets::Packets;
+pub(crate) use engine::requests;
 pub use packets::{Addresses as PacketAddresses, Repairs as PacketRepairs, is_fault_of_the_film};
+pub(crate) use packets::{Packets, api as packets_api};
 
 use crate::auth_client::Refresher;
 use crate::range_stream::{RangeStats, RangeStream, StreamError};

@@ -200,10 +200,10 @@ crates (exact versions in `native/bale-xbox/Cargo.lock`):
   - `subtle` (Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence; Copyright (c) 2016-2024 Isis Agora
     Lovecruft): BSD-3-Clause.
   - `webpki-roots` (Mozilla's root certificate list as data): Community Data License Agreement - Permissive 2.0.
-- The film reader (`film_reader.rs`) and the MKV and MP4 demuxers (`film_reader/packets.rs`) are those of the HuitzilAV media
-  engine: `huitzil-transport-http`, `huitzil-packet-source`, `huitzil-container` and `huitzil-core`, Mozilla Public License
-  2.0 (https://mozilla.org/MPL/2.0/). So is what draws a film's own PGS, DVD and DVB subtitles in `bale_gpu.dll`:
-  `huitzil-subtitles`. Bale uses them unchanged; their source is at https://github.com/huitzilav/huitzilav, at the commit
+- The film reader (`film_reader.rs`), the MKV and MP4 demuxers (`film_reader/packets.rs`) and the reader of playlists
+  (`film_media/playlist_packets.rs`) are those of the HuitzilAV media engine: `huitzil-transport-http`, `huitzil-packet-source`,
+  `huitzil-container`, `huitzil-hls`, `huitzil-capi` and `huitzil-core`, Mozilla Public License 2.0
+  (https://mozilla.org/MPL/2.0/). So is what draws a film's own PGS, DVD and DVB subtitles in `bale_gpu.dll`: `huitzil-subtitles`. Bale uses them unchanged; their source is at https://github.com/huitzilav/huitzilav, at the commit
   that `native/bale-xbox/Cargo.lock` and `native/bale-gpu/Cargo.lock` name. They bring:
   - For the encodings of subtitles, in `bale_gpu.dll`: `encoding_rs` (Copyright Mozilla Foundation): MIT, and BSD-3-Clause for
     the tables of the WHATWG (Copyright © WHATWG (Apple, Google, Mozilla, Microsoft)), with the terms of `subtle`. `simdutf8`

@@ -1,17 +1,20 @@
-//! A playlist that HuitzilAV reads through Bale's own requests, as FFmpegInteropX takes it.
+//! A playlist that HuitzilAV reads, as FFmpegInteropX takes it.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use huitzil_packet_source::types::END;
+use huitzil_packet_source::types::{CANCELLED, END};
 
 use super::read_packets;
 use super::readers::{Viewer, begin, values};
 use crate::api::Stop;
-use crate::film_media::MediaReader;
 use crate::film_media::reader::PACKETS_FAILED;
+use crate::film_media::{MediaReader, ReaderFigures};
 use crate::film_order::{Cancel, Failure};
-use crate::test_http::{Reply, TestServer};
+use crate::media_fault;
+use crate::progressive_stream::ProgressiveStats;
+use crate::range_stream::StreamError;
+use crate::test_http::{Reply, Request, TestServer};
 
 /// H.264 and AAC, two seconds.
 const SEGMENT: &[u8] = include_bytes!("../../../../bale-gpu/tests/data/demux_ts/ts_h264_aac.ts");
@@ -71,35 +74,92 @@ fn a_playlist_starts_at_the_first_keyframe_of_its_places_segment() {
     assert_eq!(later.starts_at, 0.0);
 }
 
-/// Without this the second connection took the first one's place, and the playlist waited for a new one.
+fn stats(reader: &MediaReader) -> ProgressiveStats {
+    match reader.figures() {
+        ReaderFigures::Forward(stats) => stats,
+        ReaderFigures::File(_) => panic!("a playlist isn't a file"),
+    }
+}
+
+fn is_segment(request: &Request) -> bool {
+    request.path().ends_with(".ts")
+}
+
+/// Every segment as `segment` answers it, by how many came before.
+fn answers(segment: impl Fn(usize) -> Reply + Send + Sync + 'static) -> TestServer {
+    let asked = AtomicUsize::new(0);
+    TestServer::start(move |request| {
+        if is_segment(request) {
+            segment(asked.fetch_add(1, Ordering::Relaxed))
+        } else {
+            Reply::ok(PLAYLIST.into())
+        }
+    })
+}
+
 #[test]
-fn the_playlist_comes_on_the_connection_that_waits() {
-    let server = TestServer::start(|request| {
-        if !request.path().ends_with(".m3u8") {
+fn a_playlist_keeps_its_end_when_it_is_closed() {
+    let server = answers(|_| Reply::ok(SEGMENT.into()));
+    let reader = open(&server, 0.0).unwrap();
+    assert!(reader.packets_may_be_the_reason());
+    assert_eq!(read_packets(&reader).1, END);
+    reader.close();
+    let stats = stats(&reader);
+    assert_eq!((stats.completed, stats.faulted), (1, 0));
+    assert!(stats.downloaded_bytes >= SEGMENT.len() as u64);
+    assert!(!reader.packets_may_be_the_reason());
+}
+
+#[test]
+fn a_playlist_that_is_closed_early_has_no_end() {
+    let server = answers(|_| Reply::ok(SEGMENT.into()));
+    let reader = open(&server, 0.0).unwrap();
+    reader.close();
+    assert_eq!(read_packets(&reader).1, CANCELLED);
+    assert_eq!((stats(&reader).completed, stats(&reader).faulted), (0, 1));
+    assert!(!reader.packets_failed() && !reader.packets_may_be_the_reason());
+}
+
+#[test]
+fn a_segment_that_was_cut_goes_on() {
+    let _faults = media_fault::tests::exclusive();
+    let server = answers(|before| {
+        if before > 0 {
             return Reply::ok(SEGMENT.into());
         }
-        std::thread::sleep(Duration::from_millis(300));
-        Reply::ok(PLAYLIST.into())
-    });
-    let health = format!("{}/api/v1/health", server.base);
-    let settle = || {
-        let began = Instant::now();
-        while crate::http::warming(&health) != 0 {
-            assert!(began.elapsed() < Duration::from_secs(10));
-            std::thread::sleep(Duration::from_millis(5));
+        Reply::Cut {
+            status: 200,
+            headers: Vec::new(),
+            body: SEGMENT.into(),
+            sent: SEGMENT.len() / 2,
         }
-    };
-    crate::http::warm(health.clone());
-    settle();
-    open(&server, 0.0).unwrap();
-    settle();
-    let requests = server.requests();
-    let of = |end: &str| {
-        let ours = requests
-            .iter()
-            .filter(|request| request.path().ends_with(end));
-        ours.map(|request| request.connection).collect::<Vec<_>>()
-    };
-    assert_eq!(of(".m3u8"), [0]);
-    assert_eq!(of("health"), [0, 1]);
+    });
+    let reader = open(&server, 0.0).unwrap();
+    assert_eq!(read_packets(&reader), ([50, 94], END));
+    assert_eq!(
+        server.requests().iter().filter(|r| is_segment(r)).count(),
+        2
+    );
+}
+
+/// The same failure as with Bale's own reader: nobody asks for this session's playlist again.
+#[test]
+fn a_playlist_that_is_gone_fails_as_the_servers_answer() {
+    let server = TestServer::start(|_| Reply::status(404));
+    let failure = open(&server, 0.0).err();
+    assert_eq!(failure, Some(Failure::of_forward(StreamError::Status)));
+}
+
+#[test]
+fn only_the_servers_own_media_are_asked_for() {
+    let other = TestServer::start(|_| Reply::ok(SEGMENT.into()));
+    let elsewhere = format!("{}/api/v2/stream/session/film.ts", other.base);
+    for segment in [elsewhere.as_str(), "/api/v2/account/film.ts"] {
+        let list = PLAYLIST.replace("film.ts", segment);
+        let server = TestServer::start(move |_| Reply::ok(list.clone().into()));
+        let failure = open(&server, 0.0).err();
+        assert_eq!(failure, Some(Failure::refused(PACKETS_FAILED)));
+        assert!(!server.requests().iter().any(is_segment));
+    }
+    assert!(other.requests().is_empty());
 }

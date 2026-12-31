@@ -57,9 +57,15 @@ impl ReadCounts {
 fn settings(film: &Film) -> HttpConfig {
     let mut settings = HttpConfig::new(&*film.url);
     settings.headers = film.headers.clone();
-    (settings.own_connections, settings.http2, settings.http3) = (true, true, true);
+    settings.own_connections = true;
     settings.cache_blocks = 16;
     settings.stream_buffer = MOST_AHEAD as u32;
+    settings
+}
+
+/// What holds for every film: HTTP/3 or HTTP/2 where the server has them, and how often it is asked again.
+pub fn requests(mut settings: HttpConfig) -> Result<Arc<SharedReader>, StreamError> {
+    (settings.http2, settings.http3) = (true, true);
     settings.retry.total_window_ms = 90_000;
     // The player has another plan ready when a film doesn't open.
     settings.open_retry = Some(RetryPolicy {
@@ -67,7 +73,10 @@ fn settings(film: &Film) -> HttpConfig {
         total_window_ms: 10_000,
         ..RetryPolicy::default()
     });
-    settings
+    let reader = Arc::new(SharedReader::new(&client::shared()?, settings));
+    #[cfg(feature = "debug-probes")]
+    super::debug_line::add(&reader);
+    Ok(reader)
 }
 
 /// The bytes to read ahead in a film of this length; the most of them when its duration isn't known.
@@ -78,38 +87,38 @@ fn read_ahead(length: u64, duration: Option<Duration>) -> u32 {
     (length as f64 * share).clamp(LEAST_AHEAD as f64, MOST_AHEAD as f64) as u32
 }
 
-fn error(kind: HttpErrorKind) -> StreamError {
-    use HttpErrorKind::*;
-    match kind {
-        Aborted => StreamError::Disposed,
-        Unauthorized => StreamError::Unauthorized,
-        RetryExhausted {
-            last_status: Some(status),
-        } if crate::http::is_busy(status) => StreamError::Busy,
-        Status(_)
-        | Forbidden
-        | NotFound
-        | Gone
-        | RetryExhausted {
-            last_status: Some(_),
-        } => StreamError::Status,
-        UnexpectedRange | RangeNotSatisfiable | SourceChanged => StreamError::InvalidRange,
-        NoLength => StreamError::NoLength,
-        Truncated { .. } => StreamError::ShortBody,
-        InvalidInput
-        | StreamLost { .. }
-        | RetryExhausted { last_status: None }
-        | Tls
-        | Interrupted => StreamError::Network,
+impl From<HttpErrorKind> for StreamError {
+    fn from(kind: HttpErrorKind) -> Self {
+        use HttpErrorKind::*;
+        match kind {
+            Aborted => StreamError::Disposed,
+            Unauthorized => StreamError::Unauthorized,
+            RetryExhausted {
+                last_status: Some(status),
+            } if crate::http::is_busy(status) => StreamError::Busy,
+            Status(_)
+            | Forbidden
+            | NotFound
+            | Gone
+            | RetryExhausted {
+                last_status: Some(_),
+            } => StreamError::Status,
+            UnexpectedRange | RangeNotSatisfiable | SourceChanged => StreamError::InvalidRange,
+            NoLength => StreamError::NoLength,
+            Truncated { .. } => StreamError::ShortBody,
+            InvalidInput
+            | StreamLost { .. }
+            | RetryExhausted { last_status: None }
+            | Tls
+            | Interrupted => StreamError::Network,
+        }
     }
 }
 
 impl EngineFile {
     pub fn open(film: Film) -> Result<Self, StreamError> {
-        let reader = Arc::new(SharedReader::new(&client::shared()?, settings(&film)));
-        #[cfg(feature = "debug-probes")]
-        super::debug_line::add(&reader);
-        let length = reader.open().map_err(error)?;
+        let reader = requests(settings(&film))?;
+        let length = reader.open()?;
         reader.set_stream_buffer(read_ahead(length, film.duration));
         let login = Arc::<Login>::default();
         let asked = Arc::downgrade(&login);
@@ -159,7 +168,7 @@ impl EngineFile {
             return Ok(0);
         }
         self.counts.asked(buffer.len());
-        let count = self.reader.read_at(position, buffer).map_err(error)?;
+        let count = self.reader.read_at(position, buffer)?;
         self.counts.got(count);
         Ok(count)
     }

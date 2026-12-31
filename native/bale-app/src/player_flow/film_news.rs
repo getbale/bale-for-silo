@@ -159,13 +159,13 @@ impl PlayerFlow {
         let reads = turn.world.reads(film).forward;
         let forward = reads.unwrap_or_default();
         let has_started = self.mount(film).is_some_and(|media| media.has_started);
-        let is_remux_of_packets =
+        let is_stream_of_packets =
             reads.is_some() && turn.world.film(film).packets_may_be_the_reason;
         // A response that was cut off is a lost connection, not a failed route.
         if forward.has_broken {
             self.quality.signals.note_media_request_failed();
             self.queue_reconnect(turn, film, "transport");
-        } else if has_started && is_remux_of_packets {
+        } else if has_started && is_stream_of_packets {
             // FFmpeg's demuxer has its turn before the server hears of a decoder that failed.
             turn.world.order(Order::RefusePackets);
             self.queue_reconnect(turn, film, "packets");

@@ -1,8 +1,8 @@
 # Plan: HuitzilAV reads, decodes and routes what Bale plays
 
 Status: steps 1 and 6 are in every build since 2026-12-30 and step 3 since 2026-12-31, with the owner's yes ("Results" below). Step 2 is built (owner,
-2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`: first HuitzilAV's own network for playlists replaces Bale's part, then it is
-measured again and the owner decides. The others wait for the owner's word.
+2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`: it is measured with HuitzilAV's own network for playlists, then the owner
+decides. The others wait for the owner's word.
 
 ## Goal
 
@@ -38,7 +38,7 @@ Each step ends with a working Bale, is measured against FFmpeg in the same test 
 | Step | What | HuitzilAV | Fork | Bale |
 |---|---|---|---|---|
 | 1 | **AV1 in MKV and MP4** | done: hands over AV1 | done: maps it (bale.151) | done: pin, checks |
-| 2 | **HLS from the server** | done: is there | done: is there | connected in debug builds; Bale's own network part for it is to go to HuitzilAV |
+| 2 | **HLS from the server** | done: is there | done: is there | connected in debug builds, with HuitzilAV's own network (`film_media/playlist_packets.rs`) |
 | 3 | **The server's other repackaged stream** (progressive: one fMP4 answer, forwards only) | done: right times for a first fragment that comes in pieces | done: AV1 without stutter (bale.157) | done: H.264, HEVC and AV1; FFmpeg takes over what HuitzilAV refuses or can't go on with |
 | 4 | **VP9, MPEG-2, VC-1 and MPEG-4 in MKV and MP4** | medium | medium | pin, checks |
 | 5 | **TS, M2TS and AVI files** | medium | small | recognize them, checks |
@@ -54,9 +54,9 @@ may also make skips faster, because HuitzilAV can skip inside an open HLS stream
 
 1. **AV1.** The setup bytes stay as FFmpeg gives them, because rav1g reads them directly. They usually contain the sequence header,
    which states size and bit depth. A file without it is refused at first, and FFmpeg plays it. Released on its own, because it is measured on its own.
-2. **HLS.** The engine accepts H.264 and HEVC with AAC, AC-3 or E-AC-3. Everything else keeps today's reader. Bale's own network code for
-   it exists (`packet_source_net.rs`: login, outages, growing lists). HuitzilAV has better code for the same (it warms the connection for the
-   first segment, and has HTTP/2 and HTTP/3), so the part goes there and Bale's is dropped, once HuitzilAV offers it to the packet source.
+2. **HLS.** The engine accepts H.264 and HEVC with AAC, AC-3 or E-AC-3. Everything else keeps today's reader. The engine
+   also asks for the playlist and its segments, over HTTP/2 or HTTP/3 where the server has them, and goes on after an outage. Bale gives it the
+   viewer's headers, a new login after a refusal, Windows' word on certificates, and the rule which addresses are the server's media.
 3. **Progressive.** The stream comes in like a file whose length is unknown and that starts at 0. Bale's option to open at a place stays unset,
    because it would skip. A skip and a change of the audio track open a new stream, as a skip does today. A cut connection ends the
    stream, and Bale opens it again.

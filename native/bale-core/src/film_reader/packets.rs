@@ -3,11 +3,14 @@
 
 use std::ffi::c_void;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 
 use huitzil_core::{ByteSource, IoError, TransportHint};
-use huitzil_packet_source::types::{Api, DATA, INTERNAL, Info, OK, State, Track, UNSUPPORTED};
-use huitzil_packet_source::{FileConfig, FileFormat, file_source};
+use huitzil_packet_source::types::{
+    Api, CANCELLED, Config, DATA, INTERNAL, Info, OK, State, Track, UNSUPPORTED,
+};
+use huitzil_packet_source::{FileConfig, FileFormat, ListMonitor, file_source, list_source};
 use huitzil_transport_http::{Interrupter, ReaderView, SharedReader};
 
 use super::engine::ReadCounts;
@@ -29,6 +32,8 @@ pub struct Packets {
     source: *mut c_void,
     /// The number in the file of the subtitle that was asked for.
     subtitle: Option<u32>,
+    /// What ended the reading before somebody cancelled it.
+    ended: AtomicI32,
 }
 
 // SAFETY: every function of the source's table may be called from any thread (huitzil_packet_source.h, "Threads").
@@ -72,7 +77,8 @@ fn format(reader: &Arc<SharedReader>) -> Option<FileFormat> {
     }
 }
 
-fn api() -> &'static Api {
+/// The engine's functions for every source of packets.
+pub fn api() -> &'static Api {
     // SAFETY: the engine's table lives as long as the program.
     unsafe { &*huitzil_packet_source::api() }
 }
@@ -113,12 +119,37 @@ impl Packets {
         interrupt: impl Fn(bool) + Send + Sync + 'static,
         config: FileConfig,
     ) -> Result<Arc<Self>, i32> {
-        file_source(source, interrupt, config).map(|source| {
-            Arc::new(Self {
-                source,
-                subtitle: config.subtitle_track,
-            })
+        let source = file_source(source, interrupt, config)?;
+        Ok(Self::holding(source, config.subtitle_track))
+    }
+
+    /// Of a playlist, which the engine loads by itself from here on, with the address, headers and login of `requests`.
+    /// `is_allowed` is asked for every address before a request.
+    pub fn of_playlist(
+        requests: Arc<SharedReader>,
+        config: Config,
+        is_allowed: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> Result<(Arc<Self>, ListMonitor), i32> {
+        let (source, monitor) = list_source(requests, config, is_allowed)?;
+        Ok((Self::holding(source, None), monitor))
+    }
+
+    fn holding(source: *mut c_void, subtitle: Option<u32>) -> Arc<Self> {
+        Arc::new(Self {
+            source,
+            subtitle,
+            ended: AtomicI32::new(OK),
         })
+    }
+
+    /// Waits until the film's tracks and its first keyframe are there.
+    pub fn wait(&self) -> Result<Info, i32> {
+        let mut info = Info::new();
+        // SAFETY: this reference is live, and `info` is writable and states its size.
+        match unsafe { (api().wait_open)(self.source, &mut info) } {
+            OK => Ok(info),
+            failed => Err(failed),
+        }
     }
 
     /// Reads the film's tracks and up to its first keyframe. Waits for the network. The engine opens a film without the
@@ -126,12 +157,7 @@ impl Packets {
     /// of sounds than `sound_tracks` can be read: the viewer's may be the missing one. None: every sound has to be one that
     /// it can read.
     pub fn open(&self, sound_tracks: Option<u32>) -> Result<Addresses, i32> {
-        let mut info = Info::new();
-        // SAFETY: this reference is live, and `info` is writable and states its size.
-        let status = unsafe { (api().wait_open)(self.source, &mut info) };
-        if status != OK {
-            return Err(status);
-        }
+        let info = self.wait()?;
         let tracks = self.tracks(info.track_count)?;
         let read = |kind| {
             let tracks = tracks.iter();
@@ -180,13 +206,24 @@ impl Packets {
 
     /// Ends every wait on the source, for good.
     pub fn cancel(&self) {
+        self.status();
         // SAFETY: this reference is live.
         unsafe { (api().cancel)(self.source) }
     }
 
     /// What ended the reading, as huitzil_packet_source.h numbers it; 0 while there is nothing.
     pub fn status(&self) -> i32 {
-        self.state().status
+        match self.state().status {
+            OK => OK,
+            CANCELLED => match self.ended.load(Ordering::Relaxed) {
+                OK => CANCELLED,
+                ended => ended,
+            },
+            ended => {
+                self.ended.store(ended, Ordering::Relaxed);
+                ended
+            }
+        }
     }
 
     pub fn repairs(&self) -> Repairs {
@@ -197,7 +234,7 @@ impl Packets {
         }
     }
 
-    fn state(&self) -> State {
+    pub fn state(&self) -> State {
         let mut state = State::new();
         // SAFETY: this reference is live, and `state` is writable and states its size.
         unsafe { (api().state)(self.source, &mut state) };
@@ -207,7 +244,7 @@ impl Packets {
 
 impl Drop for Packets {
     fn drop(&mut self) {
-        // SAFETY: the reference that `file_source` gave, given back once.
+        // SAFETY: the reference that `file_source` or `list_source` gave, given back once.
         unsafe { (api().release)(self.source) }
     }
 }

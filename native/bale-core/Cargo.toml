@@ -12,7 +12,7 @@ publish = false
 # 40 times a second, so measure processor time without it), the trace of a film's frames (frames.rs), and the live Rust
 # heap read-out (counting_allocator.rs; allocations count in every build). The production program has none of this
 # (native/bale-xbox/package/check_package.py).
-debug-probes = ["huitzil-packet-source/hls", "huitzil-transport-http/outage"]
+debug-probes = ["huitzil-transport-http/outage"]
 # The loopback server of the tests, for the tests of the crates that use this one.
 test-server = []
 
@@ -30,9 +30,9 @@ ureq = { version = "~3.6", default-features = false, features = ["rustls-no-prov
 # Gives ureq its TLS provider (ring), and names the precise certificate error that allows a retry.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The player's reader for films the server has as a file, with HTTP/3 (film_reader.rs).
-huitzil-transport-http = { git = "https://github.com/huitzilav/huitzilav", rev = "23384f584978d09825a3d31f210d322ea6607de5", features = ["http3"] }
-huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "23384f584978d09825a3d31f210d322ea6607de5" }
-huitzil-packet-source = { git = "https://github.com/huitzilav/huitzilav", rev = "23384f584978d09825a3d31f210d322ea6607de5", default-features = false }
+huitzil-transport-http = { git = "https://github.com/huitzilav/huitzilav", rev = "516e168defe11e3250325a034d160dbc8910a94e", features = ["http3"] }
+huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "516e168defe11e3250325a034d160dbc8910a94e" }
+huitzil-packet-source = { git = "https://github.com/huitzilav/huitzilav", rev = "516e168defe11e3250325a034d160dbc8910a94e", default-features = false, features = ["http"] }
 # Windows' word on certificates the bundled roots refuse, for the same reader. ureq brings it along anyway.
 rustls-platform-verifier = "0.7"
 # File names of the picture cache (pictures.rs).

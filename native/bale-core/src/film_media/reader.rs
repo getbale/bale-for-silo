@@ -7,16 +7,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::header_keeper::AsksAgain;
+use super::playlist_packets::{self, PlaylistPackets};
 use super::{HeaderKeeper, Login, Media, remux_packets};
-use huitzil_packet_source::types::{Info, NETWORK};
+use huitzil_packet_source::types::NETWORK;
+use huitzil_transport_http::SharedReader;
 
 use crate::api::Stop;
-use crate::auth_client::Refresher;
+use crate::auth_client::{REFRESH_WAIT, Refresher};
 use crate::film_opening::StreamKind;
 use crate::film_order::{Cancel, Failure};
-use crate::film_reader::{self, Film, FilmReader, PacketRepairs, Packets};
+use crate::film_reader::{self, Film, FilmReader, PacketRepairs, Packets, packets_api};
 use crate::hls::split_url;
-use crate::packet_source::{self, PacketSource};
 use crate::progressive_stream::{ProgressiveStats, ProgressiveStream};
 use crate::range_stream::{RangeStats, StreamError};
 use crate::sign_in::{Headers, token};
@@ -50,8 +51,9 @@ enum Reads {
         stream: Arc<ProgressiveStream>,
         starts_at: f64,
     },
-    Packets {
-        source: Arc<PacketSource>,
+    /// A playlist whose packets HuitzilAV hands on.
+    Playlist {
+        playlist: Arc<PlaylistPackets>,
         landed: Landed,
     },
     /// One response that lasts to the film's end, whose packets HuitzilAV hands on.
@@ -105,7 +107,7 @@ impl MediaReader {
         match &self.reads {
             Reads::File(_) => 0.0,
             Reads::Forward { starts_at, .. } => *starts_at,
-            Reads::Packets { landed, .. } => landed.starts_at,
+            Reads::Playlist { landed, .. } => landed.starts_at,
             Reads::RemuxPackets { .. } => 0.0,
         }
     }
@@ -128,16 +130,16 @@ impl MediaReader {
     /// over packets.
     pub fn packets(&self) -> Option<(*const c_void, *mut c_void)> {
         let source = match &self.reads {
-            Reads::Packets { source, landed } if !landed.is_empty => source.pointer(),
+            Reads::Playlist { playlist, landed } if !landed.is_empty => playlist.packets.pointer(),
             Reads::RemuxPackets { packets, .. } => packets.pointer(),
             _ => return None,
         };
-        Some((ptr::from_ref(packet_source::api()).cast(), source))
+        Some((ptr::from_ref(packets_api()).cast(), source))
     }
 
     pub fn landed(&self) -> Option<Landed> {
         match &self.reads {
-            Reads::Packets { landed, .. } => Some(*landed),
+            Reads::Playlist { landed, .. } => Some(*landed),
             Reads::RemuxPackets { .. } => Some(Landed {
                 steps_ms: [u32::MAX; 4],
                 ..Landed::default()
@@ -176,35 +178,25 @@ impl MediaReader {
             Reads::Forward { stream, .. } | Reads::RemuxPackets { stream, .. } => {
                 ReaderFigures::Forward(stream.stats())
             }
-            Reads::Packets { source, landed } => {
-                ReaderFigures::Forward(packets_figures(source, *landed))
-            }
+            Reads::Playlist { playlist, .. } => ReaderFigures::Forward(playlist.figures()),
         }
     }
 
     /// The library's state in a line for the statistics.
     pub fn packets_state(&self) -> Option<String> {
-        if let Some(status) = self.file_status() {
-            return Some(format!("status {status}"));
+        match &self.reads {
+            Reads::Playlist { playlist, .. } => Some(playlist.state()),
+            _ => (self.packet_status()).map(|status| format!("status {status}")),
         }
-        let Reads::Packets { source, .. } = &self.reads else {
-            return None;
-        };
-        let stats = source.stats();
-        Some(format!(
-            "phase {} status {} net {} queued {} ms",
-            stats.phase,
-            stats.status,
-            stats.net_error,
-            stats.queued_us / 1000
-        ))
     }
 
-    /// What ended the packets of a file or a remux; 0 while there is nothing.
-    fn file_status(&self) -> Option<i32> {
+    /// What ended the packets, as huitzil_packet_source.h numbers it; 0 while there is nothing. None: nobody hands over
+    /// packets.
+    fn packet_status(&self) -> Option<i32> {
         match &self.reads {
             Reads::File(file) => file.packet_status(),
             Reads::RemuxPackets { packets, .. } => Some(packets.status()),
+            Reads::Playlist { playlist, .. } => Some(playlist.packets.status()),
             _ => None,
         }
     }
@@ -214,6 +206,7 @@ impl MediaReader {
         let repairs = match &self.reads {
             Reads::File(file) => file.packet_repairs()?,
             Reads::RemuxPackets { packets, .. } => packets.repairs(),
+            Reads::Playlist { playlist, .. } => playlist.packets.repairs(),
             _ => return None,
         };
         (repairs != PacketRepairs::default()).then(|| {
@@ -224,18 +217,12 @@ impl MediaReader {
 
     /// The library couldn't read what the server gave it: another mount goes without it.
     pub fn packets_failed(&self) -> bool {
-        if let Some(status) = self.file_status() {
-            return film_reader::is_fault_of_the_film(status);
-        }
-        let Reads::Packets { source, .. } = &self.reads else {
-            return false;
-        };
-        packet_source::is_content_failure(source.stats().status)
+        (self.packet_status()).is_some_and(film_reader::is_fault_of_the_film)
     }
 
-    /// This file or remux comes as packets, and it wasn't the connection that ended them: FFmpeg's demuxer may do better.
+    /// This film comes as packets, and it wasn't the connection that ended them: FFmpeg's demuxer may do better.
     pub fn packets_may_be_the_reason(&self) -> bool {
-        let status = self.file_status();
+        let status = self.packet_status();
         status.is_some_and(|status| status == 0 || film_reader::is_fault_of_the_film(status))
     }
 
@@ -266,25 +253,12 @@ impl Reads {
         match self {
             Reads::File(file) => file.close(),
             Reads::Forward { stream, .. } => stream.close(),
-            Reads::Packets { source, .. } => source.close(),
+            Reads::Playlist { playlist, .. } => playlist.close(),
             Reads::RemuxPackets { stream, packets } => {
                 packets.cancel();
                 stream.close();
             }
         }
-    }
-}
-
-fn packets_figures(source: &PacketSource, landed: Landed) -> ProgressiveStats {
-    let stats = source.stats().progressive;
-    if !landed.is_empty {
-        return stats;
-    }
-    ProgressiveStats {
-        faulted: 0,
-        completed: 1,
-        no_media: 1,
-        ..stats
     }
 }
 
@@ -360,57 +334,29 @@ impl Begin {
     }
 
     fn playlist_packets(&self, stop: &Stop, cancel: &Cancel) -> Result<MediaReader, Failure> {
-        let failed = || Failure::refused(PACKETS_FAILED);
         let headers = self.media.headers(&*self.login, stop, None)?;
-        let source = PacketSource::create(
-            packet_source::api(),
-            &self.media.address,
-            &self.media.server,
-            headers.clone(),
-            microseconds(self.place),
-            // To find a later keyframe, the engine would read on to the film's place and past it, as fast as the server
-            // makes the segment.
-            u64::MAX,
-        );
-        let source = Arc::new(source.map_err(|_| failed())?);
-        let waits = Arc::downgrade(&source);
+        let requests = playlist_packets::requests(&self.media.address, headers.clone());
+        let requests = requests.map_err(Failure::of_forward)?;
+        // Its first requests may be refused already.
+        let keeper = self.keep(requests.clone(), headers)?;
+        let playlist = PlaylistPackets::load(requests, &self.media.server, self.place);
+        let playlist = Arc::new(playlist.map_err(|_| Failure::refused(PACKETS_FAILED))?);
+        let waits = Arc::downgrade(&playlist);
         cancel.when_cancelled(move || {
-            if let Some(source) = waits.upgrade() {
-                source.close();
+            if let Some(playlist) = waits.upgrade() {
+                playlist.close();
             }
         });
-        // Its first requests may be refused already.
-        let keeper = self.keep(source.clone(), headers)?;
-        // The setup segment and the first media segment are asked for at the same time. While the playlist comes on the
-        // connection that waits for it, the second one opens.
-        if let Some(address) = warm_address(&self.media.address) {
-            crate::http::warm_another(address);
+        let opened = playlist.wait();
+        let failure = playlist.failed_request();
+        let landed = opened.unwrap_or_default();
+        // One that isn't handed on ends its requests.
+        let reader = MediaReader::new(Reads::Playlist { playlist, landed }, Some(keeper));
+        match (opened, failure) {
+            (Ok(_), _) => Ok(reader),
+            (Err(_), Some(failure)) => Err(Failure::of_forward(failure)),
+            (Err(_), None) => Err(Failure::refused(PACKETS_FAILED)),
         }
-        let mut info = Info::new();
-        let seconds = |microseconds: i64| microseconds as f64 / 1e6;
-        let landed = match source.wait_open(&mut info) {
-            packet_source::OK => Landed {
-                starts_at: seconds(info.list_position_us),
-                landed: seconds(info.landed_us),
-                is_empty: false,
-                steps_ms: [
-                    info.open_playlist_ms,
-                    info.open_init_ms,
-                    info.open_first_byte_ms,
-                    info.open_first_packet_ms,
-                ],
-            },
-            packet_source::EMPTY => Landed {
-                is_empty: true,
-                ..Landed::default()
-            },
-            _ => {
-                source.close();
-                return Err(failed());
-            }
-        };
-        let reads = Reads::Packets { source, landed };
-        Ok(MediaReader::new(reads, Some(keeper)))
     }
 
     fn keep(&self, reader: Arc<dyn AsksAgain>, headers: Headers) -> Result<HeaderKeeper, Failure> {
@@ -438,10 +384,6 @@ impl Begin {
         let opened = open(headers.clone()).map_err(failed)?;
         Ok((opened, headers))
     }
-}
-
-fn microseconds(seconds: f64) -> i64 {
-    (seconds * 1e6) as i64
 }
 
 /// The server's health route: a small answer that leaves its connection ready for the next request.
@@ -474,12 +416,13 @@ impl AsksAgain for ProgressiveStream {
     }
 }
 
-impl AsksAgain for PacketSource {
+/// The requests for a playlist.
+impl AsksAgain for SharedReader {
     fn set_headers(&self, headers: Headers) {
-        self.client().set_headers(headers);
+        SharedReader::set_headers(self, headers);
     }
 
     fn set_refresher(&self, refresher: Refresher) {
-        self.client().set_refresher(refresher);
+        self.on_login(REFRESH_WAIT, refresher);
     }
 }

@@ -52,6 +52,21 @@ fn a_remux_whose_packets_fail_goes_on_from_its_place_with_ffmpegs_demuxer() {
     bench.assert_never("ask plan failure");
 }
 
+#[test]
+fn a_playlist_whose_packets_fail_goes_on_with_ffmpegs_demuxer() {
+    let mut bench = Bench::playing(Delivery::Hls);
+    let film = bench.film();
+    film.now.packets_may_be_the_reason = true;
+    film.reads.forward = Some(ForwardReads::default());
+    bench.hear(FilmNews::Broke);
+    bench.assert_order(&[
+        "RefusePackets",
+        "player: progressive reconnect reason=packets count=1",
+        "film 2 read 10",
+    ]);
+    bench.assert_never("ask plan failure");
+}
+
 /// It has no place yet to go on from: the plan that it has is as good.
 #[test]
 fn a_remux_whose_packets_fail_before_its_picture_opens_with_ffmpegs_demuxer() {

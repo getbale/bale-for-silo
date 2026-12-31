@@ -150,9 +150,6 @@ pub mod viewer_accent;
 pub mod viewer_settings;
 pub mod winrt_stream;
 
-mod packet_source;
-mod packet_source_net;
-
 #[cfg(windows)]
 #[allow(clippy::undocumented_unsafe_blocks)]
 pub mod ffmpeginteropx_bindings;
