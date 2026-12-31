@@ -254,17 +254,21 @@ impl Visit {
 
     // ---- Opening
 
-    /// HuitzilAV's demuxers read this file, until one of the attempt's films was refused or failed. H.264, HEVC and AV1 only:
-    /// the engine refuses the rest, and FFmpeg would open those films later than it could. What a file of the debug server
-    /// holds isn't known yet: the engine looks.
-    fn reads_film_packets(&self, media: &Media) -> bool {
-        let wanted = self
-            .attempts
-            .with(|attempt| !attempt.refuses_packets && !attempt.ffmpeg_reads_files());
-        wanted == Some(true)
-            && media.kind == StreamKind::File
-            && (matches!(media.video_codec.as_deref(), Some("h264" | "hevc" | "av1"))
-                || self.request.is_debug_file())
+    /// HuitzilAV reads this film, until one of the attempt's films was refused or failed. H.264, HEVC and AV1 only: the
+    /// engine refuses the rest, and FFmpeg would open those films later than it could. What a file of the debug server
+    /// holds isn't known yet, and a playlist can be converted: there the engine looks.
+    fn reads_packets(&self, media: &Media) -> bool {
+        let is_playlist = media.kind == StreamKind::Hls;
+        let is_wanted = self.attempts.with(|attempt| {
+            let is_on = if is_playlist {
+                attempt.reads_playlists()
+            } else {
+                !attempt.ffmpeg_reads_films()
+            };
+            is_on && !attempt.refuses_packets
+        });
+        let is_known = matches!(media.video_codec.as_deref(), Some("h264" | "hevc" | "av1"));
+        is_wanted == Some(true) && (is_known || is_playlist || self.request.is_debug_file())
     }
 
     fn read_film(&self, number: u64, film: &Film, start: &FilmStart) {
@@ -272,24 +276,22 @@ impl Visit {
             return self.film_fails(number, NOTHING_TO_READ);
         };
         #[cfg(feature = "debug-probes")]
-        let (forward_packets, older) = (
-            self.forward_packets(media.kind),
-            self.attempts
-                .with(|attempt| attempt.settings.tuning.older_reader),
-        );
+        let older = (self.attempts)
+            .with(|attempt| attempt.settings.tuning.older_reader)
+            .flatten();
         #[cfg(not(feature = "debug-probes"))]
-        let (forward_packets, older) = (false, None);
-        let from_film_packets = older.flatten().is_none() && self.reads_film_packets(&media);
+        let older = None;
+        let (is_file, reads_packets) = (media.kind == StreamKind::File, self.reads_packets(&media));
         film.read(film::Reads {
             begin: Begin {
                 media,
                 login,
                 place: start.place,
                 look_ahead: start.needed_to,
-                older: older.flatten(),
+                older,
             },
-            forward_packets,
-            from_film_packets,
+            forward_packets: reads_packets && !is_file,
+            from_film_packets: reads_packets && is_file && older.is_none(),
         });
     }
 
@@ -554,15 +556,6 @@ mod debug {
     }
 
     impl Visit {
-        /// `packet-source on`: HuitzilAV reads what the server repackages, until one of the attempt's films was refused or
-        /// failed.
-        pub(super) fn forward_packets(&self, kind: StreamKind) -> bool {
-            let wanted = self
-                .attempts
-                .with(|attempt| attempt.settings.forward_packets && !attempt.refuses_packets);
-            kind != StreamKind::File && wanted == Some(true)
-        }
-
         pub(super) fn tuning(&self, film: u64) -> Tuning {
             let has_settings = self
                 .films

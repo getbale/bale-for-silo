@@ -233,9 +233,9 @@ impl MediaReader {
         packet_source::is_content_failure(source.stats().status)
     }
 
-    /// This file comes as packets, and it wasn't the connection that ended them: FFmpeg's demuxer may do better.
+    /// This file or remux comes as packets, and it wasn't the connection that ended them: FFmpeg's demuxer may do better.
     pub fn packets_may_be_the_reason(&self) -> bool {
-        let status = self.file().and_then(|file| file.packet_status());
+        let status = self.file_status();
         status.is_some_and(|status| status == 0 || film_reader::is_fault_of_the_film(status))
     }
 

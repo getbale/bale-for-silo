@@ -82,8 +82,12 @@ impl Attempt {
         self.settings.ignores_limits
     }
 
-    pub fn ffmpeg_reads_files(&self) -> bool {
-        self.settings.ffmpeg_reads_files
+    pub fn ffmpeg_reads_films(&self) -> bool {
+        self.settings.ffmpeg_reads_films
+    }
+
+    pub fn reads_playlists(&self) -> bool {
+        self.settings.reads_playlists
     }
 }
 
@@ -101,7 +105,11 @@ impl Attempt {
         false
     }
 
-    pub fn ffmpeg_reads_files(&self) -> bool {
+    pub fn ffmpeg_reads_films(&self) -> bool {
+        false
+    }
+
+    pub fn reads_playlists(&self) -> bool {
         false
     }
 }

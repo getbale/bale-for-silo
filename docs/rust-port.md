@@ -89,7 +89,9 @@ https://github.com/huitzilav/huitzilav, pinned by commit), over HTTP/1.1, HTTP/2
   or quicker.
   PCM in MP4 and MOV: since 2026-12-29 (HuitzilAV 2fe82e0) up to 1,024 samples come as one packet. Before that, a MOV film
   with PCM played at a third of its speed on the Xbox, and `ipcm`/`fpcm` in MP4 went to FFmpeg's demuxer.
-- Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again.
+- Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again. HuitzilAV's MP4 demuxer reads
+  the remux in one stream in every build too (`film_media/remux_packets.rs`; owner, 2026-12-31), with the same codecs and the same fallback
+  as a file; FFmpeg's then gets a new stream. The log says `packet source open` or `packet source refused`. Playlists still go to FFmpeg's.
 - Bale's older reader (`range_stream.rs`, below) stays for one version behind the debug builds' `ffmpeg-tune
   prefetch=N`.
 

@@ -148,7 +148,10 @@ impl PlayerFlow {
             attempt.rav1g_withdrawn = true;
             return Some("player: rav1g failed; remounting the same plan on dav1d");
         }
-        if turn.world.film(media.number).packets_may_be_the_reason && is_other {
+        // A remux that has begun can't be asked for from its place again: it reconnects (`film_news.rs`).
+        let can_open_again = !(media.is_forward_only() && media.has_started);
+        let is_theirs = turn.world.film(media.number).packets_may_be_the_reason;
+        if is_theirs && is_other && can_open_again {
             turn.world.order(Order::RefusePackets);
             return Some(
                 "player: film packets failed; remounting the same plan on FFmpeg's demuxer",

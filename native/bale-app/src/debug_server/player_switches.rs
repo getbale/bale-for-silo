@@ -43,7 +43,7 @@ struct Set {
 /// `packet-source`: which films HuitzilAV reads, instead of FFmpeg's demuxer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum PacketsOf {
-    /// As in a viewer's build: MKV and MP4.
+    /// As in a viewer's build: MKV and MP4, and the server's remuxes in one stream.
     #[default]
     Files,
     /// The server's playlists as well.
@@ -93,8 +93,8 @@ impl PlayerSwitches {
         settings.delivery = set.delivery;
         settings.start_budget_ms = set.start_budget_ms;
         settings.seek_watchdog_ms = set.seek_watchdog_ms;
-        settings.forward_packets = set.packets == PacketsOf::FilesAndHls;
-        settings.ffmpeg_reads_files = set.packets == PacketsOf::None;
+        settings.reads_playlists = set.packets == PacketsOf::FilesAndHls;
+        settings.ffmpeg_reads_films = set.packets == PacketsOf::None;
     }
 
     pub fn take_hang(&self) -> Option<Hang> {

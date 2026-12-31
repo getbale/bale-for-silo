@@ -34,6 +34,39 @@ fn a_broken_stream_goes_on_from_its_place() {
     bench.assert_never("player: failed");
 }
 
+/// The server never hears of a decoder that failed.
+#[test]
+fn a_remux_whose_packets_fail_goes_on_from_its_place_with_ffmpegs_demuxer() {
+    let mut bench = Bench::playing(Delivery::Remux);
+    let film = bench.film();
+    film.now.packets_may_be_the_reason = true;
+    film.reads.forward = Some(ForwardReads::default());
+    bench.hear(FilmNews::Broke);
+    bench.assert_order(&[
+        "RefusePackets",
+        "player: progressive reconnect reason=packets count=1",
+        "ask plan seek 10",
+        "film 2 open from 8",
+        "film 2 play",
+    ]);
+    bench.assert_never("ask plan failure");
+}
+
+/// It has no place yet to go on from: the plan that it has is as good.
+#[test]
+fn a_remux_whose_packets_fail_before_its_picture_opens_with_ffmpegs_demuxer() {
+    let mut bench = Bench::delivering(Delivery::Remux);
+    bench.world.obeys = false;
+    bench.send(Event::Loaded);
+    let film = bench.film();
+    film.now.packets_may_be_the_reason = true;
+    film.reads.forward = Some(ForwardReads::default());
+    bench.hear(FilmNews::Broke);
+    let line = "player: film packets failed; remounting the same plan on FFmpeg's demuxer";
+    bench.assert_order(&["RefusePackets", line, "film 2 read"]);
+    bench.assert_never("ask plan");
+}
+
 #[test]
 fn hls_goes_on_with_the_plan_that_plays() {
     let mut bench = Bench::playing(Delivery::Hls);
@@ -53,6 +86,20 @@ fn an_end_that_came_too_early_is_a_broken_stream() {
     bench.hear(FilmNews::Ended);
     assert!(bench.did("player: progressive reconnect reason=incomplete count=1"));
     bench.assert_never("controls FilmEnds");
+}
+
+#[test]
+fn an_end_that_the_packets_made_goes_on_with_ffmpegs_demuxer() {
+    let mut bench = Bench::playing(Delivery::Remux);
+    let film = bench.film();
+    film.now.packets_may_be_the_reason = true;
+    film.reads.forward = Some(ForwardReads::default());
+    bench.hear(FilmNews::Ended);
+    bench.assert_order(&[
+        "RefusePackets",
+        "player: progressive reconnect reason=incomplete count=1",
+        "film 2 play",
+    ]);
 }
 
 /// The engine's clock jumps to the film's length when the packets end, wherever that is.

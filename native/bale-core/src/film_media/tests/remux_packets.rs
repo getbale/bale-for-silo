@@ -73,11 +73,27 @@ fn a_response_that_breaks_off_is_the_connections_fault() {
     let (counts, end) = read_packets(&reader);
     assert_eq!(end, NETWORK);
     assert!(counts[0] >= 10 && counts[1] >= 40, "{counts:?}");
-    assert!(!reader.packets_failed());
+    assert!(!reader.packets_failed() && !reader.packets_may_be_the_reason());
     assert_eq!((stats(&reader).completed, stats(&reader).faulted), (0, 1));
     // Before the film has told what it is.
     let failure = open(&cut(300), &Cancel::default()).err();
     assert_eq!(failure, Some(Failure::of_forward(StreamError::Network)));
+}
+
+#[test]
+fn a_damaged_part_of_a_remux_is_left_out() {
+    let _faults = media_fault::tests::exclusive();
+    let server = TestServer::start(|_| {
+        let mut remux = REMUX.to_vec();
+        // The size of the first `traf` in the third fragment.
+        remux[8_763..8_767].copy_from_slice(&[0, 0, 0, 3]);
+        Reply::ok(remux)
+    });
+    let reader = open(&server, &Cancel::default()).unwrap();
+    // If the decoder fails now, FFmpeg's demuxer may do better. At its end that is over.
+    assert!(reader.packets_may_be_the_reason());
+    assert_eq!(read_packets(&reader), ([15, 66], END));
+    assert!(!reader.packets_failed() && !reader.packets_may_be_the_reason());
 }
 
 #[test]

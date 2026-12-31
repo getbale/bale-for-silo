@@ -3,6 +3,7 @@
 use super::attempt::{Mount, OpenFailure};
 use super::errors::{self, Trouble};
 use super::films::{Button, FilmNews};
+use super::order::Order;
 use super::playback_control::Control;
 use super::recovering::Failed;
 use super::world::{ControlsNews, SubtitleCall};
@@ -155,12 +156,19 @@ impl PlayerFlow {
     }
 
     fn film_broke(&mut self, turn: &mut Turn<'_>, film: u64) {
-        let forward = turn.world.reads(film).forward.unwrap_or_default();
+        let reads = turn.world.reads(film).forward;
+        let forward = reads.unwrap_or_default();
         let has_started = self.mount(film).is_some_and(|media| media.has_started);
+        let is_remux_of_packets =
+            reads.is_some() && turn.world.film(film).packets_may_be_the_reason;
         // A response that was cut off is a lost connection, not a failed route.
         if forward.has_broken {
             self.quality.signals.note_media_request_failed();
             self.queue_reconnect(turn, film, "transport");
+        } else if has_started && is_remux_of_packets {
+            // FFmpeg's demuxer has its turn before the server hears of a decoder that failed.
+            turn.world.order(Order::RefusePackets);
+            self.queue_reconnect(turn, film, "packets");
         } else if !has_started && forward.has_no_media {
             self.film_is_empty(turn, film);
         } else {
@@ -177,6 +185,9 @@ impl PlayerFlow {
         let reads = turn.world.reads(film);
         // A response that isn't complete is a lost connection, never the film's end.
         if reads.forward.is_some_and(|forward| !forward.is_complete) {
+            if turn.world.film(film).packets_may_be_the_reason {
+                turn.world.order(Order::RefusePackets);
+            }
             self.queue_reconnect(turn, film, "incomplete");
         } else if reads.has_given_up {
             self.say(
