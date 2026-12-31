@@ -1,4 +1,5 @@
 use super::*;
+use crate::range_stream::StreamError;
 
 #[test]
 fn a_film_opens_in_its_order() {
@@ -35,6 +36,20 @@ fn bales_reader_takes_the_place_of_a_packets_library_that_cant() {
         let mut steps = whole(ReadBy::Ffmpeg);
         steps.insert(0, Opens::Reader(ReadBy::Packets));
         assert_eq!(film.opened(), steps);
+    }
+}
+
+#[test]
+fn what_the_server_refuses_a_packets_library_isnt_asked_for_again() {
+    for refusal in [
+        Failure::RangeRefused,
+        Failure::of_forward(StreamError::Status),
+        Failure::of_forward(StreamError::Network),
+    ] {
+        let step = Opens::Reader(ReadBy::Packets);
+        let mut film = Film::with(step, Twist::Fails(refusal));
+        assert_eq!(film.plays(ReadBy::Packets).1, Err(refusal));
+        assert_eq!(film.opened(), [step]);
     }
 }
 

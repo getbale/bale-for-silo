@@ -157,9 +157,11 @@ fn a_film_whose_sound_it_cant_read_is_refused() {
     film[subtitle.unwrap() + 2] = 2;
     let server = serve(film.leak());
     let film = open(&server);
-    let refused = film.open_packets(Duration::ZERO, None, Some(2));
-    assert_eq!(refused.unwrap_err(), UNSUPPORTED);
-    let consumer = Consumer(film.open_packets(Duration::ZERO, None, None).unwrap());
+    for sounds in [Some(2), None] {
+        let refused = film.open_packets(Duration::ZERO, None, sounds);
+        assert_eq!(refused.unwrap_err(), UNSUPPORTED);
+    }
+    let consumer = Consumer(film.open_packets(Duration::ZERO, None, Some(1)).unwrap());
     let sounds = consumer.tracks().into_iter();
     let sounds = sounds.filter(|track| track.kind == SOUND);
     let flags: Vec<u32> = sounds.map(|track| track.flags & NOT_READ).collect();

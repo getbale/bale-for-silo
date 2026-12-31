@@ -19,6 +19,7 @@ use std::time::Duration;
 pub use client::network_changed;
 #[cfg(feature = "debug-probes")]
 pub use debug_line::follow as follow_debug_line;
+pub(crate) use packets::Packets;
 pub use packets::{Addresses as PacketAddresses, Repairs as PacketRepairs, is_fault_of_the_film};
 
 use crate::auth_client::Refresher;
@@ -99,7 +100,8 @@ impl FilmReader {
     }
 
     /// The film as packets that start near `start`, for FFmpegInteropX. Waits for the network. An error is a code of
-    /// huitzil_packet_source.h; FFmpeg can then open the film. `sound_tracks` is how many the server knows of, when it does.
+    /// huitzil_packet_source.h; FFmpeg can then open the film. `sound_tracks` is how many the server knows of. None: it doesn't
+    /// say, and every sound of the file has to be one that the engine can read.
     pub fn open_packets(
         &self,
         start: Duration,

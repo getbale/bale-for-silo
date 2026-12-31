@@ -104,17 +104,27 @@ impl Packets {
             start_us: start.as_micros().try_into().unwrap_or(i64::MAX),
             subtitle_track,
         };
-        file_source(view, interrupt, config).map(|source| {
+        Self::of(view, interrupt, config)
+    }
+
+    /// Of any film. `interrupt(true)` has to end the reads of `source`, those that wait too, until `interrupt(false)`.
+    pub fn of(
+        source: impl ByteSource + Send + 'static,
+        interrupt: impl Fn(bool) + Send + Sync + 'static,
+        config: FileConfig,
+    ) -> Result<Arc<Self>, i32> {
+        file_source(source, interrupt, config).map(|source| {
             Arc::new(Self {
                 source,
-                subtitle: subtitle_track,
+                subtitle: config.subtitle_track,
             })
         })
     }
 
     /// Reads the film's tracks and up to its first keyframe. Waits for the network. The engine opens a film without the
     /// sound and the subtitle that it can't read. It is refused here when the subtitle is missing, or when another number
-    /// of sounds than `sound_tracks` can be read: the viewer's may be the missing one.
+    /// of sounds than `sound_tracks` can be read: the viewer's may be the missing one. None: every sound has to be one that
+    /// it can read.
     pub fn open(&self, sound_tracks: Option<u32>) -> Result<Addresses, i32> {
         let mut info = Info::new();
         // SAFETY: this reference is live, and `info` is writable and states its size.
@@ -128,8 +138,11 @@ impl Packets {
             tracks.filter(move |track| track.kind == kind && track.flags & NOT_READ == 0)
         };
         let has_picture = read(PICTURE).all(|track| PICTURES.contains(&track.codec));
-        let has_sound =
-            sound_tracks.is_none_or(|expected| read(SOUND).count() == expected as usize);
+        let sounds = match sound_tracks {
+            Some(expected) => expected as usize,
+            None => tracks.iter().filter(|track| track.kind == SOUND).count(),
+        };
+        let has_sound = read(SOUND).count() == sounds;
         let has_subtitle = self.subtitle.is_none_or(|number| {
             let track = tracks.get(number as usize);
             track.is_some_and(|t| t.kind == SUBTITLE && t.codec != 0 && t.flags & NOT_READ == 0)
@@ -158,6 +171,11 @@ impl Packets {
             }
         };
         (0..count).map(describe).collect()
+    }
+
+    /// The source in the engine's table of functions. It lives as long as this reference.
+    pub fn pointer(&self) -> *mut c_void {
+        self.source
     }
 
     /// Ends every wait on the source, for good.

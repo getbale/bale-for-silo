@@ -21,8 +21,8 @@ pub struct Settings {
     pub tuning: Tuning,
     /// `network-limits off`
     pub ignores_limits: bool,
-    /// `packet-source on`: HuitzilAV reads the playlists too.
-    pub playlist_packets: bool,
+    /// `packet-source on`: HuitzilAV also reads what the server repackages, HLS and progressive.
+    pub forward_packets: bool,
     /// `packet-source off`: FFmpeg's demuxer reads the films that the server has as files, and not HuitzilAV's.
     pub ffmpeg_reads_files: bool,
 }

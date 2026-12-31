@@ -38,9 +38,6 @@ pub struct Attempt {
     pub is_tuning_told: bool,
     /// Whoever hands over a film's packets has failed it, or can't be had: FFmpeg reads its later films.
     pub refuses_packets: bool,
-    /// A film of it went through that library: the next ones are seeks, skips or reconnects.
-    #[cfg(feature = "debug-probes")]
-    pub had_packets: bool,
 }
 
 impl Attempt {
@@ -58,8 +55,6 @@ impl Attempt {
             #[cfg(feature = "debug-probes")]
             is_tuning_told: false,
             refuses_packets: false,
-            #[cfg(feature = "debug-probes")]
-            had_packets: false,
         }
     }
 

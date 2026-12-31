@@ -272,13 +272,13 @@ impl Visit {
             return self.film_fails(number, NOTHING_TO_READ);
         };
         #[cfg(feature = "debug-probes")]
-        let (playlist_packets, older) = (
-            self.playlist_packets(media.kind),
+        let (forward_packets, older) = (
+            self.forward_packets(media.kind),
             self.attempts
                 .with(|attempt| attempt.settings.tuning.older_reader),
         );
         #[cfg(not(feature = "debug-probes"))]
-        let (playlist_packets, older) = (None, None);
+        let (forward_packets, older) = (false, None);
         let from_film_packets = older.flatten().is_none() && self.reads_film_packets(&media);
         film.read(film::Reads {
             begin: Begin {
@@ -288,7 +288,7 @@ impl Visit {
                 look_ahead: start.needed_to,
                 older: older.flatten(),
             },
-            playlist_packets,
+            forward_packets,
             from_film_packets,
         });
     }
@@ -540,10 +540,6 @@ mod debug {
     use super::*;
     use crate::film::Tuning;
 
-    /// How far before its place an attempt's first film may start: that saves the segment in between. A seek, a skip or a
-    /// reconnect lands as exactly as it can.
-    const PACKETS_RESUME_TOLERANCE: f64 = 6.0;
-
     impl Hears {
         /// The next film goes on with this meter, maybe before an old decoder has shut down.
         pub(super) fn read_smoothness(&self) {
@@ -558,23 +554,13 @@ mod debug {
     }
 
     impl Visit {
-        /// `packet-source on`: HuitzilAV reads this playlist and hands over its packets. How many seconds before the film's
-        /// place it may start.
-        pub(super) fn playlist_packets(&self, kind: StreamKind) -> Option<f64> {
-            if kind != StreamKind::Hls {
-                return None;
-            }
-            let found = self.attempts.with(|attempt| {
-                let is_wanted = attempt.settings.playlist_packets && !attempt.refuses_packets;
-                is_wanted.then(|| {
-                    if std::mem::replace(&mut attempt.had_packets, true) {
-                        0.0
-                    } else {
-                        PACKETS_RESUME_TOLERANCE
-                    }
-                })
-            });
-            found.flatten()
+        /// `packet-source on`: HuitzilAV reads what the server repackages, until one of the attempt's films was refused or
+        /// failed.
+        pub(super) fn forward_packets(&self, kind: StreamKind) -> bool {
+            let wanted = self
+                .attempts
+                .with(|attempt| attempt.settings.forward_packets && !attempt.refuses_packets);
+            kind != StreamKind::File && wanted == Some(true)
         }
 
         pub(super) fn tuning(&self, film: u64) -> Tuning {

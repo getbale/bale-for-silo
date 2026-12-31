@@ -136,6 +136,11 @@ impl Failure {
         )
     }
 
+    /// Of a reader that hands over packets: another one may do better. The server's refusal holds for every reader.
+    pub fn is_of_the_packets(self) -> bool {
+        self != Self::Cancelled && !self.is_network()
+    }
+
     pub fn is_network(self) -> bool {
         matches!(
             self,

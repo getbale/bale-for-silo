@@ -162,7 +162,7 @@ impl FilmOrder {
         self.go(Phase::New, Phase::HasReader, || {
             let went = step(parts, cancel, Opens::Reader(by));
             match went {
-                Err(failure) if by == ReadBy::Packets && failure != Failure::Cancelled => {
+                Err(failure) if by == ReadBy::Packets && failure.is_of_the_packets() => {
                     step(parts, cancel, Opens::Reader(ReadBy::Ffmpeg))?;
                     Ok(ReadBy::Ffmpeg)
                 }

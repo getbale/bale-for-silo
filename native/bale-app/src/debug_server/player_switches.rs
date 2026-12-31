@@ -93,7 +93,7 @@ impl PlayerSwitches {
         settings.delivery = set.delivery;
         settings.start_budget_ms = set.start_budget_ms;
         settings.seek_watchdog_ms = set.seek_watchdog_ms;
-        settings.playlist_packets = set.packets == PacketsOf::FilesAndHls;
+        settings.forward_packets = set.packets == PacketsOf::FilesAndHls;
         settings.ffmpeg_reads_files = set.packets == PacketsOf::None;
     }
 

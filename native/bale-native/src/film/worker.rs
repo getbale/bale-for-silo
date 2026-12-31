@@ -130,9 +130,10 @@ impl Worker {
     }
 
     fn read(&mut self, reads: Reads) {
-        let by = match reads.playlist_packets {
-            Some(_) => ReadBy::Packets,
-            None => ReadBy::Ffmpeg,
+        let by = if reads.forward_packets {
+            ReadBy::Packets
+        } else {
+            ReadBy::Ffmpeg
         };
         self.parts.reads = Some(reads);
         match (self.order).read(&mut self.parts, &self.film.cancel, by) {

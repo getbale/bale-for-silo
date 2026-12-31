@@ -31,8 +31,8 @@ use super::worker::Command;
 /// What a film's reader is opened with.
 pub struct Reads {
     pub begin: Begin,
-    /// HuitzilAV reads the playlist, and may start so many seconds before the film's place.
-    pub playlist_packets: Option<f64>,
+    /// HuitzilAV reads the playlist or the remux, if it can.
+    pub forward_packets: bool,
     /// HuitzilAV's demuxers read a file, if they can (`film_packets.rs`).
     pub from_film_packets: bool,
 }
@@ -145,22 +145,22 @@ impl FilmParts {
         let stops = Arc::clone(&stop);
         self.film.cancel.when_cancelled(move || stops.stop());
         let begin = reads.begin.clone();
-        let tolerance = (reads.playlist_packets).filter(|_| by == ReadBy::Packets);
+        let reads_packets = by == ReadBy::Packets;
         let (film, began) = (Arc::clone(&self.film), Instant::now());
-        let reader = self
-            .film
-            .cancel
-            .aside("bale-film-reader", move || match tolerance {
-                None => MediaReader::open(&begin, &stop),
-                Some(tolerance) => {
-                    MediaReader::open_packets(&begin, tolerance, &stop, &film.cancel)
-                }
-            });
-        if let Some(tolerance) = tolerance {
-            let place = reads.begin.place;
-            self.film
-                .log(&packets_line(&reader, began, place, tolerance));
-            if reader.is_err() && !self.film.cancel.is_cancelled() {
+        let reader = self.film.cancel.aside("bale-film-reader", move || {
+            if reads_packets {
+                MediaReader::open_packets(&begin, &stop, &film.cancel)
+            } else {
+                MediaReader::open(&begin, &stop)
+            }
+        });
+        if reads_packets {
+            let line = packets_line(&reader, began, reads.begin.place);
+            self.film.log(&line);
+            let refused = reader.as_ref().err();
+            if refused.is_some_and(|failure| failure.is_of_the_packets())
+                && !self.film.cancel.is_cancelled()
+            {
                 self.film.refuses_packets();
             }
         }
@@ -218,18 +218,13 @@ impl FilmParts {
     }
 }
 
-fn packets_line(
-    reader: &Result<MediaReader, Failure>,
-    began: Instant,
-    place: f64,
-    tolerance: f64,
-) -> String {
+fn packets_line(reader: &Result<MediaReader, Failure>, began: Instant, place: f64) -> String {
     match reader {
         Ok(reader) => {
             let landed = reader.landed().unwrap_or_default();
             let [list, setup, byte, packet] = landed.steps_ms.map(u32::cast_signed);
             format!(
-                "player: packet source open ms={} target={} tolerance={tolerance:.0} position={} landed={} list={list} setup={setup} byte={byte} packet={packet}",
+                "player: packet source open ms={} target={} position={} landed={} list={list} setup={setup} byte={byte} packet={packet}",
                 began.elapsed().as_millis(),
                 thousandths(place),
                 thousandths(landed.starts_at),

@@ -106,6 +106,15 @@ impl Transfer {
     }
 }
 
+/// Why [`ProgressiveStream::try_read`] has no bytes, though the data isn't over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoBytes {
+    Interrupted,
+    Closed,
+    /// The transport failed.
+    Broken,
+}
+
 struct Chunk {
     data: Vec<u8>,
     length: usize,
@@ -127,6 +136,7 @@ struct Shared {
     data: Condvar,
     space: Condvar,
     closed: AtomicBool,
+    interrupted: AtomicBool,
     faulted: AtomicBool,
     completed: AtomicBool,
     no_media: AtomicBool,
@@ -369,14 +379,30 @@ impl ProgressiveStream {
     /// Up to `buffer.len()` bytes from the front chunk, waiting for the pump; 0 at the end of the
     /// data, after a fault, or once closed.
     pub fn read(&self, buffer: &mut [u8]) -> usize {
+        self.try_read(buffer).unwrap_or(0)
+    }
+
+    /// While `on`, no read waits or gives bytes.
+    pub fn interrupt(&self, on: bool) {
+        // Under the lock, so that a reader that is about to wait sees it.
+        let _queue = lock(&self.shared.queue);
+        self.shared.interrupted.store(on, Ordering::Release);
+        self.shared.data.notify_all();
+    }
+
+    /// As [`Self::read`], for a reader that can take an error: 0 only at the end of the data.
+    pub fn try_read(&self, buffer: &mut [u8]) -> Result<usize, NoBytes> {
         let shared = &self.shared;
-        if buffer.is_empty() || shared.closed.load(Ordering::Acquire) {
-            return 0;
+        if buffer.is_empty() {
+            return Ok(0);
         }
         let mut queue = lock(&shared.queue);
         loop {
             if shared.closed.load(Ordering::Acquire) {
-                return 0;
+                return Err(NoBytes::Closed);
+            }
+            if shared.interrupted.load(Ordering::Acquire) {
+                return Err(NoBytes::Interrupted);
             }
             let state = &mut *queue;
             if let Some(front) = state.chunks.front() {
@@ -396,10 +422,15 @@ impl ProgressiveStream {
                     .buffered_bytes
                     .fetch_sub(count as u64, Ordering::Relaxed);
                 shared.position.fetch_add(count as u64, Ordering::Relaxed);
-                return count;
+                return Ok(count);
             }
             if state.ended {
-                return 0;
+                let is_broken = shared.faulted.load(Ordering::Acquire);
+                return if is_broken {
+                    Err(NoBytes::Broken)
+                } else {
+                    Ok(0)
+                };
             }
             queue = shared
                 .data

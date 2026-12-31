@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use huitzil_packet_source::types::{Api, END, OK, Packet};
+use huitzil_packet_source::types::END;
 
+use super::read_packets;
 use super::readers::{Viewer, begin, values};
 use crate::api::Stop;
 use crate::film_media::MediaReader;
@@ -31,38 +32,20 @@ fn serve(segment: &'static [u8]) -> TestServer {
     })
 }
 
-fn open(server: &TestServer) -> Result<MediaReader, Failure> {
+fn open(server: &TestServer, place: f64) -> Result<MediaReader, Failure> {
     let list = "/api/v2/playback/transcode/session/list.m3u8";
-    let begin = begin(server, "transcode_hls", list, &Arc::new(Viewer::default()));
-    MediaReader::open_packets(&begin, 0.0, &Stop::default(), &Cancel::default())
+    let mut begin = begin(server, "transcode_hls", list, &Arc::new(Viewer::default()));
+    begin.place = place;
+    MediaReader::open_packets(&begin, &Stop::default(), &Cancel::default())
 }
 
 #[test]
 fn a_playlist_comes_as_packets_until_its_end() {
     let server = serve(SEGMENT);
-    let reader = open(&server).unwrap();
+    let reader = open(&server, 0.0).unwrap();
     assert_eq!(reader.starts_at(), 0.0);
-    let (api, source) = reader.packets().unwrap();
-    // SAFETY: HuitzilAV's table, which lives as long as the program.
-    let api = unsafe { &*api.cast::<Api>() };
-    let mut counts = [0; 2];
-    loop {
-        let mut packet = Packet::new();
-        // SAFETY: the reader holds the source, and each packet is given back once.
-        match unsafe { (api.read)(source, &mut packet) } {
-            OK => {
-                counts[packet.track as usize] += 1;
-                // SAFETY: as above.
-                unsafe { (api.free_packet)(packet.token) };
-            }
-            end => {
-                assert_eq!(end, END);
-                break;
-            }
-        }
-    }
     // The file has one more of sound, which ends where the first picture begins.
-    assert_eq!(counts, [50, 94]);
+    assert_eq!(read_packets(&reader), ([50, 94], END));
     assert!(!reader.packets_failed() && !reader.has_no_media());
     assert!(reader.landed().unwrap().steps_ms[3] < u32::MAX);
 }
@@ -70,5 +53,19 @@ fn a_playlist_comes_as_packets_until_its_end() {
 #[test]
 fn what_is_no_film_is_refused() {
     let server = serve(&[7; 4_000]);
-    assert_eq!(open(&server).err(), Some(Failure::refused(PACKETS_FAILED)));
+    assert_eq!(
+        open(&server, 0.0).err(),
+        Some(Failure::refused(PACKETS_FAILED))
+    );
+}
+
+/// The segment has a keyframe every 0.4 s. To look for the last one would take as long as the server needs to make the
+/// segment up to there.
+#[test]
+fn a_playlist_starts_at_the_first_keyframe_of_its_places_segment() {
+    let server = serve(SEGMENT);
+    let first = open(&server, 0.0).unwrap().landed().unwrap();
+    let later = open(&server, 1.5).unwrap().landed().unwrap();
+    assert_eq!(later.landed, first.landed);
+    assert_eq!(later.starts_at, 0.0);
 }
