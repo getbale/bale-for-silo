@@ -177,7 +177,7 @@ impl UiThread {
 const LONG: Duration = Duration::from_secs(20);
 
 pub fn console(facts: Facts) -> (&'static Console, Arc<Fake>, UiThread) {
-    of_wrapper(facts, "2.1.0-bale.154")
+    of_wrapper(facts, "2.1.0-bale.157")
 }
 
 pub fn of_wrapper(facts: Facts, wrapper: &str) -> (&'static Console, Arc<Fake>, UiThread) {

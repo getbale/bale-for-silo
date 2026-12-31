@@ -83,7 +83,7 @@ pub struct DisplayFacts {
 /// What the package's libraries can do on this console.
 #[derive(Clone, Debug, Deserialize)]
 pub struct ConsoleFacts {
-    /// FFmpegInteropX's version, such as "2.1.0-bale.154".
+    /// FFmpegInteropX's version, such as "2.1.0-bale.157".
     pub wrapper: String,
     /// bale_gpu has the stage that maps HDR and scales down.
     pub stage: bool,

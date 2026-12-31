@@ -363,7 +363,7 @@ mod downscale_tests {
     fn the_stage_needs_wrapper_bale_29() {
         for (version, is_supported) in [
             ("2.1.0-bale.29", true),
-            ("2.1.0-bale.154", true),
+            ("2.1.0-bale.157", true),
             ("2.1.0-bale.28", false),
             ("2.1.0-bale.29-beta", false),
             ("2.1.0-bale.99999999999", false),
