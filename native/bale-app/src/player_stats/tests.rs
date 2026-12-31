@@ -116,7 +116,7 @@ fn an_open_film_names_its_route_streams_and_state() {
     let mut asked = sources(&plan, Some(&film));
     asked.is_seeking = true;
     let stats = asked.figures();
-    let route = "Bale HLS packets (reading)";
+    let route = "Bale HLS (HuitzilAV)";
     assert_eq!(stats.backend_route.as_deref(), Some(route));
     assert_eq!(stats.phase.as_deref(), Some("Seeking"));
 }

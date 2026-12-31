@@ -240,14 +240,15 @@ fn add_streams(stats: &mut StatsArgs, film: &MountedFilm) {
         audio,
         packets,
     } = &film.streams;
-    let route = match packets {
-        Some(_) if !film.is_forward_only => "Bale Direct (HuitzilAV)".to_owned(),
-        // Only a debug switch has a library hand over the packets.
-        Some(packets) => format!("Bale HLS packets ({packets})"),
-        None if !film.is_forward_only => "Bale Direct".to_owned(),
-        None if film.is_hls => "Bale HLS".to_owned(),
-        None => "Bale Progressive".to_owned(),
+    let way = if !film.is_forward_only {
+        "Direct"
+    } else if film.is_hls {
+        "HLS"
+    } else {
+        "Progressive"
     };
+    let reader = packets.as_ref().map_or("", |_| " (HuitzilAV)");
+    let route = format!("Bale {way}{reader}");
     stats.backend_display_name = Some(ENGINE.to_owned());
     stats.backend_route = Some(route);
     if let Some(video) = video {
