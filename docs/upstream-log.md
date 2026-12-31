@@ -18,10 +18,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `52fe3b9fa306` | 2026-12-30 |
-| silo-apple | `f95b28e73f3f` | 2026-12-30 |
-| silo-server | `878cd81c9c73` | 2026-12-30 |
-| silo-roku | `4ced8ec309c5` | 2026-12-29 |
+| silo-android | `2990e41cb5b5` | 2026-12-31 |
+| silo-apple | `c4ade203ab8a` | 2026-12-31 |
+| silo-server | `e97518e28569` | 2026-12-31 |
+| silo-roku | `30f1934ec844` | 2026-12-31 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -445,8 +445,154 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - **Sign-in name (2026-12-30; Android `177065b35`):** trim the name before the login and the empty check, and label
   the field "Username or email" (the server takes either). tvOS already trims (`LoginViewModel.swift`); Bale sends the
   name as typed (`account_calls/sign_in.rs`) and its hint says "Username" (`sign_in_page/show.rs`).
+- **Auto start estimate only from a current speed test (2026-12-31; Roku `bbb038a`, Android `97a52f2bf`):** an
+  initial Auto start sends no bandwidth estimate without a current probe; a playback sample alone is left out, and a
+  current sample may only raise a current probe. Apple still sends the sample. Bale sends the sample alone when no probe
+  is current (`connection_speed/reading.rs`).
+- **Avatar initials (2026-12-31; Android `3368adb87`):** take the first whole character (flag, emoji, letter with
+  combining marks). Bale's `profile_faces.rs` and `shell/show.rs` take the first `char`.
+- **Calendar time zone (2026-12-31; Android `1f911cf8c`):** read the zone at each Calendar load and keep cached days
+  only for the zone they were grouped in. Bale reads it once per process (`console/region.rs`).
+- **History count (2026-12-31; Apple `6d21cd6f`):** send `skip_total` on History pages after the first; Bale shows only
+  the loaded count but never sends it (`grid_calls/source.rs`).
+- **Empty Watchlist text (2026-12-31; Apple `0ba3a646`):** no touch wording; Bale's says "Tap the bookmark icon"
+  (`grid_page/source.rs`). Wording is the owner's.
 
 ## Reviews
+
+### 2026-12-31
+
+Five act items. Android TV now sends a start estimate only with a current speed test, which meets the held Roku
+condition; Android takes a whole character for avatar initials and follows a time-zone change in the Calendar; tvOS
+skips the count on later History pages and drops touch wording from its empty Watchlist. Android TV now has Live TV
+(the held line said it didn't), and Roku adds the same; the hold on the Rust port remains. Two Roku checks: Opus in MP4,
+and a start that waits for the previous play's stop on a one-stream account. The server's changes are admin and Live TV
+contract additions, a web-only Home marker, and catalog speed-ups on reads Bale makes.
+
+#### silo-android (`52fe3b9fa306..2990e41cb5b5`, 29 commits, 3 act, 8 later, 8 consider, 10 none)
+
+- `97a52f2bf` act: an initial Auto start sends a bandwidth estimate only with a current probe; a playback sample alone
+  is left out, and a current sample may only raise a current probe. This meets the held Roku `bbb038a` condition
+  (Apple still sends the sample). Bale's `estimate` sends the sample alone when no probe is current
+  (`connection_speed/reading.rs`).
+- `3368adb87` act: avatar initials take the first whole character (a flag or emoji, a letter with combining marks)
+  instead of one UTF-16 unit (stated reason: half of an emoji or flag showed). Bale takes the first `char` in
+  `profile_faces.rs` (`initial`: profile, PIN and editor pages) and `shell/show.rs`; the person page and account rows
+  already take a grapheme.
+- `1f911cf8c` act: the Calendar reads the time zone on each fetch, keeps cached days only for the zone they were grouped
+  in, and shows loading after a change (the zone "can change while the page is open"). Bale reads the zone once per
+  process (`console/region.rs`, a `OnceLock`), so a console time-zone change shows only after a restart.
+- `52ebb39e4`, `04815ca35`, `4e1b8c969` later (held): Live TV on Android TV: a Live tab with On Now and Full Guide, a
+  channel player (leaving it ends the channel, as on Apple TV), On Now rows on Home, `origin=tv` starts, settings
+  revision 39 `tv.live_buffer_seconds`; live HEVC without conversion on a server with `live_hevc` (restarts converted
+  when no first picture comes); first-part starts with the server's quick start. Extends the held Live TV line, whose
+  "Android TV doesn't yet" no longer holds; the owner's hold (port to Rust) remains. `52ebb39e4` also mends a crash when
+  one film with styled subtitles follows another (check below).
+- `75a9b7473` later (held): the Watch Party lobby reads Connecting until the room first connects. Extends the held Watch
+  Party line.
+- `953ccd09e` later (held): the control socket stops reconnecting on a 410 `playback_session_ended` ticket answer
+  (stated reason: it asked for a ticket every 30 s). Extends the held control socket line.
+- `81f9d2f28` later (check): a card whose watched write fails goes back to the server's last confirmed state, and a late
+  answer to an older change is ignored. Bale's Home rows refuse a second change while one is pending
+  (`landing_page.rs`); check two quick toggles on a Watchlist or Favorites grid (`grid_page.rs` `restore_flags`).
+- `062bf1a23` later (check): a person page opens at its top; focusing a filmography chip no longer scrolls the portrait
+  and name off screen. Check Bale's person page (`person_page/show.rs`).
+- `ae0580d9d` later (check): Start Over on a multi-part title after a track pick starts the first part. Bale's Start
+  Over sends no file id (`title_page/opens.rs`); check on a two-part film. Extends the split-movies check line.
+- `21dc43dcf` consider: a gap card (upcoming or missing episode) keeps the series backdrop in the hero; Bale's spec shows
+  the gap's own art (`decisions.md` row 61).
+- `68bfe9671`, `85579ecac`, `95ceb054d`, `b25e3c800`, `948dc324e`, `8584d93f3`, `e87152999` consider: watched calendar
+  cards dim only art and caption; the More list uses the available height; Search starts below the top bar; the dialog
+  scrim covers the screen; profile tiles don't move rows on focus; badge text by contrast; the offline pill below the
+  top bar.
+- None for Bale: the All search skipping its total (`2b4c2379c`; Bale pages search on `total_pages`,
+  `request_calls/search.rs`), batched season favourite reads (`68c0de08d`; Bale reads a card's flags when its menu
+  opens), phone profile and account fixes (`d398a77c3`, `8dcdec329`, `2990e41cb`; Bale's account rows show the server
+  name), history pages with no new title (`e4e590e6a`; `grid_calls.rs` reads on), SmartTube trailers (`0c6701a7b`),
+  TalkBack (`cabd37378`), phone lists retrying when the server is back (`5f277352f`; Bale re-reads on `ServerBack`), and
+  an audio output change (`980e0afc1`).
+
+#### silo-apple (`f95b28e73f3f..c4ade203ab8a`, 15 commits, 2 act, 5 later, 1 deviation, 3 consider, 4 none)
+
+- `6d21cd6f` act: History pages after the first send `skip_total`. Bale shows only the loaded count for History
+  (`grid_calls.rs`) but never sends `skip_total` (`grid_calls/source.rs`), so the server counts every page. The
+  parameter is already in Bale's pinned contract.
+- `0ba3a646` act (copy): the empty Favorites and Watchlist text no longer tells viewers to tap. Bale's empty Watchlist
+  says "Tap the bookmark icon on any item to add it here" (`grid_page/source.rs`); wording is the owner's.
+- `06b72305` later (held): a lost Direct path plays on from the buffer and moves to the regular path with 15 s left.
+  Extends the Silo Direct line.
+- `6b4882af`, `c4ade203` later (held): the Live guide and On Now filter by program type (New, Premiere, Live); the guide
+  starts over at now, long-press menus gain favourites, Play/Pause tunes the focused channel, On Now drops Watch Channel
+  on Apple TV. Extends the held Live TV line.
+- `60492491` later (check): library grids page exact results by position (`seek` with `skip_total`, cursor fallback on
+  400, 422, 501). Bale pages by cursor only (`grid_calls/source.rs`); check a far scroll on a large library first. The
+  alphabet placement and hold ramp are tvOS-only.
+- `c59106ce` later (check): a positioned subtitle line is laid out in the room left on its anchor side, and two tracks
+  keep their own slots. Bale places positioned WebVTT cues with `\pos` (`subs/convert/vtt.rs`) with no wrap rule; check a
+  long cue near a side. Extends the subtitles check line.
+- `5bfe427c` deviation: the Apple TV remote map for films, episodes and channels (Up/Down open the controls on Pause,
+  a hold opens the channel list, double Play/Pause tunes the last channel); Bale keeps its own map (`deviations.md`,
+  "Player controller map"). Later (held): the Next Episodes row and Return to the previous episode for 30 s after a
+  wrong pick. A run of skips landing once is already Bale's (`player_flow/skips.rs`).
+- `b96a9315`, `7796f3d0`, `346843cb` consider: the iPad Remote button corner; the Settings option sheet sized to its
+  options; readable focused field text and full-width Edit Profile rows with the value on the right.
+- None for Bale: batched episode Favorites and Watchlist reads (`c9686ef4`, speed only; Bale reads a card's flags when
+  its menu opens); a lower quality waiting on a connection change (`7a36b71a`; Bale has no per-connection limit); the Mac
+  claiming `client_selected_audio_track_v1` (`802f6052`; Bale already does, `start_body.rs`); the account card's server
+  name (`c7685e8d`; Bale's Server row shows it).
+
+#### silo-roku (`4ced8ec309c5..30f1934ec844`, 104 commits, 0 act, 76 later, 5 consider, 23 none)
+
+- `7653e9d` later (check): Roku's platform plays an MP4's Opus silently, so Roku claims Opus only where no file it may
+  play is an MP4 with Opus. Bale claims Opus in MP4 (`start_body.rs` `MP4_AUDIO_CODECS`) and decodes it in FFmpeg; check
+  a stereo Opus MP4 on the direct route and the progressive remux.
+- `d6edae2`, `ba7aee7`, `7e54cf2` later (check): a new attempt waits for the previous session's stop (15 s at most) so an
+  account limited to one stream is not refused, and a stop still held after a 404 is sent. Bale's start doesn't wait
+  (`player_session/plays.rs`) and a lost session sends no stop (`reporter.rs` `abandon`); Android retries a pending stop
+  before the next film. Check on a one-stream account.
+- Live TV, 71 commits (`1599abe`, `92bbd79`, `6064b60`, `2ebb80c`, `4dfae39`, `a89cd3b`, `7e7b252`, `05c8951`, `efec070`,
+  `6d3ed17`, `1e56533`, `4507f37`, `7e322ce`, `61db916` and others) later (held): the Live tab, guide, channel player and
+  On Now rows, matched to Apple TV, with on-screen logos, HEVC declared without conversion and an H.264 fallback when
+  HEVC only buffers, scheduled channels on a playable version, leaving the player ends the channel. Extends the held
+  Live TV line.
+- `8086c5b`, `57db664` later (held): a phone's Stop ends a live channel, and a hand-off waits for that channel's stop
+  (2 s at most). Extends the held Silo Control receiver line.
+- `bab2814`, `4284f98`, `bee0933` consider: Home first read only the visible rows and prefetched two, then went back to
+  four rows at once (an empty section left rows waiting for a second read); a row coming on screen jumps the queue.
+  Bale reads Home in one call.
+- `2adc122` consider: a poster standing in for a backdrop is decoded at poster size, not at the hero texture (Bale's
+  collection hero falls back to the poster, `catalog/collections.rs`; check its decode size if GPU memory gets tight).
+- `84c155a` consider: a Settings list shows a scroll hint only where it goes on (the font lacked an arrow glyph).
+- None for Bale: any 410 from progress or a replan ends a Roku play, typed or not (`30f1934`; tvOS, Android and Bale end
+  only on typed 410s, `player_session/ended.rs`); tests, fixtures and translations; library-scoped versions Bale already
+  follows (`3f599ac`); a start whose player has left (`f24dae0`, `c5e1428`); a profile change dropping a stop
+  (`e51a788`); profile-scoped settings; the early watch read (`bee0933`, `fa6d073`, dropped again); Home focus and
+  redraw work; Roku's seek-to-end node state (`26bfd5a`).
+
+#### silo-server (`878cd81c9c73..e97518e28569`, 21 commits, 0 act, 6 later, 1 consider, 14 none)
+
+- `7ea1f1dc2` later (held, contract): the Home marker (`X-Silo-User-State-Marker` on `GET /api/v2/home/layout`,
+  `user_state_marker` on the subscribed frame) goes to the web family only. Bale declares `tv` and reads
+  `/api/v2/home/sections`, so it keeps its re-read on each subscription (`home_events.rs` ignores the new key). The
+  broader `user_state.changed` (profile-wide `change: progress` for webhooks, syncs, imports, restores) is re-read as
+  Bale already does. Regenerate and check.
+- `df1ec5d0a` later (held, contract): an admin on-air read and `replace_program_id` on a schedule rule end the playback
+  of everyone watching the program on air (`on_air_kept` when nothing ended); channels can be saved after their library
+  is deleted. Bale's administrator end is already handled (`player_session/ended.rs`). Extends the held Live TV line.
+- `1038783ee` later (contract, admin): scoped admin keys with `admin:monitor:read` get the live TV reads and
+  `admin:sessions:control` can stop a live stream; `live_tv` on the admin insights and sessions capabilities (stated
+  reason: sources, guides and TV settings carry addresses, so scoped keys stay out of them). Bale calls none of these.
+  Regenerate and check.
+- `754395d78`, `db61dcccc`, `62d1d5976` later (bale-cli check): speed-ups on reads Bale makes, stated to keep results:
+  Home rows (For You's main-only view, Next Up and Returning Shows), History (a bounded read of the newest 4,096 plays,
+  widened once for a short page) and search (no episode scoring once titles fill page one; an episode in two libraries
+  kept once). Check with `bale-cli` on a large-history profile.
+- `a2177ec71` consider: web settings search that answers plain questions.
+- None for Bale: a paused session ended two minutes after its device starts another (`e97518e28`; only for declared iOS,
+  tvOS, Android, Android TV and Roku apps, so not Bale's `xbox`), macOS VideoToolbox transcode fixes (`9c9ccc56e`,
+  `64de3579a`; a server on a Mac only), a Jellyfin-compat HEAD redirect (`beddc0642`), trickplay speed (`c45632962`; its
+  contract change is a worker-protocol field), and catalog, progress, box set, single-library, On Deck, web library
+  picker, autoscan, scanner and test work.
 
 ### 2026-12-30
 
