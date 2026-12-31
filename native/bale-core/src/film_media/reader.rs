@@ -320,7 +320,9 @@ impl Begin {
             ProgressiveStream::open(&self.media.address, &headers)
         })?;
         // The next seek closes this response's connection: a spare one waits for the open that follows.
-        self.warm_connection();
+        if let Some(address) = warm_address(&self.media.address) {
+            crate::http::warm(address);
+        }
         Ok(Arc::new(stream))
     }
 
@@ -379,9 +381,11 @@ impl Begin {
         });
         // Its first requests may be refused already.
         let keeper = self.keep(source.clone(), headers)?;
-        // The setup segment and the first media segment are asked for at the same time. While the playlist comes, the
-        // second connection for that opens.
-        self.warm_connection();
+        // The setup segment and the first media segment are asked for at the same time. While the playlist comes on the
+        // connection that waits for it, the second one opens.
+        if let Some(address) = warm_address(&self.media.address) {
+            crate::http::warm_another(address);
+        }
         let mut info = Info::new();
         let seconds = |microseconds: i64| microseconds as f64 / 1e6;
         let landed = match source.wait_open(&mut info) {
@@ -407,12 +411,6 @@ impl Begin {
         };
         let reads = Reads::Packets { source, landed };
         Ok(MediaReader::new(reads, Some(keeper)))
-    }
-
-    fn warm_connection(&self) {
-        if let Some(address) = warm_address(&self.media.address) {
-            crate::http::warm(address);
-        }
     }
 
     fn keep(&self, reader: Arc<dyn AsksAgain>, headers: Headers) -> Result<HeaderKeeper, Failure> {

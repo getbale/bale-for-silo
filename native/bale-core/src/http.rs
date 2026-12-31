@@ -326,11 +326,22 @@ impl ureq::unversioned::resolver::Resolver for CachingResolver {
 /// after every seek of a progressive remux (which drops its unfinished connection), pay TCP and TLS
 /// handshakes (~0.4 s at 150 ms RTT). Failures are ignored; nothing is logged.
 pub fn warm(url: String) {
+    warm_after(url, Duration::ZERO);
+}
+
+/// As [`warm`], one more connection beside the one that waits in the pool: the request that the caller sends right after
+/// this has taken that one by then.
+pub fn warm_another(url: String) {
+    warm_after(url, Duration::from_millis(30));
+}
+
+fn warm_after(url: String, wait: Duration) {
     warming_add(&url, 1);
     let key = url.clone();
     let spawned = std::thread::Builder::new()
         .name("bale-http-warm".into())
         .spawn(move || {
+            std::thread::sleep(wait);
             warm_now(&url);
             warming_add(&url, -1);
         });

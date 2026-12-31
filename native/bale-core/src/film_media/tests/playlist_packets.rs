@@ -1,6 +1,7 @@
 //! A playlist that HuitzilAV reads through Bale's own requests, as FFmpegInteropX takes it.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use huitzil_packet_source::types::END;
 
@@ -68,4 +69,37 @@ fn a_playlist_starts_at_the_first_keyframe_of_its_places_segment() {
     let later = open(&server, 1.5).unwrap().landed().unwrap();
     assert_eq!(later.landed, first.landed);
     assert_eq!(later.starts_at, 0.0);
+}
+
+/// Without this the second connection took the first one's place, and the playlist waited for a new one.
+#[test]
+fn the_playlist_comes_on_the_connection_that_waits() {
+    let server = TestServer::start(|request| {
+        if !request.path().ends_with(".m3u8") {
+            return Reply::ok(SEGMENT.into());
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        Reply::ok(PLAYLIST.into())
+    });
+    let health = format!("{}/api/v1/health", server.base);
+    let settle = || {
+        let began = Instant::now();
+        while crate::http::warming(&health) != 0 {
+            assert!(began.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    crate::http::warm(health.clone());
+    settle();
+    open(&server, 0.0).unwrap();
+    settle();
+    let requests = server.requests();
+    let of = |end: &str| {
+        let ours = requests
+            .iter()
+            .filter(|request| request.path().ends_with(end));
+        ours.map(|request| request.connection).collect::<Vec<_>>()
+    };
+    assert_eq!(of(".m3u8"), [0]);
+    assert_eq!(of("health"), [0, 1]);
 }
