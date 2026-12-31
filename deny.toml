@@ -14,7 +14,12 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 unused-ignored-advisory = "allow"
-ignore = []
+ignore = [
+    # Owner's decision of 2026-12-30: ttf-parser is unmaintained, with no known fault and no maintained version. It comes only with
+    # ass-rs, which only a debug package's bale_gpu.dll has (feature debug-probes). This goes when ass-rs no longer uses ttf-parser,
+    # and before ass-rs may enter the viewer's build.
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained; only ass-rs uses it, in debug packages alone" },
+]
 
 [licenses]
 # Only the permissive licences the dependency tree uses today. Anything not listed is refused,
