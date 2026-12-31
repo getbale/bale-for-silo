@@ -442,9 +442,10 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   commentary ranks last in `best`, and the remembered role ranks first.
 
 - ~~**Up Next labels (Android `f91885807`):**~~ Done 2026-12-21: the button reads "Play Next Up".
-- **Sign-in name (2026-12-30; Android `177065b35`):** trim the name before the login and the empty check, and label
-  the field "Username or email" (the server takes either). tvOS already trims (`LoginViewModel.swift`); Bale sends the
-  name as typed (`account_calls/sign_in.rs`) and its hint says "Username" (`sign_in_page/show.rs`).
+
+- ~~**Sign-in name (Android `177065b35`):**~~ Done 2026-12-31: the name is sent trimmed, and the field reads "Username
+  or email".
+
 - **Auto start estimate only from a current speed test (2026-12-31; Roku `bbb038a`, Android `97a52f2bf`):** an
   initial Auto start sends no bandwidth estimate without a current probe; a playback sample alone is left out, and a
   current sample may only raise a current probe. Apple still sends the sample. Bale sends the sample alone when no probe

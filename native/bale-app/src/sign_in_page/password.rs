@@ -133,8 +133,9 @@ impl SignInPage {
         let Some(login) = &self.login else {
             return;
         };
+        // A pasted email can bring a space or a line break with it. A password's own blanks count.
         let typed = PasswordArguments {
-            username: self.texts.username.clone(),
+            username: self.texts.username.trim().to_owned(),
             password: password.to_owned(),
         };
         let address = login.address.clone();

@@ -1,5 +1,5 @@
 //! What sign-in says when something goes wrong, word for word as the official apps (ServerContract.kt,
-//! TvServerSetupViewModel.kt, TvAuthInputRules.kt, TvLoginViewModel.kt).
+//! TvServerSetupViewModel.kt, TvAuthInputRules.kt, TvLoginViewModel.kt, TvLoginScreen.kt).
 
 use bale_core::account_calls::sign_in::SignInOptions;
 use bale_core::api::ApiError;
@@ -8,7 +8,7 @@ use bale_core::server_probe::Outcome;
 
 pub const NETWORK: &str = "Network error. Check your connection.";
 pub const LOGIN_FAILED: &str = "Login failed";
-pub const USERNAME_MISSING: &str = "Username is required";
+pub const USERNAME_MISSING: &str = "Enter your username or email.";
 pub const PASSWORD_MISSING: &str = "Password is required";
 pub const WRONG_PASSWORD: &str = "Incorrect username or password.";
 pub const NOT_KEPT: &str = "Unable to save this session. Try again.";
@@ -41,7 +41,7 @@ pub fn probe_failure(outcome: &Outcome) -> String {
     }
 }
 
-/// Nothing to send yet: only blanks count, and what is typed is never changed.
+/// Nothing to send yet: blanks alone don't count.
 pub fn missing(username: &str, password: &str) -> Option<&'static str> {
     if is_blank(Some(username)) {
         return Some(USERNAME_MISSING);
@@ -274,7 +274,7 @@ mod tests {
 
     #[test]
     fn only_blanks_are_missing() {
-        assert_eq!(missing(" ", "x"), Some("Username is required"));
+        assert_eq!(missing(" ", "x"), Some(USERNAME_MISSING));
         assert_eq!(missing("x", "\t"), Some("Password is required"));
         assert_eq!(missing(" x ", " x "), None);
     }

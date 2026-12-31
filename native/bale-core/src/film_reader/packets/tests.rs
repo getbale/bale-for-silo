@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use huitzil_packet_source::types::{CANCELLED, END, Packet, Track};
 
-use super::super::{Film, FilmReader};
+use super::super::{Film, FilmReader, PacketRepairs};
 use super::*;
 use crate::media_fault;
 use crate::test_http::{Reply, TestServer};
@@ -11,6 +11,8 @@ use crate::test_http::{Reply, TestServer};
 const MKV: &[u8] = include_bytes!("../../../../bale-gpu/tests/data/demux/h264_aac_subs.mkv");
 const MP4: &[u8] = include_bytes!("../../../tests/fixtures/h264_aac.mp4");
 const VP9: &[u8] = include_bytes!("../../../../bale-gpu/tests/data/demux/vp9_vorbis.webm");
+
+const MPEG2: &[u8] = include_bytes!("../../../../bale-gpu/tests/data/demux/mpeg2_inband.mkv");
 
 const VIDEO: u32 = 1;
 const SUBTITLE: u32 = 3;
@@ -147,10 +149,50 @@ fn a_film_with_less_sound_than_the_server_knows_of_is_refused() {
 }
 
 #[test]
+fn a_film_whose_sound_it_cant_read_is_refused() {
+    let _faults = media_fault::tests::exclusive();
+    // Its first subtitle becomes a second sound, in a codec that nobody knows. The engine reads the film without it.
+    let mut film = MKV.to_vec();
+    let subtitle = film.windows(3).position(|kind| kind == [0x83, 0x81, 17]);
+    film[subtitle.unwrap() + 2] = 2;
+    let server = serve(film.leak());
+    let film = open(&server);
+    let refused = film.open_packets(Duration::ZERO, None, Some(2));
+    assert_eq!(refused.unwrap_err(), UNSUPPORTED);
+    let consumer = Consumer(film.open_packets(Duration::ZERO, None, None).unwrap());
+    let sounds = consumer.tracks().into_iter();
+    let sounds = sounds.filter(|track| track.kind == SOUND);
+    let flags: Vec<u32> = sounds.map(|track| track.flags & NOT_READ).collect();
+    assert_eq!(flags, [0, NOT_READ]);
+}
+
+#[test]
+fn what_was_put_right_is_counted() {
+    let _faults = media_fault::tests::exclusive();
+    // The first picture's slice, 766 bytes at the end of its packet. Its last 24 become a unit that is longer than what
+    // is left.
+    const SLICE: usize = 2_890;
+    let mut film = MP4.to_vec();
+    assert_eq!(film[SLICE..][..4], 766_u32.to_be_bytes());
+    film[SLICE..][..4].copy_from_slice(&742_u32.to_be_bytes());
+    film[SLICE + 4 + 742..][..4].copy_from_slice(&[0, 0xFF, 0xFF, 0xFF]);
+    for (file, packets) in [(MP4, 0), (film.leak(), 1)] {
+        let server = serve(file);
+        let film = open(&server);
+        assert_eq!(film.packet_repairs(), None);
+        let consumer = Consumer(film.open_packets(Duration::ZERO, None, None).unwrap());
+        while consumer.next().is_ok() {}
+        let repairs = PacketRepairs { packets, times: 0 };
+        assert_eq!(film.packet_repairs(), Some(repairs));
+    }
+}
+
+#[test]
 fn what_it_does_not_take_stays_for_the_other_demuxer() {
     let _faults = media_fault::tests::exclusive();
     static NO_FILM: [u8; 4_000] = [7; 4_000];
-    for file in [VP9, &NO_FILM, &MKV[..8]] {
+    // The engine reads VP9 and MPEG-2, and FFmpegInteropX doesn't take their packets.
+    for file in [VP9, MPEG2, &NO_FILM, &MKV[..8]] {
         let server = serve(file);
         let film = open(&server);
         assert_eq!(

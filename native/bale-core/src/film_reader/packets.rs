@@ -12,11 +12,14 @@ use huitzil_transport_http::{Interrupter, ReaderView, SharedReader};
 
 use super::engine::ReadCounts;
 
-/// `Track::kind` of sound the engine can read, and of a subtitle.
+/// `Track::kind`.
+const PICTURE: u32 = 1;
 const SOUND: u32 = 2;
 const SUBTITLE: u32 = 3;
 /// In `Track::flags`: its packets don't come.
 const NOT_READ: u32 = 1;
+/// `Track::codec` of the pictures that FFmpegInteropX takes as packets: H.264, HEVC and AV1. The engine reads more.
+const PICTURES: std::ops::RangeInclusive<u32> = 1..=3;
 
 /// A time in `Info` that the engine doesn't know (huitzil_packet_source.h).
 const UNKNOWN: i64 = i64::MIN;
@@ -32,6 +35,15 @@ pub struct Packets {
 unsafe impl Send for Packets {}
 // SAFETY: as above.
 unsafe impl Sync for Packets {}
+
+/// What the engine put right in a film so far.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Repairs {
+    /// Packets that it cut or wrote anew.
+    pub packets: u64,
+    /// Display times that the file doesn't have.
+    pub times: u64,
+}
 
 /// What FFmpegInteropX needs to take the packets, and where the film was opened.
 #[derive(Clone, Copy, Debug)]
@@ -101,8 +113,8 @@ impl Packets {
     }
 
     /// Reads the film's tracks and up to its first keyframe. Waits for the network. The engine opens a film without the
-    /// sound and the subtitle that it can't read. It is refused here when the subtitle is missing, or when there is another
-    /// number of sounds than `sound_tracks`: the viewer's may be the missing one.
+    /// sound and the subtitle that it can't read. It is refused here when the subtitle is missing, or when another number
+    /// of sounds than `sound_tracks` can be read: the viewer's may be the missing one.
     pub fn open(&self, sound_tracks: Option<u32>) -> Result<Addresses, i32> {
         let mut info = Info::new();
         // SAFETY: this reference is live, and `info` is writable and states its size.
@@ -111,15 +123,18 @@ impl Packets {
             return Err(status);
         }
         let tracks = self.tracks(info.track_count)?;
-        let has_sound = sound_tracks.is_none_or(|expected| {
-            let readable = tracks.iter().filter(|track| track.kind == SOUND);
-            readable.count() == expected as usize
-        });
+        let read = |kind| {
+            let tracks = tracks.iter();
+            tracks.filter(move |track| track.kind == kind && track.flags & NOT_READ == 0)
+        };
+        let has_picture = read(PICTURE).all(|track| PICTURES.contains(&track.codec));
+        let has_sound =
+            sound_tracks.is_none_or(|expected| read(SOUND).count() == expected as usize);
         let has_subtitle = self.subtitle.is_none_or(|number| {
             let track = tracks.get(number as usize);
             track.is_some_and(|t| t.kind == SUBTITLE && t.codec != 0 && t.flags & NOT_READ == 0)
         });
-        if !has_sound || !has_subtitle {
+        if !has_picture || !has_sound || !has_subtitle {
             return Err(UNSUPPORTED);
         }
         Ok(Addresses {
@@ -153,10 +168,22 @@ impl Packets {
 
     /// What ended the reading, as huitzil_packet_source.h numbers it; 0 while there is nothing.
     pub fn status(&self) -> i32 {
+        self.state().status
+    }
+
+    pub fn repairs(&self) -> Repairs {
+        let state = self.state();
+        Repairs {
+            packets: state.packets_sanitized,
+            times: state.pts_repaired,
+        }
+    }
+
+    fn state(&self) -> State {
         let mut state = State::new();
         // SAFETY: this reference is live, and `state` is writable and states its size.
         unsafe { (api().state)(self.source, &mut state) };
-        state.status
+        state
     }
 }
 

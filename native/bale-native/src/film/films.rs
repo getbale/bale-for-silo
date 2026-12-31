@@ -102,6 +102,9 @@ pub fn close(number: u64) -> Option<bool> {
     shared.count_memory(PictureMemory::goes);
     film.send(Command::Close(turn()));
     let reader = film.reader();
+    if let Some(repaired) = reader.as_ref().and_then(|reader| reader.packets_repaired()) {
+        shared.log(&format!("player: packet source repaired {repaired}"));
+    }
     if let Some(reader) = reader.filter(|reader| reader.packets_failed()) {
         let state = reader.packets_state().unwrap_or_default();
         shared.log(&format!("player: packet source refused ({state})"));
