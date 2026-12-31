@@ -946,7 +946,7 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
         let mut presented = false;
         let mut capture = None;
         if failure.is_none() {
-            let drawn = match (&renderers, &track) {
+            let drawn = match (&renderers, &mut track) {
                 (Some(renderers), Some(track)) => {
                     renderers.ensure_fonts(track);
                     stats.renders += 1;
@@ -955,6 +955,13 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
                 _ if force || on_screen => gpu.draw_empty().map(|()| Some(Drawn::default())),
                 _ => Ok(None),
             };
+            #[cfg(feature = "debug-probes")]
+            if let (Some(renderers), Some(track)) = (&renderers, &track)
+                && renderers.has_taken_over()
+            {
+                track_events = track.events();
+                schedule = track.schedule();
+            }
             let frame = drawn.and_then(|drawn| {
                 let Some(drawn) = drawn else {
                     return Ok(None);
@@ -1706,10 +1713,10 @@ impl Gpu {
 
     /// Renders `track` at `now_ms` and draws its images into the back buffer. `None` when libass
     /// reports no change and `force` is off: nothing was drawn, there is nothing to present.
-    fn draw_track(
+    fn draw_track<'a>(
         &mut self,
-        renderers: &Renderers,
-        track: &Loaded<'_>,
+        renderers: &'a Renderers,
+        track: &mut Loaded<'a>,
         now_ms: i64,
         force: bool,
     ) -> Result<Option<Drawn>> {
