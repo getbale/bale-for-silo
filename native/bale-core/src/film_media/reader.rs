@@ -11,7 +11,7 @@ use crate::api::Stop;
 use crate::auth_client::Refresher;
 use crate::film_opening::StreamKind;
 use crate::film_order::{Cancel, Failure};
-use crate::film_reader::{self, Film, FilmReader};
+use crate::film_reader::{self, Film, FilmReader, PacketRepairs};
 use crate::hls::split_url;
 use crate::packet_source::{self, Api, PacketSource};
 use crate::progressive_stream::{ProgressiveStats, ProgressiveStream};
@@ -184,6 +184,15 @@ impl MediaReader {
             stats.net_error,
             stats.queued_us / 1000
         ))
+    }
+
+    /// What the library put right in this file, in words for the log. None: nothing.
+    pub fn packets_repaired(&self) -> Option<String> {
+        let repairs = self.file().and_then(|file| file.packet_repairs())?;
+        (repairs != PacketRepairs::default()).then(|| {
+            let PacketRepairs { packets, times } = repairs;
+            format!("{packets} packets, {times} display times")
+        })
     }
 
     /// The library couldn't read what the server gave it: another mount goes without it.

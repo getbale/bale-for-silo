@@ -19,7 +19,7 @@ use std::time::Duration;
 pub use client::network_changed;
 #[cfg(feature = "debug-probes")]
 pub use debug_line::follow as follow_debug_line;
-pub use packets::{Addresses as PacketAddresses, is_fault_of_the_film};
+pub use packets::{Addresses as PacketAddresses, Repairs as PacketRepairs, is_fault_of_the_film};
 
 use crate::auth_client::Refresher;
 use crate::range_stream::{RangeStats, RangeStream, StreamError};
@@ -116,6 +116,14 @@ impl FilmReader {
     pub fn packet_status(&self) -> Option<i32> {
         match self {
             Self::Engine(file) => file.packet_status(),
+            Self::Older(_) => None,
+        }
+    }
+
+    /// What was put right in the packets so far. None: the film doesn't come as packets.
+    pub fn packet_repairs(&self) -> Option<PacketRepairs> {
+        match self {
+            Self::Engine(file) => file.packet_repairs(),
             Self::Older(_) => None,
         }
     }

@@ -216,6 +216,10 @@ impl EngineFile {
         self.packets().as_ref().map(|packets| packets.status())
     }
 
+    pub fn packet_repairs(&self) -> Option<super::PacketRepairs> {
+        self.packets().as_ref().map(|packets| packets.repairs())
+    }
+
     fn packets(&self) -> MutexGuard<'_, Option<Arc<Packets>>> {
         self.packets.lock().unwrap_or_else(PoisonError::into_inner)
     }

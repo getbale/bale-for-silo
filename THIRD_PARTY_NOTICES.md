@@ -205,6 +205,10 @@ crates (exact versions in `native/bale-xbox/Cargo.lock`):
   2.0 (https://mozilla.org/MPL/2.0/). So is what draws a film's own PGS, DVD and DVB subtitles in `bale_gpu.dll`:
   `huitzil-subtitles`. Bale uses them unchanged; their source is at https://github.com/huitzilav/huitzilav, at the commit
   that `native/bale-xbox/Cargo.lock` and `native/bale-gpu/Cargo.lock` name. They bring:
+  - For the encodings of subtitles, in `bale_gpu.dll`: `encoding_rs` (Copyright Mozilla Foundation): MIT, and BSD-3-Clause for
+    the tables of the WHATWG (Copyright © WHATWG (Apple, Google, Mozilla, Microsoft)), with the terms of `subtle`. `simdutf8`
+    (Hans Kratz), `core_detect` (The Rust Project Developers) and `scopeguard` (Copyright (c) Ulrik Sverdrup "bluss"):
+    dual-licensed MIT or Apache-2.0, used here under MIT.
   - For HTTP/2: `h2` (Copyright (c) 2017 h2 authors), `tokio` and `tokio-util` (Copyright (c) Tokio Contributors), `slab`
     (Copyright (c) 2019 Carl Lerche), `tracing` and `tracing-core` (Copyright (c) 2019 Tokio Contributors): MIT.
     `atomic-waker`, `futures-core`, `futures-io`, `futures-sink`, `futures-task` and `futures-util` (Copyright (c) 2016 Alex
@@ -503,8 +507,8 @@ libass: `ass-renderer` (MIT OR Apache-2.0) and `ass-core` (MIT) of [ass-rs](http
 brings:
 
 - Used under the MIT license, whose text (as for nanomp3-core above, with each copyright line) applies to each: `ahash`
-  (Copyright (c) 2018 Tom Kaitchuck), `arrayvec` and `scopeguard` (Copyright (c) Ulrik Sverdrup "bluss"), `bitflags` 1.3.2
-  and `core_detect` (The Rust Project Developers), `bumpalo` (Copyright (c) 2019 Nick Fitzgerald), `bytemuck`, `safe_arch`
+  (Copyright (c) 2018 Tom Kaitchuck), `arrayvec` (Copyright (c) Ulrik Sverdrup "bluss"), `bitflags` 1.3.2
+  (The Rust Project Developers), `bumpalo` (Copyright (c) 2019 Nick Fitzgerald), `bytemuck`, `safe_arch`
   and `wide` (Copyright (c) 2020 Daniel "Lokathor" Gee), `cfg-if` (Copyright (c) 2014 Alex Crichton), `crc32fast` (Copyright
   (c) 2018 Sam Rijs, Alex Crichton and contributors), `crossbeam-deque`, `crossbeam-epoch` and `crossbeam-utils` (Copyright
   (c) 2019 The Crossbeam Project Developers), `either` (Copyright (c) 2015), `fdeflate` and `png` (Copyright (c) 2015 nwin,
@@ -514,12 +518,9 @@ brings:
   (Copyright (c) HarfBuzz developers, Copyright (c) 2020 Yevhenii Reizner; its Unicode tables under the Unicode License v3
   below), `memmap2` (Copyright (c) 2015 Dan Burkert, Copyright (c) 2020 Yevhenii Reizner), `miniz_oxide` 0.8.9 (as above),
   `once_cell` (Aleksey Kladov), `rayon` and `rayon-core` (Copyright (c) 2010 The Rust Project Developers), `serde` and
-  `serde_core` (Erick Tryzelaar and David Tolnay), `simd-adler32` (Copyright (c) 2021 Marvin Countryman), `simdutf8` (Hans
-  Kratz), `smallvec` (Copyright (c) 2018 The Servo Project Developers), `stable_deref_trait` (Copyright (c) 2017 Robert
-  Grosse), `thiserror` (David Tolnay), `unicode-bidi` (Copyright (c) 2015 The Rust Project Developers), `unicode-script`
+  `serde_core` (Erick Tryzelaar and David Tolnay), `simd-adler32` (Copyright (c) 2021 Marvin Countryman), `smallvec`
+  (Copyright (c) 2018 The Servo Project Developers), `stable_deref_trait` (Copyright (c) 2017 Robert Grosse), `thiserror` (David Tolnay), `unicode-bidi` (Copyright (c) 2015 The Rust Project Developers), `unicode-script`
   (Copyright (c) 2019 Manish Goregaokar) and `zerocopy` (Copyright 2019, 2023 The Fuchsia Authors).
-- `encoding_rs` (Copyright Mozilla Foundation): MIT, and BSD-3-Clause for the tables of the WHATWG (Copyright © WHATWG (Apple,
-  Google, Mozilla, Microsoft)).
 - `tiny-skia` and `tiny-skia-path` (Copyright (c) 2011 Google Inc., Copyright (c) 2020 Yevhenii Reizner): BSD-3-Clause, with the
   terms of `subtle` above.
 - `arrayref` (Copyright (c) 2015 David Roundy): BSD-2-Clause, which has the first two of those three conditions and the same
