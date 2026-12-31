@@ -242,19 +242,25 @@ fn the_bench_wants_no_player_and_its_library() {
 
 // ---- Subtitles by hand
 
-const USAGE: &str = "usage: GET /suboverlay | GET /suboverlay?events=1..500 (bitmap sink events since the last bind) | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear\n";
+const USAGE: &str = "usage: GET /suboverlay | GET /suboverlay?events=1..500 (bitmap sink events since the last bind) | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear | POST /suboverlay?action=renderer&name=libass|ass-rs (from the next load on)\n";
 
 #[test]
 fn the_layer_says_what_it_counts() {
     let around = playing("overlay\n");
-    assert_eq!(ask(&around, "GET /suboverlay"), said(OK, "overlay\n"));
+    let all = said(OK, "overlay\nrenderers\n");
+    assert_eq!(ask(&around, "GET /suboverlay"), all);
     let nobody = said(CONFLICT, "no active player page\n");
     assert_eq!(ask(&Fake::default(), "GET /suboverlay"), nobody);
     let quiet = Fake {
         player: Some(Said::Nothing),
         ..Fake::default()
     };
-    assert_eq!(ask(&quiet, "GET /suboverlay"), said(OK, ""));
+    assert_eq!(ask(&quiet, "GET /suboverlay"), said(OK, "renderers\n"));
+    // Reading chooses nothing.
+    assert_eq!(*around.media.done.borrow(), [""; 0]);
+    let mut without = playing("overlay\n");
+    without.media.no_gpu = Some(NoGpu::Function);
+    assert_eq!(ask(&without, "GET /suboverlay"), said(OK, "overlay\n"));
     for query in ["x=1", "events=1&x=1"] {
         let answer = ask(&around, &format!("GET /suboverlay?{query}"));
         assert_eq!(answer, said(BAD_REQUEST, USAGE), "{query}");
@@ -279,6 +285,36 @@ fn the_last_pictures_are_listed() {
     around.media.no_gpu = Some(NoGpu::Library);
     let answer = ask(&around, "GET /suboverlay?events=1");
     assert_eq!(answer, said(FAILED, "bitmap events failed hr=0x80131524\n"));
+}
+
+/// Also before the first film: nobody has to play one.
+#[test]
+fn the_renderer_is_chosen_for_the_next_load() {
+    for (name, renderer) in [("libass", "Libass"), ("ass-rs", "AssRs")] {
+        let around = Fake::default();
+        let answer = ask(
+            &around,
+            &format!("POST /suboverlay?action=renderer&name={name}"),
+        );
+        let text = format!(
+            "{name} draws the subtitles from the next load on: pick another subtitle track and this one again, or open a film\nrenderers\n"
+        );
+        assert_eq!(answer, said(OK, &text));
+        assert_eq!(
+            *around.media.done.borrow(),
+            [format!("draw with {renderer}")]
+        );
+        assert_eq!(log(&around), [format!("Debug suboverlay: renderer {name}")]);
+        assert_eq!(*around.drawn.borrow(), []);
+    }
+    let mut around = Fake::default();
+    around.media.no_gpu = Some(NoGpu::Function);
+    let line = "POST /suboverlay?action=renderer&name=ass-rs";
+    let old = "bale_gpu.dll has no choice of a renderer (needs a debug-probes build)\n";
+    assert_eq!(ask(&around, line), said("501 Not Implemented", old));
+    around.media.no_gpu = Some(NoGpu::Library);
+    let failed = "subtitle renderer failed hr=0x80131524\n";
+    assert_eq!(ask(&around, line), said(FAILED, failed));
 }
 
 #[test]
@@ -337,6 +373,13 @@ fn what_is_no_subtitle_file_is_refused() {
         "action=",
         "action=clear&url=http://a.test/x",
         "action=clear&action=clear",
+        "action=clear&name=libass",
+        "action=renderer",
+        "action=renderer&name=",
+        "action=renderer&name=Libass",
+        "action=renderer&name=libass&name=ass-rs",
+        "action=renderer&name=libass&url=http://a.test/x",
+        "action=load&url=http://a.test/x&name=libass",
         "action=load",
         "action=load&url=http://a.test/x&url=http://a.test/y",
         "action=load&url=x.srt",

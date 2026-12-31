@@ -12,6 +12,7 @@ use super::probe_gate::ProbeGate;
 use super::sound::Sound;
 use super::stage_probes::NoGpu;
 use super::stats_rows::HiddenRows;
+use super::suboverlay::Renderer;
 use super::threads::Thread;
 use super::ui_delay::Delay;
 
@@ -37,6 +38,8 @@ pub trait Media {
     fn log_engine_events(&self, is_on: bool) -> Result<(), NoGpu>;
     /// The last so many pictures that came to the subtitles' layer, in lines.
     fn subtitle_events(&self, count: u32) -> Result<String, NoGpu>;
+    /// What bale_gpu says of its subtitle renderers, after `next` was chosen for what is loaded from now on.
+    fn subtitle_renderer(&self, next: Option<Renderer>) -> Result<String, NoGpu>;
     /// A file of somebody's choice.
     fn download(&self, url: &str, largest: usize) -> Result<Vec<u8>, NoFile>;
 

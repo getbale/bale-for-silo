@@ -177,6 +177,7 @@ GPU_DEBUG_EXPORTS = (
     "bale_memprobe_destroy",
     "bale_memprobe_step",
     "bale_sub_debug_bitmap_events",
+    "bale_sub_debug_renderer",
     "bale_tonemap_debug_bench",
     "bale_tonemap_debug_timing_enable",
     "bale_tonemap_debug_timing_read",

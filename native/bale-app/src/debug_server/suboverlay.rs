@@ -1,5 +1,6 @@
 //! `suboverlay`: a subtitle file by hand, with fonts, over whatever plays, and what the subtitles' layer counts. The player loads its
-//! plan's subtitles itself; a file given here lasts until the next film. No address is ever answered or logged.
+//! plan's subtitles itself; a file given here lasts until the next film. `renderer` has libass or ass-rs draw what is loaded from
+//! then on, the player's own subtitles too. No address is ever answered or logged.
 
 use bale_core::hand_download::path;
 
@@ -10,7 +11,7 @@ use super::request::{Request, unescaped};
 use super::stage_probes::NoGpu;
 use crate::player_flow::debug::NO_PIPELINE;
 
-const USAGE: &str = "usage: GET /suboverlay | GET /suboverlay?events=1..500 (bitmap sink events since the last bind) | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear\n";
+const USAGE: &str = "usage: GET /suboverlay | GET /suboverlay?events=1..500 (bitmap sink events since the last bind) | POST /suboverlay?action=load&url=<http(s) url>[&font=<http(s) url>...] | POST /suboverlay?action=clear | POST /suboverlay?action=renderer&name=libass|ass-rs (from the next load on)\n";
 const DEFAULT_EVENTS: u32 = 50;
 const MOST_EVENTS: u32 = 500;
 const LARGEST_SCRIPT: usize = 8 * 1024 * 1024;
@@ -34,6 +35,30 @@ pub struct Subtitles {
     pub fonts: Vec<(String, Vec<u8>)>,
 }
 
+/// Which of bale_gpu's renderers draws a script. libass, until the debug server says otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Renderer {
+    Libass,
+    AssRs,
+}
+
+impl Renderer {
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "libass" => Some(Self::Libass),
+            "ass-rs" => Some(Self::AssRs),
+            _ => None,
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Libass => "libass",
+            Self::AssRs => "ass-rs",
+        }
+    }
+}
+
 /// What came of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Drawn {
@@ -50,7 +75,11 @@ pub fn answer(request: &Request, around: &impl Around) -> Answer {
     match query.get("events") {
         Some(count) if query.len() == 1 => events(count, around),
         None if query.is_empty() => match read(around, Reads::Subtitles) {
-            Ok(Some(report)) => Answer::ok(report),
+            // A library without ass-rs has nothing more to say.
+            Ok(Some(report)) => {
+                let renderers = around.media().subtitle_renderer(None);
+                Answer::ok(report + &renderers.unwrap_or_default())
+            }
             Ok(None) => Answer::conflict(NO_PAGE),
             Err(refused) => refused,
         },
@@ -68,16 +97,35 @@ fn events(count: &str, around: &impl Around) -> Answer {
     let Some(count) = count.filter(|count| (1..=MOST_EVENTS).contains(count)) else {
         return Answer::bad(USAGE);
     };
-    let code = match around.media().subtitle_events(count) {
-        Ok(events) => return Answer::ok(events),
-        Err(NoGpu::Function) => {
-            let why = "bale_gpu.dll has no bitmap event log (needs a debug-probes build)\n";
+    match around.media().subtitle_events(count) {
+        Ok(events) => Answer::ok(events),
+        Err(why) => not_answered(why, "bitmap event log", "bitmap events"),
+    }
+}
+
+/// From the next load on: what is drawn now stays with the renderer it has.
+fn choose(renderer: Renderer, around: &impl Around) -> Answer {
+    let name = renderer.name();
+    around.log(&format!("Debug suboverlay: renderer {name}"));
+    match around.media().subtitle_renderer(Some(renderer)) {
+        Ok(report) => Answer::ok(format!(
+            "{name} draws the subtitles from the next load on: pick another subtitle track and this one again, or open a film\n{report}"
+        )),
+        Err(why) => not_answered(why, "choice of a renderer", "subtitle renderer"),
+    }
+}
+
+/// bale_gpu couldn't be asked.
+fn not_answered(why: NoGpu, function: &str, what: &str) -> Answer {
+    let code = match why {
+        NoGpu::Function => {
+            let why = format!("bale_gpu.dll has no {function} (needs a debug-probes build)\n");
             return Answer::text(NOT_IMPLEMENTED, why);
         }
-        Err(NoGpu::Library) => NO_LIBRARY,
-        Err(NoGpu::Refused(code)) => code,
+        NoGpu::Library => NO_LIBRARY,
+        NoGpu::Refused(code) => code,
     };
-    Answer::text(FAILED, format!("bitmap events failed hr=0x{code:08X}\n"))
+    Answer::text(FAILED, format!("{what} failed hr=0x{code:08X}\n"))
 }
 
 fn change(raw: &str, around: &impl Around) -> Result<Answer, Answer> {
@@ -90,22 +138,26 @@ fn change(raw: &str, around: &impl Around) -> Result<Answer, Answer> {
             Ok(Answer::ok(format!("Cleared\n{}", drawn.report)))
         }
         Change::Load { url, fonts } => load(&url, &fonts, around),
+        Change::Renderer(renderer) => Ok(choose(renderer, around)),
     }
 }
 
 enum Change {
     Clear,
     Load { url: String, fonts: Vec<String> },
+    Renderer(Renderer),
 }
 
 impl Change {
     /// `font` may come more than once.
     fn read(raw: &str) -> Option<Self> {
-        let (mut actions, mut urls, mut fonts) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut actions, mut names) = (Vec::new(), Vec::new());
+        let (mut urls, mut fonts) = (Vec::new(), Vec::new());
         for pair in raw.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             let values = match unescaped(key).as_str() {
                 "action" => &mut actions,
+                "name" => &mut names,
                 "url" => &mut urls,
                 "font" => &mut fonts,
                 _ => return None,
@@ -118,6 +170,13 @@ impl Change {
             return None;
         };
         let is_alone = urls.is_empty() && fonts.is_empty();
+        if let [name] = names.as_slice() {
+            let renderer = Renderer::named(name).filter(|_| action == "renderer" && is_alone);
+            return renderer.map(Self::Renderer);
+        }
+        if !names.is_empty() {
+            return None;
+        }
         if action == "clear" {
             return is_alone.then_some(Self::Clear);
         }

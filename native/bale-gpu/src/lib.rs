@@ -748,11 +748,55 @@ pub unsafe extern "C" fn bale_sub_debug_bitmap_events(
     let text =
         std::panic::catch_unwind(|| subs::bitmap_log::with(|log| log.report(count as usize)))
             .unwrap_or_default();
-    let mut length = text.len().min(report_capacity as usize);
-    if length < text.len() {
-        length = text[..length].rfind('\n').map_or(0, |end| end + 1);
+    // SAFETY: forwarded contract; `report` isn't null.
+    unsafe { write_lines(&text, report, report_capacity) }
+}
+
+/// Debug switch and readout (DEBUG_SERVER `/suboverlay`): `next` 1 has libass draw every script that is loaded from now on, 2 ass-rs,
+/// and anything else changes nothing. Writes which renderer draws, how often libass took over from ass-rs and why, ass-rs's fonts and
+/// its render times as [`bale_sub_debug_bitmap_events`] writes its lines, and returns the bytes written.
+/// Only the `debug-probes` feature exports it.
+///
+/// # Safety
+/// `report` must be null or point to `report_capacity` writable bytes.
+#[cfg(feature = "debug-probes")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bale_sub_debug_renderer(
+    next: u32,
+    report: *mut u8,
+    report_capacity: u32,
+) -> u32 {
+    use subs::ass_rs::counts::{Renderer, counts};
+    let text = std::panic::catch_unwind(|| {
+        let mut counts = counts();
+        match next {
+            1 => counts.choose(Renderer::Libass),
+            2 => counts.choose(Renderer::AssRs),
+            _ => {}
+        }
+        counts.report()
+    })
+    .unwrap_or_default();
+    if report.is_null() {
+        return 0;
     }
-    // SAFETY: `report` is writable for `report_capacity >= length` bytes (caller contract).
+    // SAFETY: forwarded contract; `report` isn't null.
+    unsafe { write_lines(&text, report, report_capacity) }
+}
+
+/// Copies `text` to `report`, only its first whole lines when it is longer, and returns the bytes written.
+///
+/// # Safety
+/// `report` must point to `capacity` writable bytes.
+#[cfg(feature = "debug-probes")]
+unsafe fn write_lines(text: &str, report: *mut u8, capacity: u32) -> u32 {
+    let mut length = text.len().min(capacity as usize);
+    if length < text.len() {
+        let kept = &text.as_bytes()[..length];
+        let end = kept.iter().rposition(|byte| *byte == b'\n');
+        length = end.map_or(0, |end| end + 1);
+    }
+    // SAFETY: `report` is writable for `capacity >= length` bytes (caller contract).
     unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), report, length) };
     length as u32
 }

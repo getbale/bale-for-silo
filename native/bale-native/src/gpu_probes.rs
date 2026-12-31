@@ -58,6 +58,12 @@ functions! {
 }
 
 functions! {
+    SubtitleRendererFunctions {
+        bale_sub_debug_renderer: fn(u32, *mut u8, u32) -> u32;
+    }
+}
+
+functions! {
     /// A device of its own that holds textures.
     MemprobeFunctions {
         bale_memprobe_create: fn(u32, Pointer, *mut Pointer) -> i32;
@@ -177,6 +183,7 @@ mod tests {
         compare(TONE_MAP, PeakFunctions::SIGNATURES);
         compare(BENCH, BenchFunctions::SIGNATURES);
         compare(GPU, SubtitleEventFunctions::SIGNATURES);
+        compare(GPU, SubtitleRendererFunctions::SIGNATURES);
         compare(GPU, EventFunctions::SIGNATURES);
         compare(SOUND_PROBE, SoundProbeFunctions::SIGNATURES);
         let (output, variants) = SoundOutputFunctions::SIGNATURES.split_at(7);

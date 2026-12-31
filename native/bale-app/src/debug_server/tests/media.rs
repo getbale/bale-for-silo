@@ -15,6 +15,7 @@ use crate::debug_server::probe_gate::ProbeGate;
 use crate::debug_server::sound::Sound;
 use crate::debug_server::stage_probes::NoGpu;
 use crate::debug_server::stats_rows::HiddenRows;
+use crate::debug_server::suboverlay::Renderer;
 use crate::debug_server::threads::Thread;
 use crate::debug_server::ui_delay::Delay;
 
@@ -95,6 +96,13 @@ impl Media for FakeMedia {
 
     fn subtitle_events(&self, count: u32) -> Result<String, NoGpu> {
         self.no_gpu.map_or(Ok(format!("events={count}\n")), Err)
+    }
+
+    fn subtitle_renderer(&self, next: Option<Renderer>) -> Result<String, NoGpu> {
+        if let Some(next) = next {
+            self.did(&format!("draw with {next:?}"));
+        }
+        self.no_gpu.map_or(Ok("renderers\n".to_owned()), Err)
     }
 
     fn download(&self, url: &str, largest: usize) -> Result<Vec<u8>, NoFile> {

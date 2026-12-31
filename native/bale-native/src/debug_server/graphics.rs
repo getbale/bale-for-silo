@@ -3,6 +3,7 @@
 use std::sync::OnceLock;
 
 use bale_app::debug_server::stage_probes::NoGpu;
+use bale_app::debug_server::suboverlay::Renderer;
 use bale_app::film_measures::{stage_timing, tone_map_peak};
 use windows::Win32::Foundation::HMODULE;
 
@@ -10,11 +11,13 @@ use crate::film::gpu::ENGINE_ABI;
 use crate::gpu_layer::{Export, Missing};
 use crate::gpu_library::{export, library};
 use crate::gpu_probes::{
-    BenchFunctions, EventFunctions, PeakFunctions, SubtitleEventFunctions, TimingFunctions,
+    BenchFunctions, EventFunctions, PeakFunctions, SubtitleEventFunctions,
+    SubtitleRendererFunctions, TimingFunctions,
 };
 
 const BENCH_BYTES: usize = 16 * 1024;
 const EVENT_BYTES: usize = 128 * 1024;
+const RENDERER_BYTES: usize = 4 * 1024;
 
 fn gpu() -> Result<HMODULE, NoGpu> {
     library(c"bale_gpu_abi_version", ENGINE_ABI).map_err(|missing| match missing {
@@ -101,6 +104,24 @@ pub fn subtitle_events(count: u32) -> Result<String, NoGpu> {
     Ok(report(EVENT_BYTES, |to, room| {
         // SAFETY: there is room for as many bytes as are said.
         unsafe { (gpu.bale_sub_debug_bitmap_events)(count, to, room) }
+    }))
+}
+
+/// What bale_gpu says of its subtitle renderers. `next` draws what is loaded from now on.
+pub fn subtitle_renderer(next: Option<Renderer>) -> Result<String, NoGpu> {
+    static FOUND: OnceLock<Result<SubtitleRendererFunctions, NoGpu>> = OnceLock::new();
+    // SAFETY: the library is bale_gpu.dll, in the version whose functions these are.
+    let gpu = find(&FOUND, |export| unsafe {
+        SubtitleRendererFunctions::find(export)
+    })?;
+    let choice = match next {
+        None => 0,
+        Some(Renderer::Libass) => 1,
+        Some(Renderer::AssRs) => 2,
+    };
+    Ok(report(RENDERER_BYTES, |to, room| {
+        // SAFETY: there is room for as many bytes as are said.
+        unsafe { (gpu.bale_sub_debug_renderer)(choice, to, room) }
     }))
 }
 
