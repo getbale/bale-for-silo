@@ -7,7 +7,7 @@ use super::plans::{Delivery, unavailable};
 use crate::failure_text::refused;
 use crate::player_face::request::Request;
 use crate::player_flow::errors::Trouble;
-use crate::player_flow::films::{FilmNews, Reads};
+use crate::player_flow::films::{FilmNews, ForwardReads, Reads};
 use crate::player_flow::order::Event;
 
 const FAILED: &str = "error Playback failed. Please try again.";
@@ -88,6 +88,30 @@ fn a_server_that_cannot_answer_at_the_moment_counts_as_gone() {
         assert_eq!(bench.did(GOES_ON), goes_on, "{status}");
         assert_eq!(starts(&bench), usize::from(goes_on), "{status}");
     }
+}
+
+/// The server itself was there, and had no other way for the film: what failed is still the connection.
+#[test]
+fn a_server_without_another_plan_does_not_hide_the_lost_connection() {
+    let mut bench = Bench::playing(Delivery::Remux);
+    bench.says("plan", Says::OtherRoute);
+    bench.says("plan", Says::Decides(unavailable("No other way.")));
+    bench.film().reads = Reads {
+        forward: Some(ForwardReads {
+            has_broken: true,
+            ..ForwardReads::default()
+        }),
+        ..Reads::default()
+    };
+    bench.hear(FilmNews::Broke);
+    bench.assert_order(&[
+        "player: progressive reconnect reason=transport count=1",
+        ASKS,
+        FAILED,
+    ]);
+    bench.forget();
+    bench.send(Event::ServerBack);
+    bench.assert_order(&[GOES_ON, "ask start 10", "film 2 play"]);
 }
 
 /// Nobody may be in the room any more.

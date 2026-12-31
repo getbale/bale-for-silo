@@ -291,20 +291,27 @@ impl Recover {
             return Next::DONE;
         };
         if std::mem::replace(&mut attempt.has_replanned, true) {
-            let is_connection = self.failed.lost_connection
-                || match self.failed.kind() {
-                    FailureKind::TransportStall => true,
-                    // Its reader gave up before, and now nothing comes at all.
-                    FailureKind::StartBudget => attempt.stall_remounts > 0,
-                    _ => false,
-                };
-            return Next::Become(ShowError::because(FAILED, is_connection));
+            return self.give_up(flows);
         }
         self.route = attempt.media.as_ref().map(|media| media.route.clone());
         self.was_dolby_vision7 = (attempt.plan()).is_some_and(dolby_vision7::requires_base_layer);
         flows.clear_for_recovery(turn);
         self.step = RecoverStep::DisplayRestored;
         Next::Wait(Wait::answer(flows.ask(turn, Question::RestoreDisplay)))
+    }
+
+    /// The server has nothing else to offer. If the connection was at fault, the film still goes on by itself.
+    fn give_up(&self, flows: &PlayerFlow) -> Next {
+        let is_connection = self.failed.lost_connection
+            || match self.failed.kind() {
+                FailureKind::TransportStall => true,
+                // Its reader gave up before, and now nothing comes at all.
+                FailureKind::StartBudget => {
+                    (flows.attempt.as_ref()).is_some_and(|attempt| attempt.stall_remounts > 0)
+                }
+                _ => false,
+            };
+        Next::Become(ShowError::because(FAILED, is_connection))
     }
 
     fn ask(&mut self, flows: &mut PlayerFlow, turn: &mut Turn<'_>) -> Next {
@@ -343,7 +350,7 @@ impl Recover {
         flows.say(turn, outcome(&answer.decision));
         flows.note_debug_decision(&answer.decision);
         if check_playable(&answer.decision).is_err() {
-            return Next::Become(ShowError::of(FAILED));
+            return self.give_up(flows);
         }
         let session = flows.attempt.as_ref().and_then(|a| a.session.as_ref());
         let is_other = answer.decision.session_id.as_ref() != session;
@@ -381,7 +388,7 @@ impl Recover {
             return Next::DONE;
         };
         if self.promises_the_same(flows, play) {
-            return Next::Become(ShowError::of(FAILED));
+            return self.give_up(flows);
         }
         self.step = RecoverStep::Mounted;
         Next::Call(OpenFilm::at(
