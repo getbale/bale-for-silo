@@ -495,6 +495,51 @@ source of Bale, including the build script, is in this repository, so you can re
 Each build ships the full license texts and a `SOURCES.txt` (source URLs, SHA256 hashes, tool
 versions and build options) under `Licenses/libass/` in the MSIX.
 
+## ass-rs (debug packages only)
+
+A debug package's `bale_gpu.dll` (Cargo feature `debug-probes`) also holds a second renderer for ASS subtitles, to compare with
+libass: `ass-renderer` (MIT OR Apache-2.0) and `ass-core` (MIT) of [ass-rs](https://github.com/Zorro92/ass-rs), Copyright (c)
+2024 ASS-RS Contributors, at the commit that `native/bale-gpu/Cargo.lock` names. No other package has it, nor the crates that it
+brings:
+
+- Used under the MIT license, whose text (as for nanomp3-core above, with each copyright line) applies to each: `ahash`
+  (Copyright (c) 2018 Tom Kaitchuck), `arrayvec` and `scopeguard` (Copyright (c) Ulrik Sverdrup "bluss"), `bitflags` 1.3.2 and
+  `core_detect` (The Rust Project Developers), `bumpalo` (Copyright (c) 2019 Nick Fitzgerald), `bytemuck`, `safe_arch` and
+  `wide` (Copyright (c) 2020 Daniel "Lokathor" Gee), `cfg-if` (Copyright (c) 2014 Alex Crichton), `core_maths` (Copyright (c)
+  2024 Robert Bastian), `crc32fast` (Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors), `crossbeam-deque`,
+  `crossbeam-epoch` and `crossbeam-utils` (Copyright (c) 2019 The Crossbeam Project Developers), `either` (Copyright (c) 2015),
+  `fdeflate` and `png` (Copyright (c) 2015 nwin, and the image-rs Developers), `flate2` (Copyright (c) 2014-2026 Alex
+  Crichton), `font-types`, `read-fonts` and `skrifa` (Copyright (c) 2019 Colin Rothfels), `fontdb`, `strict-num` and
+  `ttf-parser` (Copyright (c) 2018-2022 Yevhenii Reizner), `getrandom` (Copyright (c) 2018-2026 The rust-random Project
+  Developers, Copyright (c) 2014 The Rust Project Developers), `harfrust` (Copyright (c) HarfBuzz developers, Copyright (c)
+  2020 Yevhenii Reizner; its Unicode tables under the Unicode License v3 below), `libm` (The Rust Project Developers, and the
+  authors of musl), `memmap2` (Copyright (c) 2015 Dan Burkert, Copyright (c) 2020 Yevhenii Reizner), `miniz_oxide` 0.8.9 (as
+  above), `once_cell` (Aleksey Kladov), `rayon` and `rayon-core` (Copyright (c) 2010 The Rust Project Developers), `serde` and
+  `serde_core` (Erick Tryzelaar and David Tolnay), `simd-adler32` (Copyright (c) 2021 Marvin Countryman), `simdutf8` (Hans
+  Kratz), `smallvec` (Copyright (c) 2018 The Servo Project Developers), `stable_deref_trait` (Copyright (c) 2017 Robert
+  Grosse), `thiserror` (David Tolnay), `unicode-bidi` (Copyright (c) 2015 The Rust Project Developers), `unicode-script`
+  (Copyright (c) 2019 Manish Goregaokar) and `zerocopy` (Copyright 2019, 2023 The Fuchsia Authors).
+- `encoding_rs` (Copyright Mozilla Foundation): MIT, and BSD-3-Clause for the tables of the WHATWG (Copyright © WHATWG (Apple,
+  Google, Mozilla, Microsoft)).
+- `tiny-skia` and `tiny-skia-path` (Copyright (c) 2011 Google Inc., Copyright (c) 2020 Yevhenii Reizner): BSD-3-Clause, with the
+  terms of `subtle` above.
+- `arrayref` (Copyright (c) 2015 David Roundy): BSD-2-Clause, which has the first two of those three conditions and the same
+  disclaimer.
+- `unicode-linebreak` (Axel Forsman): Apache-2.0, packaged as `Licenses/FFmpegInteropX.txt`.
+- `yoke` and `zerofrom` (Copyright © 2020-2024 Unicode, Inc.): the Unicode License v3, whose text is in the last section below.
+- `foldhash` (Copyright (c) 2024 Orson Peters) and `slotmap` (Copyright (c) 2021 Orson Peters): the zlib license:
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for
+any damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and
+redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use
+   this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
 ## Lucide icons
 
 The app’s Lucide icon paths are derived from lucide-static 0.460.0.

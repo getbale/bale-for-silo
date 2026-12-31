@@ -14,8 +14,9 @@ stage-timing = []
 # audio probe, the audio Initialize variants, the tone map's peak readout, D3D11 device release counts, the memory ledger
 # readout, memprobe, the frame observer, the engine session's frame log, the audio tap's app side and POST effect (audio_tap.rs; the writer
 # side is in every build), and the live Rust heap read-out (counting_allocator.rs; allocations count in every
-# build). CI requires them in debug-server DLLs and refuses them in production ones.
-debug-probes = []
+# build). CI requires them in debug-server DLLs and refuses them in production ones. And ass-rs (subs/ass_rs), a second
+# renderer for subtitles to compare with libass, which nothing else may switch on.
+debug-probes = ["dep:ass-core", "dep:ass-renderer", "dep:fontdb", "windows/Win32_Graphics_DirectWrite"]
 
 [lib]
 name = "bale_gpu"
@@ -40,6 +41,17 @@ truehd = { git = "https://github.com/truehdd/truehdd", rev = "3e853b12bb926fe954
 # Subtitles that are pictures (subs/packets.rs). The same commit as in ../bale-core.
 huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "905d3a825714b23e14864c91e0a6489d0ef476cf" }
 huitzil-subtitles = { git = "https://github.com/huitzilav/huitzilav", rev = "905d3a825714b23e14864c91e0a6489d0ef476cf" }
+
+# ass-rs (the owner's fork), only with debug-probes: its software renderer with glyphs hinted as FreeType does, and fonts whose
+# names or characters are in an old encoding. fontdb is the list of fonts that it takes, in the version that it uses.
+ass-core = { git = "https://github.com/Zorro92/ass-rs", rev = "b572e8cd7d8fb6794fa5d9e4923804b698275921", default-features = false, optional = true }
+ass-renderer = { git = "https://github.com/Zorro92/ass-rs", rev = "b572e8cd7d8fb6794fa5d9e4923804b698275921", default-features = false, features = [
+    "software-backend",
+    "simd",
+    "hinting",
+    "legacy-encodings",
+], optional = true }
+fontdb = { version = "0.23", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # #[implement] expands to windows_core paths.

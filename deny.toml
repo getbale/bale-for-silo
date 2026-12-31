@@ -53,6 +53,8 @@ exceptions = [
     { crate = "huitzil-packet-source", allow = ["MPL-2.0"] },
     { crate = "huitzil-subtitles", allow = ["MPL-2.0"] },
     { crate = "huitzil-transport-http", allow = ["MPL-2.0"] },
+    # tiny-skia's, which ass-rs draws paths with; only in a bale_gpu.dll with debug-probes. As permissive as BSD-3-Clause.
+    { crate = "arrayref", allow = ["BSD-2-Clause"] },
     # libFuzzer's runtime (LLVM's old NCSA licence, permissive); only the bale-gpu fuzz crate uses it, never a shipped DLL.
     { crate = "libfuzzer-sys", allow = ["NCSA"] },
 ]
@@ -69,5 +71,10 @@ unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # truehd is pinned to a commit until truehdd #49/#50 are released on crates.io.
 unused-allowed-source = "allow"
-# HuitzilAV isn't on crates.io yet; its commit is pinned as well.
-allow-git = ["https://github.com/truehdd/truehdd", "https://github.com/huitzilav/huitzilav"]
+# HuitzilAV isn't on crates.io yet; its commit is pinned as well. So is that of ass-rs, the owner's fork, which only a
+# bale_gpu.dll with debug-probes has.
+allow-git = [
+    "https://github.com/truehdd/truehdd",
+    "https://github.com/huitzilav/huitzilav",
+    "https://github.com/Zorro92/ass-rs",
+]

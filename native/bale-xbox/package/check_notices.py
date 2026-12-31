@@ -14,14 +14,14 @@ import pins
 
 NOTICES = pins.ROOT / "THIRD_PARTY_NOTICES.md"
 TARGET = "x86_64-pc-windows-msvc"
-# bale.exe and bale_gpu.dll. Neither has a feature that brings another crate.
-CRATES = ("bale-xbox", "bale-gpu")
+# bale.exe and bale_gpu.dll, with the features that bring other crates: a debug package's bale_gpu.dll holds more of them.
+CRATES = {"bale-xbox": "", "bale-gpu": "debug-probes"}
 
 
-def linked_crates(crate: str) -> str:
+def linked_crates(crate: str, features: str) -> str:
     """What cargo prints: a line for each crate, with its version and, for one of a folder or of git, where it is from."""
     command = ["cargo", "tree", "--color", "never", "--locked", "--target", TARGET, "--prefix", "none"]
-    command += ["--edges", "normal,no-proc-macro"]
+    command += ["--edges", "normal,no-proc-macro", "--features", features]
     return subprocess.run(
         command, cwd=pins.ROOT / "native" / crate, stdout=subprocess.PIPE, text=True, check=True
     ).stdout
@@ -36,7 +36,7 @@ def unnamed(tree: str, notices: str) -> list[str]:
 
 def main() -> None:
     notices = NOTICES.read_text(encoding="utf-8")
-    missing = {each for crate in CRATES for each in unnamed(linked_crates(crate), notices)}
+    missing = {each for crate, features in CRATES.items() for each in unnamed(linked_crates(crate, features), notices)}
     if missing:
         raise SystemExit(f"{NOTICES.name} does not name: {', '.join(sorted(missing))}. Add them, with their licences.")
 
