@@ -130,7 +130,7 @@ impl Worker {
     }
 
     fn read(&mut self, reads: Reads) {
-        let by = match reads.packets {
+        let by = match reads.playlist_packets {
             Some(_) => ReadBy::Packets,
             None => ReadBy::Ffmpeg,
         };

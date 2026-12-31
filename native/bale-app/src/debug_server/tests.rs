@@ -206,10 +206,6 @@ impl Around for Fake {
         &self.switches
     }
 
-    fn packet_library(&self) -> String {
-        "library.dll not packaged".to_owned()
-    }
-
     fn connection(&self) -> Result<String, Answer> {
         if self.is_busy {
             return Err(Answer::text(UNAVAILABLE, "busy\n"));

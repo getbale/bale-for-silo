@@ -29,18 +29,16 @@ fn open_request(
 ) -> Result<Arc<Request>, i32> {
     let uri = CString::new(uri).unwrap();
     let descriptor = NetRequest {
-        size: size_of::<NetRequest>() as u32,
         kind,
         uri: uri.as_ptr(),
         offset,
         len,
-        sequence: 0,
-        reserved: [0; 2],
+        ..NetRequest::new()
     };
     let net = Host::net(Arc::as_ptr(host));
     let mut stream = std::ptr::null_mut();
     // SAFETY: all descriptors and ctx live through open, and stream is writable.
-    let status = unsafe { (net.open)(net.ctx, &descriptor, &mut stream) };
+    let status = unsafe { net.open.unwrap()(net.ctx, &descriptor, &mut stream) };
     if status == 0 {
         assert!(!stream.is_null());
         // SAFETY: the successful callback gave the caller one owning reference.

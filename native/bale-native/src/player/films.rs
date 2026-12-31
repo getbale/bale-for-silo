@@ -28,7 +28,7 @@ use crate::app_log;
 #[cfg(feature = "debug-probes")]
 use crate::debug_server::media::decoder_log;
 use crate::film::notice::{self, News, Picked};
-use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Pointer, Screen};
+use crate::film::{self, Closed, Film, Listener, Moment, OpenRequest, Screen};
 
 /// The page has no element for the picture, or the film was never asked how it opens.
 const NO_PICTURE: Failure = Failure::Refused {
@@ -272,13 +272,13 @@ impl Visit {
             return self.film_fails(number, NOTHING_TO_READ);
         };
         #[cfg(feature = "debug-probes")]
-        let (packets, older) = (
-            self.packets(media.kind),
+        let (playlist_packets, older) = (
+            self.playlist_packets(media.kind),
             self.attempts
                 .with(|attempt| attempt.settings.tuning.older_reader),
         );
         #[cfg(not(feature = "debug-probes"))]
-        let (packets, older) = (None::<(Pointer, f64)>, None);
+        let (playlist_packets, older) = (None, None);
         let from_film_packets = older.flatten().is_none() && self.reads_film_packets(&media);
         film.read(film::Reads {
             begin: Begin {
@@ -288,7 +288,7 @@ impl Visit {
                 look_ahead: start.needed_to,
                 older: older.flatten(),
             },
-            packets,
+            playlist_packets,
             from_film_packets,
         });
     }
@@ -558,34 +558,23 @@ mod debug {
     }
 
     impl Visit {
-        /// `packet-source on`: a library reads this playlist and hands over its packets.
-        pub(super) fn packets(&self, kind: StreamKind) -> Option<(Pointer, f64)> {
+        /// `packet-source on`: HuitzilAV reads this playlist and hands over its packets. How many seconds before the film's
+        /// place it may start.
+        pub(super) fn playlist_packets(&self, kind: StreamKind) -> Option<f64> {
             if kind != StreamKind::Hls {
                 return None;
             }
             let found = self.attempts.with(|attempt| {
-                let wanted = attempt.settings.packets.clone();
-                let wanted = wanted.filter(|_| !attempt.refuses_packets)?;
-                if wanted.functions == 0 {
-                    attempt.refuses_packets = true;
-                    return Some(Err(wanted.detail));
-                }
-                let had_packets = std::mem::replace(&mut attempt.had_packets, true);
-                let tolerance = if had_packets {
-                    0.0
-                } else {
-                    PACKETS_RESUME_TOLERANCE
-                };
-                let functions = std::ptr::with_exposed_provenance_mut(wanted.functions as usize);
-                Some(Ok((Pointer(functions), tolerance)))
-            });
-            found
-                .flatten()?
-                .inspect_err(|detail| {
-                    self.host
-                        .write(&format!("player: packet source unavailable ({detail})"));
+                let is_wanted = attempt.settings.playlist_packets && !attempt.refuses_packets;
+                is_wanted.then(|| {
+                    if std::mem::replace(&mut attempt.had_packets, true) {
+                        0.0
+                    } else {
+                        PACKETS_RESUME_TOLERANCE
+                    }
                 })
-                .ok()
+            });
+            found.flatten()
         }
 
         pub(super) fn tuning(&self, film: u64) -> Tuning {

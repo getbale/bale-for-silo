@@ -21,19 +21,10 @@ pub struct Settings {
     pub tuning: Tuning,
     /// `network-limits off`
     pub ignores_limits: bool,
-    /// `packet-source on`
-    pub packets: Option<Packets>,
+    /// `packet-source on`: HuitzilAV reads the playlists too.
+    pub playlist_packets: bool,
     /// `packet-source off`: FFmpeg's demuxer reads the films that the server has as files, and not HuitzilAV's.
     pub ffmpeg_reads_files: bool,
-}
-
-/// The library that can read a playlist in Bale's place.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Packets {
-    /// Where its functions are. 0: it can't be used.
-    pub functions: u64,
-    /// Why, for the log.
-    pub detail: String,
 }
 
 /// What a film is told beside the [`Overrides`] that went into its opening.

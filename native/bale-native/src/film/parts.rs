@@ -24,15 +24,15 @@ use super::media_type::FormatWatch;
 #[cfg(feature = "debug-probes")]
 use super::probes::{FrameObserver, Tuning};
 use super::running::Running;
-use super::shared::{Closed, Pointer, Shared, lock};
+use super::shared::{Closed, Shared, lock};
 use super::source::Bytes;
 use super::worker::Command;
 
 /// What a film's reader is opened with.
 pub struct Reads {
     pub begin: Begin,
-    /// The library that reads the film in Bale's place, and how far before the film's place it may start.
-    pub packets: Option<(Pointer, f64)>,
+    /// HuitzilAV reads the playlist, and may start so many seconds before the film's place.
+    pub playlist_packets: Option<f64>,
     /// HuitzilAV's demuxers read a file, if they can (`film_packets.rs`).
     pub from_film_packets: bool,
 }
@@ -130,12 +130,6 @@ impl FilmParts {
         }
     }
 
-    /// The library that hands over packets, for as long as the film is read from it.
-    pub fn packet_functions(&self) -> Option<Pointer> {
-        let packets = self.reads.as_ref().and_then(|reads| reads.packets);
-        packets.map(|(functions, _)| functions)
-    }
-
     pub fn reader(&self) -> Option<Arc<MediaReader>> {
         lock(&self.film.reader).clone()
     }
@@ -151,16 +145,18 @@ impl FilmParts {
         let stops = Arc::clone(&stop);
         self.film.cancel.when_cancelled(move || stops.stop());
         let begin = reads.begin.clone();
-        let packets = reads.packets.filter(|_| by == ReadBy::Packets);
+        let tolerance = (reads.playlist_packets).filter(|_| by == ReadBy::Packets);
         let (film, began) = (Arc::clone(&self.film), Instant::now());
-        let reader = self.film.cancel.aside("bale-film-reader", move || {
-            let Some((api, tolerance)) = packets else {
-                return MediaReader::open(&begin, &stop);
-            };
-            // SAFETY: the host's library stays loaded until the process ends.
-            unsafe { MediaReader::open_packets(&begin, api.0, tolerance, &stop, &film.cancel) }
-        });
-        if let Some((_, tolerance)) = packets {
+        let reader = self
+            .film
+            .cancel
+            .aside("bale-film-reader", move || match tolerance {
+                None => MediaReader::open(&begin, &stop),
+                Some(tolerance) => {
+                    MediaReader::open_packets(&begin, tolerance, &stop, &film.cancel)
+                }
+            });
+        if let Some(tolerance) = tolerance {
             let place = reads.begin.place;
             self.film
                 .log(&packets_line(&reader, began, place, tolerance));
@@ -231,8 +227,9 @@ fn packets_line(
     match reader {
         Ok(reader) => {
             let landed = reader.landed().unwrap_or_default();
+            let [list, setup, byte, packet] = landed.steps_ms.map(u32::cast_signed);
             format!(
-                "player: packet source open ms={} target={} tolerance={tolerance:.0} position={} landed={}",
+                "player: packet source open ms={} target={} tolerance={tolerance:.0} position={} landed={} list={list} setup={setup} byte={byte} packet={packet}",
                 began.elapsed().as_millis(),
                 thousandths(place),
                 thousandths(landed.starts_at),

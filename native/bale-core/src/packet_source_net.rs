@@ -9,12 +9,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use huitzil_packet_source::types::{Net, Request as NetRequest};
 use ureq::ResponseExt;
 
 use crate::auth_client::AuthClient;
 use crate::media_fault;
 use crate::outage_budget::{OutageBudget, Policy};
-use crate::packet_source::{Net, NetRequest, lock};
+use crate::packet_source::lock;
 use crate::progressive_stream::{CHUNK_SIZE, ProgressiveStats, READ_STALL, Transfer};
 use crate::range_stream::StreamError;
 
@@ -114,15 +115,14 @@ impl Host {
 
     pub fn net(ctx: *const Self) -> Net {
         Net {
-            size: size_of::<Net>() as u32,
             ctx: ctx.cast_mut().cast(),
-            open,
-            read,
-            final_uri,
-            close,
-            interrupt,
-            released,
-            reserved: [0; 2],
+            open: Some(open),
+            read: Some(read),
+            final_uri: Some(final_uri),
+            close: Some(close),
+            interrupt: Some(interrupt),
+            released: Some(released),
+            ..Net::new()
         }
     }
 

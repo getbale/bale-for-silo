@@ -84,8 +84,6 @@ pub trait Around: Window + Playing + Staged {
     fn switches(&self) -> &PlayerSwitches;
     /// For the tools that are about films, sound and memory.
     fn media(&self) -> &dyn Media;
-    /// The library that `packet-source` has the player use: its file, and whether it can be. It is loaded for that.
-    fn packet_library(&self) -> String;
     /// What is known of the connection to the server, line by line.
     fn connection(&self) -> Result<String, Answer>;
     /// Has the connection read.

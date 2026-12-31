@@ -213,6 +213,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -283,6 +289,20 @@ dependencies = [
  "block-buffer 0.12.3",
  "const-oid",
  "crypto-common 0.2.2",
+]
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
 ]
 
 [[package]]
@@ -450,10 +470,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "huitzil-capi"
+version = "0.1.0"
+source = "git+https://github.com/huitzilav/huitzilav?rev=b1174b06c0a867450dcaf420ae176ebe11e8cae5#b1174b06c0a867450dcaf420ae176ebe11e8cae5"
+dependencies = [
+ "huitzil-container",
+ "huitzil-core",
+ "huitzil-hls",
+]
+
+[[package]]
 name = "huitzil-container"
 version = "0.1.0"
 source = "git+https://github.com/huitzilav/huitzilav?rev=b1174b06c0a867450dcaf420ae176ebe11e8cae5#b1174b06c0a867450dcaf420ae176ebe11e8cae5"
 dependencies = [
+ "encoding_rs",
  "huitzil-core",
  "memchr",
  "miniz_oxide 0.8.9",
@@ -465,10 +496,20 @@ version = "0.1.0"
 source = "git+https://github.com/huitzilav/huitzilav?rev=b1174b06c0a867450dcaf420ae176ebe11e8cae5#b1174b06c0a867450dcaf420ae176ebe11e8cae5"
 
 [[package]]
+name = "huitzil-hls"
+version = "0.1.0"
+source = "git+https://github.com/huitzilav/huitzilav?rev=b1174b06c0a867450dcaf420ae176ebe11e8cae5#b1174b06c0a867450dcaf420ae176ebe11e8cae5"
+dependencies = [
+ "huitzil-container",
+ "huitzil-core",
+]
+
+[[package]]
 name = "huitzil-packet-source"
 version = "0.1.0"
 source = "git+https://github.com/huitzilav/huitzilav?rev=b1174b06c0a867450dcaf420ae176ebe11e8cae5#b1174b06c0a867450dcaf420ae176ebe11e8cae5"
 dependencies = [
+ "huitzil-capi",
  "huitzil-container",
  "huitzil-core",
 ]
@@ -620,6 +661,12 @@ dependencies = [
  "adler2",
  "simd-adler32",
 ]
+
+[[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "once_cell"
@@ -851,6 +898,12 @@ name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
+
+[[package]]
+name = "scopeguard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "security-framework"

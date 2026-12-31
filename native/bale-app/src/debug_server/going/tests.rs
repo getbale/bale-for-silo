@@ -339,10 +339,6 @@ impl Around for Fake {
         panic!("going somewhere uses no tool")
     }
 
-    fn packet_library(&self) -> String {
-        String::new()
-    }
-
     fn connection(&self) -> Result<String, Answer> {
         Ok(String::new())
     }

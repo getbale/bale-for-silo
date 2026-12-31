@@ -6,7 +6,6 @@ mod header_keeper;
 mod login;
 mod reader;
 
-pub use crate::packet_source::VERSION as PACKETS_VERSION;
 pub use address::resolve;
 pub use header_keeper::HeaderKeeper;
 pub use login::Login;

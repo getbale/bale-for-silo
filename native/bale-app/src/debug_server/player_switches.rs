@@ -10,7 +10,7 @@ use super::answer::Answer;
 use super::playing::Reads;
 use super::request::{Query, Request, whole};
 use crate::player_flow::debug::{Hang, Switches};
-use crate::player_host::debug::{Packets, Settings};
+use crate::player_host::debug::Settings;
 
 const BUDGET_KEYS: &[&str] = &["seconds", "hang"];
 const START_USAGE: &str = "usage: GET /start-budget or POST /start-budget?seconds={1..120|default}&hang={none|open|ready}\n";
@@ -40,13 +40,13 @@ struct Set {
     seek_hangs: bool,
 }
 
-/// `packet-source`: which films come as packets from somebody else than FFmpeg's demuxer.
+/// `packet-source`: which films HuitzilAV reads, instead of FFmpeg's demuxer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum PacketsOf {
-    /// As in a viewer's build: HuitzilAV reads MKV and MP4.
+    /// As in a viewer's build: MKV and MP4.
     #[default]
     Files,
-    /// Another library reads the playlists as well.
+    /// The server's playlists as well.
     FilesAndHls,
     None,
 }
@@ -87,13 +87,13 @@ impl PlayerSwitches {
         self.set.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// For an attempt that begins. `packets`: the library, which is loaded only if it is wanted.
-    pub fn put_into(&self, settings: &mut Settings, packets: impl FnOnce() -> Packets) {
+    /// For an attempt that begins.
+    pub fn put_into(&self, settings: &mut Settings) {
         let set = *self.set();
         settings.delivery = set.delivery;
         settings.start_budget_ms = set.start_budget_ms;
         settings.seek_watchdog_ms = set.seek_watchdog_ms;
-        settings.packets = (set.packets == PacketsOf::FilesAndHls).then(packets);
+        settings.playlist_packets = set.packets == PacketsOf::FilesAndHls;
         settings.ffmpeg_reads_files = set.packets == PacketsOf::None;
     }
 
@@ -203,8 +203,7 @@ pub fn packet_source(request: &Request, around: &impl Around) -> Answer {
             return Answer::bad("packet-source status takes no query keys\n");
         }
         let mode = switches.set().packets.word();
-        let library = around.packet_library();
-        return Answer::ok(format!("packet-source={mode}; {library}\n"));
+        return Answer::ok(format!("packet-source={mode}\n"));
     }
     let mode = query.get("mode").filter(|_| query.len() == 1);
     let Some(packets) = mode.and_then(PacketsOf::of) else {

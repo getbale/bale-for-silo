@@ -107,11 +107,8 @@ impl FilmParts {
             wants.question.hand_subtitle_packets(&mut options);
         }
         options.hand_captions(wants.captions);
-        let packets = self.reader().map(|reader| reader.packets());
-        if let (Some(source), Some(functions)) = (packets, self.packet_functions())
-            && !source.is_null()
-        {
-            options.read_packets(functions.0 as u64, source as u64);
+        if let Some((functions, source)) = self.reader().and_then(|reader| reader.packets()) {
+            options.read_packets(functions as u64, source as u64);
         }
         options
     }

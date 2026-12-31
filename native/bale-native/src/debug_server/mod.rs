@@ -10,7 +10,6 @@ pub mod machine;
 pub mod media;
 pub mod memory;
 pub mod notes;
-mod packet_library;
 mod playing;
 pub mod screen;
 mod sound;
@@ -55,7 +54,7 @@ pub fn settings() -> Settings {
         ignores_limits: NETWORK_LIMITS.are_ignored(),
         ..Settings::default()
     };
-    SWITCHES.put_into(&mut settings, || packet_library::packets().clone());
+    SWITCHES.put_into(&mut settings);
     media::put_into(&mut settings);
     settings
 }
@@ -134,11 +133,6 @@ impl Around for Server {
 
     fn media(&self) -> &dyn Media {
         self
-    }
-
-    fn packet_library(&self) -> String {
-        let library = packet_library::packets();
-        format!("{} {}", packet_library::FILE, library.detail)
     }
 
     fn connection(&self) -> Result<String, Answer> {

@@ -1,6 +1,5 @@
 //! What a film's worker shares with the UI thread and with the threads that Windows calls it on.
 
-use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -323,12 +322,3 @@ impl Shared {
         }
     }
 }
-
-/// A pointer that another library gave, for a call on another thread.
-#[derive(Clone, Copy)]
-pub struct Pointer(pub *mut c_void);
-
-// SAFETY: only an address. Whoever uses it says why what is there may be used from that thread.
-unsafe impl Send for Pointer {}
-// SAFETY: as above.
-unsafe impl Sync for Pointer {}

@@ -23,7 +23,7 @@
 # URLs/credentials and typed text are redacted. HTTP 404/408/409 also warn on stderr.
 #   scripts/bale-debug.sh stats                 all current player rows as Label: value, including overlay-hidden rows marked [hidden]
 #   scripts/bale-debug.sh packet-source [files|on|off]   from the next attempt: files (default) = HuitzilAV's demuxers read MKV and MP4 (H.264, HEVC);
-#                                               on = those, and HLS through the optional huitzil_packet_source.dll (no build packages it); off = FFmpeg's demuxers read everything
+#                                               on = the server's HLS playlists as well; off = FFmpeg's demuxers read everything
 #   scripts/bale-debug.sh frame-trace [reset]   last 300 software-video late deliveries: stream waits, delivery gaps or other; reset clears trace/totals
 #   scripts/bale-debug.sh threads [seconds]     per-thread CPU over 1–30 s (default 10), in cores, grouped by thread name or start module; plus whole process
 #   scripts/bale-debug.sh ui-delay [seconds]    how long the UI thread keeps a call waiting over 1–30 s (default 10), one call every 10 ms: what a page's response loses to work beside it

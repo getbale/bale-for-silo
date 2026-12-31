@@ -1,19 +1,22 @@
 //! Who reads a film's bytes, and what it says about them.
 
 use std::ffi::c_void;
+use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::header_keeper::AsksAgain;
 use super::{HeaderKeeper, Login, Media};
+use huitzil_packet_source::types::Info;
+
 use crate::api::Stop;
 use crate::auth_client::Refresher;
 use crate::film_opening::StreamKind;
 use crate::film_order::{Cancel, Failure};
 use crate::film_reader::{self, Film, FilmReader, PacketRepairs};
 use crate::hls::split_url;
-use crate::packet_source::{self, Api, PacketSource};
+use crate::packet_source::{self, PacketSource};
 use crate::progressive_stream::{ProgressiveStats, ProgressiveStream};
 use crate::range_stream::{RangeStats, StreamError};
 use crate::sign_in::{Headers, token};
@@ -67,6 +70,9 @@ pub struct Landed {
     pub landed: f64,
     /// It found nothing after the place, and has no packets to give.
     pub is_empty: bool,
+    /// The milliseconds until the playlists, the setup segment, the first byte of a media segment and the first packet were
+    /// there. `u32::MAX`: there is no such step.
+    pub steps_ms: [u32; 4],
 }
 
 impl MediaReader {
@@ -79,21 +85,15 @@ impl MediaReader {
         }
     }
 
-    /// The bytes are the library's own; it hands on finished packets. A cancel ends its waits.
-    ///
-    /// # Safety
-    /// `api` is null or the function table of a library that stays loaded.
-    pub unsafe fn open_packets(
+    /// A playlist, read by HuitzilAV, which hands on finished packets. A cancel ends its waits. `tolerance`: how many seconds
+    /// before its place it may start.
+    pub fn open_packets(
         begin: &Begin,
-        api: *const c_void,
         tolerance: f64,
         stop: &Stop,
         cancel: &Cancel,
     ) -> Result<Self, Failure> {
-        // SAFETY: the caller's promise.
-        let api = unsafe { Api::copy_checked(api) };
-        let api = api.ok_or(Failure::refused(NO_LIBRARY))?;
-        begin.packets(api, tolerance, stop, cancel)
+        begin.packets(tolerance, stop, cancel)
     }
 
     /// Where the film's clock begins, in player seconds: an HLS film starts at a whole segment.
@@ -119,11 +119,13 @@ impl MediaReader {
         }
     }
 
-    /// The library's own source, which stays its. Null for a film without packets.
-    pub fn packets(&self) -> *mut c_void {
+    /// Where HuitzilAV's functions and its source of this playlist are, for FFmpegInteropX. None: nobody hands over packets.
+    pub fn packets(&self) -> Option<(*const c_void, *mut c_void)> {
         match &self.reads {
-            Reads::Packets { source, landed } if !landed.is_empty => source.pointer(),
-            _ => std::ptr::null_mut(),
+            Reads::Packets { source, landed } if !landed.is_empty => {
+                Some((ptr::from_ref(packet_source::api()).cast(), source.pointer()))
+            }
+            _ => None,
         }
     }
 
@@ -257,8 +259,7 @@ fn packets_figures(source: &PacketSource, landed: Landed) -> ProgressiveStats {
     }
 }
 
-const NO_LIBRARY: i32 = 0x8013_1524_u32.cast_signed();
-const PACKETS_FAILED: i32 = 0x8013_1620_u32.cast_signed();
+pub(super) const PACKETS_FAILED: i32 = 0x8013_1620_u32.cast_signed();
 
 impl Begin {
     fn file(&self, stop: &Stop) -> Result<MediaReader, Failure> {
@@ -309,7 +310,6 @@ impl Begin {
 
     fn packets(
         &self,
-        api: Api,
         tolerance: f64,
         stop: &Stop,
         cancel: &Cancel,
@@ -317,7 +317,7 @@ impl Begin {
         let failed = || Failure::refused(PACKETS_FAILED);
         let headers = self.media.headers(&*self.login, stop, None)?;
         let source = PacketSource::create(
-            api,
+            packet_source::api(),
             &self.media.address,
             &self.media.server,
             headers.clone(),
@@ -333,15 +333,21 @@ impl Begin {
         });
         // Its first requests may be refused already.
         let keeper = self.keep(source.clone(), headers)?;
-        let mut info = packet_source::Info::default();
+        let mut info = Info::new();
         let seconds = |microseconds: i64| microseconds as f64 / 1e6;
         let landed = match source.wait_open(&mut info) {
             packet_source::OK => Landed {
                 starts_at: seconds(info.list_position_us),
                 landed: seconds(info.landed_us),
                 is_empty: false,
+                steps_ms: [
+                    info.open_playlist_ms,
+                    info.open_init_ms,
+                    info.open_first_byte_ms,
+                    info.open_first_packet_ms,
+                ],
             },
-            packet_source::END_EMPTY => Landed {
+            packet_source::EMPTY => Landed {
                 is_empty: true,
                 ..Landed::default()
             },

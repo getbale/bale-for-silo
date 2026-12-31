@@ -61,4 +61,4 @@ pub use probes::Tuning;
 #[cfg(all(windows, feature = "debug-probes"))]
 pub use shared::performance_counter;
 #[cfg(windows)]
-pub use shared::{Closed, Listener, Moment, Pointer, seconds};
+pub use shared::{Closed, Listener, Moment, seconds};

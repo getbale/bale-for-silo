@@ -19,7 +19,7 @@ const ROUTE: &str = "/api/v2/stream/session/film";
 
 /// A viewer whose token is renewed when it is refused.
 #[derive(Default)]
-struct Viewer {
+pub(super) struct Viewer {
     token: Mutex<usize>,
     asked: Mutex<Vec<Option<String>>>,
     fails: Mutex<Option<Failure>>,
@@ -43,7 +43,7 @@ fn bearer(token: usize) -> Headers {
     vec![("Authorization".into(), format!("Bearer {token}"))]
 }
 
-fn begin(server: &TestServer, delivery: &str, url: &str, viewer: &Arc<Viewer>) -> Begin {
+pub(super) fn begin(server: &TestServer, delivery: &str, url: &str, viewer: &Arc<Viewer>) -> Begin {
     let plan = plan(json!({
         "delivery": delivery,
         "stream": { "url": url, "headers": { "aUtHoRiZaTiOn": "Bearer plan", "X-Plan": "plan" } },
@@ -61,7 +61,7 @@ fn open(begin: &Begin) -> Result<MediaReader, Failure> {
     MediaReader::open(begin, &Stop::default())
 }
 
-fn values(request: &Request, name: &str) -> Vec<String> {
+pub(super) fn values(request: &Request, name: &str) -> Vec<String> {
     let named = |(key, _): &&(String, String)| key.eq_ignore_ascii_case(name);
     let headers = request.headers.iter().filter(named);
     headers.map(|(_, value)| value.clone()).collect()
