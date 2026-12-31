@@ -5,6 +5,8 @@ use std::fmt::Write as _;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use ass_renderer::cache::CacheUsage;
+
 use super::fonts::Found;
 
 /// What can draw a script.
@@ -65,6 +67,8 @@ pub struct Counts {
     fonts: Option<Found>,
     /// The film's and the server's fonts: files, and their bytes together.
     given: (usize, usize),
+    /// What ass-rs's caches hold now.
+    kept: CacheUsage,
     /// Since the last script that ass-rs loaded.
     renders: Renders,
 }
@@ -74,6 +78,8 @@ struct Renders {
     count: u32,
     total: Duration,
     longest: Duration,
+    /// The most bytes that all caches had together.
+    most_kept: usize,
     changed: u32,
     rgba_left_out: u32,
 }
@@ -87,10 +93,12 @@ impl Counts {
             last_why: None,
             fonts: None,
             given: (0, 0),
+            kept: CacheUsage { masks: 0, fonts: 0 },
             renders: Renders {
                 count: 0,
                 total: Duration::ZERO,
                 longest: Duration::ZERO,
+                most_kept: 0,
                 changed: 0,
                 rgba_left_out: 0,
             },
@@ -144,6 +152,12 @@ impl Counts {
         renders.changed += u32::from(is_changed);
     }
 
+    /// What ass-rs's caches hold after a picture, or nothing once its renderer is gone.
+    pub fn kept(&mut self, usage: CacheUsage) {
+        self.kept = usage;
+        self.renders.most_kept = self.renders.most_kept.max(usage.total());
+    }
+
     /// Masks with colours of their own in a new picture, which the overlay doesn't draw.
     pub fn left_out(&mut self, rgba_masks: usize) {
         self.renders.rgba_left_out += u32::try_from(rgba_masks).unwrap_or(u32::MAX);
@@ -195,14 +209,24 @@ impl Counts {
             milliseconds(renders.longest),
             renders.rgba_left_out
         );
-        // The memory that ass-rs's caches hold belongs in a line here, once ass-rs says it. Until then the debug server's count
-        // of bale_gpu's Rust heap has them, and libass's not.
+        let _ = writeln!(
+            text,
+            "ass-rs caches: masks={} fonts={} together={}, at most {}",
+            mebibytes(self.kept.masks),
+            mebibytes(self.kept.fonts),
+            mebibytes(self.kept.total()),
+            mebibytes(renders.most_kept)
+        );
         text
     }
 }
 
 fn milliseconds(time: Duration) -> String {
     format!("{:.2} ms", time.as_secs_f64() * 1000.0)
+}
+
+fn mebibytes(bytes: usize) -> String {
+    format!("{:.1} MiB", bytes as f64 / f64::from(1 << 20))
 }
 
 static COUNTS: Mutex<Counts> = Mutex::new(Counts::new());
@@ -230,6 +254,7 @@ ass-rs fell back to libass: 0
 ass-rs fonts: not looked for yet
 given fonts: 0, 0 KiB
 ass-rs renders: 0 changed=0 average=0.00 ms longest=0.00 ms, RGBA masks left out=0
+ass-rs caches: masks=0.0 MiB fonts=0.0 MiB together=0.0 MiB, at most 0.0 MiB
 "
         );
     }
@@ -250,6 +275,9 @@ ass-rs renders: 0 changed=0 average=0.00 ms longest=0.00 ms, RGBA masks left out
         counts.rendered(ms(30), true);
         counts.rendered(ms(10), false);
         counts.left_out(3);
+        for (masks, fonts) in [(6 << 20, 4 << 20), (1 << 19, 3 << 20)] {
+            counts.kept(CacheUsage { masks, fonts });
+        }
         assert_eq!(
             counts.report(),
             "renderer: ass-rs, the next load: ass-rs
@@ -257,6 +285,7 @@ ass-rs fell back to libass: 0
 ass-rs fonts: 5 through DirectWrite, files by path=1 by stream=2, in 40.00 ms
 given fonts: 1, 2 KiB
 ass-rs renders: 2 changed=1 average=20.00 ms longest=30.00 ms, RGBA masks left out=3
+ass-rs caches: masks=0.5 MiB fonts=3.0 MiB together=3.5 MiB, at most 10.0 MiB
 "
         );
     }

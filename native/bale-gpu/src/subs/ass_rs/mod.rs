@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use ass_renderer::backends::coverage::RenderBitmap;
 use ass_renderer::backends::software::SoftwareBackend;
+use ass_renderer::cache::{CacheLimits, CacheUsage};
 use ass_renderer::{RenderContext, Renderer, Script};
 use fontdb::Database;
 
@@ -26,6 +27,13 @@ use self::script::ParsedScript;
 use super::Layout;
 use super::mask::Mask;
 use super::schedule::Schedule;
+
+/// What ass-rs may keep between frames, in bytes. By itself it would keep ten times as much, of the memory that the film needs.
+/// Fonts that are given to it (`Session::given`) come on top.
+const CACHE_LIMITS: CacheLimits = CacheLimits {
+    masks: 64 << 20,
+    fonts: 48 << 20,
+};
 
 /// Where and how large the video is in the frame. ass-rs knows no margins: it draws a picture as large as the video.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +141,7 @@ impl Session {
     /// Frees what is only needed to draw, since libass draws now. The fonts stay.
     pub fn rest(&mut self) {
         self.drawing = None;
+        counts().kept(CacheUsage::default());
     }
 
     /// Looks for the fonts and starts the renderer for `track`, unless it runs.
@@ -188,8 +197,10 @@ impl Session {
         context.set_platform_fonts(Self::picker(&self.system, track));
         context.set_storage_resolution(storage.0, storage.1);
         let backend = SoftwareBackend::new(&context).map_err(|_| Why::StartError)?;
-        // ass-rs's caches have fixed limits, about 600 MiB in all. Its next version can set them: here, as `ass` does for libass.
-        Renderer::with_backend(context, Box::new(backend)).map_err(|_| Why::StartError)
+        let renderer = Renderer::with_backend(context, Box::new(backend));
+        let mut renderer = renderer.map_err(|_| Why::StartError)?;
+        renderer.set_cache_limits(CACHE_LIMITS);
+        Ok(renderer)
     }
 
     fn picker(system: &Arc<dyn SystemFonts>, track: &Track) -> Picker {
@@ -212,7 +223,10 @@ impl Session {
         let left_out = all - drawn.len();
         drawn.retain(|bitmap| mask(bitmap, (0, 0)).is_some());
         let is_changed = track.show(drawn, self.place.corner);
+        let drawing = self.drawing.as_ref();
+        let usage = drawing.map(|drawing| drawing.renderer.cache_usage());
         let mut counts = counts();
+        counts.kept(usage.unwrap_or_default());
         counts.rendered(took, is_changed);
         if is_changed {
             counts.left_out(left_out);

@@ -322,3 +322,21 @@ fn a_panic_ends_as_a_reason_and_the_next_script_is_drawn() {
     assert_eq!(session.render(&mut track, 1000), Ok(true));
     assert_eq!(covered(&track), (40, 60, 140, 160));
 }
+
+/// Every frame has letters of its own, which would pile up to twice the limit in ass-rs's caches. The limit is checked between
+/// frames, so that one frame can go beyond it.
+#[test]
+fn what_is_kept_between_frames_has_a_limit() {
+    let mut session = session(&Layout::full(3840, 2160));
+    let growing = "{\\an5\\fs150\\bord4\\t(1000,3000,\\fscx200\\fscy200)}GROWS";
+    let mut track = load(&session, &[growing]);
+    let mut most = 0;
+    for now_ms in (1000..3000).step_by(40) {
+        session.render(&mut track, now_ms).expect("a picture");
+        let drawing = session.drawing.as_ref().expect("a renderer");
+        most = most.max(drawing.renderer.cache_usage().masks);
+    }
+    let limit = CACHE_LIMITS.masks;
+    assert!(most > limit / 2, "{most} bytes are too few to tell");
+    assert!(most < limit + limit / 4, "{most} bytes");
+}
