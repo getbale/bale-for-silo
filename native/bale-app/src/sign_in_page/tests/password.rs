@@ -43,7 +43,7 @@ fn it_stands_beside_the_code() {
         [
             "Sign in to Cinema",
             "Enter your username and password, or scan the code with your phone.",
-            "[Username]",
+            "[Username or email]",
             "[Password] (Show password)",
             "Sign in (dimmed) | Change server",
         ]
@@ -122,7 +122,7 @@ fn a_password_can_be_shown() {
 #[test]
 fn enter_goes_on_to_the_password_and_sends_it() {
     let mut visit = password_form(Silo::default());
-    visit.press("Username");
+    visit.press("Username or email");
     visit.type_in("fox");
     visit.submit();
     assert!(!visit.is_keyboard_up);
@@ -140,7 +140,7 @@ fn enter_goes_on_to_the_password_and_sends_it() {
 fn the_keyboard_that_the_controller_opened_goes_on_to_the_password() {
     for by_controller in [true, false] {
         let mut visit = password_form(Silo::default());
-        visit.press("Username");
+        visit.press("Username or email");
         visit.step(Event::Field(Notice::Keyboard {
             shown: true,
             by_controller,
@@ -152,7 +152,7 @@ fn the_keyboard_that_the_controller_opened_goes_on_to_the_password() {
     }
     // It was closed, and Enter on a real keyboard goes on.
     let mut visit = password_form(Silo::default());
-    visit.press("Username");
+    visit.press("Username or email");
     for shown in [true, false] {
         visit.step(Event::Field(Notice::Keyboard {
             shown,
@@ -173,7 +173,7 @@ fn a_server_that_takes_no_passwords_closes_the_form() {
     visit.press(PASSWORD_BUTTON);
     visit.fill_in_login();
     visit.answer_at(1);
-    assert!(!visit.has_line("[Username]"));
+    assert!(!visit.has_line("[Username or email]"));
     assert!(visit.has_line("Change server"));
     assert_eq!(visit.screen.focused(), "Change server");
 }
@@ -186,7 +186,7 @@ fn a_server_without_codes_has_only_the_form() {
         "This server only supports password sign-in."
     );
     assert!(visit.screen.content().code.is_none());
-    assert_eq!(visit.screen.focused(), "Username");
+    assert_eq!(visit.screen.focused(), "Username or email");
     assert!(visit.waits.is_empty());
 }
 
@@ -221,14 +221,24 @@ fn an_account_of_a_provider_uses_the_code() {
 // ---- Sending it
 
 #[test]
+fn blanks_around_the_username_are_not_sent() {
+    let mut visit = password_form(Silo::default());
+    visit.fill("Username or email", " robin@example.org \n");
+    visit.fill("Password", " pw-secret ");
+    visit.press("Sign in");
+    let expected = json!({ "username": "robin@example.org", "password": " pw-secret " });
+    assert_eq!(visit.bodies_of(LOGIN), [expected]);
+}
+
+#[test]
 fn a_blank_field_is_asked_for() {
     let mut visit = password_form(Silo::default());
-    visit.fill("Username", " ");
+    visit.fill("Username or email", " ");
     visit.press("Sign in");
-    assert_eq!(visit.lines()[5], "Username is required");
-    assert_eq!(visit.screen.focused(), "Username");
+    assert_eq!(visit.lines()[5], "Enter your username or email.");
+    assert_eq!(visit.screen.focused(), "Username or email");
     visit.type_in("fox");
-    assert!(!visit.has_line("Username is required"));
+    assert!(!visit.has_line("Enter your username or email."));
     visit.press("Sign in");
     assert_eq!(visit.lines()[5], "Password is required");
     assert_eq!(visit.screen.focused(), "Password");

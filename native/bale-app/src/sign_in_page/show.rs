@@ -26,7 +26,7 @@ const QR_NAME: &str = "Scan to sign in on your phone";
 // What an empty field shows, and what a screen reader calls it.
 const ADDRESS_HINT: &str = "media.example.com";
 const PORT_HINT: &str = "Port: auto";
-const USERNAME_HINT: &str = "Username";
+const USERNAME_HINT: &str = "Username or email";
 const PASSWORD_HINT: &str = "Password";
 
 /// The items from top to bottom, and the controls that each one has.

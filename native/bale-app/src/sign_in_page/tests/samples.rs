@@ -90,8 +90,8 @@ fn the_password_is_always_wrong() {
     assert!(is_quiet(&visit));
     assert_eq!(visit.field_text("username"), "");
     visit.press("Sign in");
-    assert!(visit.has_line("Username is required"));
-    visit.go_to("Username");
+    assert!(visit.has_line("Enter your username or email."));
+    visit.go_to("Username or email");
     visit.type_in("fox");
     visit.go_to("Password");
     visit.type_in("pw");

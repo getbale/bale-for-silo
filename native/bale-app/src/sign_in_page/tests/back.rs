@@ -96,7 +96,7 @@ fn it_goes_from_the_password_to_the_code() {
     visit.fill_in_login();
     let count = visit.asked.len();
     visit.press_back();
-    assert!(!visit.has_line("[Username]"));
+    assert!(!visit.has_line("[Username or email]"));
     assert_eq!(visit.screen.focused(), PASSWORD_BUTTON);
     assert!(!visit.shows_back());
     let leaves = |request: &Request| matches!(request, Request::LeaveApp | Request::GoBack);
@@ -114,7 +114,7 @@ fn a_password_page_without_a_code_behind_it_is_the_first() {
         ..Silo::default()
     };
     let mut visit = sign_in(Opens::Login, server);
-    assert!(visit.has_line("[Username]"));
+    assert!(visit.has_line("[Username or email]"));
     assert!(!visit.shows_back());
     visit.press_back();
     assert_eq!(visit.asked.last(), Some(&Request::LeaveApp));

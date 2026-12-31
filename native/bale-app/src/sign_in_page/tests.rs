@@ -220,7 +220,7 @@ impl Visit {
     }
 
     fn fill_in_login(&mut self) {
-        self.fill("Username", "fox");
+        self.fill("Username or email", "fox");
         self.fill("Password", "pw-secret");
     }
 
