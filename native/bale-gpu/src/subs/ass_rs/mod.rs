@@ -19,7 +19,6 @@ use ass_renderer::backends::coverage::RenderBitmap;
 use ass_renderer::backends::software::SoftwareBackend;
 use ass_renderer::cache::{CacheLimits, CacheUsage};
 use ass_renderer::{RenderContext, Renderer, Script};
-use fontdb::Database;
 
 use self::counts::{Why, counts};
 use self::fonts::{Picker, SystemFonts};
@@ -73,8 +72,8 @@ pub struct Session {
     place: Place,
     /// The film's and the server's fonts that aren't in `fonts` yet.
     given: Vec<Vec<u8>>,
-    /// The fonts that were given and, after them, the installed ones.
-    fonts: Option<Database>,
+    /// The fonts that were given and, after them, the installed ones. The renderers share what was read of them.
+    fonts: Option<RenderContext>,
     drawing: Option<Drawing>,
 }
 
@@ -176,14 +175,13 @@ impl Session {
         let known = self.fonts.take();
         let given = std::mem::take(&mut self.given);
         let fonts = guarded(|| {
-            let known = known.unwrap_or_else(|| {
+            let mut fonts = known.unwrap_or_else(|| {
                 let installed = self.system.installed();
                 counts().fonts_found(installed.found);
-                installed.database.clone()
+                installed.fonts.clone()
             });
-            let mut context = RenderContext::with_font_database(1, 1, known);
-            context.add_fonts(given);
-            context.font_database().clone()
+            fonts.add_fonts(given);
+            fonts
         });
         self.fonts = Some(fonts.ok_or(Why::StartPanic)?);
         self.drawing = None;
@@ -192,8 +190,8 @@ impl Session {
 
     fn start(&self, track: &Track) -> Result<Renderer, Why> {
         let ((width, height), storage) = (self.place.size, self.place.storage);
-        let fonts = self.fonts.clone().unwrap_or_default();
-        let mut context = RenderContext::with_font_database(width, height, fonts);
+        let fonts = self.fonts.as_ref().ok_or(Why::StartError)?;
+        let mut context = RenderContext::with_fonts_of(fonts, width, height);
         context.set_platform_fonts(Self::picker(&self.system, track));
         context.set_storage_resolution(storage.0, storage.1);
         let backend = SoftwareBackend::new(&context).map_err(|_| Why::StartError)?;

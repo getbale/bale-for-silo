@@ -58,7 +58,9 @@ impl SystemFonts for DirectWrite {
             }
             // SAFETY: these are the system's fonts, which don't change while an app runs.
             unsafe { keep_mapped(&mut database) };
-            Arc::new(Installed::new(database, way, start.elapsed()))
+            let installed = Installed::new(database, way, start.elapsed());
+            installed.fonts.read_font_names();
+            Arc::new(installed)
         };
         Arc::clone(FOUND.get_or_init(find))
     }

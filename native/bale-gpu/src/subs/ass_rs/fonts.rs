@@ -20,7 +20,8 @@ pub trait SystemFonts: Send + Sync {
 
 /// The installed fonts.
 pub struct Installed {
-    pub database: Database,
+    /// Every renderer shares what was read of these fonts. The context is of no use to draw with: it has no size.
+    pub fonts: RenderContext,
     pub found: Found,
 }
 
@@ -80,7 +81,8 @@ impl Installed {
             streams: streams.len(),
             took,
         };
-        Installed { database, found }
+        let fonts = RenderContext::with_font_database(0, 0, database);
+        Installed { fonts, found }
     }
 }
 

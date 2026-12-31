@@ -249,7 +249,8 @@ fn a_font_of_the_films_is_used_before_the_systems() {
 
     impl SystemFonts for NoFonts {
         fn installed(&self) -> Arc<fonts::Installed> {
-            let none = fonts::Installed::new(Database::new(), fonts::Way::Folder, Duration::ZERO);
+            let none =
+                fonts::Installed::new(fontdb::Database::new(), fonts::Way::Folder, Duration::ZERO);
             Arc::new(none)
         }
 
