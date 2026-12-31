@@ -46,15 +46,15 @@ use windows::core::{Error, IUnknown, Interface, PCSTR, Result};
 
 use super::bitmap::{self, Event as BitmapEvent, Queue, Sink};
 use super::cc::{LiveCommand, LiveSink};
-use super::fallback::{DEFAULT_FAMILY, family_for};
 use super::lift::{Cover, Motion, Raised};
+use super::mask::Mask;
 use super::packets::{Packet, PacketTrack};
+use super::renderers::{Loaded, Masks, Renderers};
 use super::schedule::{Next, Schedule};
 use super::{
     ATLAS_START, BaleSubStats, Clock, E_FAIL, E_INVALIDARG, FrameSignals, Layout, S_OK, Shelves,
     atlas_size_for, premultiplied,
 };
-use crate::ass::{Image, Images, Session, Track};
 
 const VERTEX_SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sub_vs.cso"));
 const PIXEL_SHADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sub_ps.cso"));
@@ -770,20 +770,9 @@ fn take_work(shared: &Shared, pace: Pace) -> Work {
 /// under the track and change only when an event starts or ends, which is one more boundary to
 /// sleep to; a push wakes the thread like an API call.
 fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
-    let apply_layout = |session: &Session, layout: &Layout| {
-        session.set_layout(
-            layout.width as i32,
-            layout.height as i32,
-            layout.margins(),
-            layout.storage_size(),
-        );
-    };
-    // Without a session every load fails; clear, layout and capture still work.
-    let session = Session::new(layout.width as i32, layout.height as i32);
-    if let Some(session) = &session {
-        apply_layout(session, &layout);
-    }
-    let mut track: Option<Track<'_>> = None;
+    // Without them every load fails; clear, layout and capture still work.
+    let renderers = Renderers::new(&layout);
+    let mut track: Option<Loaded<'_>> = None;
     // The generation of the live caption track `track` is, 0 for another track.
     let mut live_generation = 0;
     let mut schedule = Schedule::default();
@@ -831,8 +820,8 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
             {
                 failure = Some(error.code().0);
             }
-            if let Some(session) = &session {
-                apply_layout(session, &layout);
+            if let Some(renderers) = &renderers {
+                renderers.set_layout(&layout);
             }
             stats.width = layout.width;
             stats.height = layout.height;
@@ -848,14 +837,13 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
             match command {
                 Command::Clear => {}
                 Command::Load(script) => {
-                    let result = match &session {
+                    let result = match &renderers {
                         None => E_FAIL,
-                        Some(session) => {
+                        Some(renderers) => {
                             for (name, bytes) in fonts.drain(..) {
-                                session.add_font(&name, &bytes);
+                                renderers.add_font(&name, bytes);
                             }
-                            session.set_default_family(family_for(&script));
-                            match session.track(&script) {
+                            match renderers.load(&script) {
                                 Some(parsed) => {
                                     track_events = parsed.events();
                                     schedule = parsed.schedule();
@@ -873,12 +861,11 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
                     shared.done.notify_all();
                 }
                 Command::LoadLive { generation, header } => {
-                    if let Some(session) = &session {
+                    if let Some(renderers) = &renderers {
                         for (name, bytes) in fonts.drain(..) {
-                            session.add_font(&name, &bytes);
+                            renderers.add_font(&name, bytes);
                         }
-                        session.set_default_family(DEFAULT_FAMILY);
-                        if let Some(parsed) = session.live_track(&header) {
+                        if let Some(parsed) = renderers.load_live(&header) {
                             track = Some(parsed);
                             live_generation = generation;
                         }
@@ -904,20 +891,7 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
             && !work.live.is_empty()
             && let Some(live) = track.as_mut()
         {
-            for command in work.live {
-                match command {
-                    LiveCommand::Add {
-                        id,
-                        layer,
-                        start_ms,
-                        end_ms,
-                        text,
-                    } => live.add_event(id, layer, start_ms, end_ms, &text),
-                    LiveCommand::SetEnd { id, end_ms } => live.set_event_end(id, end_ms),
-                    LiveCommand::Clear => live.flush_events(),
-                }
-            }
-            live.prune_events(now.saturating_sub(LIVE_RETENTION_MS));
+            live.change(work.live, now.saturating_sub(LIVE_RETENTION_MS));
             track_events = live.events();
             schedule = live.schedule();
         }
@@ -972,11 +946,11 @@ fn run(shared: &Shared, mut gpu: Gpu, mut layout: Layout) {
         let mut presented = false;
         let mut capture = None;
         if failure.is_none() {
-            let drawn = match (&session, &track) {
-                (Some(session), Some(track)) => {
-                    session.ensure_fonts();
+            let drawn = match (&renderers, &track) {
+                (Some(renderers), Some(track)) => {
+                    renderers.ensure_fonts(track);
                     stats.renders += 1;
-                    gpu.draw_track(session, track, now, force)
+                    gpu.draw_track(renderers, track, now, force)
                 }
                 _ if force || on_screen => gpu.draw_empty().map(|()| Some(Drawn::default())),
                 _ => Ok(None),
@@ -1579,10 +1553,10 @@ impl Gpu {
         self.draw_bitmaps()
     }
 
-    /// Copies one image's coverage into the atlas and queues its quad, `offset` pixels from its
+    /// Copies one mask's coverage into the atlas and queues its quad, `offset` pixels from its
     /// place, drawing the open batch first when the atlas is full.
-    fn push(&mut self, image: &Image, offset: f32) -> Result<()> {
-        let (w, h) = (image.w as u32, image.h as u32);
+    fn push(&mut self, mask: &Mask<'_>, offset: f32) -> Result<()> {
+        let (w, h) = (mask.width, mask.height);
         self.sizes.push((w, h));
         if w > self.atlas.width || h > self.atlas.height {
             let size = atlas_size_for(&[(w, h)], (self.atlas.width, self.atlas.height));
@@ -1599,24 +1573,18 @@ impl Gpu {
             at = self.open_batch()?.place(w, h);
         }
         let ((x, y), (data, pitch)) = at.zip(self.mapped).ok_or_else(fail)?;
-        for row in 0..image.h {
-            let source = image.row(row);
+        for (row, source) in mask.rows().enumerate() {
             // SAFETY: the shelf packer keeps `(x, y)..(x + w, y + h)` inside the mapped atlas, whose
             // rows are `pitch >= width` bytes apart.
             unsafe {
-                let target = data.add((y as usize + row as usize) * pitch + x as usize);
+                let target = data.add((y as usize + row) * pitch + x as usize);
                 std::ptr::copy_nonoverlapping(source.as_ptr(), target, source.len());
             }
         }
         self.pending.push(Instance {
-            rect: [
-                image.dst_x as f32,
-                image.dst_y as f32 + offset,
-                w as f32,
-                h as f32,
-            ],
+            rect: [mask.x as f32, mask.y as f32 + offset, w as f32, h as f32],
             atlas: [x as f32, y as f32],
-            color: premultiplied(image.color),
+            color: premultiplied(mask.color),
         });
         Ok(())
     }
@@ -1740,15 +1708,15 @@ impl Gpu {
     /// reports no change and `force` is off: nothing was drawn, there is nothing to present.
     fn draw_track(
         &mut self,
-        session: &Session,
-        track: &Track<'_>,
+        renderers: &Renderers,
+        track: &Loaded<'_>,
         now_ms: i64,
         force: bool,
     ) -> Result<Option<Drawn>> {
         let start = Instant::now();
         let mut drawn = None;
-        let images = session.render(track, now_ms, force, |images| {
-            drawn = Some(self.draw_images(images));
+        let images = renderers.render(track, now_ms, force, |masks| {
+            drawn = Some(self.draw_masks(masks));
         });
         match drawn {
             None => return Ok(None),
@@ -1764,18 +1732,17 @@ impl Gpu {
         }))
     }
 
-    /// A new frame with `images` in it; none are left when a line has just gone.
-    fn draw_images(&mut self, images: Images<'_>) -> Result<()> {
+    /// A new frame with `masks` in it; none are left when a line has just gone.
+    fn draw_masks(&mut self, masks: Masks<'_>) -> Result<()> {
         self.begin_frame()?;
         let offsets = if self.raised.is_at_rest() {
             Vec::new()
         } else {
-            let edges = |image: &Image| (image.dst_y as f32, (image.dst_y + image.h) as f32);
-            let pieces: Vec<(f32, f32)> = images.map(edges).collect();
+            let pieces: Vec<(f32, f32)> = masks.clone().map(|mask| mask.edges()).collect();
             self.raised.offsets(&pieces, self.height as f32)
         };
-        for (at, image) in images.enumerate() {
-            self.push(image, offsets.get(at).copied().unwrap_or(0.0))?;
+        for (at, mask) in masks.enumerate() {
+            self.push(&mask, offsets.get(at).copied().unwrap_or(0.0))?;
         }
         Ok(())
     }

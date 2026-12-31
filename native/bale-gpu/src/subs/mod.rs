@@ -6,8 +6,8 @@
 //! queues and places image subtitles (a PGS `.sup` window, or what FFmpeg decodes), `packets` draws a
 //! film's own PGS, DVD and DVB subtitles with HuitzilAV, `cc` decodes in-band CEA-608 closed captions
 //! (caption ABI, `bale_cc_*`) into a live track, `fallback` names the font for characters a script's
-//! own fonts don't have, `lift` keeps subtitles clear of the player's controls, and `overlay` is the
-//! Direct3D 11 renderer and its thread.
+//! own fonts don't have, `lift` keeps subtitles clear of the player's controls, `renderers` draws the loaded track into `mask`s,
+//! and `overlay` is the Direct3D 11 renderer and its thread.
 
 pub mod bitmap;
 #[cfg(feature = "debug-probes")]
@@ -17,12 +17,16 @@ pub mod convert;
 pub mod fallback;
 pub mod lift;
 #[cfg(windows)]
+pub mod mask;
+#[cfg(windows)]
 pub mod overlay;
 pub mod packets;
 pub mod pgs;
 #[cfg(test)]
 #[path = "../../tests/common/pgs.rs"]
 mod pgs_fixture;
+#[cfg(windows)]
+mod renderers;
 pub mod schedule;
 
 use std::time::Duration;

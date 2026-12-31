@@ -8,6 +8,7 @@ use std::marker::PhantomData;
 use std::ptr;
 
 use crate::subs::fallback::DEFAULT_FAMILY;
+use crate::subs::mask::Mask;
 use crate::subs::schedule::{Event, Schedule, motion};
 
 #[repr(C)]
@@ -65,24 +66,31 @@ const _: () = {
 /// `ASS_Image` (ass.h). Bitmaps are 8-bit coverage; `color` is RGBA where A is transparency.
 #[repr(C)]
 pub(crate) struct Image {
-    pub(crate) w: c_int,
-    pub(crate) h: c_int,
-    pub(crate) stride: c_int,
-    pub(crate) bitmap: *const u8,
-    pub(crate) color: u32,
-    pub(crate) dst_x: c_int,
-    pub(crate) dst_y: c_int,
+    w: c_int,
+    h: c_int,
+    stride: c_int,
+    bitmap: *const u8,
+    color: u32,
+    dst_x: c_int,
+    dst_y: c_int,
     next: *const Image,
     _kind: c_int,
 }
 
 impl Image {
-    /// Row `y` (`0..h`) of the coverage bitmap, `w` bytes.
-    pub(crate) fn row(&self, y: c_int) -> &[u8] {
-        debug_assert!(self.w > 0 && (0..self.h).contains(&y));
-        // SAFETY: libass guarantees `stride * (h - 1) + w` bytes, so every row has `w` bytes.
-        unsafe {
-            std::slice::from_raw_parts(self.bitmap.add((y * self.stride) as usize), self.w as usize)
+    pub(crate) fn mask(&self) -> Mask<'_> {
+        debug_assert!(self.w > 0 && self.h > 0 && self.stride >= self.w);
+        let stride = self.stride as usize;
+        let size = stride * (self.h as usize - 1) + self.w as usize;
+        Mask {
+            x: self.dst_x,
+            y: self.dst_y,
+            width: self.w as u32,
+            height: self.h as u32,
+            stride,
+            // SAFETY: libass guarantees `stride * (h - 1) + w` bytes, which live as long as the image.
+            coverage: unsafe { std::slice::from_raw_parts(self.bitmap, size) },
+            color: self.color,
         }
     }
 }
