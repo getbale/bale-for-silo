@@ -399,6 +399,27 @@ class Notices(unittest.TestCase):
         more = "h3 v0.0.9\nh3 v0.0.9 (*)\nlewton v0.10.2\n"
         self.assertEqual(check_notices.unnamed(tree + more, notices), ["h3 v0.0.9", "lewton v0.10.2"])
 
+    def refusal(self, always: str, in_debug: str) -> str:
+        """What the check says when bale-gpu links these crates."""
+
+        def linked(crate: str, features: str) -> str:
+            return "" if crate != "bale-gpu" else always + (in_debug if features else "")
+
+        with mock.patch.object(check_notices, "linked_crates", linked):
+            try:
+                check_notices.main()
+            except SystemExit as refused:
+                return str(refused)
+        return ""
+
+    def test_ass_rs_is_in_debug_packages_alone(self) -> None:
+        core, renderer = "ass-core v0.2.0 (https://example.org/x#1)\n", "ass-renderer v0.2.0 (https://example.org/x#1)\n"
+        other = "windows v0.62.0\n"
+        self.assertEqual(self.refusal(other, core + renderer), "")
+        self.assertIn("holds ass-core without debug-probes", self.refusal(other + core, renderer))
+        self.assertIn("holds ass-core, ass-renderer without", self.refusal(core + renderer + other, ""))
+        self.assertIn("update DEBUG_CRATES", self.refusal(other, core))
+
 
 class Identity(unittest.TestCase):
     NAME, PUBLISHER, SHOWN = identity.NAME[0], identity.PUBLISHER[0], identity.PUBLISHER_DISPLAY_NAME[0]

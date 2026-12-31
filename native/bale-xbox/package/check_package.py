@@ -90,6 +90,7 @@ DEBUG_MARKERS = {
         "bale_frame_observer_create",
         "bale_memprobe_create",
         "BALE_TONEMAP_DEBUG",
+        "ass-rs fell back to libass: ",
     ),
 }
 # The bindings that windows-bindgen wrote from the .winmd: a class whose factory the program can ask Windows for has a cache of

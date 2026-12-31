@@ -53,7 +53,7 @@ What `build.sh` does, step by step:
 
 | Script | What |
 | --- | --- |
-| `package/check_notices.py` | every crate in the two binaries is named in `THIRD_PARTY_NOTICES.md` |
+| `package/check_notices.py` | every crate in the two binaries is named in `THIRD_PARTY_NOTICES.md`; without `debug-probes` they hold no ass-rs |
 | `package/fetch_parts.py` | FFmpeg, FFmpegInteropX and rav1g with its licences, as `scripts/*.json` pin them (`package/pins.py`) |
 | `scripts/build-libass-native.sh` | libass with FreeType, FriBidi and HarfBuzz, static, once for each pin and compiler |
 | `cargo xwin build` | `bale_gpu.dll` (native/bale-gpu, its shaders with Microsoft's fxc under Wine) and `bale.exe`; `package/rustc.sh` and a flag take the build machine's paths out of the panic messages |
