@@ -2,10 +2,12 @@
 //! a debug build (`debug-probes`), and only for whole scripts, never for live captions. The debug server says which of the two loads
 //! the next script (`suboverlay renderer`); `renderers` holds both.
 //!
-//! This is ass-rs in the overlay's terms: `script` parses, `fonts` finds the fonts, `counts` counts for the debug
+//! This is ass-rs in the overlay's terms: `script` parses, `fonts` and `directwrite` find the fonts, `counts` counts for the debug
 //! server. Nothing here draws. A panic or an error in ass-rs ends as a [`Why`], and `renderers` gives the script to libass.
 
 pub mod counts;
+#[cfg(windows)]
+pub mod directwrite;
 pub mod fonts;
 pub mod script;
 
