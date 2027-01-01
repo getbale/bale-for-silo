@@ -1,8 +1,8 @@
 # Plan: HuitzilAV reads, decodes and routes what Bale plays
 
 Status: steps 1 and 6 are in every build since 2026-12-30 and step 3 since 2026-12-31, with the owner's yes ("Results" below). Step 2 is built (owner,
-2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`: it is measured with HuitzilAV's own network for playlists, then the owner
-decides. The others wait for the owner's word.
+2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`. It waits for one thing in HuitzilAV, the first skip over HTTP/1.1
+("Results"), then the owner decides. The others wait for the owner's word.
 
 ## Goal
 
@@ -111,14 +111,31 @@ The same as for direct play on 2026-12-28, in turns with FFmpeg, at least 12 rou
   drawn late. DVD changes within a subtitle show now. HuitzilAV shows more of damaged PGS and DVB, with a few exceptions it keeps on purpose.
 - On the Xbox: PGS and DVD stills are the same pixel by pixel. DVB keeps its colours after a skip, where FFmpeg shows them pale.
 
-**Step 2, HLS** (2026-12-31, debug builds 506 to 510, 1080p H.264, HuitzilAV against today's reader), not finished:
+**Step 2, HLS** (2026-12-31, debug builds 512 to 514, HuitzilAV with its own network against today's reader, in turns, medians).
 
-- The same sound, sample by sample, and 207 pictures at the same times.
-- Converted films: a start is 30 ms slower, skips 41 and 47 ms and a resume 394 ms quicker (8 rounds). HEVC conversions no longer start later.
-- Repackaged films with a high bitrate: a resume is 671 ms quicker, but the first skip was 802 ms slower. Bale's pool hands out a cold
-  connection for a segment, where HuitzilAV's own network would take the warm one.
-- The beginning was 552 ms slower, because the first segment was asked for twice. Since HuitzilAV 23384f5 it is about as quick (3 rounds).
-- The film goes on after an outage of 15 s in 3.4 s against 11.9 s, and after one of 60 s it stops for 46.8 s against 55.1 s.
+Over HTTP/3, the server asked directly (H.264 1080p, 19 Mbit/s, 4 rounds):
+
+| | Beginning | Skip, twice | Resume |
+|---|---|---|---|
+| Today's reader | 3,292 ms | 2,894 and 2,820 ms | 3,084 ms |
+| HuitzilAV | 2,706 ms | 1,801 and 1,781 ms | 2,302 ms |
+
+Over HTTP/1.1, the same server behind a CDN that has nothing newer, and answers the first request of a connection about 360 ms later than the next ones:
+
+| Film | Beginning | Skip, twice | Resume |
+|---|---|---|---|
+| HEVC, repackaged (4 rounds) | 1,518 against 1,227 ms | 1,649 and 1,622 against 1,520 and 1,760 ms | 1,253 against 1,933 ms |
+| The same film, converted to H.264 (3 rounds) | 1,263 against 1,430 ms | 1,247 and 1,334 against 1,300 and 1,381 ms | 1,256 against 2,005 ms |
+| H.264, 19 Mbit/s, repackaged (1 to 7 readings each) | 2,291 to 3,394 against 1,845 to 2,621 ms | first 2,351 to 2,586 against 1,667 to 2,307 ms, second 1,392 to 1,761 against 1,637 to 1,648 ms | 1,538 to 2,877 against 2,841 to 3,110 ms |
+
+- **Open: the first skip over HTTP/1.1 while the film still loads.** It closes the connections of the segments under way, so the playlist and the
+  setup segment each wait for a new one. After 20 s, with everything loaded, the same skip takes 1,650 ms. Bale's pool keeps a used connection in
+  reserve. Reported to HuitzilAV, whose part it is.
+- A cut of 15 s: HuitzilAV plays on without a stop, today's reader stands still for 14 s. A cut of 60 s: the film stops after 15 s and goes on 1.9 s
+  after the line is back. Today's reader stops after 1.7 s and goes on after 1.5 s.
+- The same sound, sample by sample, and the same picture times, in H.264 (194 pictures) and HEVC (204).
+- Steady play: 3.3 MiB more memory, the same processor time, no missed picture, no stall (3 rounds). Both tell the quality rules about the same
+  speed of the line (117 to 137 against 131 Mbit/s).
 
 **Step 3, the remux as one stream** (2026-12-31, debug builds 508 to 510, HuitzilAV against today's reader with FFmpeg's demuxer, 12 rounds
 each, medians):
@@ -136,6 +153,7 @@ each, medians):
   instead of its place (`player_flow/place.rs`). And the film stayed on its error, though the server was back, when the server had no other
   way for the film (`player_flow/recovering.rs`).
 - AV1 stuttered, and not because of HuitzilAV: FFmpegInteropX kept the sound waiting while a picture waited for a free texture (bale.157).
+  It also threw away up to seven pictures right after the start in 4 of 5 films (bale.158: none in 6).
 - After a real outage of 15 s the film goes on by itself, at its place, with both readers alike.
 
 ## What FFmpeg still does afterwards
