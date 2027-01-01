@@ -47,7 +47,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 [[package]]
 name = "ass-core"
 version = "0.1.2"
-source = "git+https://github.com/Zorro92/ass-rs?rev=50d1fd19974da2c1f3144e7632f53f833f050d01#50d1fd19974da2c1f3144e7632f53f833f050d01"
+source = "git+https://github.com/Zorro92/ass-rs?rev=e85d221c19a371cec47cc0c7a7323e0a0375af33#e85d221c19a371cec47cc0c7a7323e0a0375af33"
 dependencies = [
  "ahash",
  "bitflags 2.13.2",
@@ -61,10 +61,11 @@ dependencies = [
 [[package]]
 name = "ass-renderer"
 version = "0.1.2"
-source = "git+https://github.com/Zorro92/ass-rs?rev=50d1fd19974da2c1f3144e7632f53f833f050d01#50d1fd19974da2c1f3144e7632f53f833f050d01"
+source = "git+https://github.com/Zorro92/ass-rs?rev=e85d221c19a371cec47cc0c7a7323e0a0375af33#e85d221c19a371cec47cc0c7a7323e0a0375af33"
 dependencies = [
  "ahash",
  "ass-core",
+ "bytemuck",
  "encoding_rs",
  "fontdb",
  "harfrust",
