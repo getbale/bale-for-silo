@@ -156,7 +156,7 @@ fn a_decoder_probe_that_fails_leaves_the_baseline() {
 #[test]
 fn the_stage_needs_the_wrapper_and_the_library() {
     let stage = |facts, wrapper| of_wrapper(facts, wrapper).0.stage();
-    let all = stage(series_x(), "2.1.0-bale.157");
+    let all = stage(series_x(), "2.1.0-bale.158");
     assert!(all.is_available && all.p010 && all.downscale && all.sdr_downscale);
     assert!(all.dithered_nv12);
     let old = stage(series_x(), "2.1.0-bale.28");
@@ -165,13 +165,13 @@ fn the_stage_needs_the_wrapper_and_the_library() {
         stage_formats: None,
         ..series_x()
     };
-    assert_eq!(stage(missing, "2.1.0-bale.157"), old);
+    assert_eq!(stage(missing, "2.1.0-bale.158"), old);
     // Before there was a way to ask what it makes.
     let first = Facts {
         stage_formats: Some(0),
         ..series_x()
     };
-    let first = stage(first, "2.1.0-bale.157");
+    let first = stage(first, "2.1.0-bale.158");
     assert!(first.is_available && !first.p010 && !first.downscale && !first.sdr_downscale);
 }
 
@@ -346,7 +346,7 @@ fn the_log_says_what_became_of_the_warming() {
         let line = fake.line("player: rav1g prewarm ", 1);
         line["player: rav1g prewarm ".len()..].to_owned()
     };
-    let new = "2.1.0-bale.157";
+    let new = "2.1.0-bale.158";
     assert_eq!(
         line(new, |f| f.warmed = Ok(1)),
         "already started (return 1)"
