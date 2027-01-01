@@ -15,8 +15,10 @@ use crate::progressive_stream::ProgressiveStats;
 use crate::range_stream::StreamError;
 use crate::sign_in::Headers;
 
-/// Of one answer: a playlist, a setup segment or a segment.
-const BUFFER: u32 = 4 << 20;
+/// Of one answer: a playlist, a setup segment or a segment. Of this, the largest power of two within one half may be under
+/// way at once. With the engine's own 16 MiB that is 8 MiB, and over HTTP/2 the sound that is asked for beside a segment
+/// waits behind them, up to half a second at a start or skip. Here it is 4 MiB.
+const BUFFER: u32 = 15 << 20;
 
 /// What the requests for a playlist and its segments have in common. Nothing is asked for yet.
 pub(super) fn requests(address: &str, headers: Headers) -> Result<Arc<SharedReader>, StreamError> {
