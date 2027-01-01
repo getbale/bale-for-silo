@@ -39,8 +39,8 @@ miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-
 truehd = { git = "https://github.com/truehdd/truehdd", rev = "3e853b12bb926fe95427b043b562eb40b2c9276a", default-features = false }
 
 # Subtitles that are pictures (subs/packets.rs). The same commit as in ../bale-core.
-huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "516e168defe11e3250325a034d160dbc8910a94e" }
-huitzil-subtitles = { git = "https://github.com/huitzilav/huitzilav", rev = "516e168defe11e3250325a034d160dbc8910a94e" }
+huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "d0e9a9172ec7b369202afe4d0acf573d1f67076c" }
+huitzil-subtitles = { git = "https://github.com/huitzilav/huitzilav", rev = "d0e9a9172ec7b369202afe4d0acf573d1f67076c" }
 
 # ass-rs (the owner's fork), only with debug-probes: its software renderer with glyphs hinted as FreeType does, and fonts whose
 # names or characters are in an old encoding. fontdb is the list of fonts that it takes, in the version that it uses.
