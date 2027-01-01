@@ -1,8 +1,8 @@
 # Plan: HuitzilAV reads, decodes and routes what Bale plays
 
 Status: steps 1 and 6 are in every build since 2026-12-30 and step 3 since 2026-12-31, with the owner's yes ("Results" below). Step 2 is built (owner,
-2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`. It waits for one thing in HuitzilAV, the first skip over HTTP/1.1
-("Results"), then the owner decides. The others wait for the owner's word.
+2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`. Since HuitzilAV c854766 it beats today's reader.
+It waits for one thing there, servers behind nginx with HTTP/3 ("Results"), and for the owner's decision. The others wait for the owner's word.
 
 ## Goal
 
@@ -111,30 +111,34 @@ The same as for direct play on 2026-12-28, in turns with FFmpeg, at least 12 rou
   drawn late. DVD changes within a subtitle show now. HuitzilAV shows more of damaged PGS and DVB, with a few exceptions it keeps on purpose.
 - On the Xbox: PGS and DVD stills are the same pixel by pixel. DVB keeps its colours after a skip, where FFmpeg shows them pale.
 
-**Step 2, HLS** (2026-12-31, debug builds 512 to 514, HuitzilAV with its own network against today's reader, in turns, medians).
+**Step 2, HLS** (2026-12-31, debug builds 512 to 517, HuitzilAV with its own network against today's reader, in turns, medians).
 
-Over HTTP/3, the server asked directly (H.264 1080p, 19 Mbit/s, 4 rounds):
+The server asked directly, with HTTP/3 for HuitzilAV (516e168, H.264 1080p, 19 Mbit/s, 4 rounds):
 
 | | Beginning | Skip, twice | Resume |
 |---|---|---|---|
 | Today's reader | 3,292 ms | 2,894 and 2,820 ms | 3,084 ms |
 | HuitzilAV | 2,706 ms | 1,801 and 1,781 ms | 2,302 ms |
 
-Over HTTP/1.1, the same server behind a CDN that has nothing newer, and answers the first request of a connection about 360 ms later than the next ones:
+Over HTTP/1.1, the same server behind a CDN that has nothing newer, and answers the first request of a connection about 360 ms later than the next ones
+(debug build 517, HuitzilAV c854766, 12 rounds, 4 for the converted film):
 
 | Film | Beginning | Skip, twice | Resume |
 |---|---|---|---|
-| HEVC, repackaged (4 rounds) | 1,518 against 1,227 ms | 1,649 and 1,622 against 1,520 and 1,760 ms | 1,253 against 1,933 ms |
-| The same film, converted to H.264 (3 rounds) | 1,263 against 1,430 ms | 1,247 and 1,334 against 1,300 and 1,381 ms | 1,256 against 2,005 ms |
-| H.264, 19 Mbit/s, repackaged (1 to 7 readings each) | 2,291 to 3,394 against 1,845 to 2,621 ms | first 2,351 to 2,586 against 1,667 to 2,307 ms, second 1,392 to 1,761 against 1,637 to 1,648 ms | 1,538 to 2,877 against 2,841 to 3,110 ms |
+| H.264, 19 Mbit/s, repackaged | 1,378 against 2,534 ms | 1,598 and 1,448 against 1,805 and 1,676 ms | 1,363 against 2,708 ms |
+| HEVC, repackaged | 1,278 against 1,472 ms | 1,366 and 1,458 against 1,530 and 1,721 ms | 1,118 against 1,983 ms |
+| The same film, converted to H.264 | 1,238 against 1,699 ms | 1,334 and 1,347 against 1,327 and 1,391 ms | 1,342 against 1,825 ms |
 
-- **Open: the first skip over HTTP/1.1 while the film still loads.** It closes the connections of the segments under way, so the playlist and the
-  setup segment each wait for a new one. After 20 s, with everything loaded, the same skip takes 1,650 ms. Bale's pool keeps a used connection in
-  reserve. Reported to HuitzilAV, whose part it is.
-- A cut of 15 s: HuitzilAV plays on without a stop, today's reader stands still for 14 s. A cut of 60 s: the film stops after 15 s and goes on 1.9 s
+- HuitzilAV c854766 did the most for the H.264 film. The sound of a segment lies behind all of its pictures, so every start waited for nearly the
+  whole segment. The sound now comes with a request of its own. Two used connections also stay open for the next skip: 2.5 s after the
+  beginning it takes 1,470 to 1,710 ms, before 2,351 to 2,586.
+- A cut of 15 s: HuitzilAV plays on without a stop, today's reader stands still for 14 s. A cut of 60 s: the film stops after 22 s and goes on 1.5 s
   after the line is back. Today's reader stops after 1.7 s and goes on after 1.5 s.
-- The same sound, sample by sample, and the same picture times, in H.264 (194 pictures) and HEVC (204).
-- Steady play: 3.3 MiB more memory, the same processor time, no missed picture, no stall (3 rounds). Both tell the quality rules about the same
+- **Open: servers behind nginx with HTTP/3.** With nginx's default settings each segment comes slowly over HTTP/3, and in HuitzilAV's test a film of
+  19 Mbit/s stopped for 1.6 s after a skip. Single files go back to HTTP/2 on such a server, playlists don't yet. Today's reader asks for playlists
+  without HTTP/3, so it has no such stop. HuitzilAV's part.
+- The same sound, sample by sample, and the same picture times, in H.264 (208 pictures) and HEVC (213).
+- Steady play: the same memory and processor time, no missed picture, no stall (3 rounds). Both tell the quality rules about the same
   speed of the line (117 to 137 against 131 Mbit/s).
 
 **Step 3, the remux as one stream** (2026-12-31, debug builds 508 to 510, HuitzilAV against today's reader with FFmpeg's demuxer, 12 rounds
