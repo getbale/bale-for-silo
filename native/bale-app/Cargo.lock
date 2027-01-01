@@ -451,7 +451,7 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 [[package]]
 name = "huitzil-capi"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
+source = "git+https://github.com/huitzilav/huitzilav?rev=5fa6686b5b153bf9f7a1524db812c3a55ea5336b#5fa6686b5b153bf9f7a1524db812c3a55ea5336b"
 dependencies = [
  "http",
  "huitzil-container",
@@ -463,7 +463,7 @@ dependencies = [
 [[package]]
 name = "huitzil-container"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
+source = "git+https://github.com/huitzilav/huitzilav?rev=5fa6686b5b153bf9f7a1524db812c3a55ea5336b#5fa6686b5b153bf9f7a1524db812c3a55ea5336b"
 dependencies = [
  "encoding_rs",
  "huitzil-core",
@@ -474,12 +474,12 @@ dependencies = [
 [[package]]
 name = "huitzil-core"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
+source = "git+https://github.com/huitzilav/huitzilav?rev=5fa6686b5b153bf9f7a1524db812c3a55ea5336b#5fa6686b5b153bf9f7a1524db812c3a55ea5336b"
 
 [[package]]
 name = "huitzil-hls"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
+source = "git+https://github.com/huitzilav/huitzilav?rev=5fa6686b5b153bf9f7a1524db812c3a55ea5336b#5fa6686b5b153bf9f7a1524db812c3a55ea5336b"
 dependencies = [
  "huitzil-container",
  "huitzil-core",
@@ -488,7 +488,7 @@ dependencies = [
 [[package]]
 name = "huitzil-packet-source"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
+source = "git+https://github.com/huitzilav/huitzilav?rev=5fa6686b5b153bf9f7a1524db812c3a55ea5336b#5fa6686b5b153bf9f7a1524db812c3a55ea5336b"
 dependencies = [
  "huitzil-capi",
  "huitzil-container",
@@ -499,7 +499,7 @@ dependencies = [
 [[package]]
 name = "huitzil-transport-http"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
+source = "git+https://github.com/huitzilav/huitzilav?rev=5fa6686b5b153bf9f7a1524db812c3a55ea5336b#5fa6686b5b153bf9f7a1524db812c3a55ea5336b"
 dependencies = [
  "bytes",
  "h2",
