@@ -86,8 +86,8 @@ impl Attempt {
         self.settings.ffmpeg_reads_films
     }
 
-    pub fn reads_playlists(&self) -> bool {
-        self.settings.reads_playlists
+    pub fn ffmpeg_reads_playlists(&self) -> bool {
+        self.settings.ffmpeg_reads_playlists
     }
 }
 
@@ -109,7 +109,7 @@ impl Attempt {
         false
     }
 
-    pub fn reads_playlists(&self) -> bool {
+    pub fn ffmpeg_reads_playlists(&self) -> bool {
         false
     }
 }

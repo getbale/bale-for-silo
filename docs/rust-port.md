@@ -89,9 +89,12 @@ https://github.com/huitzilav/huitzilav, pinned by commit), over HTTP/1.1, HTTP/2
   or quicker.
   PCM in MP4 and MOV: since 2026-12-29 (HuitzilAV 2fe82e0) up to 1,024 samples come as one packet. Before that, a MOV film
   with PCM played at a third of its speed on the Xbox, and `ipcm`/`fpcm` in MP4 went to FFmpeg's demuxer.
-- Remuxes, HLS, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again. HuitzilAV's MP4 demuxer reads
+- Remuxes, pictures and API calls stay on `http.rs`: a remux is one stream that can't be asked for again. HuitzilAV's MP4 demuxer reads
   the remux in one stream in every build too (`film_media/remux_packets.rs`; owner, 2026-12-31), with the same codecs and the same fallback
-  as a file; FFmpeg's then gets a new stream. The log says `packet source open` or `packet source refused`. Playlists still go to FFmpeg's.
+  as a file; FFmpeg's then gets a new stream. The log says `packet source open` or `packet source refused`.
+- Playlists: HuitzilAV asks for them and their segments itself in every build (`film_media/playlist_packets.rs`; owner, 2027-01-01), over the client
+  of the films. What it refuses or can't go on with takes the older way ("HLS through FFmpeg" below). `bale-debug.sh packet-source files` takes
+  that way for every playlist.
 - Bale's older reader (`range_stream.rs`, below) stays for one version behind the debug builds' `ffmpeg-tune
   prefetch=N`.
 
@@ -216,7 +219,8 @@ seek times, for somewhat less CPU per byte. At the bitrates of films either cost
 
 ### HLS through FFmpeg
 
-Owner, 2026-11-15; the only way since 2026-11-17. Silo's HLS is simple (checked in silo-server): one rendition, never an
+The fallback since 2027-01-01: HuitzilAV reads the playlists ("The film's reader" above). Owner, 2026-11-15; the only way from 2026-11-17 to then.
+Silo's HLS is simple (checked in silo-server): one rendition, never an
 adaptive ladder (a multivariant playlist only attaches subtitle groups to its single variant);
 media playlists are complete VOD lists (`copy_keyframe_plan.go`, `GenerateFullManifest`) or
 FFmpeg's own append-only EVENT playlist while a copy remux is produced

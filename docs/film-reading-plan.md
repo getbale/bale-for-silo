@@ -1,8 +1,8 @@
 # Plan: HuitzilAV reads, decodes and routes what Bale plays
 
-Status: steps 1 and 6 are in every build since 2026-12-30 and step 3 since 2026-12-31, with the owner's yes ("Results" below). Step 2 is built (owner,
-2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`. Since HuitzilAV 0f53a4a it starts and resumes sooner than today's
-reader on every line measured and skips at least as fast ("Results"). It waits for the owner's decision. The others wait for the owner's word.
+Status: with the owner's yes, steps 1 and 6 are in every build since 2026-12-30, step 3 since 2026-12-31 and step 2 since 2027-01-01 ("Results" below).
+In debug builds `bale-debug.sh packet-source files` leaves the playlists to the older reader, and `off` leaves everything to FFmpeg, to compare. The
+others wait for the owner's word.
 
 ## Goal
 
@@ -38,7 +38,7 @@ Each step ends with a working Bale, is measured against FFmpeg in the same test 
 | Step | What | HuitzilAV | Fork | Bale |
 |---|---|---|---|---|
 | 1 | **AV1 in MKV and MP4** | done: hands over AV1 | done: maps it (bale.151) | done: pin, checks |
-| 2 | **HLS from the server** | done: is there | done: is there | connected in debug builds, with HuitzilAV's own network (`film_media/playlist_packets.rs`) |
+| 2 | **HLS from the server** | done: is there | done: is there | done, with HuitzilAV's own network (`film_media/playlist_packets.rs`); the older reader takes over what HuitzilAV refuses or can't go on with |
 | 3 | **The server's other repackaged stream** (progressive: one fMP4 answer, forwards only) | done: right times for a first fragment that comes in pieces | done: AV1 without stutter (bale.157) | done: H.264, HEVC and AV1; FFmpeg takes over what HuitzilAV refuses or can't go on with |
 | 4 | **VP9, MPEG-2, VC-1 and MPEG-4 in MKV and MP4** | medium | medium | pin, checks |
 | 5 | **TS, M2TS and AVI files** | medium | small | recognize them, checks |

@@ -21,10 +21,10 @@ pub struct Settings {
     pub tuning: Tuning,
     /// `network-limits off`
     pub ignores_limits: bool,
-    /// `packet-source on`: HuitzilAV also reads the server's playlists.
-    pub reads_playlists: bool,
     /// `packet-source off`: FFmpeg's demuxers read every film, and not HuitzilAV's.
     pub ffmpeg_reads_films: bool,
+    /// `packet-source files` and `off`: Bale asks for the server's playlists itself, and FFmpeg's demuxer reads them.
+    pub ffmpeg_reads_playlists: bool,
 }
 
 /// What a film is told beside the [`Overrides`] that went into its opening.

@@ -260,12 +260,12 @@ impl Visit {
     fn reads_packets(&self, media: &Media) -> bool {
         let is_playlist = media.kind == StreamKind::Hls;
         let is_wanted = self.attempts.with(|attempt| {
-            let is_on = if is_playlist {
-                attempt.reads_playlists()
+            let is_ffmpegs = if is_playlist {
+                attempt.ffmpeg_reads_playlists()
             } else {
-                !attempt.ffmpeg_reads_films()
+                attempt.ffmpeg_reads_films()
             };
-            is_on && !attempt.refuses_packets
+            !is_ffmpegs && !attempt.refuses_packets
         });
         let is_known = matches!(media.video_codec.as_deref(), Some("h264" | "hevc" | "av1"));
         is_wanted == Some(true) && (is_known || is_playlist || self.request.is_debug_file())
