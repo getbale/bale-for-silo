@@ -366,12 +366,12 @@ checksum = "5491a308e0214554f07a81d8944abe45f552871c12e3c3c6e7e5d354039a6c4c"
 [[package]]
 name = "huitzil-core"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=c85476666286f9ee716a88a3cd4c512bf65cac9b#c85476666286f9ee716a88a3cd4c512bf65cac9b"
+source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
 
 [[package]]
 name = "huitzil-subtitles"
 version = "0.1.0"
-source = "git+https://github.com/huitzilav/huitzilav?rev=c85476666286f9ee716a88a3cd4c512bf65cac9b#c85476666286f9ee716a88a3cd4c512bf65cac9b"
+source = "git+https://github.com/huitzilav/huitzilav?rev=0f53a4a88779b2882754373874e680462af957d8#0f53a4a88779b2882754373874e680462af957d8"
 dependencies = [
  "encoding_rs",
  "huitzil-core",
