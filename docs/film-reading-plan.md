@@ -137,13 +137,32 @@ Over HTTP/1.1, the same server behind a CDN that has nothing newer, and answers 
   whole segment. The sound now comes with a request of its own. Two used connections also stay open for the next skip: 2.5 s after the
   beginning it takes 1,470 to 1,710 ms, before 2,351 to 2,586.
 - A cut of 15 s through the CDN: HuitzilAV plays on without a stop, today's reader stands still for 14 s. A cut of 60 s: the film stops after 22 s and
-  goes on 1.5 s after the line is back. Today's reader stops after 1.7 s and goes on after 1.5 s. With the server asked directly, over HTTP/2 and
-  HTTP/3, HuitzilAV has only 11 s in reserve in the same film. Asked there why.
+  goes on 1.5 s after the line is back. Today's reader stops after 1.7 s and goes on after 1.5 s.
+- Over HTTP/2 and HTTP/3 the same film had only 11 s in reserve, because Bale allowed 4 MiB for each answer. The engine keeps strictly to that there,
+  while over HTTP/1.1 the system holds more. Since 2027-01-01 it's 15 MiB, and the reserve is 15 to 21 s (next table).
 - Servers behind nginx with HTTP/3: with nginx's default settings each segment came slowly, and a film of 19 Mbit/s stopped after a skip. Since
   HuitzilAV 0f53a4a such a film goes on over HTTP/2 within a segment. In its test on simulated lines the stops of 0.15 to 10.2 s are gone.
+- Servers on Kestrel with HTTP/3 (Jellyfin): the sound came late after a skip, or the picture froze for 2.6 to 5.4 s. HuitzilAV 5fa6686 asks for
+  such films over HTTP/2, and in its tests nothing stands still any more. Not tested on the Xbox, Silo's server isn't one of them.
 - The same sound, sample by sample, and the same picture times, in H.264 (208 pictures) and HEVC (213), also with the server asked directly.
 - Steady play: the same memory and processor time, no missed picture, no stall (3 rounds). Both tell the quality rules about the same
   speed of the line (117 to 137 against 131 Mbit/s).
+
+The buffer for each answer (2027-01-01, debug builds 522 and 524, HuitzilAV 5fa6686, H.264 with 19 Mbit/s, the server asked directly, medians of 5
+rounds in ms: beginning, two skips, resume). Lines of the same run can be compared, the line was slower than the night before:
+
+| Run | Buffer | Under way at once | HTTP/2 only | HTTP/3 allowed |
+|---|---|---|---|---|
+| 1 | 4 MiB | 2 MiB | 1,698 / 1,662 / 1,633 / 1,523 | 1,279 / 1,510 / 1,585 / 1,366 |
+| 1 | 8 MiB | 4 MiB | 1,565 / 1,481 / 1,430 / 1,413 | |
+| 1 | 16 MiB | 8 MiB | 2,062 / 1,651 / 1,930 / 1,444 | 1,333 / 1,435 / 1,394 / 1,246 |
+| 2 | 8 MiB | 4 MiB | 1,546 / 1,450 / 1,433 / 1,407 | 1,409 / 1,517 / 1,607 / 1,419 |
+| 2 | 15 MiB | 4 MiB | 1,422 / 1,468 / 1,421 / 1,417 | 1,388 / 1,535 / 1,560 / 1,397 |
+| 2 | 16 MiB | 8 MiB | 2,074 / 1,609 / 1,749 / 1,338 | |
+
+With 16 MiB over HTTP/2 the film is open just as early, but the sound that is asked for beside the segment comes 0.4 to 0.8 s later. 15 MiB keeps the
+smaller window and still holds a whole segment. Over HTTP/1.1 it's as fast as 4 MiB or faster. Steady play: the same memory and processor time as
+with today's reader, no missed picture, no stall.
 
 **Step 3, the remux as one stream** (2026-12-31, debug builds 508 to 510, HuitzilAV against today's reader with FFmpeg's demuxer, 12 rounds
 each, medians):
