@@ -44,8 +44,8 @@ huitzil-subtitles = { git = "https://github.com/huitzilav/huitzilav", rev = "d0e
 
 # ass-rs (the owner's fork), only with debug-probes: its software renderer with glyphs hinted as FreeType does, and fonts whose
 # names or characters are in an old encoding. fontdb is the list of fonts that it takes, in the version that it uses.
-ass-core = { git = "https://github.com/Zorro92/ass-rs", rev = "52a436388a5b12615e296dd4fb3367a4cc6c026c", default-features = false, optional = true }
-ass-renderer = { git = "https://github.com/Zorro92/ass-rs", rev = "52a436388a5b12615e296dd4fb3367a4cc6c026c", default-features = false, features = [
+ass-core = { git = "https://github.com/Zorro92/ass-rs", rev = "50d1fd19974da2c1f3144e7632f53f833f050d01", default-features = false, optional = true }
+ass-renderer = { git = "https://github.com/Zorro92/ass-rs", rev = "50d1fd19974da2c1f3144e7632f53f833f050d01", default-features = false, features = [
     "software-backend",
     "simd",
     "hinting",
