@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use huitzil_packet_source::types::{CANCELLED, END};
 
@@ -112,7 +113,12 @@ fn a_playlist_keeps_its_end_when_it_is_closed() {
 
 #[test]
 fn a_playlist_that_is_closed_early_has_no_end() {
-    let server = answers(|_| Reply::ok(SEGMENT.into()));
+    // Whole, it could be read to its end before it is closed.
+    let server = answers(|_| Reply::Stalled {
+        body: SEGMENT.into(),
+        sent: SEGMENT.len() / 2,
+        hold: Duration::from_secs(20),
+    });
     let reader = open(&server, 0.0).unwrap();
     reader.close();
     assert_eq!(read_packets(&reader).1, CANCELLED);
