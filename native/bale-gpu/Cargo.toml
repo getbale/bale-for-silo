@@ -42,14 +42,15 @@ truehd = { git = "https://github.com/truehdd/truehdd", rev = "3e853b12bb926fe954
 huitzil-core = { git = "https://github.com/huitzilav/huitzilav", rev = "5fa6686b5b153bf9f7a1524db812c3a55ea5336b" }
 huitzil-subtitles = { git = "https://github.com/huitzilav/huitzilav", rev = "5fa6686b5b153bf9f7a1524db812c3a55ea5336b" }
 
-# ass-rs (the owner's fork), only with debug-probes: its software renderer with glyphs hinted as FreeType does, and fonts whose
-# names or characters are in an old encoding. fontdb is the list of fonts that it takes, in the version that it uses.
-ass-core = { git = "https://github.com/Zorro92/ass-rs", rev = "e85d221c19a371cec47cc0c7a7323e0a0375af33", default-features = false, optional = true }
-ass-renderer = { git = "https://github.com/Zorro92/ass-rs", rev = "e85d221c19a371cec47cc0c7a7323e0a0375af33", default-features = false, features = [
+# ass-rs (the owner's fork), only with debug-probes: its software renderer with glyphs hinted as FreeType does, fonts whose
+# names or characters are in an old encoding, and AVX2 where the processor has it. fontdb is the list of fonts that it takes, in the version that it uses.
+ass-core = { git = "https://github.com/Zorro92/ass-rs", rev = "25908e83c9d0b71606b946e07b31bc6fe138362b", default-features = false, optional = true }
+ass-renderer = { git = "https://github.com/Zorro92/ass-rs", rev = "25908e83c9d0b71606b946e07b31bc6fe138362b", default-features = false, features = [
     "software-backend",
     "simd",
     "hinting",
     "legacy-encodings",
+    "avx2",
 ], optional = true }
 fontdb = { version = "0.24", optional = true }
 

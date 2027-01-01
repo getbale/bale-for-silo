@@ -514,9 +514,13 @@ brings:
   2014-2026 Alex Crichton), `font-types`, `read-fonts` and `skrifa` (Copyright (c) 2019 Colin Rothfels), `fontdb` and
   `strict-num` (Copyright (c) 2018-2022 Yevhenii Reizner), `getrandom` (Copyright (c) 2018-2026 The rust-random Project
   Developers, Copyright (c) 2014 The Rust Project Developers), `harfrust` (Copyright (c) HarfBuzz developers, Copyright (c)
-  2020 Yevhenii Reizner; its Unicode tables under the Unicode License v3 below), `memmap2` (Copyright (c) 2015 Dan Burkert,
-  Copyright (c) 2020 Yevhenii Reizner), `miniz_oxide` 0.8.9 (as above), `once_cell` (Aleksey Kladov), `serde` and
-  `serde_core` (Erick Tryzelaar and David Tolnay), `simd-adler32` (Copyright (c) 2021 Marvin Countryman), `smallvec`
+  2020 Yevhenii Reizner; its Unicode tables under the Unicode License v3 below), `libm` (Copyright (c) 2018 Jorge Aparicio,
+  Copyright © 2005-2020 Rich Felker, et al., Copyright © 1993, 2004 Sun Microsystems, Copyright © 2003-2011 David Schultz,
+  Copyright © 2003-2009 Steven G. Kargl, Copyright © 2003-2009 Bruce D. Evans, Copyright © 2008 Stephen L. Moshier, Copyright
+  © 2017-2018 Arm Limited), `memmap2` (Copyright (c) 2015 Dan Burkert, Copyright (c) 2020 Yevhenii Reizner), `miniz_oxide`
+  0.8.9 (as above), `num-complex` and `num-traits` (Copyright (c) 2014 The Rust Project Developers), `once_cell` (Aleksey
+  Kladov), `pulp` (Copyright (c) 2021 sarah), `reborrow` (Copyright (c) 2022 sarah), `serde` and `serde_core` (Erick
+  Tryzelaar and David Tolnay), `simd-adler32` (Copyright (c) 2021 Marvin Countryman), `smallvec`
   (Copyright (c) 2018 The Servo Project Developers), `stable_deref_trait` (Copyright (c) 2017 Robert Grosse), `thiserror`
   (David Tolnay), `unicode-bidi` (Copyright (c) 2015 The Rust Project Developers), `unicode-script` (Copyright (c) 2019
   Manish Goregaokar) and `zerocopy` (Copyright 2019, 2023 The Fuchsia Authors).

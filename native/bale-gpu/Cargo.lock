@@ -47,7 +47,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 [[package]]
 name = "ass-core"
 version = "0.1.2"
-source = "git+https://github.com/Zorro92/ass-rs?rev=e85d221c19a371cec47cc0c7a7323e0a0375af33#e85d221c19a371cec47cc0c7a7323e0a0375af33"
+source = "git+https://github.com/Zorro92/ass-rs?rev=25908e83c9d0b71606b946e07b31bc6fe138362b#25908e83c9d0b71606b946e07b31bc6fe138362b"
 dependencies = [
  "ahash",
  "bitflags 2.13.2",
@@ -61,7 +61,7 @@ dependencies = [
 [[package]]
 name = "ass-renderer"
 version = "0.1.2"
-source = "git+https://github.com/Zorro92/ass-rs?rev=e85d221c19a371cec47cc0c7a7323e0a0375af33#e85d221c19a371cec47cc0c7a7323e0a0375af33"
+source = "git+https://github.com/Zorro92/ass-rs?rev=25908e83c9d0b71606b946e07b31bc6fe138362b#25908e83c9d0b71606b946e07b31bc6fe138362b"
 dependencies = [
  "ahash",
  "ass-core",
@@ -70,6 +70,7 @@ dependencies = [
  "fontdb",
  "harfrust",
  "pkg-config",
+ "pulp",
  "read-fonts",
  "skrifa",
  "smallvec",
@@ -405,6 +406,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -487,6 +494,7 @@ version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
 dependencies = [
+ "bytemuck",
  "num-traits",
 ]
 
@@ -584,6 +592,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulp"
+version = "0.21.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96b86df24f0a7ddd5e4b95c94fc9ed8a98f1ca94d3b01bdce2824097e7835907"
+dependencies = [
+ "bytemuck",
+ "cfg-if",
+ "libm",
+ "num-complex",
+ "reborrow",
+ "version_check",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -620,6 +642,12 @@ checksum = "538895ccf2006b473aafbe8d72770e21038961ab67aae34f3c577485fc703a7d"
 dependencies = [
  "rustfft",
 ]
+
+[[package]]
+name = "reborrow"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03251193000f4bd3b042892be858ee50e8b3719f2b08e5833ac4353724632430"
 
 [[package]]
 name = "rfc6381-codec"
