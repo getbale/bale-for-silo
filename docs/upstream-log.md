@@ -18,10 +18,10 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `2990e41cb5b5` | 2026-12-31 |
-| silo-apple | `c4ade203ab8a` | 2026-12-31 |
-| silo-server | `e97518e28569` | 2026-12-31 |
-| silo-roku | `30f1934ec844` | 2026-12-31 |
+| silo-android | `35857448e8b3` | 2027-01-01 |
+| silo-apple | `0b9a7c079d69` | 2027-01-01 |
+| silo-server | `d875cae7d631` | 2027-01-01 |
+| silo-roku | `c3f5f008bfda` | 2027-01-01 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
 
@@ -416,7 +416,8 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
 - **Play key on cards (2026-12-25; Android `ee90a3e0c`):** Play or Play/Pause on a focused movie, episode or audiobook
   card starts it where it was left off; series, box sets and collections ignore it; grids leave the position to the
   player and key repeats don't count. Bale's shell maps no Play key (`ShellPage.RustKeys.cs`); first check how the
-  Xbox media remote's Play arrives outside the player.
+  Xbox media remote's Play arrives outside the player. tvOS then drops Play and Resume from the Continue Watching
+  card menu (Apple `0b9a7c07`, 2027-01-01); Bale keeps them until the key works.
 
 - ~~**Player end notice by reason (2026-12-26; Apple `3e502b4c`, server `67ad8a0a5`):**~~ Done 2026-12-26: Bale, as tvOS, reads the optional
   `reason` of a 410 `playback_session_ended`: `admin` keeps the administrator notice, `no_progress` says the play made no
@@ -458,8 +459,94 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   the loaded count but never sends it (`grid_calls/source.rs`).
 - **Empty Watchlist text (2026-12-31; Apple `0ba3a646`):** no touch wording; Bale's says "Tap the bookmark icon"
   (`grid_page/source.rs`). Wording is the owner's.
+- **Subtitle fallback language (2027-01-01; Android `eb3a50c33`, Apple `9cf66a72`, Roku `c3f5f008`, server
+  `98c7625a6`):** settings revision 40 adds `playback.subtitle_fallback_language` (same scopes as the preferred
+  language; watch and item detail return `effective_subtitle_fallback_language`). It starts when the preferred language
+  has no playable track, or only forced ones (a full fallback track beats forced-only preferred ones); an exact saved
+  track still wins. Settings gets a Fallback Language row (spec first). Bale's `auto_subtitle.rs` and Subtitles pane
+  have none.
+- **Subtitles nobody chose (2027-01-01; Android `17083911c`, Apple `26dbb2bf`, Roku `80ce9af3`):** Always on without a
+  preferred language starts no track, not even a default one; with no track in the preferred language only a forced
+  track in the audio's language starts. Bale's `auto_subtitle_ordinal` picks the best of any track in the first case and
+  any forced track (`best_forced(tracks, None)`) in the second.
+- **Always on asks for a language (2027-01-01; Android `34987cebc`, Apple `0903a964`, Roku `e796449c`, web
+  `bb0bd1628`):** choosing Always on with no subtitle language opens the language list, Always is saved only with a
+  saved language, and the Language row notes when none is set. Bale's Subtitles pane saves the mode alone (spec first).
 
 ## Reviews
+
+### 2027-01-01
+
+Three act items, all one subtitle change that every official client and the web made together: a fallback subtitle
+language (settings revision 40), no subtitles in a language nobody chose (Always on without a language starts none;
+only a forced track in the audio's language stands in for a missing preferred one), and Settings asking for a language
+when Always on is chosen. tvOS drops Play and Resume from the Continue Watching card menu because the remote's Play key
+does it; Bale has no Play key on cards yet, so it keeps the entry. Android TV's new player controls and Calendar focus
+fix are covered by Bale's deviations. The server's other changes are speed-ups, a Dolby Vision 8.1 SDR conversion fix
+and people search.
+
+#### silo-android (`2990e41cb5b5..35857448e8b3`, 22 commits, 3 act, 6 later, 2 deviation, 2 consider, 9 none)
+
+- `eb3a50c33` act: a fallback subtitle language, used when the preferred language has no subtitles, including the
+  track shown before Play, the next episode and downloads; a full fallback track beats forced-only preferred ones; a
+  preferred language set to None for a library or series leaves the fallback out. Bale has no fallback
+  (`formatting/auto_subtitle.rs`, Settings › Subtitles).
+- `17083911c` act: with no track in the preferred language, only a forced track in the audio's language starts (was any
+  forced track); Always on without a preferred language starts nothing, not even a default track (as the web does). Bale
+  picks any forced track (`best_forced(tracks, None)`) and, for Always without a language, the best of all tracks
+  (`auto_subtitle_ordinal`).
+- `34987cebc` act: choosing Always on asks for a subtitle language when none is set, the pair is saved in order, and
+  the Language row notes when none is set. Bale's Subtitles pane saves the mode alone; spec first.
+- `15130dc44` later (check): a season finale finished in the player shows as watched on return, also after focus moves
+  to another season. Check Bale's title page after finishing a finale (console).
+- `5f8323509` later (check): a person page opens at its top (the grid no longer names a poster to return to on entry).
+  Extends the person page focus check line.
+- `4f80037ea`, `7990dd577` (channels) later (held): Full Guide replaces the Now menu and starts over at the first
+  channel and now; over a channel, a hold on Up or Down opens the channel list and a double Play/Pause goes to the last
+  channel. Extends the held Live TV line.
+- `0d4f314b4`, `057607c52`, `9cb3cebcd` later (check): library, list, history, reader, player and settings errors
+  show translated network and timeout text instead of the exception, which names the server's address, port and
+  request URL. Check that Bale's error pages and player errors never show the server's address (console, with the
+  server stopped).
+- `7990dd577` deviation: films and episodes open the controls on Pause with Up, Down or OK; Left and Right skip without
+  them. Bale's player controller map is the owner's (`docs/deviations.md`).
+- `896cf1682` deviation: Down from the Calendar filters lands on the selected day and each row returns to its last
+  card; Bale's Calendar focus is its own (`docs/deviations.md`).
+- `31ffcb556`, `b7639fe57` consider: the title's only edition named in the facts line under the title; detail text that
+  grows with the system font size.
+- None for Bale: favorites and watchlist membership reads without 404s (`1b01aaad7`; Bale reads flags from
+  `user_state` and only writes to `/api/v2/favorites`), uploaded subtitles labelled as uploads (`649852600`; Bale's
+  subtitle rows show no source), initials capitalised in the app's language (`35857448e`; Bale has no app language),
+  Require PIN on the phone (`aae381835`), the mobile tab bar, downloads, Chromecast, the reader and TalkBack
+  (`ea89e726a`, `c0ceca67e`, `d0b59956a`, `1e251ee71`, `a22032fe7`).
+
+#### silo-apple (`c4ade203ab8a..0b9a7c079d69`, 4 commits, 3 act, 1 later)
+
+- `9cf66a72`, `26dbb2bf`, `0903a964` act: the same three subtitle changes as Android. tvOS adds that `und` counts as
+  no language (Bale's `subtitle_language_key` already does), an untitled saved track is matched by its format and
+  source rather than a made-up title, and the title page previews the Auto track that playback starts with.
+- `0b9a7c07` later: Play and Resume leave the Continue Watching card menu (stated reason: the remote's Play/Pause starts
+  or resumes the card). Bale's `card_menu.rs` `play_entry` keeps them, and must until its shell maps the Play key;
+  extends the Play key line.
+
+#### silo-server (`e97518e28569..d875cae7d631`, 30 commits, 1 act, 1 later, 28 none)
+
+- `98c7625a6` act (contract): `playback.subtitle_fallback_language` (settings revision 40, nullable tag, the preferred
+  language's scopes) and `effective_subtitle_fallback_language` on the watch and item detail responses (absent when none
+  is stored, empty for None); the shared subtitle selection cases gain the fallback rules. A settings read naming an
+  unknown key is refused as a whole, so read the fallback in its own request on older servers (stated in the commit).
+  Regenerate and check.
+- `d875cae7d` later (contract, admin): same-named people with different ids stay apart; a person edit whose TMDB id is
+  taken answers 409. Bale calls no admin person route. Regenerate and check.
+- None for Bale: Dolby Vision 8.1 converted to SDR now applies its RPU (`d46b5289d`; a server conversion, Bale never
+  processes Dolby Vision itself), Silo FFmpeg 8.1.3-silo9 (`30e0770f8`), web Always on and admin device page
+  (`bb0bd1628`, `6df18e8a3`), accent- and typo-tolerant people search (`dc76146b1`; served as is), software transcodes
+  within a container's CPU limit (`f31fc570b`), and omnibus, memory, scanner, catalog, artwork, database, sync poll and
+  stream buffer speed-ups.
+
+#### silo-roku (`30f1934ec844..c3f5f008bfda`, 3 commits, 3 act)
+
+- `c3f5f008`, `80ce9af3`, `e796449c` act: the same three subtitle changes, so all four clients agree.
 
 ### 2026-12-31
 
