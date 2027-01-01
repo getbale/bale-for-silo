@@ -1,8 +1,8 @@
 # Plan: HuitzilAV reads, decodes and routes what Bale plays
 
 Status: steps 1 and 6 are in every build since 2026-12-30 and step 3 since 2026-12-31, with the owner's yes ("Results" below). Step 2 is built (owner,
-2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`. Since HuitzilAV c854766 it beats today's reader.
-It waits for one thing there, servers behind nginx with HTTP/3 ("Results"), and for the owner's decision. The others wait for the owner's word.
+2026-12-31) and only in debug builds, behind `bale-debug.sh packet-source on`. Since HuitzilAV 0f53a4a it starts and resumes sooner than today's
+reader on every line measured and skips at least as fast ("Results"). It waits for the owner's decision. The others wait for the owner's word.
 
 ## Goal
 
@@ -113,12 +113,16 @@ The same as for direct play on 2026-12-28, in turns with FFmpeg, at least 12 rou
 
 **Step 2, HLS** (2026-12-31, debug builds 512 to 517, HuitzilAV with its own network against today's reader, in turns, medians).
 
-The server asked directly, with HTTP/3 for HuitzilAV (516e168, H.264 1080p, 19 Mbit/s, 4 rounds):
+The server asked directly (debug build 518, HuitzilAV 0f53a4a, 6 rounds; today's reader has no HTTP/3):
 
-| | Beginning | Skip, twice | Resume |
-|---|---|---|---|
-| Today's reader | 3,292 ms | 2,894 and 2,820 ms | 3,084 ms |
-| HuitzilAV | 2,706 ms | 1,801 and 1,781 ms | 2,302 ms |
+| Film | | Today's reader | HuitzilAV, HTTP/3 allowed | HuitzilAV, HTTP/2 only |
+|---|---|---|---|---|
+| H.264, 19 Mbit/s, repackaged | Beginning | 3,205 ms | 1,197 ms | 1,238 ms |
+| | Skip, twice | 2,938 and 2,937 ms | 1,497 and 1,500 ms | 1,495 and 1,448 ms |
+| | Resume | 3,157 ms | 1,266 ms | 1,268 ms |
+| HEVC, repackaged | Beginning | 1,833 ms | 1,181 ms | 1,158 ms |
+| | Skip, twice | 2,670 and 2,889 ms | 1,349 and 1,497 ms | 1,380 and 1,514 ms |
+| | Resume | 2,387 ms | 1,120 ms | 1,148 ms |
 
 Over HTTP/1.1, the same server behind a CDN that has nothing newer, and answers the first request of a connection about 360 ms later than the next ones
 (debug build 517, HuitzilAV c854766, 12 rounds, 4 for the converted film):
@@ -132,12 +136,12 @@ Over HTTP/1.1, the same server behind a CDN that has nothing newer, and answers 
 - HuitzilAV c854766 did the most for the H.264 film. The sound of a segment lies behind all of its pictures, so every start waited for nearly the
   whole segment. The sound now comes with a request of its own. Two used connections also stay open for the next skip: 2.5 s after the
   beginning it takes 1,470 to 1,710 ms, before 2,351 to 2,586.
-- A cut of 15 s: HuitzilAV plays on without a stop, today's reader stands still for 14 s. A cut of 60 s: the film stops after 22 s and goes on 1.5 s
-  after the line is back. Today's reader stops after 1.7 s and goes on after 1.5 s.
-- **Open: servers behind nginx with HTTP/3.** With nginx's default settings each segment comes slowly over HTTP/3, and in HuitzilAV's test a film of
-  19 Mbit/s stopped for 1.6 s after a skip. Single files go back to HTTP/2 on such a server, playlists don't yet. Today's reader asks for playlists
-  without HTTP/3, so it has no such stop. HuitzilAV's part.
-- The same sound, sample by sample, and the same picture times, in H.264 (208 pictures) and HEVC (213).
+- A cut of 15 s through the CDN: HuitzilAV plays on without a stop, today's reader stands still for 14 s. A cut of 60 s: the film stops after 22 s and
+  goes on 1.5 s after the line is back. Today's reader stops after 1.7 s and goes on after 1.5 s. With the server asked directly, over HTTP/2 and
+  HTTP/3, HuitzilAV has only 11 s in reserve in the same film. Asked there why.
+- Servers behind nginx with HTTP/3: with nginx's default settings each segment came slowly, and a film of 19 Mbit/s stopped after a skip. Since
+  HuitzilAV 0f53a4a such a film goes on over HTTP/2 within a segment. In its test on simulated lines the stops of 0.15 to 10.2 s are gone.
+- The same sound, sample by sample, and the same picture times, in H.264 (208 pictures) and HEVC (213), also with the server asked directly.
 - Steady play: the same memory and processor time, no missed picture, no stall (3 rounds). Both tell the quality rules about the same
   speed of the line (117 to 137 against 131 Mbit/s).
 
