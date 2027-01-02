@@ -47,7 +47,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 [[package]]
 name = "ass-core"
 version = "0.1.2"
-source = "git+https://github.com/Zorro92/ass-rs?rev=83f28527903aa8d156b9ad0018ff919aa1afe955#83f28527903aa8d156b9ad0018ff919aa1afe955"
+source = "git+https://github.com/Zorro92/ass-rs?rev=9b721d9254c838152928b4a84273f774c96067bc#9b721d9254c838152928b4a84273f774c96067bc"
 dependencies = [
  "ahash",
  "bitflags 2.13.2",
@@ -61,7 +61,7 @@ dependencies = [
 [[package]]
 name = "ass-renderer"
 version = "0.1.2"
-source = "git+https://github.com/Zorro92/ass-rs?rev=83f28527903aa8d156b9ad0018ff919aa1afe955#83f28527903aa8d156b9ad0018ff919aa1afe955"
+source = "git+https://github.com/Zorro92/ass-rs?rev=9b721d9254c838152928b4a84273f774c96067bc#9b721d9254c838152928b4a84273f774c96067bc"
 dependencies = [
  "ahash",
  "ass-core",
