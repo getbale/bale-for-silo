@@ -18,9 +18,9 @@ part Bale hasn't built yet; check when building it), **deviation** (Bale differs
 
 | Repo | Commit | Reviewed |
 |---|---|---|
-| silo-android | `35857448e8b3` | 2027-01-01 |
-| silo-apple | `0b9a7c079d69` | 2027-01-01 |
-| silo-server | `d875cae7d631` | 2027-01-01 |
+| silo-android | `ab23e75404b2` | 2027-01-02 |
+| silo-apple | `44089dd782ab` | 2027-01-02 |
+| silo-server | `406e16327f9d` | 2027-01-02 |
 | silo-roku | `c3f5f008bfda` | 2027-01-01 |
 
 The first review (2026-11-10) started from the commit each local clone was made at.
@@ -474,6 +474,58 @@ Deferred for now: playback comes first (2026-11-10). Grouped by area, newest rev
   saved language, and the Language row notes when none is set. Bale's Subtitles pane saves the mode alone (spec first).
 
 ## Reviews
+
+### 2027-01-02
+
+No act items. Android TV lets viewers limit surround passthrough (Bale claims none yet, so it is held with the passthrough
+line); tvOS steps Settings choices with Left and Right, which Bale's spec rejected (inline cycling, PM-Settings-6). The
+server fits fixed quality rungs into their 16:9 frame, lets a seek replan fall back to another version, refuses Home
+rows whose rules don't parse, times the recap and credits pills like Skip Intro and adds a person's titles missing from
+the library; the contract grows additively.
+
+#### silo-android (`35857448e8b3..ab23e75404b2`, 1 commit, 1 later)
+
+- `ab23e7540` later (held): Surround Passthrough in the advanced playback settings (Automatic, DTS Core Only, Dolby
+  Only, Off), limiting both what the app claims and what the player sends; stated reason: some sound systems claim a
+  format they can't play, so DTS-HD films play silent while plain DTS works. Bale claims no encoded passthrough
+  (`evidence.rs`); extends the held Direct HD Audio Passthrough line.
+
+#### silo-apple (`0b9a7c079d69..44089dd782ab`, 2 commits, 1 deviation, 1 none)
+
+- `b4e4855e` deviation: Left and Right taps, holds and swipes adjust Settings choice rows in place (sliders for
+  percentages, live preview of subtitle looks while held); Select still opens the full list. Bale's spec opens a panel
+  for every multi-value row and rejected inline cycling (`docs/ui/behavior-spec.md` PM-Settings-6, owner 12-07).
+- None for Bale: the Play button no longer cut off on box set pages (`44089dd7`; Bale builds no box sets).
+
+#### silo-server (`d875cae7d631..406e16327f9d`, 47 commits, 7 later, 40 none)
+
+- `ae8446d3f` later (check): fixed quality rungs fit the source into the rung's 16:9 box with the same bitrates (a
+  3840x1600 film at 1080p was 2592x1080, H.264 level 5.0, the stated reason). Bale sends rung labels on Lower quality
+  and buffering step-downs (`buffering.rs`); check a 1080p step on a cinema-scope film.
+- `89974f99b` later (check): H.264 encodes stay within the client's declared decode entries whatever their hardware flag
+  says (stated reason: a Chromecast or Apple TV HD could be sent 2560x1080 level 5.0); a seek replan on a 4K file with a
+  lower version plans another mounted file instead of ending. Bale claims `platform_attested` (`evidence.rs`); check a
+  seek on a multi-version 4K film.
+- `4f7da6ccd` later (check): a Home layout save refuses with 400 `invalid_config` a profile-built row whose rules don't
+  parse, unless resent unchanged (stated reason: such a row saved, then failed to load on Home). Bale's curated rows send
+  no config (`settings_calls/home_rows.rs`); extends the Customize Home line.
+- `3887146bb` later: the web player times the Skip Recap and Skip Credits pills like Skip Intro; an automatic recap skip
+  shows no undo pill, a refused one stays unresolved and keeps Skip Recap offered. Extends the Auto-skip recaps line.
+- `dd383fecd` later (contract, held): `GET /api/v2/catalog/people/{id}/missing-titles` behind
+  `GET /api/v2/capabilities/person-missing-titles` (409 `capability_disabled`, 403 `permission_denied` when requests are
+  off). No TV app calls it yet. Regenerate and check.
+- `099e97d3b` later (contract): optional `X-Silo-Last-Segment` on both transcode segment reads, sent on an empty
+  past-end segment after a clean end (stated reason: web hls.js hung at a transcode's end). Bale's `segment_media.rs`
+  already ends on the empty segment. Regenerate and check.
+- `592fda18e` later (contract, admin): `GET`/`PUT /api/v2/admin/tv/collection-order` for the guide's channel collection
+  order. Bale calls no admin route; Live TV is held. Regenerate and check.
+- None for Bale: web settings, Home headings, source menu and a test (`b059e6c21`, `0eeaeb3bf`, `dbf1692d4`,
+  `406e16327`), settings that can never take effect refused (`6384af823`, admin), Jellyfin compatibility (`19acd8cdd`,
+  `74394523b`, `c5ae247cc`), Audiobookshelf sign-out (`995cc8ce6`), watch time and stop attribution on detached or admin
+  stops (`2abe826a2`, `347361da6`), HLS subtitle renditions after a skip (`95e53e6fa`; Bale reads no subtitle groups),
+  transcode folder cleanup (`37f128da3`), downloads, history import and diagnostics bounds (`cccf2b09c`, `c0efb24d3`,
+  `8560ece47`), and scanner, metadata, intro marker, chapter thumbnail, cache, routing-metric, task and Watchlist query
+  fixes and speed-ups.
 
 ### 2027-01-01
 
