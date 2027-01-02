@@ -149,7 +149,8 @@
 #                                               clear it, or print its counters (default); events: the last N (1-500, default 50)
 #                                               image subtitle events the bitmap sink received since the last bind, oldest first, and totals
 #                                               renderer: what draws every script loaded from then on, the player's own too (libass until told);
-#                                               stats then also says which one draws, ass-rs's fallbacks to libass and why, fonts and times
+#                                               stats then also says which one draws, ass-rs's fallbacks to libass and why, fonts, times and
+#                                               whether it has AVX2
 #   scripts/bale-debug.sh captions [cc|cc1|cc2|cc3|cc4|off]  in-band closed captions (CEA-608) of the open player: no args = the
 #                                               where line's Captions: (offered channels, picked channel, the mount's decoder: its channel,
 #                                               seen channels, packets, cues, attached, timing origin); ccN picks the subtitle menu's row of

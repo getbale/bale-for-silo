@@ -221,6 +221,21 @@ impl Counts {
     }
 }
 
+/// A line for the report: whether ass-rs draws with AVX2 here. It can't be asked, so this looks for what its crate pulp looks
+/// for (`pulp::x86::V3`), and names what the processor, or the console's system in front of it, doesn't have.
+pub fn avx2_line() -> String {
+    macro_rules! missing {
+        ($($name:tt)*) => { [$((!std::is_x86_feature_detected!($name)).then_some($name)),*] };
+    }
+    let missing = missing!("sse" "sse2" "fxsr" "sse3" "ssse3" "sse4.1" "sse4.2" "popcnt" "avx" "avx2" "bmi1" "bmi2" "fma" "lzcnt");
+    let missing: Vec<&str> = missing.into_iter().flatten().collect();
+    if missing.is_empty() {
+        "ass-rs avx2: yes\n".into()
+    } else {
+        format!("ass-rs avx2: no, missing {}\n", missing.join(" "))
+    }
+}
+
 fn milliseconds(time: Duration) -> String {
     format!("{:.2} ms", time.as_secs_f64() * 1000.0)
 }

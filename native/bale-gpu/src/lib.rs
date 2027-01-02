@@ -754,7 +754,7 @@ pub unsafe extern "C" fn bale_sub_debug_bitmap_events(
 
 /// Debug switch and readout (DEBUG_SERVER `/suboverlay`): `next` 1 has libass draw every script that is loaded from now on, 2 ass-rs,
 /// and anything else changes nothing. Writes which renderer draws, how often libass took over from ass-rs and why, ass-rs's fonts and
-/// its render times as [`bale_sub_debug_bitmap_events`] writes its lines, and returns the bytes written.
+/// its render times and whether the processor has its AVX2 as [`bale_sub_debug_bitmap_events`] writes its lines, and returns the bytes written.
 /// Only the `debug-probes` feature exports it.
 ///
 /// # Safety
@@ -766,7 +766,7 @@ pub unsafe extern "C" fn bale_sub_debug_renderer(
     report: *mut u8,
     report_capacity: u32,
 ) -> u32 {
-    use subs::ass_rs::counts::{Renderer, counts};
+    use subs::ass_rs::counts::{Renderer, avx2_line, counts};
     let text = std::panic::catch_unwind(|| {
         let mut counts = counts();
         match next {
@@ -774,7 +774,7 @@ pub unsafe extern "C" fn bale_sub_debug_renderer(
             2 => counts.choose(Renderer::AssRs),
             _ => {}
         }
-        counts.report()
+        counts.report() + &avx2_line()
     })
     .unwrap_or_default();
     if report.is_null() {
